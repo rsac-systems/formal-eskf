@@ -25,7 +25,7 @@ not derivation. The layer index below locates the same canonical contracts.
 | Software requirement | Complete behavior to review |
 |---|---|
 | [SW-CORE](requirements/software/core-estimation.md) | Portable prediction, correction and coherent state/covariance transactions. |
-| [SW-NAV](requirements/software/navigation-runtime.md) | Concrete portable INS ownership and bounded composition; extraction status is A-01. |
+| [SW-NAV](requirements/software/navigation-runtime.md) | Concrete portable INS ownership and bounded composition. |
 | [SW-GNSS](requirements/software/gnss-aiding.md) | GNSS qualification, permission, actual update and recovery feedback. |
 | [SW-GRAVITY](requirements/software/gravity-aiding.md) | Real-interval observation preparation and conditional gravity correction. |
 | [SW-MAGNETIC](requirements/software/magnetic-aiding.md) | Fixed-field qualification, correction and heading recovery. |
@@ -87,8 +87,10 @@ decisions remain governed by each requirement's Status.
 
 These Draft contracts own the portable conversion utility outside the ESKF state
 model. Source bindings are in the traceability map and native cases in the
-[geodesy test design](verification/tests/math/geodesy.md). Lean/ESBMC bindings
-remain empty: these two additional review units are proof gaps, not verified claims.
+[geodesy test design](verification/tests/math/geodesy.md). Registered Lean/ESBMC
+references and their scoped claim limits are described
+in the [verification guide](../guides/verification.md#geodesy). References are not
+execution results or a claim that every numerical property is proved.
 
 | ID | Required behavior |
 |---|---|
@@ -100,7 +102,7 @@ remain empty: these two additional review units are proof gaps, not verified cla
 | ID | Required behavior |
 |---|---|
 | `E-PRED-ATTITUDE` | [Attitude prediction](requirements/core/attitude-prediction.md) |
-| `E-BIAS-RESET` | [Selected INS bias/P reset](requirements/core/bias-reset.md) (Draft target) |
+| `E-BIAS-RESET` | [Selected INS bias/P reset](requirements/core/bias-reset.md) |
 | `E-BIAS-UPDATE` | [INS bias-update control](requirements/core/bias-update.md) |
 | `E-STEP` | [Atomic composed operations](requirements/core/composed-steps.md) |
 | `E-STEP-CORRECT` | [Complete correction transaction](requirements/core/correction-step.md) |
@@ -125,13 +127,12 @@ remain empty: these two additional review units are proof gaps, not verified cla
 ## Runtime requirements
 
 The optional ground-effect binding separates the reusable mode/residual contract
-from PX4 message defaults and timing. Software paths have native test bindings;
-physical/target acceptance and source proofs remain open under
-[F-03.2](../roadmap.md#f-03--height-protection).
+from PX4 message defaults and timing. The linked acceptance designs distinguish
+software conformance, source proofs and physical/target qualification.
 
 | ID | Required behavior |
 |---|---|
-| `R-BARO-GROUND-EFFECT` | [Optional barometric ground-effect protection](requirements/runtime/barometer-ground-effect.md) (Draft target) |
+| `R-BARO-GROUND-EFFECT` | [Optional barometric ground-effect protection](requirements/runtime/barometer-ground-effect.md) |
 | `R-GNSS-FUSION` | [GNSS fusion lifecycle](requirements/runtime/gnss/lifecycle.md) |
 | `R-GNSS-QUALITY` | [GNSS quality checks and health qualification](requirements/runtime/gnss/quality.md) |
 | `R-GNSS-RESET` | [checked GNSS position and velocity reset](requirements/runtime/gnss/reset.md) |
@@ -145,8 +146,8 @@ physical/target acceptance and source proofs remain open under
 | `R-BIAS-PROCESS-NOISE` | [variance-dependent bias driving noise](requirements/runtime/imu/bias-process-noise.md) |
 | `R-OBSERVATION-HISTORY` | [Delayed observations and context](requirements/runtime/history/observation-history.md) |
 | `R-OUTPUT-PREDICTOR` | [Current-time output tracking](requirements/runtime/output-predictor.md) |
-| `R-SENSOR-INPUT` | [Sensor input meaning and provenance](requirements/runtime/sensor-input.md) (Draft target) |
-| `R-IMU-SOURCE` | [IMU source change without session reinitialization](requirements/runtime/imu/source-change.md) (Draft target) |
+| `R-SENSOR-INPUT` | [Sensor input meaning and provenance](requirements/runtime/sensor-input.md) |
+| `R-IMU-SOURCE` | [IMU source change without session reinitialization](requirements/runtime/imu/source-change.md) |
 | `R-IMU-HISTORY` | [Retained IMU timeline](requirements/runtime/history/imu-history.md) |
 | `R-IMU-PREDICTION` | [IMU prediction composition](requirements/runtime/imu/prediction.md) |
 | `R-IMU-PROCESS-NOISE` | [fault-dependent sampled IMU variance](requirements/runtime/imu/process-noise.md) |
@@ -164,15 +165,15 @@ physical/target acceptance and source proofs remain open under
 | `R-TILT-ALIGNMENT` | [Covariance-based tilt alignment latch](requirements/runtime/tilt-alignment.md) |
 | `R-ORIGIN-REBASE` | [Cartesian INS state and covariance rebasing](requirements/runtime/origin-rebasing.md) |
 | `R-INS-SESSION` | [ordered geographic INS session](requirements/runtime/ins-session.md) |
-| `R-INS-DIAGNOSTICS` | [Bounded health and diagnostic reporting](requirements/runtime/diagnostics.md) (Draft target) |
+| `R-INS-DIAGNOSTICS` | [Bounded health and diagnostic reporting](requirements/runtime/diagnostics.md) |
 | `R-INS-INITIALIZATION` | [strict stationary INS initialization](requirements/runtime/ins-initialization.md) |
 | `R-INS-INITIAL-ATTITUDE` | [Caller-qualified initial attitude](requirements/runtime/ins-initial-attitude.md) |
 | `R-INS-INITIAL-NAVIGATION` | [Caller-qualified initial navigation solution](requirements/runtime/ins-initial-navigation.md) |
-| `R-INS-STARTUP` | [Staged INS initialization and aiding admission](requirements/runtime/ins-startup.md) (Draft target) |
-| `R-INS-CAPABILITIES` | [Full and partial INS output availability](requirements/runtime/ins-capabilities.md) (Draft target) |
-| `R-INS-CONTINUITY` | [Covariance management without aiding](requirements/runtime/ins-continuity.md) (Draft target) |
-| `R-INS-ATTACHMENT` | [First geographic attachment](requirements/runtime/ins-attachment.md) (Draft target) |
-| `R-BAROMETRIC-ALTITUDE` | [Barometric altitude input and conversion](requirements/runtime/barometric-altitude.md) (Draft; standalone converter implemented) |
+| `R-INS-STARTUP` | [Staged INS initialization and aiding admission](requirements/runtime/ins-startup.md) |
+| `R-INS-CAPABILITIES` | [Full and partial INS output availability](requirements/runtime/ins-capabilities.md) |
+| `R-INS-CONTINUITY` | [Covariance management without aiding](requirements/runtime/ins-continuity.md) |
+| `R-INS-ATTACHMENT` | [First geographic attachment](requirements/runtime/ins-attachment.md) |
+| `R-BAROMETRIC-ALTITUDE` | [Barometric altitude input and conversion](requirements/runtime/barometric-altitude.md) |
 | `R-HEIGHT-AIDING` | [Two-source altitude coordination](requirements/runtime/height-aiding.md) |
 | `R-HEIGHT-DATUM` | [Ellipsoid and MSL height separation](requirements/runtime/height-datum.md) |
 | `R-FRAME-OBSERVATIONS` | [Observations across Cartesian navigation frames](requirements/runtime/frame-observations.md) |
@@ -224,8 +225,8 @@ stationary observation, delayed eligibility and cadence, existing 3D correction
 and failure/output boundaries. The [design](architecture/zero-velocity.md),
 [profile](profiles/zero-velocity.md) and six
 [case families](verification/tests/runtime/zero-velocity.md) separate PX4-aligned
-observation policy from retained project numerical/context contracts. This Draft
-does not establish running ZUPT support or physical rest/accuracy qualification.
+observation policy from retained project numerical/context contracts. The cases
+record software bindings separately from physical rest/accuracy qualification.
 
 ## Navigation output target
 
@@ -323,11 +324,11 @@ flight support or target timing guarantees.
 
 - [Verification and Traceability Policy](verification/assurance.md).
 - [Test Specification and Coverage Standard](verification/testing.md) (Draft), with the [core/runtime test design](verification/tests/README.md).
-- Planned staged service: [runtime test specification](verification/staged-ins-tests.md) and [PX4 consumer acceptance](verification/px4-staged-ins-tests.md), with Pending executable bindings.
-- Barometric height: [native converter](verification/tests/runtime/barometric-altitude.md) and [height-preparation cases](verification/tests/runtime/height-observation.md); [staged source/session and PX4 composition](verification/barometric-height-tests.md) remains Pending.
-- Planned sensor input: [reset, input/history and caller test specification](verification/sensor-input-tests.md), with Pending executable bindings and physical/resource qualification.
-- Planned diagnostics: [owner evidence, snapshots and PX4 reporting tests](verification/diagnostic-reporting-tests.md), with Pending bindings and reused staged consumer cases.
-- Ground effect: [runtime, PX4 and physical acceptance](verification/barometer-ground-effect-tests.md), with registered native bindings and separate target/physical qualification.
+- Staged service: [runtime acceptance](verification/staged-ins-tests.md) and [PX4 consumer acceptance](verification/px4-staged-ins-tests.md).
+- Barometric height: [converter](verification/tests/runtime/barometric-altitude.md), [height preparation](verification/tests/runtime/height-observation.md) and [source/session/PX4 acceptance](verification/barometric-height-tests.md).
+- Sensor input: [input/history/reset and caller acceptance](verification/sensor-input-tests.md).
+- Diagnostics: [owner snapshots and PX4 reporting acceptance](verification/diagnostic-reporting-tests.md).
+- Ground effect: [runtime, PX4 and physical acceptance](verification/barometer-ground-effect-tests.md).
 - [C++ Function Inventory and Review Boundary](verification/source-inventory.md).
 - [C++ Static Analysis Policy](verification/static-analysis.md).
 

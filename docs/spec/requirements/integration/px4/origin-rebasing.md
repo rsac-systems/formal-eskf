@@ -121,7 +121,7 @@ its controlled clock does not test concurrent scheduler execution.
 | Geographic height owner | Native `geographic_height`: normal-direction altitude reset, full-covariance correction equivariance and missing-datum transaction rollback. |
 
 Sources: [module fixture](../../../../../integrations/px4/tests/ModuleTest.cpp),
-[height tests](../../../../../integrations/px4/tests/test_px4_height_aiding.cpp).
+[height tests](../../../../../tests/runtime/height/test_height_aiding.cpp).
 Output-history component tests separately exercise late ring-entry failure and
 maximum capacity. `origin_admission` checks displacement, geography, full-axis,
 speed and datum boundaries. `automatic_origin` runs repeated delayed-callback

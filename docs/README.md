@@ -16,14 +16,12 @@ the [specification index](spec/README.md) locates canonical requirement definiti
 |---|---|
 | Requirements | [Capability hierarchy and canonical layer index](spec/README.md) |
 | Architecture | [Software boundaries](spec/architecture/overview.md), [numerical abstraction](spec/architecture/numerics.md), [portable navigation runtime](spec/architecture/navigation-runtime.md), [PX4 module](spec/architecture/px4-module.md) |
-| Deployment profile | [PX4 SIH 250 Hz](spec/profiles/px4-sih-250hz.md); [staged INS](spec/profiles/staged-ins.md), [optional barometric height](spec/profiles/barometric-height.md) and [sensor input/rates](spec/profiles/sensor-input.md) targets (Draft, not deployed) |
-| Verification policy | [Claims and traceability](spec/verification/assurance.md), [test standard and template](spec/verification/testing.md), [source inventory](spec/verification/source-inventory.md), [static analysis](spec/verification/static-analysis.md) |
-| Test design | [Core and portable runtime](spec/verification/tests/README.md): requirement-led cases, independent oracles, profiles and explicit acceptance gaps. |
-| Planned staged acceptance | [Portable INS](spec/verification/staged-ins-tests.md), [PX4 consumers](spec/verification/px4-staged-ins-tests.md): Pending implementations, outside current executable totals. |
-| Barometric acceptance | [Converter](spec/verification/tests/runtime/barometric-altitude.md) and [height preparation](spec/verification/tests/runtime/height-observation.md) have native bindings; [staged source/session and PX4 composition](spec/verification/barometric-height-tests.md) remains Pending. |
-| Planned sensor-input acceptance | [Input, bias reset, histories and PX4 callers](spec/verification/sensor-input-tests.md): Pending cases and physical/target qualification gaps. |
-| Planned diagnostic acceptance | [Runtime evidence and PX4 reporting](spec/verification/diagnostic-reporting-tests.md): Pending cases, reused consumer tests and target resource obligations. |
-| Planned ground-effect acceptance | [Runtime, PX4 and physical qualification](spec/verification/barometer-ground-effect-tests.md): Pending cases; software conformance and physical efficacy remain separate. |
+| Deployment profiles | [PX4 SIH 250 Hz](spec/profiles/px4-sih-250hz.md), [staged INS](spec/profiles/staged-ins.md), [barometric height](spec/profiles/barometric-height.md), [sensor input/rates](spec/profiles/sensor-input.md) |
+| Verification policy | [Claims and traceability](spec/verification/assurance.md), [test standard](spec/verification/testing.md), [source inventory](spec/verification/source-inventory.md), [static analysis](spec/verification/static-analysis.md) |
+| Test design | [Core/runtime](spec/verification/tests/README.md), [staged INS](spec/verification/staged-ins-tests.md), [PX4 consumers](spec/verification/px4-staged-ins-tests.md), [barometric height](spec/verification/barometric-height-tests.md), [sensor input](spec/verification/sensor-input-tests.md), [diagnostics](spec/verification/diagnostic-reporting-tests.md), [ground effect](spec/verification/barometer-ground-effect-tests.md) |
+
+Executable bindings and remaining acceptance partitions belong to the linked test
+designs. A Draft status concerns approval; it does not mean software is absent.
 
 Specifications own required behavior and claim limits. A design proposal or local
 experiment does not silently override them.
@@ -39,13 +37,17 @@ experiment does not silently override them.
 - [Magnetic tilt projection](guides/magnetic-tilt-protection.md): derivation and coordinate interpretation.
 - [Validation data](guides/validation-data.md): replay/oracle distinctions and acceptance inputs.
 
-## Pending analysis
+## Analysis
 
-Systematic analysis remains planned work: F-05.2 covers the local-frame operating
-envelope, F-07.1 covers independent validation and the SIH contact issue, V-04
-covers FHA/FMEA/FTA, and V-05 covers generated/dense equivalence. Use the roadmap
-linked above for scope and status. Draft analyses require separate review before
-being included as a repository baseline; they do not replace requirements.
+- [Safety scenario inventory](analysis/scenarios/README.md): FHA, FMEA and FTA
+  candidates, requirement accounting and input baselines.
+- [Safety record templates](analysis/safety-templates.md): fields for subsequent
+  detailed analysis; the inventories do not establish completed safety analyses.
+- [Origin-rebasing rationale](analysis/origin-rebasing.md): coordinate choices and
+  their implications; required behavior remains in the linked contracts.
+
+Unreviewed research notes remain local inputs. They are not an alternative
+specification or evidence baseline. The roadmap owns follow-up work and priority.
 
 ## Evidence and maintenance
 

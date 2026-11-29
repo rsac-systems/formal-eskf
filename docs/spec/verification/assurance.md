@@ -62,12 +62,21 @@ The development approach supports future ISO certification work through explicit
 | Record | Authoritative content |
 |---|---|
 | [Specifications and requirement IDs](../README.md) | Required behavior, sources, assumptions, configuration scope and acceptance obligations |
-| [Architecture](../architecture/overview.md) and production source | Responsibility boundaries, current ownership and the implemented behavior to inspect |
+| [Architecture](../architecture/overview.md) and unit design | Requirement allocation, ownership, interfaces, sequencing and design rationale; source remains the implemented behavior to inspect |
+| Deployment profiles | Values, units, enabled configurations and the applicable operating/qualification domain |
+| Test and proof designs | Acceptance properties, cases, oracles, premises, executable bindings and explicitly unresolved partitions |
+| [Safety analyses](../../analysis/scenarios/README.md) | Failure scenarios, causal/effect relationships and their requirement baseline; detailed records own later mitigation and risk decisions |
 | [Traceability map](../../../formal/agent-review/traceability-map.json) | Requirement-to-source, model, harness and test references; no execution-success claim |
 | Execution logs and validated review reports | Results for identified source/configuration/tool baselines, unresolved findings and evidence limitations |
 | [Roadmap](../../roadmap.md) | Agreed functional, architecture, verification and tooling work with stable task IDs; no substitute for requirement approval or acceptance evidence |
 
 Review the chain from requirement to design/source, verification method, execution result and acceptance decision. Preserve the baseline and failed attempts when retaining a result. A dated summary may point to evidence, but cannot replace missing logs or establish that later source revisions pass. Current proof totals belong in reports derived from the registered scope, not duplicated in specifications or backlog tables.
+
+Indexes own navigation only. Link to the owner of approval, implementation work,
+verification scope or execution results instead of copying mutable status into an
+entry page. Local drafts may inform a review but cannot satisfy a committed link
+or silently override a canonical contract. A baseline must be usable from its
+tracked contents and explicitly identified external evidence.
 
 ## Proof boundary
 
