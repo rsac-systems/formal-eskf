@@ -1,0 +1,1485 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "237c76c1072f9f1e7a238dd8341496523fcdf7a8",
+  "pass_scope": "Detailed informed qualitative FMEA: 100 child cases covering all 72 existing families; source/caller/control/recovery and targeted assertion inspection, not exhaustive branch/profile qualification.",
+  "exposure": {
+    "mode": "informed",
+    "analyst": "Codex root session; same-session self-review",
+    "access_isolation": "none",
+    "prior_exposure": "Development conversation, scenario inventory, requirements and prior verification discussion. Mixed specifications may also contain status commentary. No retroactive blindness or independent review is claimed."
+  },
+  "input_scope": "Published input hashes bind selected files, not full-file reading. Entries with binding_revision use that committed version; observed_working_sha256 discloses an earlier pending version whose impact was reviewed before publication. The scenario ledger retains all 144 requirement bindings. Per-case inspected regions bound source scope; external consumers and unexamined variants receive no credit. The differs_from_head field compares with baseline_commit, not later documentation-only commits.",
+  "disclosure": {
+    "before_snapshot": "Prior development, findings and earlier assertion exposure were already known. Initial tables and then cohesive-group failure/control hypotheses were frozen before each group's newly selected assertions. This ordering discipline is not independent discovery.",
+    "after_snapshot": "Cases distinguish source inspection, unexecuted assertion definitions and proposed negative verification. No historical execution is matched or credited. Additional self-review splitting retains the previously identified failure paths; no requirement or acceptance threshold was changed to remove a case."
+  },
+  "discovery_snapshot": {
+    "kind": "Informed hypothesis/control assessment, not independent discovery",
+    "local_path": "output/fmea-analysis/hypotheses-41d28edaf04f",
+    "retention": "Local ignored artifact; preserve before further reconciliation. Its identity is not evidence of correctness or isolation.",
+    "id": "41d28edaf04fa8e3f3b9a2455222bd65e50e24972baaeda5aa9254b6a490c1c0",
+    "files": [
+      {
+        "path": "README.md",
+        "sha256": "738fc6f366658254af4540ba8f6c0e93f6074035673dc0885ef1af43cc687f99"
+      },
+      {
+        "path": "core.md",
+        "sha256": "615043ae11396b9bcb8b5a8b6a01547100d79874af67447fe4d595d501c22bdf"
+      },
+      {
+        "path": "runtime.md",
+        "sha256": "6ef813cd45a7bb79265c1b5b251450b09d720e5b9e88be391b077043e774f55a"
+      },
+      {
+        "path": "integration.md",
+        "sha256": "6dc114e73a38458364ab50a093ee85e2b7eb69aa2ba4e59e2d2e870a6e7778dd"
+      },
+      {
+        "path": "actions.md",
+        "sha256": "ca9725fe0ed0a6d80d9cc9671958e7a7d452dabd1b41887d95d1c95ef5f934d1"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "path": ".agents/skills/analyze-fmea/SKILL.md",
+      "sha256": "9eb8a86d356fe893f396068fc5500555eebb609f4bda7371e5f239a5236deead",
+      "differs_from_head": true,
+      "inspected_regions": [
+        "effect/control/evidence order"
+      ]
+    },
+    {
+      "path": "CMakeLists.txt",
+      "sha256": "6c62b410aa3566748516e9eae6d29f03323177de3277203b798cae6783a258a5",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "build definitions",
+        "target compile definitions"
+      ]
+    },
+    {
+      "path": "codegen/ins/model.py",
+      "sha256": "d6019b1c079403a2c37d3735de971b1ed69eb32efa15d7d343ba178373904be3",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "layout/symmetry model",
+        "symbolic model"
+      ]
+    },
+    {
+      "path": "configs/px4.Kconfig",
+      "sha256": "3330f648e5b63c4365086d364164b9556a4d04ef4eaaa99d5871217d4fc5f24d",
+      "differs_from_head": false
+    },
+    {
+      "path": "docs/analysis/safety-input-policy.md",
+      "sha256": "8de2c5d0a652f3e986dce0947e655a741334c8ef5562d7dae4ed37cd7be4ec01",
+      "differs_from_head": true,
+      "inspected_regions": [
+        "evidence disclosure and reassessment",
+        "independence and informed-pass rules"
+      ]
+    },
+    {
+      "path": "docs/analysis/safety-templates.md",
+      "sha256": "4ef18ab05c78905f2da0c851db23b18ecb25b712178a64acc0ed3552a9141cfa",
+      "differs_from_head": true
+    },
+    {
+      "path": "docs/analysis/scenarios/README.md",
+      "sha256": "e5eb206f16e907af83975d4a8b1ce954f7dabbcf404f24a5a98f26062362568a",
+      "differs_from_head": true
+    },
+    {
+      "path": "docs/analysis/scenarios/baseline.md",
+      "sha256": "22026254f81ea46252f7cc0ec96ae6a973ec0503c49785c6e2de7579804b2bad",
+      "differs_from_head": true,
+      "inspected_regions": [
+        "inventory accounting and open gaps"
+      ]
+    },
+    {
+      "path": "docs/analysis/scenarios/fha.md",
+      "sha256": "51c6a4bca7327aa56a4bd3c9e2e3fc74024390e5f7b76bfabaa0e5a34bdb45b0",
+      "differs_from_head": true
+    },
+    {
+      "path": "docs/analysis/scenarios/fmea.md",
+      "sha256": "9c379fe47ea62530e636936521a6b97e3894871cf192926af988ba02ef1107d2",
+      "differs_from_head": true
+    },
+    {
+      "path": "docs/analysis/scenarios/fta.md",
+      "sha256": "98f84afd6f4b35745468e56eecc9b34d08060dbd4dc979c74098cbafbc299436",
+      "differs_from_head": true
+    },
+    {
+      "path": "docs/spec/profiles/navigation-precision.md",
+      "sha256": "f17d8bd4e4798b4a64d11e8cc087578401456da46f65627cdf2c2f05ceeb2832",
+      "differs_from_head": false
+    },
+    {
+      "path": "docs/spec/profiles/px4-sih-250hz.md",
+      "sha256": "fe7c7ddf903828866e43e980f984e0baadfec14cf6b59e57e47266a1a6d19ec4",
+      "differs_from_head": false
+    },
+    {
+      "path": "docs/spec/requirements/runtime/ins-session.md",
+      "sha256": "69ec6d63e5431731de626035a079aa518ca2d8e5adc99aea1a9e14571b117bcb",
+      "differs_from_head": false,
+      "observed_working_sha256": "ac27cc67eab254479109262c69083de070dc6ff8d6f184281664648de032e464",
+      "binding_revision": "237c76c1072f9f1e7a238dd8341496523fcdf7a8"
+    },
+    {
+      "path": "docs/spec/requirements/runtime/sensor-input.md",
+      "sha256": "db42a7a55a2e6973ab82a5a2facbc3361bf70a09ada646b18443a5577371e05b",
+      "differs_from_head": false
+    },
+    {
+      "path": "docs/spec/requirements/software/gravity-aiding.md",
+      "sha256": "6509ffabf30f41a04182e91453fd93da3e4affadce1d6a2c3b4c406f8bb02d9e",
+      "differs_from_head": false
+    },
+    {
+      "path": "docs/spec/requirements/software/navigation-runtime.md",
+      "sha256": "15cee4ced86649499345d8a1f0b11074b1c448a5b7877a578beaec295dda6b9e",
+      "differs_from_head": false,
+      "observed_working_sha256": "b02ae897fd4ba88b6540884dd358f7babe2c15038e32c506d93676d1c94aa4cb",
+      "binding_revision": "237c76c1072f9f1e7a238dd8341496523fcdf7a8"
+    },
+    {
+      "path": "docs/spec/verification/assurance.md",
+      "sha256": "352b8bccb5d38f65f426c29b61df7c25e23175433ce82d114ec792e32a779541",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "claim boundaries"
+      ]
+    },
+    {
+      "path": "examples/replay/kitti.py",
+      "sha256": "bce7b313c5c5b89a894839d8a2630ae1a48c0c1acd3a40117b46b0fd3c7b8271",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "prepare, segmentation and metadata"
+      ]
+    },
+    {
+      "path": "examples/replay/px4.py",
+      "sha256": "4bf02c029b170688660edd239050c85ec4cdddc2e54ee025e14aa03323071eb8",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "GPS_ROWS versus plot NAVIGATION and quality parameters",
+        "IMU/magnetic decoding and changed-parameter checks",
+        "prepare input validation and provenance"
+      ]
+    },
+    {
+      "path": "examples/replay/px4_magnetic_model.cpp",
+      "sha256": "6ad3b118b702cfeba250df817654330d9e3c4a17a3abd45bcfb045fe38b02e25",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "model provider boundary"
+      ]
+    },
+    {
+      "path": "examples/replay/session.cpp",
+      "sha256": "56cbbc3bfdf73189f1fe882189b42c4e272967852bc6b212f6db715d03be8a4c",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "GNSS receipt and diagnostics",
+        "KITTI-only one-time initial_navigation",
+        "event loop and staged initialization",
+        "synchronous model request and sensor calls",
+        "synchronous model request/reply"
+      ]
+    },
+    {
+      "path": "formal/agent-review/traceability-map.json",
+      "sha256": "37a4d300bee59c0b57e273daa5236ce8ec0021efe32b20b366972c21ecc119e9",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "mapping identity, not proof of entailment"
+      ],
+      "observed_working_sha256": "01fbd37097e86eeb6c6443e82e145d11cdc7009b0f58a6053cf0813028b227e1",
+      "binding_revision": "237c76c1072f9f1e7a238dd8341496523fcdf7a8"
+    },
+    {
+      "path": "include/formal_eskf/eskf/accelerometer.hpp",
+      "sha256": "462ce9c20fe611a0e6b3d3e9eb8bb9ce9676334c9fb6022490393c23c6c0349e",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "gravity observation and Jacobian"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/aggregate_prediction.hpp",
+      "sha256": "39cc4fc527a08cd3bfaadef270f28edf06c37d28dbabfb671afc04ec1adf784f",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "aggregate_nominal",
+        "validate_aggregate_input/aggregate_increment/predict_aggregate"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/bias_reset.hpp",
+      "sha256": "0fd588de563df510506f5619da05bc2733d4b31f9a7e7def14c91e7105023ed8",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "selected bias reset"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/codegen.hpp",
+      "sha256": "9013b3c794239b4fc88137fc328a721b9f99c63df2a5e09fa306dd9175a17d37",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "dispatch macro",
+        "header compile-time dispatch"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/configuration/ins.hpp",
+      "sha256": "73c731309202055fb760a3cda4c25f9c1290939b366a707e0ebb101380a62176",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "State/ErrorState layouts",
+        "nominal/error fields"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/correction.hpp",
+      "sha256": "58b726d75e17057bf27eca56c1ea467eccbbcb433e44920a3731eb3632f48327",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "constrain_bias_gain/apply_correction_gain",
+        "correct",
+        "prior-bound r/H/V contract",
+        "solve propagation",
+        "validate/compute_correction_gain"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/covariance.hpp",
+      "sha256": "c77634d147be9dc5d886233136fa7061212bb94e776800deb9333d7dee49d0a9",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "finish_covariance/publish_covariance",
+        "finite publication"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/covariance_prediction.hpp",
+      "sha256": "fd38774b73cd904887480a6583e93499cdf97cd0e5096ff91374b2ea020ad0fc",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "INS noise injection",
+        "declared truncated formulation",
+        "predict",
+        "predict_covariance"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/injection.hpp",
+      "sha256": "dfc4369d5b0d50f40989b66b02f2b2b4fe3ba1fba83c02fcb681443398749d4e",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "inject_nominal",
+        "inject_nominal/reset_covariance/inject_and_reset",
+        "reset Jacobian selection"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/innovation.hpp",
+      "sha256": "bd4e4be015e4cdd81439b24d5c3f92ff4b4d328faab5fe413ad316af4543815f",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "check_innovation",
+        "componentwise ratio test"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/magnetometer.hpp",
+      "sha256": "42b48c72fb2fb8df81393c83e227f88311a171c77b14de9317cea1602fef2294",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "attitude gain projection",
+        "magnetic_tilt_projector, project_magnetic_gain and correction"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/position.hpp",
+      "sha256": "7587de492b610c8efb98a0d2e975c6d77b79efc1ada4530ca1144d327d2fd946",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "selector observations"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/prediction.hpp",
+      "sha256": "ea28be7d7ca1dc58be7c733e066036fe4ebc99aa09b6ad5521257795ea254b4f",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "INS predict_nominal",
+        "gravity consumption",
+        "predict_nominal",
+        "prior quaternion validation",
+        "validate_prediction_parameters/predict_nominal"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/process_noise.hpp",
+      "sha256": "6bbc9787f06392794232ae25ca5beeb200ebadba717f98c43d9d003d77346f6b",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "discretize_process_noise"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/eskf/velocity.hpp",
+      "sha256": "729a1fe9fb77e95430bbeeba3b2ac72c5ecee23acb7884472ae0eabe30680ddb",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "horizontal/vertical/3D selectors"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/geodesy/ecef.hpp",
+      "sha256": "7cde5527c1a80ef7167b9ee260ab359a22dae4bb567f0b58ddf87cdf038253da",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "ecef_to_geodetic",
+        "geodetic_to_ecef"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/geodesy/local_ned.hpp",
+      "sha256": "62a1837a42c44d00f732c50abdb7362fe90f9e6064aee4aca9ab43ae62c5fc00",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "ecef_to_ned/transform_to"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/linalg/backend/cholesky.hpp",
+      "sha256": "02ba5ccbe9ddf6adbddbfdd3c0c88038132584492beb5fd6f3dddac4eaf4d253",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "factor and substitutions",
+        "positive-pivot/result checks"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/linalg/backend/eigen.hpp",
+      "sha256": "e6942e3342e34b0b9e4cecf4bb897a06aa2879c36e6aaa3b52f01ea433af7ebe",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "LLT"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/linalg/backend/px4_matrix.hpp",
+      "sha256": "cacbb315b53eb680c1bab0533789fee98b685d0414204fdaddfc4b6ad534f964",
+      "differs_from_head": false
+    },
+    {
+      "path": "include/formal_eskf/linalg/matrix.hpp",
+      "sha256": "8955f04de0f0103cc4fbc902afc603d2f3e13c1a96630d7c12f983838ab3e59b",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "operator(), block, segment",
+        "owning expressions"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/linalg/solve.hpp",
+      "sha256": "769981a5bbc67032833c71757e9f8f0def869780ec9a5571b4150434a0759380",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "solve_spd",
+        "solve_spd/right_solve_spd"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/frames/height_datum.hpp",
+      "sha256": "5b035713bc7fbfd17a8a39269f1155ad56fcb2c05c69b012ca4f0d0dc5d6b633",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "datum conversion",
+        "paired update and conversion"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/frames/navigation_frame.hpp",
+      "sha256": "4a93d844541d5a0e343d716d4bcae58b56f3f3a7796efd5bd5a2c852e3b304bb",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "prepare/commit",
+        "prepare_attachment"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/frames/origin_rebase.hpp",
+      "sha256": "2e32045194c071550573dc347b23c9636493051d2781019caf221f9171c02e73",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "OriginRebaseCandidate::prepare",
+        "convert_transform",
+        "frame_rotation/rebase_origin",
+        "rebase_origin model boundary"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/frames/precision.hpp",
+      "sha256": "aa65eed26940e6778d636eaff3565b074b3be7d8ba4da10e475b38c049cdc048",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "convert_scalar/convert_matrix"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/frames/spherical_projection.hpp",
+      "sha256": "be3a097bf6a867df72af0febf2cfd9539aa08479956a292b6e5d72d79e290dd4",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "fixed projection"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/fusion/covariance_guard.hpp",
+      "sha256": "486f70b74ac9569db3fe3764a61a0f3ae1371522a8bfe0ba6503e6888388772d",
+      "differs_from_head": false
+    },
+    {
+      "path": "include/formal_eskf/runtime/fusion/frame_navigation.hpp",
+      "sha256": "3418044d8ba3b2fdaaf297d31c59966bafa94849a27a7f19b860da8139d0095f",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "bounded vertical innovation path",
+        "frame-aware selected reset",
+        "fuse_frame_height deadzone"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/fusion/frame_observations.hpp",
+      "sha256": "aaa7d6819efb39e7a32498e0005768d33b03550a9697add6fe18714c8e614faa",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "frame-bound observation construction"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/fusion/measurement_fusion.hpp",
+      "sha256": "9f4c921eef96eeb14bd08b43f3a604e537d406e47a1143bbd4c946ef898fa010",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "FusionResult",
+        "gate-to-correction flow"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/fusion/navigation.hpp",
+      "sha256": "bad5aba040ffe2fe04829c524082593edc9bf388d216018d9c62ea203935ba30",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "selected state/covariance reset"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/fusion/zero_velocity.hpp",
+      "sha256": "fa7e3a52b8c8a10149c279f4904b505b887099694299d1eb79a14199ec60b965",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "update and cadence"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/history/accumulated_imu_history.hpp",
+      "sha256": "47d3db984506ecfc40a981e2feb2322620c525ea9d5793ea32a55207455f2003",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "push and completion"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/history/imu_history.hpp",
+      "sha256": "424c632dec5fce051204a4bef26af0bca966b97a24ced8c9126f0eae5f4b64c9",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "admission_fault",
+        "delayed and complete",
+        "delayed/latest view consumers",
+        "held interval construction",
+        "push preflight"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/history/observation_history.hpp",
+      "sha256": "ee160aa3952fe514d2870a1edc1a31031aef5a3cb292bc25792a766600fa331f",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "admit, select and pop_gnss",
+        "admit, source clearing, pop and context",
+        "context recording and lookup",
+        "logical source admission",
+        "selection consumption"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/history/ring_buffer.hpp",
+      "sha256": "a62489c35672161ec2b118b395fee9b9680bd5833e8b11a5b3804015e0c458cd",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "borrowed view lifetime",
+        "oldest/newest and slot storage",
+        "push, pop_first_older_than and borrowed views"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/history/timing.hpp",
+      "sha256": "0d8bcd3eea3a28749c8897b915fe13f8df26d4505f136f623f45e93b403862eb",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "capacity/lag relationships",
+        "rate-derived capacity"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/gnss/gnss_lifecycle.hpp",
+      "sha256": "a6e9dcb0370e2acaae33c6a78b99672551116735fada347f4513b67149166643",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "record_fusion",
+        "record_fusion and record_reset"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/gnss/gnss_quality.hpp",
+      "sha256": "577792b9ed0599b6ebfb3ad0d46eab870eae3779b491c363f90021d8d6d7f8de",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "metadata, selected checks and qualification"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/gravity/accelerometer.hpp",
+      "sha256": "32525f2a8ea087455298fbc993154fda35881501dbd1f3a693bebd8d370f5637",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "conditions and sampling",
+        "rotation-aware sampling and conditions"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/height/barometric_altitude.hpp",
+      "sha256": "6612da688d108fc138896f31fb8f1f0303862a2774a2914f4fefb96fd899b9be",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "configure and from_pressure",
+        "conversion domain",
+        "pressure conversion",
+        "standard atmosphere and reference pressure"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/height/ground_effect.hpp",
+      "sha256": "bdbd47cda463703a4e0e0e5ba6e67a08976381fdc09b97674eb19ec6020dc65b",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "push, update and hold state"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/height/height_aiding.hpp",
+      "sha256": "4a682dda2f56d7ee9447f277e5521e767297427f3466c904bfcaeff813c14ab1",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "ground-effect selection and bias behavior",
+        "offset learning and recovery",
+        "process prior observation and bias learning",
+        "update candidate transaction and source sessions"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/height/height_observation.hpp",
+      "sha256": "fa8048da6303318435c1da250346b4c6bbe9ec69fc96e2beae61ebbb38a8712c",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "relative/geographic height observation"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/imu/accumulator.hpp",
+      "sha256": "4331dfb54f4ea64e1e505da3f2de152009fd8ecd10900a482c0b97a305719631",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "producer-mode accumulation"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/imu/bias_stability.hpp",
+      "sha256": "a479f880cd3a73f2de512970a66558dcc8aea91f80d1d13a2f2c275f772f1d60",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "update, anchor and eligible time"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/imu/imu.hpp",
+      "sha256": "e61d87e0d8e3d8b7e8bbe3132bf5dd1d8f3ff018d5bf4c71e9bece4c8ef84e7f",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "bias inhibition, noise and limiting",
+        "limit_biases"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/imu/vertical_acceleration_health.hpp",
+      "sha256": "a0b7069d2438ebb2b1750de83e0fdce2603b324b921893052c2da0f5f412983c",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "residual groups, clipping and timers"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/magnetic/magnetic_field.hpp",
+      "sha256": "6b524d6fb7f403bf81221429e831d49c0929a49ab8241c670d046eed7eb2d7e8",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "plausibility and heading checks"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/magnetic/magnetic_model.hpp",
+      "sha256": "0c92c85a57b3fdd0357e9080c7221e1efba46297ecdd5912739e63e12cbeab5c",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "independent health versus seed observation",
+        "initialize, update and to_origin_frame"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/magnetic/magnetometer.hpp",
+      "sha256": "cb94ca5e058f79df3b6d2aa4e8697cf43e5dc4e011282814d670badea07016cd",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "filter/source handling",
+        "heading reset and covariance"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/sensors/magnetic/magnetometer_lifecycle.hpp",
+      "sha256": "583adfaf97d2f86f173779887554a4bbf06c122b4af05bb73e97dca0a7d72767",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "qualification, record_fusion and reset feedback"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_continuity.hpp",
+      "sha256": "37d10bc10b514beb3bd6b7915d0988043a8aa1260d5fcf320caf2893cb2e0ef8",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "translation regularization and recovery"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_diagnostics.hpp",
+      "sha256": "a7b7b59f034f504949a1b5dcf9841e290dd60224017866d3120a29371a3d08f7",
+      "differs_from_head": false
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_initialization.hpp",
+      "sha256": "2635228a20947bd3358fc99fe53e2e799db6936c22fa1187607a6aa544602206",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "standalone initialization"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_session.hpp",
+      "sha256": "b394b61a8026c90a960ec9a3a24d04a585b39fe30d564821254aca64fdd68b4e",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "owner and view interfaces"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_session_attitude.hpp",
+      "sha256": "a9dac48eb09879af9d3b5d9dbd4566f812deb765d606a2ce2e6d84775b3a7471",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "emitted gravity observation",
+        "gravity fusion",
+        "gravity/magnetic model preparation",
+        "lifecycle caller",
+        "magnetic fusion caller",
+        "staged heading reset",
+        "stationary update caller"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_session_capabilities.hpp",
+      "sha256": "528f9f42385917527e960bb15b0e7e3ed5ce9bb3594cd4d53bab54c455dae551",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "MSL availability",
+        "attitude availability",
+        "external heading and variance conditions",
+        "fault and freshness",
+        "fault and stale reasons",
+        "independent availability and provenance",
+        "output age",
+        "reference conditions",
+        "regularized withdrawal"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_session_configuration.hpp",
+      "sha256": "89d73ffbadbb813dbc7d0c37a08e59a07b0989142db4ebcb03e961b5100db0e4",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "configure boundaries",
+        "configure_gnss",
+        "rate/profile acceptance"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_session_continuity.hpp",
+      "sha256": "fe47aafce5fe292784bf958679b03cc35a5de90bda1ca932d507aefde7693bc4",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "protected-row exclusion",
+        "restrict_bias_learning",
+        "velocity limit and output reset"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_session_diagnostics.hpp",
+      "sha256": "0f5893ca215b9e98d9fce66ce06777ef6565f919776147412673200a3849ba55",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "snapshot and source/evaluation reporting"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_session_frames.hpp",
+      "sha256": "4ae2f9728e00bb4f2a898e7bcda059fa28d5cccb6d9751c349b345355d4eadb6",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "attach_navigation",
+        "body output and navigation variances",
+        "body_output/geographic_output",
+        "frame admission",
+        "geographic_output/rebase_navigation",
+        "rebase_navigation/attach_navigation"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_session_navigation.hpp",
+      "sha256": "e504c988ef06d5fc52802fb83fe7acb5bb0f67729e35f9e10d9615717d78c4a9",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "GNSS datum ownership",
+        "GNSS point preparation",
+        "actual fusion feedback",
+        "fuse velocity and vertical diagnostics",
+        "fuse_gps",
+        "height caller and output feedback",
+        "ordered GNSS/height work",
+        "per-group preparation",
+        "position and velocity resets",
+        "selected groups and datum"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+      "sha256": "34cc4ac6ee443688f0a738cdd7dcbf1e4c9be99a9b70fcef6329868ac0ab9197",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "admit_imu",
+        "admit_imu and delayed source handling",
+        "aggregate prediction caller",
+        "check",
+        "check and check_timing",
+        "check/complete_fusion",
+        "complete_fusion and fault checks",
+        "external initial attitude seed",
+        "first-fault and admission records",
+        "health and prediction sequence",
+        "health availability and fusion sequence",
+        "held interval exclusions",
+        "hold/source reset and clipping provenance",
+        "model request/reply orchestration",
+        "predict_and_fuse and complete_fusion",
+        "predict_and_fuse/complete_fusion",
+        "prepare_magnetic_model, apply_magnetic_model and complete_fusion",
+        "reset_output",
+        "reset_output and record_output_reset",
+        "seed and phase handling"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/ins_startup.hpp",
+      "sha256": "26edce5c91a05fa41a8bf1d5a7b9fa3e4d92313c753a7a57b4cf7e7228f30aec",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "collection and seed"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/output_predictor.hpp",
+      "sha256": "20e7ea457490a9acb2f9fb4f3dc4c3e331b41459c17fd53097ddc3c705a13f6d",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "apply_reset, prepare_rebase and commit",
+        "correct and propagation bias",
+        "correct and staged translation",
+        "correct sign_scale",
+        "lag-scaled attitude and PI feedback",
+        "predict with aggregate endpoint",
+        "prepare_rebase/commit_rebase"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/runtime/session/tilt_alignment.hpp",
+      "sha256": "c4a847add8d28ff87de6bd29c5b48e9d6f6b6c12dba1f81785a6ab3b393f61f1",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "rotated covariance and latch"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/scalar/math.hpp",
+      "sha256": "b096d54cdc1fe8f2585e54819544016b336650714a7c9cc23e3dcd8db10ec7ba",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "checked publication",
+        "positive_pow and checked wrappers"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/so3/operations.hpp",
+      "sha256": "77d23dfa7bcf932d5d5504d28a951e2b5ed29593642a84f6f3b8ab28fa6581e0",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "compose_normalized",
+        "same_rotation/same_coefficients"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/so3/rotation_vector.hpp",
+      "sha256": "8b744489f0385d8a17a423e309b595e11d170b2ff438b16beec14f3a2c36eb3e",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "exp/log branches",
+        "log",
+        "status propagation"
+      ]
+    },
+    {
+      "path": "include/formal_eskf/so3/unit_quaternion.hpp",
+      "sha256": "a1d70881aadeb36aa7d9dcabe0ae013c528a9abe2f70da8a93b06e06be50ab71",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "from_coefficients/inverse",
+        "operator*"
+      ]
+    },
+    {
+      "path": "integrations/px4/module/DeploymentConfig.hpp",
+      "sha256": "4872f9c2b0b72811d16b21f3b48075e3a2e80cb8abfd030986c43fcab1693394",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "effective macros"
+      ]
+    },
+    {
+      "path": "integrations/px4/module/DeploymentProfile.hpp",
+      "sha256": "61fa67602ec6352f763487905ee7f76b63befc718395a97370f9dba80ca8ed7a",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "input rates, pole matching and noise units",
+        "profile selectors",
+        "rate, history and module budgets",
+        "selectors and parameter construction"
+      ]
+    },
+    {
+      "path": "integrations/px4/module/FormalEskf.cpp",
+      "sha256": "cb8532c63d07fc0332e24c11305e95cdf4ec8335a79e52f0c85d9ca83b6b029e",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "Run and performance scopes",
+        "Run and stop cleanup",
+        "Run backup and no-IMU path",
+        "advance_fusion synchronous reply",
+        "process_imu/advance_fusion"
+      ]
+    },
+    {
+      "path": "integrations/px4/module/FormalEskf.hpp",
+      "sha256": "5b1750c3b86b9ec14033701d065d7ec50b007861b8f571c65a8fa2c0af1fa282",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "publication outcome ownership"
+      ]
+    },
+    {
+      "path": "integrations/px4/module/FormalEskfOutput.cpp",
+      "sha256": "fcc205f12888adbc9f45d0827430f3fdd09944590859ac5a74b6b5ae6a746c7b",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "initialize and publication calls",
+        "publish_navigation",
+        "publish_odometry and local/global serialization",
+        "separate topic publication"
+      ]
+    }
+  ],
+  "evidence_inputs": [
+    {
+      "path": "tests/core/test_aggregate_prediction.cpp",
+      "sha256": "85cc33ad994306ade1c6ee534dc0676c3d3e77cfb5d6c1588222f22212f24e78",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "nominal"
+      ]
+    },
+    {
+      "path": "tests/core/test_codegen.cpp",
+      "sha256": "bf2c3e0ca8e78dd010bcf8c351da5f3a7ff219c25e9e18e9fa707fa807d2f48d",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "CorrectionReference/comparison boundaries",
+        "CountingBackend and regression policy"
+      ]
+    },
+    {
+      "path": "tests/core/test_correction.cpp",
+      "sha256": "054088c7df22f9d574e838bf3b09470bc42fda2850eea50951229c0b8e829712",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "matrix-domain and arithmetic-boundary tests",
+        "test_correction_success",
+        "test_joseph_cancellation/late-stage checks"
+      ]
+    },
+    {
+      "path": "tests/core/test_covariance.cpp",
+      "sha256": "8d12c232c32ba94738ab7baa2e1a8cc5eadfb22d3a4f06e1b9e683c3a64b833d",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "repeated prediction regression",
+        "test_noise_discretization/test_rotated_noise"
+      ]
+    },
+    {
+      "path": "tests/core/test_injection_reset.cpp",
+      "sha256": "4e184d1a34e0d62e3fe2ba5f03f54acdf6aff1173f2ff6b503abf0eafbaa940a",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "finite-angle full-transport regression",
+        "test_covariance_reset"
+      ]
+    },
+    {
+      "path": "tests/core/test_innovation.cpp",
+      "sha256": "998d7b056f4d890414866ed0456e5b8c0d0c4c5f1b0fbbf9a706ddfa9c3c02d6",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "test_ratio_decision"
+      ]
+    },
+    {
+      "path": "tests/core/test_prediction.cpp",
+      "sha256": "a52c9be7e8d9e459bb1f111f00ffb7f420c04e06dcd06351679a03243ff0cb70",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "test_ins_translation",
+        "test_time_domain/test_ins_translation"
+      ]
+    },
+    {
+      "path": "tests/core/test_sequence.cpp",
+      "sha256": "8eab2f4e2896f650bdc49022618c58dbb35e243d4743186b5d045dafadec3b20",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "test_independent_frames"
+      ]
+    },
+    {
+      "path": "tests/core/test_types.cpp",
+      "sha256": "1658a16c1cbb4b5ff9e4246f9baaca865910b3dd4ee19ae8e912a4493a66c0f9",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "test_frame",
+        "test_shape"
+      ]
+    },
+    {
+      "path": "tests/math/test_geodetic_ecef.cpp",
+      "sha256": "c151a82c901f422e323ea5729fdcfa8e0d2010b37c5715f9a3a133121d6139f2",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "fixtures/reference",
+        "reference/grid"
+      ]
+    },
+    {
+      "path": "tests/math/test_linalg.cpp",
+      "sha256": "e629e08d0bd1dc69cf1e7abdd1c41bb6950310438e3792febc67c34a9a97ef05",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "access and write-frame assertions",
+        "block_access/segment_access"
+      ]
+    },
+    {
+      "path": "tests/math/test_local_ned.cpp",
+      "sha256": "f40e99b7eb12d5484782d2394d3fff67d4754d7bf468f5bfdc46d6eeee04c3b4",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "geometry"
+      ]
+    },
+    {
+      "path": "tests/math/test_scalar.cpp",
+      "sha256": "94bd3370ee2a579e15fbdfb0c722116d038181579c16982aa554465078214536",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "positive_power/power_results",
+        "power_results"
+      ]
+    },
+    {
+      "path": "tests/math/test_so3.cpp",
+      "sha256": "31731d81f5d78dcd4f390b85e104ad5a9dcae454e657b92335d84da201bb3fe7",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "composition",
+        "composition/normalization_result",
+        "log_map",
+        "sign_compare",
+        "small_exp/small_log"
+      ]
+    },
+    {
+      "path": "tests/math/test_spd_solve.cpp",
+      "sha256": "e51ab455e86fc13248d097b1169843e3d130cb3d091e4bb3c038a0372945d03c",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "conditioning",
+        "result_failure"
+      ]
+    },
+    {
+      "path": "tests/replay/test_replay_session.py",
+      "sha256": "80e1403ef6edca6c6af60450909937acbee38a34e2d48667fc87deb7f86c4932",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "bad quality and spoofing metadata tests",
+        "standard startup, original context and unordered input tests",
+        "standard-startup assertions"
+      ]
+    },
+    {
+      "path": "tests/runtime/fusion/test_zero_velocity.cpp",
+      "sha256": "8e32bd7f61ebbf103ca2a1d48f8502a9f8f802a7212ae7188287f6990ed72e57",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "eligibility and cadence"
+      ]
+    },
+    {
+      "path": "tests/runtime/gnss/test_lifecycle.cpp",
+      "sha256": "a3dcc254cfc53369a34efe55d183066591865379da7cfc9682cdb82ec7abe575",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "feedback"
+      ]
+    },
+    {
+      "path": "tests/runtime/gnss/test_quality.cpp",
+      "sha256": "6b31757ad3f02b72fe42f38624d5a4884818b58b3f2d46c9353655e6ada13abe",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "timers"
+      ]
+    },
+    {
+      "path": "tests/runtime/gravity/test_conditions.cpp",
+      "sha256": "12191858bf791af495f21b25c70d900fa5a80d0f7d81652e5cd88d12c3fb40d6",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "test_truth_table",
+        "truth table and magnitude integration"
+      ]
+    },
+    {
+      "path": "tests/runtime/height/test_barometric_altitude.cpp",
+      "sha256": "f45e54829f598b5eda3e1802b7aefd4e099947e3ce1cec946478c6a50a12ece2",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "model",
+        "model fixtures"
+      ]
+    },
+    {
+      "path": "tests/runtime/height/test_height_aiding.cpp",
+      "sha256": "dc5e7a0933844bebd2649862f1d674221022310adca1b6727cdebba614c6939b",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "height_transaction failure, rollback and retry assertions",
+        "prior_offset"
+      ]
+    },
+    {
+      "path": "tests/runtime/history/test_observation_history.cpp",
+      "sha256": "1c7c08a424b75d3a3e9f9246befb46c27dc240c806f4ea0cc6cb652c125ee305",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "gap_context_and_unknown",
+        "historical_context",
+        "historical_context and gap_context_and_unknown",
+        "period_average_and_frozen_offsets"
+      ]
+    },
+    {
+      "path": "tests/runtime/imu/test_bias_stability.cpp",
+      "sha256": "0c8f6693e0e0123ad65625de92128ef54a52064cb5829adf8e1b9ab3917ed0e6",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "timing"
+      ]
+    },
+    {
+      "path": "tests/runtime/imu/test_history.cpp",
+      "sha256": "0905600337dc1092ab7995d4a2d2a02b34a6365dd8558ce1ed630b06860bd888",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "lost_history_and_completion"
+      ]
+    },
+    {
+      "path": "tests/runtime/imu/test_vertical_health.cpp",
+      "sha256": "04dee4214c33bd08fe7b610b97a83376e7f727544e7ac418f5e83d0cc481cc6f",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "test_failure_order"
+      ]
+    },
+    {
+      "path": "tests/runtime/magnetic/test_field.cpp",
+      "sha256": "d700138a5d940174f0403155cac192affb0287f8f4c781376d13c03eadf07628",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "equal-magnitude directional disturbance and weak horizontal field"
+      ]
+    },
+    {
+      "path": "tests/runtime/magnetic/test_lifecycle.cpp",
+      "sha256": "73962efe2d3ec401f13724720b0a2ee5cf7728d7eb3e742f522a1d4d05526d2d",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "test_feedback"
+      ]
+    },
+    {
+      "path": "tests/runtime/magnetic/test_reset.cpp",
+      "sha256": "23f075821244aaf7bb240782346ba8d1ae62c7bdb7c9a60e86a2e93d063c73d0",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "geometry"
+      ]
+    },
+    {
+      "path": "tests/runtime/session/profile.hpp",
+      "sha256": "339913c645a68e0b2f5815ce3307814e6184eb96491a935d318028f829332e31",
+      "differs_from_head": false
+    },
+    {
+      "path": "tests/runtime/session/session_fixture.hpp",
+      "sha256": "c62d15fc2c61d01436bfd85ec32f2913ad6f88ffcd5ddda05d25693ebdafe613",
+      "differs_from_head": false
+    },
+    {
+      "path": "tests/runtime/session/test_accumulation.cpp",
+      "sha256": "1174776048302f5719e5cedcb82e64a581e32394cae9b70b5d71595f476a7e9f",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "paired_history reset of newer current output",
+        "paired_history sequence"
+      ]
+    },
+    {
+      "path": "tests/runtime/session/test_continuity.cpp",
+      "sha256": "cafccf0ed23bb6976f5403cf6acc848cba05ce7705338162ccc4343c888595d3",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "provenance"
+      ]
+    },
+    {
+      "path": "tests/runtime/session/test_diagnostics.cpp",
+      "sha256": "a726b4b08db6b1a1fc77380e0226ebbd9ea348f4b50dc16b3f3a73354ab33862",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "fault",
+        "no_imu",
+        "readers, fault and wrap"
+      ]
+    },
+    {
+      "path": "tests/runtime/session/test_gnss_controls.cpp",
+      "sha256": "64c4eded4027c52f7a2359f0aa1a5b16fa3b2dac7cd910a68342f05714f5278e",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "selection"
+      ]
+    },
+    {
+      "path": "tests/runtime/session/test_ground_effect.cpp",
+      "sha256": "7fd6cc188509013c601d2b69c6848f1ff4f90e88c3334b3b8a1a57aee4339f58",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "numerical, residual and gate_order"
+      ]
+    },
+    {
+      "path": "tests/runtime/session/test_input_metadata.cpp",
+      "sha256": "59986d8da7e723af770126eb83543c2ef3aa736add0bb17fac44bfb8160f3fd0",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "clipping_availability"
+      ]
+    },
+    {
+      "path": "tests/runtime/session/test_navigation_output.cpp",
+      "sha256": "d653f5b2010cbc2538ab9a5b93c35590f1c0553925f68790db6a4f7e246a52f8",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "identity",
+        "identity lever-arm fixture",
+        "resets",
+        "uncertainty"
+      ]
+    },
+    {
+      "path": "tests/runtime/session/test_output_predictor.cpp",
+      "sha256": "db1da1176423d9dbd9a801dc7c645c9a510839a33e2104477e99a142e221ca40",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "convergence_and_sign",
+        "feedback_and_bias",
+        "feedback_and_bias and convergence_and_sign",
+        "reset_feedback_invariance"
+      ]
+    },
+    {
+      "path": "tests/runtime/session/test_session.cpp",
+      "sha256": "bf24aa1c967db15f76ccf27c6724258a814ba5bf2f1664e4d33ef3b7a3563625",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "phases"
+      ]
+    },
+    {
+      "path": "tests/runtime/session/test_source.cpp",
+      "sha256": "d1651fbe0b623f95575cd97ae81e124494ffb42d42b5b9b69d456b15461842db",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "source cursor assertions"
+      ]
+    },
+    {
+      "path": "tests/runtime/session/test_staged.cpp",
+      "sha256": "be6b87dde4c583231c469638f08cea76e26c453f766022c20cd22170f60ff13c",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "attachment_history/attachment_transaction",
+        "attachment_transaction",
+        "freshness",
+        "gravity_ambiguity",
+        "gravity_ambiguity and freshness",
+        "partial_capabilities",
+        "partial_capabilities and freshness"
+      ]
+    },
+    {
+      "path": "tests/runtime/test_origin_rebase.cpp",
+      "sha256": "62b4e7bb23590c0b968c58e4c1ed01791db83a167ba3d84f74570e07bc04413e",
+      "differs_from_head": false,
+      "inspected_regions": [
+        "covariance_transform",
+        "origin_transaction",
+        "sequence",
+        "state_transform/covariance_transform"
+      ]
+    },
+    {
+      "path": "tests/support/test_backend.hpp",
+      "sha256": "e04d78142bbb83a505bc301382d68f2f908a358bbe80d3403cb0346758984a8b",
+      "differs_from_head": false
+    }
+  ],
+  "reconciliation": "All 72 family IDs and requirement/FHA/FTA lineage retained through 100 child records; 14 existing action IDs retained with exact case backlinks. Scope/source references, distinct failure paths and inspected assertions were self-reviewed. The analyze-fmea skill now requires one file per independently reviewable case and actual caller/recovery/evidence analysis. Initial input-policy impact review remains inherited; this detailed pass does not modify requirements, code, tests, acceptance bounds or inventory policy. No mitigation effectiveness or risk closure is claimed.",
+  "group_snapshots": [
+    {
+      "group": "g01",
+      "path": "output/fmea-analysis/casework/g01-hypotheses.json",
+      "sha256": "6f2a269ef98755cb91d3e9f9ac8f2dacbff2d3240f7890cbbb8696c5b0b74487",
+      "families": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "group": "g02",
+      "path": "output/fmea-analysis/casework/g02-hypotheses.json",
+      "sha256": "b2d02c57562b0e48987d72a36f8ff338f43f7ec627045b9ea7d8e2ba170df755",
+      "families": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ]
+    },
+    {
+      "group": "g03",
+      "path": "output/fmea-analysis/casework/g03-hypotheses.json",
+      "sha256": "f6d4e69f513d104c429b77a75f9dc794d884866d98ccf0917229e4e0c3df9523",
+      "families": [
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22
+      ]
+    },
+    {
+      "group": "g04",
+      "path": "output/fmea-analysis/casework/g04-hypotheses.json",
+      "sha256": "1f8e5338d8eb823aaed670babfb059eabaa2c3d9e81975ea614b90d57109b872",
+      "families": [
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30
+      ]
+    },
+    {
+      "group": "g05",
+      "path": "output/fmea-analysis/casework/g05-hypotheses.json",
+      "sha256": "fd6c24c67f54c06fa13d252028fbf33d5be49461ffdc4256dc36dce68074610d",
+      "families": [
+        31,
+        32,
+        33,
+        34,
+        35,
+        36
+      ]
+    },
+    {
+      "group": "g06",
+      "path": "output/fmea-analysis/casework/g06-hypotheses.json",
+      "sha256": "d5a0165eb48e4f911d22a8b6b0735ff54abd58b80a6defafc6c4ddd1259d1341",
+      "families": [
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44
+      ]
+    },
+    {
+      "group": "g07",
+      "path": "output/fmea-analysis/casework/g07-hypotheses.json",
+      "sha256": "4fa4cd107e5a8dd3c03b3fe7533ad5cf2c1e784396bb88bfd479b55f9748971a",
+      "families": [
+        45,
+        46,
+        47,
+        48,
+        49
+      ]
+    },
+    {
+      "group": "g08",
+      "path": "output/fmea-analysis/casework/g08-hypotheses.json",
+      "sha256": "5008dc0bf1e546a84a0b49f92e086b3c6fb458a09b76df2fa95d447225e33a95",
+      "families": [
+        50,
+        51,
+        52,
+        53,
+        54
+      ]
+    },
+    {
+      "group": "g09",
+      "path": "output/fmea-analysis/casework/g09-hypotheses.json",
+      "sha256": "8c2f83bfaf7ec00c0cdfdae704df0ca40256e629f2be7544f4fc673132156958",
+      "families": [
+        55,
+        56,
+        57,
+        58,
+        59
+      ]
+    },
+    {
+      "group": "g10",
+      "path": "output/fmea-analysis/casework/g10-hypotheses.json",
+      "sha256": "2c0e62db647689fb4936eba8fd78106f758b81a5b4d0fb26d2f79e1ab6ad8cb7",
+      "families": [
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67
+      ]
+    },
+    {
+      "group": "g11",
+      "path": "output/fmea-analysis/casework/g11-hypotheses.json",
+      "sha256": "2d6a9520c5a9fcf520ce3c36448c1efafc5088b0dd3c3e1b15432407a8515bfe",
+      "families": [
+        68,
+        69,
+        70,
+        71,
+        72
+      ]
+    }
+  ],
+  "publication_review": {
+    "scope": "Bind the published assessment to committed requirements and traceability-map inputs without including unrelated pending extension/proof work.",
+    "requirements": "Compared pending R-INS-SESSION/SW-NAV drafts with baseline_commit: conditional extension/acceptance links, existing allocation order and proof commentary do not alter the focal session behavior or case dispositions. Published hashes bind baseline_commit; observed_working_sha256 retains prior exposure.",
+    "traceability": "Pending map changes affect the ESBMC summary and R-INS-SESSION title/references. No executable result is credited by this FMEA. The committed map suffices for lineage; pending proof claims remain excluded and the observed working hash is retained.",
+    "impact": "No requirement, failure case, acceptance threshold or mitigation credit changed. Duplicate identical inspected-path references were removed."
+  }
+}

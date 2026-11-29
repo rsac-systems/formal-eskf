@@ -21,6 +21,10 @@ basis, ECSS severity numbering, DAL/SIL allocation or NASA's RPN scoring scheme.
 The [inventory skill](../../.agents/skills/inventory-safety/SKILL.md) defines
 preliminary scenario enumeration. These templates apply to later detailed
 analysis; an inventory entry alone does not complete any of these records.
+For detailed software FMEA, use the
+[analysis skill](../../.agents/skills/analyze-fmea/SKILL.md) and the
+[Draft assessment](fmea/README.md). Its source observations do not establish
+mitigation effectiveness or accepted residual risk.
 
 ## Analysis inputs
 
