@@ -10,6 +10,12 @@ method. This supplements the [analysis templates](safety-templates.md) and
 [inventory skill](../../.agents/skills/inventory-safety/SKILL.md); it does not add
 new estimator requirements or turn a scenario inventory into a completed analysis.
 
+Requirements are a starting point, not the boundary of possible errors. Challenge
+their completeness, physical assumptions and interface composition as well as
+implementation conformance. An implementation, test and proof can agree because
+they share an inadequate requirement. Record that as a design concern; do not
+redefine the intended service to fit what the code currently does.
+
 ## Method basis and project choices
 
 - [FAA AC 25.1309-1B](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_25.1309-1B.pdf),

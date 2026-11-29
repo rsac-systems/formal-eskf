@@ -1,24 +1,100 @@
 # Input Baseline and Coverage Ledger
 
-
 Enumeration date: **2026-11-29** (Asia/Taipei).
 
-Source HEAD: `52705c3070fa214ffcacc63bd7673da73ef3c1e5`.
+Source HEAD: `237c76c1072f9f1e7a238dd8341496523fcdf7a8`.
 
-The working tree is not identical to HEAD. In particular, R-INS-SESSION and
-SW-NAV contain pre-existing uncommitted edits. Fingerprints below identify the
-actual bytes reviewed; Git HEAD alone is not this inventory's complete baseline.
+The published ledger binds the committed requirement versions at Source HEAD and
+the reviewed architecture/procedure inputs below. The analysis also encountered
+pending R-INS-SESSION/SW-NAV extensions; their exposure and publication disposition
+are retained below. Those extensions are not adopted by this inventory.
 Draft status is preserved, including previously discussed but unapproved targets.
 
-Supplemental architecture inputs (read in full):
+## Informed review under the input policy
+
+| Field | Recorded scope |
+|---|---|
+| `pass_scope` | Informed update: re-examine all 21 FHA, 72 FMEA and 12 FTA candidate rows and all 16 FHA exclusions under the input policy. Contract/owner-level hypotheses only; no source-level FMEA, control-effectiveness assessment or new independent discovery. |
+| `input_manifest` | The ledger retains all 144 requirement fingerprints. All were compared against the prior baseline; nine changed files, all 16 exclusion inputs and 12 affected shared/composition contracts were reread in full (37 requirements). The other 107 unchanged bodies retain their earlier inventory review, not a claimed fresh reading. The three architecture inputs and policy below were read in full. No new vehicle, sensor or target profile is assumed. |
+| `exposure` | The same primary agent and development conversation had prior access to these inventories, implementation discussions and verification summaries. Full repository access was available; no isolation or organizational independence is claimed. Prior conclusions are comparison inputs, not mitigation evidence. |
+| `discovery_snapshot` | No blinded discovery was performed. The pre-review candidate files, exclusions and input hashes are retrievable in Git at the Source HEAD above under this directory. That snapshot is the informed comparison baseline, not a reconstructed independent first pass. |
+| `reconciliation` | Retain every candidate ID and scoped exclusion. Expand seven existing FMEA families, clarify one FHA condition and two FTA scopes, and propagate their reviewed contributor links through the ledger. No candidate is merged, retired or closed; no risk or mitigation credit is assigned. |
+
+The original inventory read the 144 requirement bodies at its recorded baseline
+(`52705c3070fa214ffcacc63bd7673da73ef3c1e5` plus recorded dirty inputs).
+This pass reviews the existing candidates and changes; it does not repeat that
+whole-requirement discovery or claim complete clause/physical coverage. The
+source/configuration diff since that baseline contains no changes to production
+`include/`, integrations, examples, Kconfig or build settings; new mathematical
+proofs and documentation do not establish sensor premises or consumer behavior.
+Pending verifier edits and untracked research drafts are not new safety evidence.
+
+### Input-change disposition
+
+The nine changed requirements add proof-scope descriptions and repaired document
+links, without changing the analyzed behavioral obligations. Their complete
+current bodies were reviewed before refreshing the hashes below:
+
+- `E-BIAS-RESET`, `R-PX4-SENSOR-POSITIONS`, `F-SOLVE`, `F-SCALAR`;
+- `R-BAROMETRIC-ALTITUDE`, `R-HEIGHT-AIDING`, `R-HEIGHT-DATUM`;
+- `R-NAV-OUTPUT`, `R-ORIGIN-REBASE`.
+
+Exact-real bias, Cholesky, scalar, height, lever-arm and rebase results receive
+no credit for IEEE execution, physical accuracy, source timing, failure handling
+or consumer response. Their related failure candidates remain open.
+
+The informed analysis also reread pending versions of `R-INS-SESSION` and `SW-NAV`.
+Before publication, their differences from Source HEAD were reviewed: they add
+conditional Draft extension/acceptance links, reorder existing allocations and
+revise proof-binding commentary. They do not change the focal binary64/direct
+session behavior or any failure disposition. The ledger therefore binds the
+committed versions, keeping the observed draft fingerprints for exposure only.
+This does not approve or commit the pending extensions.
+
+| Observed draft | SHA-256 | Published binding |
+|---|---|---|
+| R-INS-SESSION | ac27cc67eab254479109262c69083de070dc6ff8d6f184281664648de032e464 | Source HEAD; canonical requirement row below. |
+| SW-NAV | b02ae897fd4ba88b6540884dd358f7babe2c15038e32c506d93676d1c94aa4cb | Source HEAD; canonical requirement row below. |
+
+Besides the changed files and the 16 ledger exclusions, the reread dependencies
+were `C-INPUT-DOMAIN`, `C-FAILURE`, `C-NUMERICAL-ACCEPTANCE`, `SW-GRAVITY`,
+`R-BARO-GROUND-EFFECT`, `R-PX4-BARO-GROUND-EFFECT`, `R-INS-CONTINUITY`, `PX4-LIFE`,
+`R-SENSOR-INPUT`, `R-INS-DIAGNOSTICS`, `R-INS-SESSION` and `SW-NAV`.
+The clipping parent/child ambiguity and implementation-status drift in G-08
+remain unresolved; this review does not choose new requirements to close them.
+
+### Candidate reconciliation
+
+| Candidate / view | Disposition and reason |
+|---|---|
+| FMEA-C003 | Include finite underflow permitted by the scalar contract; exact-real positivity or a finite check does not establish caller accuracy. |
+| FMEA-C006 | Include rounded failure on exact-SPD input and wrong finite gains affecting coupled attitude/navigation. Retain conditioning and residual premises. |
+| FMEA-C036; FHA-C001; FTA-C005 | Include required service loss after correct protective withdrawal, separately from false trips and failed containment. A fault latch is not a vehicle fallback. |
+| FMEA-C050 | Include physical model mismatch and allowed reference-pressure changes without assuming that bias/recovery cancels their effect. |
+| FMEA-C054 | Replace the overbroad unknown-context failure wording with default-provenance, event-renewal and raw/applied-residual failures. The scoped PX4 default is permitted behavior, not automatically a defect. Retain adverse height/confidence effects even if the hold/deadzone operates as specified. |
+| FMEA-C060 | Include false fault reporting and the resulting potential withdrawal of healthy aiding/service, alongside false healthy reports. Consumer behavior remains an open input. |
+| FMEA-C072; FTA-C010 | Include shared specification/oracle errors, prior-answer-led reviews and omitted adverse evidence even when source/profile match. |
+| Other candidate substance | Retain after review of failure, effect, scope and dependencies; no safe/proven/closed disposition is inferred. Contributor-only edits follow the causal associations above. |
+| All 16 FHA exclusions | Retain as host replay or acceptance-process scope, not as safe functions. All remain represented in FMEA and FTA-C010. Runtime or geographic use of shared code stays covered by its separate owning contracts. |
+
+All 105 existing candidates remain open. The cross-check retains common-clock,
+shared-sensor/model/P, source/frame history, regularization/recovery, publication,
+resource and configuration paths. Coverage accounting is not causal completeness.
+G-01 through G-09 remain open; source/consumer and physical/target review is still
+required before detailed analysis or any mitigation/acceptance conclusion.
+
+## Supplemental inputs
+
+Architecture and procedure inputs read in full:
 
 | Input | SHA-256 |
 |---|---|
 | [overview.md](../../spec/architecture/overview.md) | c06d75cc346549747a7a5bfbc2f909533ab6e7f026e53feca08a692e2aa5b300 |
 | [navigation-runtime.md](../../spec/architecture/navigation-runtime.md) | 9971e3e963e8cf572b4fdb19ec463d72426ef00e0033701ce91787002a2f77a7 |
 | [px4-module.md](../../spec/architecture/px4-module.md) | 514cdb551f012c16df56fe76e8a26ccbdc139318c15b77035a42f4c418eb353b |
+| [safety-input-policy.md](../safety-input-policy.md) | 8de2c5d0a652f3e986dce0947e655a741334c8ef5562d7dae4ed37cd7be4ec01 |
 
-Requirement disposition in each view:
+## Requirement disposition
 
 | Requirement | SHA-256 | FHA | FMEA | FTA |
 |---|---|---|---|---|
@@ -30,7 +106,7 @@ Requirement disposition in each view:
 | [C-NUMERICAL-PROFILE](../../spec/requirements/common/numerical-profile.md) | e93fb95ffde780b6d6a21f532bedea70795cddc4cdf0e1c2a58a5c40a86c057a | [FHA-C002](fha.md#fha-c002), [FHA-C012](fha.md#fha-c012) | [FMEA-C003](fmea.md#fmea-c003) | [FTA-C001](fta.md#fta-c001), [FTA-C008](fta.md#fta-c008) |
 | [E-PRED-AGGREGATE](../../spec/requirements/core/aggregate-prediction.md) | 731fda474c576113bb68a0dc4897305b21a97cca3de175aa04901722fe5013c6 | [FHA-C002](fha.md#fha-c002), [FHA-C012](fha.md#fha-c012) | [FMEA-C010](fmea.md#fmea-c010) | [FTA-C001](fta.md#fta-c001), [FTA-C008](fta.md#fta-c008) |
 | [E-PRED-ATTITUDE](../../spec/requirements/core/attitude-prediction.md) | a97b1b36f12bd177124979d4b406ee22c38bce6b87a0d134d7e846966415d72e | [FHA-C002](fha.md#fha-c002), [FHA-C006](fha.md#fha-c006) | [FMEA-C008](fmea.md#fmea-c008) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003) |
-| [E-BIAS-RESET](../../spec/requirements/core/bias-reset.md) | 35cb9467dde39c9d66b610e5f9acf1642e5804af1958c92c64eef9a373631495 | [FHA-C002](fha.md#fha-c002), [FHA-C012](fha.md#fha-c012) | [FMEA-C037](fmea.md#fmea-c037) | [FTA-C001](fta.md#fta-c001), [FTA-C008](fta.md#fta-c008) |
+| [E-BIAS-RESET](../../spec/requirements/core/bias-reset.md) | b0da5afa33dff4df180ea75dce1909d18ecff1e66f25a30ccd0fadbeb3523eda | [FHA-C002](fha.md#fha-c002), [FHA-C012](fha.md#fha-c012) | [FMEA-C037](fmea.md#fmea-c037) | [FTA-C001](fta.md#fta-c001), [FTA-C008](fta.md#fta-c008) |
 | [E-BIAS-UPDATE](../../spec/requirements/core/bias-update.md) | 2a14ac5cdec2def088dd4afb0be6315a0f9b23a3835aa7be7b617dcf98c6d22d | [FHA-C002](fha.md#fha-c002), [FHA-C006](fha.md#fha-c006), [FHA-C012](fha.md#fha-c012) | [FMEA-C011](fmea.md#fmea-c011), [FMEA-C039](fmea.md#fmea-c039) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C008](fta.md#fta-c008) |
 | [E-STEP](../../spec/requirements/core/composed-steps.md) | e3cf0dea4cf55cc3fa1637c847d2badeaef90d29b8fe807f775621039a3af242 | [FHA-C018](fha.md#fha-c018) | [FMEA-C007](fmea.md#fmea-c007) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C007](fta.md#fta-c007) |
 | [E-STEP-CORRECT](../../spec/requirements/core/correction-step.md) | 1f63393e3867b86681321b73798e0fb5247271d8e7dff974f3289cdd390c4967 | [FHA-C018](fha.md#fha-c018) | [FMEA-C007](fmea.md#fmea-c007) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C007](fta.md#fta-c007) |
@@ -52,7 +128,7 @@ Requirement disposition in each view:
 | [E-PRED-INS](../../spec/requirements/core/translation-prediction.md) | 3cc0520501ddbfd467aa35de5140c083c717cc41b4d3a00e5a38c2776ede0212 | [FHA-C002](fha.md#fha-c002), [FHA-C006](fha.md#fha-c006), [FHA-C008](fha.md#fha-c008) | [FMEA-C008](fmea.md#fmea-c008), [FMEA-C019](fmea.md#fmea-c019) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C004](fta.md#fta-c004) |
 | [E-OBS-VELOCITY](../../spec/requirements/core/velocity-observation.md) | 03394cb3e69f787d76cee52ee9c7900379b63c416c90f1b579a0be305f0d1edf | [FHA-C006](fha.md#fha-c006), [FHA-C007](fha.md#fha-c007), [FHA-C012](fha.md#fha-c012) | [FMEA-C013](fmea.md#fmea-c013) | [FTA-C003](fta.md#fta-c003), [FTA-C008](fta.md#fta-c008) |
 | [PX4-VERIFY](../../spec/requirements/integration/px4/acceptance.md) | ca39d73d20a166d0128b2ceca2c3375b2a14cdfa39b516f0e159670a3609fa94 | N/A: acceptance obligation; indirect release escape is FTA-C010, not an output function. | [FMEA-C072](fmea.md#fmea-c072) | [FTA-C010](fta.md#fta-c010) |
-| [R-PX4-BARO-GROUND-EFFECT](../../spec/requirements/integration/px4/barometer-ground-effect.md) | de3d26174efdeca3e9579033f8a8622a10c22418fa34c1e31b6266014b8430a0 | [FHA-C008](fha.md#fha-c008), [FHA-C019](fha.md#fha-c019) | [FMEA-C054](fmea.md#fmea-c054) | [FTA-C004](fta.md#fta-c004), [FTA-C005](fta.md#fta-c005) |
+| [R-PX4-BARO-GROUND-EFFECT](../../spec/requirements/integration/px4/barometer-ground-effect.md) | de3d26174efdeca3e9579033f8a8622a10c22418fa34c1e31b6266014b8430a0 | [FHA-C008](fha.md#fha-c008), [FHA-C012](fha.md#fha-c012), [FHA-C019](fha.md#fha-c019) | [FMEA-C054](fmea.md#fmea-c054) | [FTA-C004](fta.md#fta-c004), [FTA-C005](fta.md#fta-c005), [FTA-C008](fta.md#fta-c008) |
 | [PX4-CONFIG](../../spec/requirements/integration/px4/configuration.md) | 62170a6bbf9e88a8b4ab34017ef70cb596abf9a94f41f8e90178012ad15885ef | [FHA-C012](fha.md#fha-c012), [FHA-C013](fha.md#fha-c013), [FHA-C017](fha.md#fha-c017) | [FMEA-C066](fmea.md#fmea-c066) | [FTA-C005](fta.md#fta-c005), [FTA-C008](fta.md#fta-c008), [FTA-C010](fta.md#fta-c010), [FTA-C012](fta.md#fta-c012) |
 | [R-PX4-DELAYED-FUSION](../../spec/requirements/integration/px4/delayed-fusion.md) | c1fbb3a351f7fde89d63ce299153e9bdfee639d7cb3851adc4d0051a5b9eaaab | [FHA-C002](fha.md#fha-c002), [FHA-C010](fha.md#fha-c010), [FHA-C016](fha.md#fha-c016), [FHA-C018](fha.md#fha-c018) | [FMEA-C025](fmea.md#fmea-c025), [FMEA-C027](fmea.md#fmea-c027), [FMEA-C028](fmea.md#fmea-c028) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C006](fta.md#fta-c006), [FTA-C008](fta.md#fta-c008) |
 | [PX4-EXEC](../../spec/requirements/integration/px4/execution.md) | 7f4523f2a534b7b62bb9a942bacae94273ef187683696322c4e3b83dfb238fa5 | [FHA-C001](fha.md#fha-c001), [FHA-C015](fha.md#fha-c015), [FHA-C016](fha.md#fha-c016), [FHA-C018](fha.md#fha-c018) | [FMEA-C028](fmea.md#fmea-c028), [FMEA-C065](fmea.md#fmea-c065) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C006](fta.md#fta-c006), [FTA-C008](fta.md#fta-c008), [FTA-C009](fta.md#fta-c009) |
@@ -71,7 +147,7 @@ Requirement disposition in each view:
 | [PX4-OWN](../../spec/requirements/integration/px4/ownership.md) | 927d7b1867a7913f814e65f75f75104db7ce674aa222a2e9a97ac42f293a82cd | [FHA-C015](fha.md#fha-c015), [FHA-C018](fha.md#fha-c018) | [FMEA-C064](fmea.md#fmea-c064) | [FTA-C001](fta.md#fta-c001), [FTA-C009](fta.md#fta-c009) |
 | [PX4-OUT](../../spec/requirements/integration/px4/publication.md) | 7faae2658ab670d232c0eb8cd105511772847a5ba2f41de7de69847898889605 | [FHA-C001](fha.md#fha-c001), [FHA-C010](fha.md#fha-c010), [FHA-C011](fha.md#fha-c011), [FHA-C012](fha.md#fha-c012), [FHA-C013](fha.md#fha-c013) | [FMEA-C061](fmea.md#fmea-c061), [FMEA-C062](fmea.md#fmea-c062), [FMEA-C063](fmea.md#fmea-c063) | [FTA-C005](fta.md#fta-c005), [FTA-C006](fta.md#fta-c006), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008) |
 | [PX4-RT](../../spec/requirements/integration/px4/real-time.md) | 52da52043c39eba9a1f27f63082f74381039e470713ec95aeeeea9d88f1d3481 | [FHA-C001](fha.md#fha-c001), [FHA-C015](fha.md#fha-c015) | [FMEA-C065](fmea.md#fmea-c065) | [FTA-C005](fta.md#fta-c005), [FTA-C009](fta.md#fta-c009) |
-| [R-PX4-SENSOR-POSITIONS](../../spec/requirements/integration/px4/sensor-positions.md) | 2e0588570b9515a507e1cef9e54c88cf38f87e6d10c942bf228b07ee9415bb34 | [FHA-C007](fha.md#fha-c007), [FHA-C011](fha.md#fha-c011) | [FMEA-C021](fmea.md#fmea-c021) | [FTA-C003](fta.md#fta-c003), [FTA-C007](fta.md#fta-c007) |
+| [R-PX4-SENSOR-POSITIONS](../../spec/requirements/integration/px4/sensor-positions.md) | a924b7980542de5a4b1739615c12aa9eea4d13cd5ee081ce77ebb2407dd122c5 | [FHA-C007](fha.md#fha-c007), [FHA-C011](fha.md#fha-c011) | [FMEA-C021](fmea.md#fmea-c021) | [FTA-C003](fta.md#fta-c003), [FTA-C007](fta.md#fta-c007) |
 | [R-PX4-STATUS](../../spec/requirements/integration/px4/status.md) | 87543fb44c6f6bbdf869443c696867c8351c060c4099fc6e2ac73e418e3a5aa7 | [FHA-C011](fha.md#fha-c011), [FHA-C012](fha.md#fha-c012), [FHA-C013](fha.md#fha-c013), [FHA-C014](fha.md#fha-c014), [FHA-C016](fha.md#fha-c016) | [FMEA-C034](fmea.md#fmea-c034), [FMEA-C060](fmea.md#fmea-c060), [FMEA-C061](fmea.md#fmea-c061), [FMEA-C062](fmea.md#fmea-c062) | [FTA-C005](fta.md#fta-c005), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008), [FTA-C012](fta.md#fta-c012) |
 | [PX4-TIME](../../spec/requirements/integration/px4/timestamps.md) | 7c54494561539b2a579507f175ea338a2dd84daae4f32b3a330c321db839ccdc | [FHA-C001](fha.md#fha-c001), [FHA-C010](fha.md#fha-c010) | [FMEA-C023](fmea.md#fmea-c023), [FMEA-C063](fmea.md#fmea-c063) | [FTA-C005](fta.md#fta-c005), [FTA-C006](fta.md#fta-c006) |
 | [R-REPLAY-GEODESY](../../spec/requirements/integration/replay/geodesy.md) | 75249a2e6e58da87e93efe3c8e63bf9bc7441c4fce0fd3c90bfc6b1625003f8d | N/A: host replay/evidence contract; no direct in-flight function; retained in FTA-C010. | [FMEA-C071](fmea.md#fmea-c071) | [FTA-C010](fta.md#fta-c010) |
@@ -90,7 +166,7 @@ Requirement disposition in each view:
 | [F-GEO-ECEF](../../spec/requirements/math/geodesy/geodetic-ecef.md) | 4a4a0c079ea706bf554804458adbaac4dd85146ba0036370b8b0998c7f9ef0bb | [FHA-C021](fha.md#fha-c021) | [FMEA-C016](fmea.md#fmea-c016) | [FTA-C003](fta.md#fta-c003) |
 | [F-GEO-NED](../../spec/requirements/math/geodesy/local-ned.md) | 2279c215303e3d2610d9f26006a475c4b71054df69500d2116746be0145f94bc | [FHA-C006](fha.md#fha-c006), [FHA-C007](fha.md#fha-c007), [FHA-C012](fha.md#fha-c012) | [FMEA-C017](fmea.md#fmea-c017) | [FTA-C003](fta.md#fta-c003), [FTA-C008](fta.md#fta-c008) |
 | [F-LINALG](../../spec/requirements/math/linalg/operations.md) | 5542076e11a7b96df11693fc8c7b87fc97cdc269fe977251e3b06d9f16912f20 | [FHA-C002](fha.md#fha-c002), [FHA-C012](fha.md#fha-c012) | [FMEA-C002](fmea.md#fmea-c002) | [FTA-C001](fta.md#fta-c001), [FTA-C008](fta.md#fta-c008) |
-| [F-SOLVE](../../spec/requirements/math/linalg/spd-solve.md) | d7edaab688d4317e6edaa0c22b48ade55950e9589403cb84c957b98127c91df0 | [FHA-C001](fha.md#fha-c001), [FHA-C012](fha.md#fha-c012) | [FMEA-C006](fmea.md#fmea-c006) | [FTA-C005](fta.md#fta-c005), [FTA-C008](fta.md#fta-c008) |
+| [F-SOLVE](../../spec/requirements/math/linalg/spd-solve.md) | bad07e4a31404f8948d62d0c61df4db009c6e24e4aee7548be31b7233eb97b86 | [FHA-C001](fha.md#fha-c001), [FHA-C002](fha.md#fha-c002), [FHA-C006](fha.md#fha-c006), [FHA-C012](fha.md#fha-c012) | [FMEA-C006](fmea.md#fmea-c006) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C008](fta.md#fta-c008) |
 | [Q-ROT-COMPOSE](../../spec/requirements/math/quaternion/composition.md) | 2c75fc1f5d3a1f8c3d562411fd2326b4c365f3496179ee5ed685062aead476c1 | [FHA-C002](fha.md#fha-c002), [FHA-C011](fha.md#fha-c011) | [FMEA-C004](fmea.md#fmea-c004) | [FTA-C001](fta.md#fta-c001), [FTA-C007](fta.md#fta-c007) |
 | [Q-IDENTITY](../../spec/requirements/math/quaternion/identity.md) | fa4ab054a51d26910bf23155542463b3026a108d2cafd24239733c56e33198fe | [FHA-C002](fha.md#fha-c002), [FHA-C011](fha.md#fha-c011) | [FMEA-C004](fmea.md#fmea-c004) | [FTA-C001](fta.md#fta-c001), [FTA-C007](fta.md#fta-c007) |
 | [Q-INVERSE](../../spec/requirements/math/quaternion/inverse.md) | 5804c628cc8bf978db6497befc95d08337043905b48dffe9635fd1530ee6c743 | [FHA-C002](fha.md#fha-c002), [FHA-C011](fha.md#fha-c011) | [FMEA-C004](fmea.md#fmea-c004) | [FTA-C001](fta.md#fta-c001), [FTA-C007](fta.md#fta-c007) |
@@ -99,15 +175,15 @@ Requirement disposition in each view:
 | [Q-ROTATE](../../spec/requirements/math/quaternion/rotation-action.md) | a0425e4467ce8fef6c949af9e68edae5b901e9af48ba4874806feb10ad119986 | [FHA-C002](fha.md#fha-c002), [FHA-C011](fha.md#fha-c011) | [FMEA-C004](fmea.md#fmea-c004) | [FTA-C001](fta.md#fta-c001), [FTA-C007](fta.md#fta-c007) |
 | [Q-ROT-MATRIX](../../spec/requirements/math/quaternion/rotation-matrix.md) | 67396440e51d4337cff516794d408085907f6c214c4856fdd4bfb36dd2855ba6 | [FHA-C002](fha.md#fha-c002), [FHA-C011](fha.md#fha-c011) | [FMEA-C004](fmea.md#fmea-c004) | [FTA-C001](fta.md#fta-c001), [FTA-C007](fta.md#fta-c007) |
 | [Q-SIGN](../../spec/requirements/math/quaternion/sign-equivalence.md) | d6bd8498a71c21ca5581a49a61b65f8f7c2f32bcb913209a0d47ccd94966ecd7 | [FHA-C002](fha.md#fha-c002), [FHA-C011](fha.md#fha-c011) | [FMEA-C004](fmea.md#fmea-c004) | [FTA-C001](fta.md#fta-c001), [FTA-C007](fta.md#fta-c007) |
-| [F-SCALAR](../../spec/requirements/math/scalar/operations.md) | b7f470989cc4cca1d7f5d205746e0d731c73f3ffdd53842ea21c49a4ad760ccb | [FHA-C002](fha.md#fha-c002), [FHA-C012](fha.md#fha-c012) | [FMEA-C003](fmea.md#fmea-c003) | [FTA-C001](fta.md#fta-c001), [FTA-C008](fta.md#fta-c008) |
+| [F-SCALAR](../../spec/requirements/math/scalar/operations.md) | bf244cdcbbcc3f4cfe51de6bfec6b42a108703b9edb3f1c67044172cb6114b52 | [FHA-C002](fha.md#fha-c002), [FHA-C012](fha.md#fha-c012) | [FMEA-C003](fmea.md#fmea-c003) | [FTA-C001](fta.md#fta-c001), [FTA-C008](fta.md#fta-c008) |
 | [SO3-EXP](../../spec/requirements/math/so3/exp.md) | e6a43577396d60a2971539cb57ecb92ae2787bdbb3b496e9ee1650499e8be3d4 | [FHA-C002](fha.md#fha-c002) | [FMEA-C005](fmea.md#fmea-c005) | [FTA-C001](fta.md#fta-c001) |
 | [SO3-HAT](../../spec/requirements/math/so3/hat.md) | 2ded99000a65890bafb7024840b3da074563cbdfd73efc5837d2b7df11526b22 | [FHA-C002](fha.md#fha-c002) | [FMEA-C005](fmea.md#fmea-c005) | [FTA-C001](fta.md#fta-c001) |
 | [SO3-LOG](../../spec/requirements/math/so3/log.md) | 63c67613a201110df89340a6e93b20950e270a7814065890fa59c7eae7961644 | [FHA-C002](fha.md#fha-c002) | [FMEA-C005](fmea.md#fmea-c005) | [FTA-C001](fta.md#fta-c001) |
 | [F-JR](../../spec/requirements/math/so3/right-jacobian.md) | 022c5a3216bf58216666d5f0b7e021a7b731fb7aa6dd1109513aeab23fe68641 | [FHA-C002](fha.md#fha-c002), [FHA-C012](fha.md#fha-c012) | [FMEA-C012](fmea.md#fmea-c012) | [FTA-C001](fta.md#fta-c001), [FTA-C008](fta.md#fta-c008) |
 | [SO3-SMALL-ANGLE](../../spec/requirements/math/so3/small-angle.md) | 3bfff9e01bcf3d77125195156a9b62eeb3d9872c1f08e687825cc38c7b81ed9e | [FHA-C002](fha.md#fha-c002) | [FMEA-C005](fmea.md#fmea-c005) | [FTA-C001](fta.md#fta-c001) |
-| [R-BARO-GROUND-EFFECT](../../spec/requirements/runtime/barometer-ground-effect.md) | 3c5d90cc1c884fc22596909625ba0524b0d9fbe2e8fec41cff0c9c48c6bb1f6d | [FHA-C008](fha.md#fha-c008), [FHA-C019](fha.md#fha-c019) | [FMEA-C054](fmea.md#fmea-c054) | [FTA-C004](fta.md#fta-c004), [FTA-C005](fta.md#fta-c005) |
-| [R-BAROMETRIC-ALTITUDE](../../spec/requirements/runtime/barometric-altitude.md) | 4d7f4daf306c4999d50189f9ae1e8879da4374e2abaeb6f73ea7775635395730 | [FHA-C008](fha.md#fha-c008) | [FMEA-C050](fmea.md#fmea-c050) | [FTA-C004](fta.md#fta-c004) |
-| [R-INS-DIAGNOSTICS](../../spec/requirements/runtime/diagnostics.md) | 6008c46e5246dd4cdd720f8e6a7826609405842bfec8d0b60f28767fd8f7a9a4 | [FHA-C013](fha.md#fha-c013), [FHA-C016](fha.md#fha-c016) | [FMEA-C060](fmea.md#fmea-c060) | [FTA-C008](fta.md#fta-c008), [FTA-C012](fta.md#fta-c012) |
+| [R-BARO-GROUND-EFFECT](../../spec/requirements/runtime/barometer-ground-effect.md) | 3c5d90cc1c884fc22596909625ba0524b0d9fbe2e8fec41cff0c9c48c6bb1f6d | [FHA-C008](fha.md#fha-c008), [FHA-C012](fha.md#fha-c012), [FHA-C019](fha.md#fha-c019) | [FMEA-C054](fmea.md#fmea-c054) | [FTA-C004](fta.md#fta-c004), [FTA-C005](fta.md#fta-c005), [FTA-C008](fta.md#fta-c008) |
+| [R-BAROMETRIC-ALTITUDE](../../spec/requirements/runtime/barometric-altitude.md) | 259053f92058fa17007d3418e7f9bc13a28becbe8ec2b1b41ac69bf37e691db6 | [FHA-C008](fha.md#fha-c008) | [FMEA-C050](fmea.md#fmea-c050) | [FTA-C004](fta.md#fta-c004) |
+| [R-INS-DIAGNOSTICS](../../spec/requirements/runtime/diagnostics.md) | 6008c46e5246dd4cdd720f8e6a7826609405842bfec8d0b60f28767fd8f7a9a4 | [FHA-C013](fha.md#fha-c013), [FHA-C016](fha.md#fha-c016) | [FMEA-C060](fmea.md#fmea-c060) | [FTA-C005](fta.md#fta-c005), [FTA-C008](fta.md#fta-c008), [FTA-C012](fta.md#fta-c012) |
 | [R-FRAME-OBSERVATIONS](../../spec/requirements/runtime/frame-observations.md) | b9f0591118b393c66f60590a8c61e0c169a3e67720e6f7ca3f1a722452d3ef01 | [FHA-C006](fha.md#fha-c006), [FHA-C007](fha.md#fha-c007), [FHA-C008](fha.md#fha-c008), [FHA-C012](fha.md#fha-c012) | [FMEA-C017](fmea.md#fmea-c017), [FMEA-C050](fmea.md#fmea-c050) | [FTA-C003](fta.md#fta-c003), [FTA-C004](fta.md#fta-c004), [FTA-C008](fta.md#fta-c008) |
 | [R-GNSS-CONTROL](../../spec/requirements/runtime/gnss/control.md) | 869fa9fd10cd6587d15d155c4fd33724a24a185eaace9a78fc0ed238f5467f52 | [FHA-C005](fha.md#fha-c005), [FHA-C006](fha.md#fha-c006), [FHA-C011](fha.md#fha-c011), [FHA-C016](fha.md#fha-c016), [FHA-C021](fha.md#fha-c021) | [FMEA-C020](fmea.md#fmea-c020), [FMEA-C045](fmea.md#fmea-c045), [FMEA-C046](fmea.md#fmea-c046), [FMEA-C047](fmea.md#fmea-c047) | [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008) |
 | [R-GNSS-FUSION](../../spec/requirements/runtime/gnss/lifecycle.md) | fec3045e98fa45559343af1f302f321df59402c1ad191ad19027c14c270db62b | [FHA-C005](fha.md#fha-c005), [FHA-C011](fha.md#fha-c011), [FHA-C012](fha.md#fha-c012), [FHA-C016](fha.md#fha-c016) | [FMEA-C046](fmea.md#fmea-c046), [FMEA-C048](fmea.md#fmea-c048) | [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008) |
@@ -118,8 +194,8 @@ Requirement disposition in each view:
 | [R-ACCELEROMETER-FUSION](../../spec/requirements/runtime/gravity/fusion.md) | 647d00dcf7cfb1b3c2256c835ccc83bf54a16c65d34dd22140cfc0ef9ae922b7 | [FHA-C002](fha.md#fha-c002), [FHA-C012](fha.md#fha-c012) | [FMEA-C042](fmea.md#fmea-c042) | [FTA-C001](fta.md#fta-c001), [FTA-C008](fta.md#fta-c008) |
 | [R-ACCELEROMETER-MAGNITUDE](../../spec/requirements/runtime/gravity/magnitude.md) | 3d78c5308e094b87f5662874ae620fead47ee299a49a9116872288c780484e1a | [FHA-C002](fha.md#fha-c002), [FHA-C014](fha.md#fha-c014) | [FMEA-C043](fmea.md#fmea-c043) | [FTA-C001](fta.md#fta-c001), [FTA-C005](fta.md#fta-c005) |
 | [R-ACCELEROMETER-SAMPLING](../../spec/requirements/runtime/gravity/sampling.md) | fcbdbb1aa3e7c595a3d6ba5c431975ee3f12cfdc60b62a454985234a1a85160a | [FHA-C002](fha.md#fha-c002), [FHA-C014](fha.md#fha-c014) | [FMEA-C043](fmea.md#fmea-c043) | [FTA-C001](fta.md#fta-c001), [FTA-C005](fta.md#fta-c005) |
-| [R-HEIGHT-AIDING](../../spec/requirements/runtime/height-aiding.md) | 9793ab5996e5bc06cdf911bc8af8c707606cae279aedf1b206a0817622546e40 | [FHA-C008](fha.md#fha-c008), [FHA-C011](fha.md#fha-c011), [FHA-C012](fha.md#fha-c012), [FHA-C019](fha.md#fha-c019), [FHA-C021](fha.md#fha-c021) | [FMEA-C051](fmea.md#fmea-c051), [FMEA-C052](fmea.md#fmea-c052), [FMEA-C053](fmea.md#fmea-c053) | [FTA-C003](fta.md#fta-c003), [FTA-C004](fta.md#fta-c004), [FTA-C005](fta.md#fta-c005), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008) |
-| [R-HEIGHT-DATUM](../../spec/requirements/runtime/height-datum.md) | 9dbea7c7510a45cbfb82f143a4fd429f6404336b9631c9612a941ac9e840613f | [FHA-C006](fha.md#fha-c006), [FHA-C008](fha.md#fha-c008), [FHA-C016](fha.md#fha-c016), [FHA-C021](fha.md#fha-c021) | [FMEA-C047](fmea.md#fmea-c047), [FMEA-C051](fmea.md#fmea-c051) | [FTA-C003](fta.md#fta-c003), [FTA-C004](fta.md#fta-c004), [FTA-C008](fta.md#fta-c008) |
+| [R-HEIGHT-AIDING](../../spec/requirements/runtime/height-aiding.md) | 72bd3832c9497e74fc54b27af837aab897ce27492e9bf5e8418b0450e468f20f | [FHA-C008](fha.md#fha-c008), [FHA-C011](fha.md#fha-c011), [FHA-C012](fha.md#fha-c012), [FHA-C019](fha.md#fha-c019), [FHA-C021](fha.md#fha-c021) | [FMEA-C051](fmea.md#fmea-c051), [FMEA-C052](fmea.md#fmea-c052), [FMEA-C053](fmea.md#fmea-c053) | [FTA-C003](fta.md#fta-c003), [FTA-C004](fta.md#fta-c004), [FTA-C005](fta.md#fta-c005), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008) |
+| [R-HEIGHT-DATUM](../../spec/requirements/runtime/height-datum.md) | 4b9470cdbec4006ed9126dc467a5d3eecde555c27e69f1b7c03747a5b98a1d94 | [FHA-C006](fha.md#fha-c006), [FHA-C008](fha.md#fha-c008), [FHA-C016](fha.md#fha-c016), [FHA-C021](fha.md#fha-c021) | [FMEA-C047](fmea.md#fmea-c047), [FMEA-C051](fmea.md#fmea-c051) | [FTA-C003](fta.md#fta-c003), [FTA-C004](fta.md#fta-c004), [FTA-C008](fta.md#fta-c008) |
 | [R-IMU-HISTORY](../../spec/requirements/runtime/history/imu-history.md) | 54e967d16941260413c34f73df5a35e23eaa8ffb636cd2cc0f96187d0fdea267 | [FHA-C002](fha.md#fha-c002), [FHA-C010](fha.md#fha-c010) | [FMEA-C025](fmea.md#fmea-c025) | [FTA-C001](fta.md#fta-c001), [FTA-C006](fta.md#fta-c006) |
 | [R-OBSERVATION-HISTORY](../../spec/requirements/runtime/history/observation-history.md) | f83f2227ef58a5ed49ad23b52425ddfc9db49fa64769fe42e2a83c3f88b31180 | [FHA-C010](fha.md#fha-c010), [FHA-C013](fha.md#fha-c013) | [FMEA-C023](fmea.md#fmea-c023), [FMEA-C026](fmea.md#fmea-c026) | [FTA-C006](fta.md#fta-c006), [FTA-C012](fta.md#fta-c012) |
 | [R-IMU-ACCUMULATION](../../spec/requirements/runtime/imu/accumulation.md) | 9ede0b10a4b9a5af866a99963a333974541eb085a0a8a2c2eab05def2099754d | [FHA-C002](fha.md#fha-c002), [FHA-C010](fha.md#fha-c010), [FHA-C012](fha.md#fha-c012) | [FMEA-C010](fmea.md#fmea-c010), [FMEA-C027](fmea.md#fmea-c027), [FMEA-C067](fmea.md#fmea-c067) | [FTA-C001](fta.md#fta-c001), [FTA-C006](fta.md#fta-c006), [FTA-C008](fta.md#fta-c008) |
@@ -137,7 +213,7 @@ Requirement disposition in each view:
 | [R-INS-INITIAL-ATTITUDE](../../spec/requirements/runtime/ins-initial-attitude.md) | 54a13b30912b3528f45d310971f2e00667c116a97c857895c9a06644b76f5fe9 | [FHA-C013](fha.md#fha-c013), [FHA-C021](fha.md#fha-c021) | [FMEA-C033](fmea.md#fmea-c033) | [FTA-C003](fta.md#fta-c003), [FTA-C012](fta.md#fta-c012) |
 | [R-INS-INITIAL-NAVIGATION](../../spec/requirements/runtime/ins-initial-navigation.md) | 5d685750f4587b50ed1bf6d2c67d3add6ce8c99554ef2c137409c44fe03cf4e7 | N/A: KITTI-only host prior; deployment leakage is an assurance question in FTA-C010. | [FMEA-C071](fmea.md#fmea-c071) | [FTA-C010](fta.md#fta-c010) |
 | [R-INS-INITIALIZATION](../../spec/requirements/runtime/ins-initialization.md) | 7c6a9ebceb419b2305740776d45f3ba4022cf1b3aec6c6bc9eae945a22f01fb8 | [FHA-C014](fha.md#fha-c014), [FHA-C017](fha.md#fha-c017) | [FMEA-C031](fmea.md#fmea-c031) | [FTA-C005](fta.md#fta-c005), [FTA-C012](fta.md#fta-c012) |
-| [R-INS-SESSION](../../spec/requirements/runtime/ins-session.md) | ac27cc67eab254479109262c69083de070dc6ff8d6f184281664648de032e464 | [FHA-C001](fha.md#fha-c001), [FHA-C011](fha.md#fha-c011), [FHA-C016](fha.md#fha-c016), [FHA-C018](fha.md#fha-c018) | [FMEA-C018](fmea.md#fmea-c018), [FMEA-C028](fmea.md#fmea-c028), [FMEA-C036](fmea.md#fmea-c036) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C006](fta.md#fta-c006), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008) |
+| [R-INS-SESSION](../../spec/requirements/runtime/ins-session.md) | 69ec6d63e5431731de626035a079aa518ca2d8e5adc99aea1a9e14571b117bcb | [FHA-C001](fha.md#fha-c001), [FHA-C011](fha.md#fha-c011), [FHA-C016](fha.md#fha-c016), [FHA-C018](fha.md#fha-c018) | [FMEA-C018](fmea.md#fmea-c018), [FMEA-C028](fmea.md#fmea-c028), [FMEA-C036](fmea.md#fmea-c036) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C006](fta.md#fta-c006), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008) |
 | [R-INS-STARTUP](../../spec/requirements/runtime/ins-startup.md) | e7f416f3abe7918e5c8f83045d40fe1f40e0be11afc61d4ed04263fd91454c3b | [FHA-C002](fha.md#fha-c002), [FHA-C013](fha.md#fha-c013), [FHA-C014](fha.md#fha-c014), [FHA-C017](fha.md#fha-c017) | [FMEA-C031](fmea.md#fmea-c031), [FMEA-C032](fmea.md#fmea-c032) | [FTA-C001](fta.md#fta-c001), [FTA-C005](fta.md#fta-c005), [FTA-C012](fta.md#fta-c012) |
 | [R-MAGNETIC-FIELD](../../spec/requirements/runtime/magnetic/field.md) | 05c165909408954c7ab23ebe38a672f1a0b908d4990ddb227798cf7a62d614c8 | [FHA-C004](fha.md#fha-c004), [FHA-C016](fha.md#fha-c016) | [FMEA-C056](fmea.md#fmea-c056) | [FTA-C002](fta.md#fta-c002), [FTA-C008](fta.md#fta-c008) |
 | [R-MAGNETOMETER-FUSION](../../spec/requirements/runtime/magnetic/fusion.md) | 23d08311904f2963c0a7a4230bc663af718de753f7dc67c5005c4541fbb78b56 | [FHA-C002](fha.md#fha-c002), [FHA-C004](fha.md#fha-c004) | [FMEA-C055](fmea.md#fmea-c055) | [FTA-C001](fta.md#fta-c001), [FTA-C002](fta.md#fta-c002) |
@@ -149,10 +225,10 @@ Requirement disposition in each view:
 | [R-MAGNETOMETER-FILTER](../../spec/requirements/runtime/magnetic/reset-filter.md) | 4f3cb3bb9384d70effc5f23ee51c7d1ed89b99c48bd991dd4fa2f6f92eb4b0c7 | [FHA-C003](fha.md#fha-c003), [FHA-C004](fha.md#fha-c004) | [FMEA-C058](fmea.md#fmea-c058) | [FTA-C002](fta.md#fta-c002), [FTA-C005](fta.md#fta-c005) |
 | [R-MEASUREMENT-FUSION](../../spec/requirements/runtime/measurement-fusion.md) | 514699d75af8a0970bcbb7283e05f7dc6a7fa1e4f7551855ca6cc1e4515017df | [FHA-C005](fha.md#fha-c005), [FHA-C006](fha.md#fha-c006), [FHA-C016](fha.md#fha-c016) | [FMEA-C014](fmea.md#fmea-c014) | [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C008](fta.md#fta-c008) |
 | [R-NAV-CONFIG](../../spec/requirements/runtime/navigation-configuration.md) | d5567fdaaa0b93e15b97dbf7d3a191349bc5ae2d3aee1b9d2910c022a2cd5359 | [FHA-C002](fha.md#fha-c002), [FHA-C006](fha.md#fha-c006), [FHA-C012](fha.md#fha-c012), [FHA-C013](fha.md#fha-c013), [FHA-C016](fha.md#fha-c016), [FHA-C017](fha.md#fha-c017) | [FMEA-C047](fmea.md#fmea-c047), [FMEA-C066](fmea.md#fmea-c066), [FMEA-C067](fmea.md#fmea-c067) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C008](fta.md#fta-c008), [FTA-C010](fta.md#fta-c010), [FTA-C012](fta.md#fta-c012) |
-| [R-NAV-OUTPUT](../../spec/requirements/runtime/navigation-output.md) | 53add57c2ea41bff33efd724093a0c50286ccd8b0330dd20038f4180a1d7ddb2 | [FHA-C001](fha.md#fha-c001), [FHA-C002](fha.md#fha-c002), [FHA-C007](fha.md#fha-c007), [FHA-C010](fha.md#fha-c010), [FHA-C011](fha.md#fha-c011), [FHA-C012](fha.md#fha-c012), [FHA-C013](fha.md#fha-c013), [FHA-C014](fha.md#fha-c014), [FHA-C021](fha.md#fha-c021) | [FMEA-C021](fmea.md#fmea-c021), [FMEA-C022](fmea.md#fmea-c022), [FMEA-C029](fmea.md#fmea-c029), [FMEA-C034](fmea.md#fmea-c034), [FMEA-C061](fmea.md#fmea-c061), [FMEA-C062](fmea.md#fmea-c062), [FMEA-C063](fmea.md#fmea-c063) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C006](fta.md#fta-c006), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008), [FTA-C012](fta.md#fta-c012) |
+| [R-NAV-OUTPUT](../../spec/requirements/runtime/navigation-output.md) | 22402dc791bbc3265862eb3df667d786e3f418e79b37381ef6a6a3348e75dd91 | [FHA-C001](fha.md#fha-c001), [FHA-C002](fha.md#fha-c002), [FHA-C007](fha.md#fha-c007), [FHA-C010](fha.md#fha-c010), [FHA-C011](fha.md#fha-c011), [FHA-C012](fha.md#fha-c012), [FHA-C013](fha.md#fha-c013), [FHA-C014](fha.md#fha-c014), [FHA-C021](fha.md#fha-c021) | [FMEA-C021](fmea.md#fmea-c021), [FMEA-C022](fmea.md#fmea-c022), [FMEA-C029](fmea.md#fmea-c029), [FMEA-C034](fmea.md#fmea-c034), [FMEA-C061](fmea.md#fmea-c061), [FMEA-C062](fmea.md#fmea-c062), [FMEA-C063](fmea.md#fmea-c063) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C006](fta.md#fta-c006), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008), [FTA-C012](fta.md#fta-c012) |
 | [R-NAV-PRECISION](../../spec/requirements/runtime/navigation-precision.md) | 4b0f26e405f9b553a5d21c82784a7ab5feeb6fed247381df831b6022459a30b3 | [FHA-C006](fha.md#fha-c006), [FHA-C007](fha.md#fha-c007), [FHA-C012](fha.md#fha-c012), [FHA-C013](fha.md#fha-c013), [FHA-C017](fha.md#fha-c017) | [FMEA-C015](fmea.md#fmea-c015), [FMEA-C017](fmea.md#fmea-c017), [FMEA-C066](fmea.md#fmea-c066) | [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C008](fta.md#fta-c008), [FTA-C010](fta.md#fta-c010), [FTA-C012](fta.md#fta-c012) |
 | [R-NAV-RATE](../../spec/requirements/runtime/navigation-rate.md) | 079a088b3648bd1b8a492c5f2c6685a0e46103a5a173200670dba9624ec015b4 | [FHA-C001](fha.md#fha-c001), [FHA-C002](fha.md#fha-c002), [FHA-C012](fha.md#fha-c012), [FHA-C015](fha.md#fha-c015) | [FMEA-C065](fmea.md#fmea-c065), [FMEA-C067](fmea.md#fmea-c067) | [FTA-C001](fta.md#fta-c001), [FTA-C005](fta.md#fta-c005), [FTA-C008](fta.md#fta-c008), [FTA-C009](fta.md#fta-c009) |
-| [R-ORIGIN-REBASE](../../spec/requirements/runtime/origin-rebasing.md) | f107c25e09b8647e37393596046c4f90eeaa947a1989e46b5eab04540cc2ad33 | [FHA-C006](fha.md#fha-c006), [FHA-C008](fha.md#fha-c008), [FHA-C011](fha.md#fha-c011) | [FMEA-C018](fmea.md#fmea-c018), [FMEA-C019](fmea.md#fmea-c019), [FMEA-C030](fmea.md#fmea-c030) | [FTA-C003](fta.md#fta-c003), [FTA-C004](fta.md#fta-c004), [FTA-C007](fta.md#fta-c007) |
+| [R-ORIGIN-REBASE](../../spec/requirements/runtime/origin-rebasing.md) | 5460c561f26317f026c49d49d031297534d4b4110010f3464b33517d664d11f3 | [FHA-C006](fha.md#fha-c006), [FHA-C008](fha.md#fha-c008), [FHA-C011](fha.md#fha-c011) | [FMEA-C018](fmea.md#fmea-c018), [FMEA-C019](fmea.md#fmea-c019), [FMEA-C030](fmea.md#fmea-c030) | [FTA-C003](fta.md#fta-c003), [FTA-C004](fta.md#fta-c004), [FTA-C007](fta.md#fta-c007) |
 | [R-OUTPUT-PREDICTOR](../../spec/requirements/runtime/output-predictor.md) | 2f5c4d7a36fd7ffe059f4a0cae67354b89ee73505cf95aa2c52bbe93ce22b3de | [FHA-C002](fha.md#fha-c002), [FHA-C010](fha.md#fha-c010), [FHA-C011](fha.md#fha-c011) | [FMEA-C027](fmea.md#fmea-c027), [FMEA-C029](fmea.md#fmea-c029), [FMEA-C030](fmea.md#fmea-c030), [FMEA-C038](fmea.md#fmea-c038) | [FTA-C001](fta.md#fta-c001), [FTA-C006](fta.md#fta-c006), [FTA-C007](fta.md#fta-c007) |
 | [R-RING-BUFFER](../../spec/requirements/runtime/ring-buffer.md) | 0f85e96fd22c4f8f964b8bae35bbfcbb247376439799b51d10559417fbf456a0 | [FHA-C001](fha.md#fha-c001), [FHA-C010](fha.md#fha-c010) | [FMEA-C024](fmea.md#fmea-c024) | [FTA-C005](fta.md#fta-c005), [FTA-C006](fta.md#fta-c006) |
 | [R-SENSOR-INPUT](../../spec/requirements/runtime/sensor-input.md) | db42a7a55a2e6973ab82a5a2facbc3361bf70a09ada646b18443a5577371e05b | [FHA-C002](fha.md#fha-c002), [FHA-C007](fha.md#fha-c007), [FHA-C010](fha.md#fha-c010), [FHA-C012](fha.md#fha-c012), [FHA-C013](fha.md#fha-c013) | [FMEA-C023](fmea.md#fmea-c023), [FMEA-C026](fmea.md#fmea-c026), [FMEA-C037](fmea.md#fmea-c037), [FMEA-C044](fmea.md#fmea-c044) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C006](fta.md#fta-c006), [FTA-C008](fta.md#fta-c008), [FTA-C012](fta.md#fta-c012) |
@@ -163,6 +239,6 @@ Requirement disposition in each view:
 | [SW-GRAVITY](../../spec/requirements/software/gravity-aiding.md) | 6509ffabf30f41a04182e91453fd93da3e4affadce1d6a2c3b4c406f8bb02d9e | [FHA-C002](fha.md#fha-c002), [FHA-C012](fha.md#fha-c012) | [FMEA-C042](fmea.md#fmea-c042) | [FTA-C001](fta.md#fta-c001), [FTA-C008](fta.md#fta-c008) |
 | [SW-IMU](../../spec/requirements/software/imu-protection.md) | 005c6f7d58a973faff0a569b8256dfd9bb253705240be10e32281caced358dc4 | [FHA-C002](fha.md#fha-c002), [FHA-C012](fha.md#fha-c012) | [FMEA-C039](fmea.md#fmea-c039) | [FTA-C001](fta.md#fta-c001), [FTA-C008](fta.md#fta-c008) |
 | [SW-MAGNETIC](../../spec/requirements/software/magnetic-aiding.md) | e7b4a24a727db53b1335cd4d40946782c7fdad9d92928773309ba410e3685b16 | [FHA-C003](fha.md#fha-c003), [FHA-C004](fha.md#fha-c004), [FHA-C016](fha.md#fha-c016) | [FMEA-C056](fmea.md#fmea-c056), [FMEA-C058](fmea.md#fmea-c058) | [FTA-C002](fta.md#fta-c002), [FTA-C005](fta.md#fta-c005), [FTA-C008](fta.md#fta-c008) |
-| [SW-NAV](../../spec/requirements/software/navigation-runtime.md) | b02ae897fd4ba88b6540884dd358f7babe2c15038e32c506d93676d1c94aa4cb | [FHA-C014](fha.md#fha-c014), [FHA-C016](fha.md#fha-c016), [FHA-C017](fha.md#fha-c017), [FHA-C018](fha.md#fha-c018) | [FMEA-C028](fmea.md#fmea-c028), [FMEA-C031](fmea.md#fmea-c031) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C006](fta.md#fta-c006), [FTA-C008](fta.md#fta-c008), [FTA-C012](fta.md#fta-c012) |
+| [SW-NAV](../../spec/requirements/software/navigation-runtime.md) | 15cee4ced86649499345d8a1f0b11074b1c448a5b7877a578beaec295dda6b9e | [FHA-C014](fha.md#fha-c014), [FHA-C016](fha.md#fha-c016), [FHA-C017](fha.md#fha-c017), [FHA-C018](fha.md#fha-c018) | [FMEA-C028](fmea.md#fmea-c028), [FMEA-C031](fmea.md#fmea-c031) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C006](fta.md#fta-c006), [FTA-C008](fta.md#fta-c008), [FTA-C012](fta.md#fta-c012) |
 | [SW-PX4](../../spec/requirements/software/px4-estimation.md) | b3aa636b335b62836c5d0d1a3804524c7d56f56f9db4aec026acc7dd4134948a | [FHA-C015](fha.md#fha-c015), [FHA-C016](fha.md#fha-c016), [FHA-C018](fha.md#fha-c018) | [FMEA-C028](fmea.md#fmea-c028), [FMEA-C064](fmea.md#fmea-c064), [FMEA-C072](fmea.md#fmea-c072) | [FTA-C001](fta.md#fta-c001), [FTA-C003](fta.md#fta-c003), [FTA-C006](fta.md#fta-c006), [FTA-C008](fta.md#fta-c008), [FTA-C009](fta.md#fta-c009), [FTA-C010](fta.md#fta-c010) |
 | [SW-REPLAY](../../spec/requirements/software/replay-aiding.md) | c3eec65c297dfd2ad4c6cd4d8ae5297a4b1c5473eb0a517c76411a7c6e829ad9 | N/A: host replay/evidence contract; no direct in-flight function; retained in FTA-C010. | [FMEA-C068](fmea.md#fmea-c068), [FMEA-C072](fmea.md#fmea-c072) | [FTA-C010](fta.md#fta-c010) |

@@ -20,12 +20,17 @@ FMEA families can be split during detailed analysis while preserving ID lineage.
 No isolated-discovery exposure record accompanies this baseline. Treat it as an
 existing informed input under the [input policy](../safety-input-policy.md), not
 as evidence of independently rediscovered scenarios.
+The [informed review record](baseline.md#informed-review-under-the-input-policy)
+records the subsequent examination of every candidate and FHA exclusion, the
+changed-input review and the retained limitations. All candidate IDs remain open.
 
 ## Scope and precautions
 
-- Read all **144 canonical requirement bodies**, their parent/Uses allocations
-  and the three architecture inputs listed below. Include shared math/core,
-  runtime, PX4 and host replay. Every requirement in this baseline is **Draft**.
+- The original enumeration read all **144 canonical requirement bodies**, their
+  parent/Uses allocations and the three architecture inputs recorded in the
+  baseline. Scope includes shared math/core, runtime, PX4 and host replay. Every
+  requirement remains **Draft**. The informed review records its reread subset;
+  it does not claim a new reading of all bodies or independent discovery.
 - Start from requirements, then examine boundary assumptions and interactions.
   Consider startup, operation, degraded operation, source change, recovery,
   reset/rebase and shutdown where applicable. A hypothetical failure is not a
@@ -68,7 +73,7 @@ constraints contribute to named effects rather than becoming separate aircraft
 hazards. Parent composition remains visible in FMEA-C028 and the relevant sensor
 families. Different method views intentionally link the same causal chain.
 FMEA records the direct requirement links once. FHA/FTA inherit the contributing
-requirements through their linked FMEA families; the ledger below records those
+requirements through their linked FMEA families; the baseline ledger records those
 dispositions. This avoids duplicating long requirement lists in every view and
 does not assert independent or sufficient causation. Follow a FMEA link to reach
 its requirements and both other analysis views.
@@ -76,7 +81,7 @@ its requirements and both other analysis views.
 The interaction pass includes clock/history/source identity, shared P/model/oracle,
 GNSS-datum-WMM dependencies, gravity/prediction reuse, regularization/recovery,
 multi-owner resets, configuration/rate and resource contention. No candidate IDs
-have been retired in this first edition. Old illustrative H-/SC-/U- proposals and
+have been retired. Old illustrative H-/SC-/U- proposals and
 provisional severity labels in other analysis drafts are not adopted here.
 
 ## Open inputs and follow-up
