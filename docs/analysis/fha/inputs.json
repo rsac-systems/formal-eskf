@@ -1,0 +1,1115 @@
+{
+  "baseline_commit": "7fb7ad851922c7ce89cfe6b8ddc0b13b56894926",
+  "assessment_date": "2026-11-30",
+  "pass": {
+    "kind": "informed functional assessment and reconciliation",
+    "independence": "No context or access isolation; analysis and self-review by the same agent.",
+    "prior_exposure": "Development history, original FHA/FMEA/FTA inventories, detailed FMEA and previous verification discussions. The pending R-INS-SESSION/SW-NAV extensions remain excluded from the bound requirements; their prior exposure is retained in the scenario baseline.",
+    "new_evidence_credit": "None. No native test, Lean, ESBMC or consumer execution is credited."
+  },
+  "scope": "Selected functional contract sections were reread. The 144-requirement scenario ledger is inherited accounting, not 144 new body reviews. File hashes identify inputs, not full-file reading.",
+  "effect_snapshot": {
+    "path": "output/fha-analysis/effect-hypotheses.json",
+    "sha256": "2d9602ac6ec23cd4d0211442471eaa7e3fd4c0d60674a6070341b0e26e2d6847",
+    "scope": "34 effect/context/response hypotheses before the newly selected detailed FMEA reconciliation; initial FMEA link suggestions were already present. Later changes refine contributor selection, not independence.",
+    "retention": "Local ignored working snapshot; not release verification evidence."
+  },
+  "functional_inputs": [
+    {
+      "path": "docs/spec/requirements/software/core-estimation.md",
+      "sha256": "bf590dfa6fb3893cc900d35960a32b37d7d19685b6f8a026c5bad514349e96b4",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "Decomposition"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/software/navigation-runtime.md",
+      "sha256": "15cee4ced86649499345d8a1f0b11074b1c448a5b7877a578beaec295dda6b9e",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "Precision target applicability",
+        "Decomposition"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/software/px4-estimation.md",
+      "sha256": "b3aa636b335b62836c5d0d1a3804524c7d56f56f9db4aec026acc7dd4134948a",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "Decomposition"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/software/gravity-aiding.md",
+      "sha256": "6509ffabf30f41a04182e91453fd93da3e4affadce1d6a2c3b4c406f8bb02d9e",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "Decomposition"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/software/magnetic-aiding.md",
+      "sha256": "e7b4a24a727db53b1335cd4d40946782c7fdad9d92928773309ba410e3685b16",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "Decomposition"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/software/gnss-aiding.md",
+      "sha256": "100ff742d8f32b9545e23f3fe1bc3ebc4c2a79cfa59bc80a981cf0822886eb09",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "Decomposition"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/software/imu-protection.md",
+      "sha256": "005c6f7d58a973faff0a569b8256dfd9bb253705240be10e32281caced358dc4",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "Decomposition"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/software/replay-aiding.md",
+      "sha256": "c3eec65c297dfd2ad4c6cd4d8ae5297a4b1c5473eb0a517c76411a7c6e829ad9",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "Decomposition"
+      ]
+    },
+    {
+      "path": "docs/spec/architecture/overview.md",
+      "sha256": "c06d75cc346549747a7a5bfbc2f909533ab6e7f026e53feca08a692e2aa5b300",
+      "regions": [
+        "preamble",
+        "Architecture",
+        "Current implementation and ownership",
+        "Software proof obligations",
+        "Review and development gates"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/ins-capabilities.md",
+      "sha256": "518fb93224aebc42c7dff8aec05ec2ab3d3f525d5742cab8c7a90c525643c760",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "Open decisions"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/ins-startup.md",
+      "sha256": "e7f416f3abe7918e5c8f83045d40fe1f40e0be11afc61d4ed04263fd91454c3b",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "Open decisions"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/tilt-alignment.md",
+      "sha256": "9e8db5e651ccf25ac6dc9a0b62a3526737123d0276fb0146b46a4260f2d5f010",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/sensor-input.md",
+      "sha256": "db42a7a55a2e6973ab82a5a2facbc3361bf70a09ada646b18443a5577371e05b",
+      "regions": [
+        "preamble",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/navigation-output.md",
+      "sha256": "22402dc791bbc3265862eb3df667d786e3f418e79b37381ef6a6a3348e75dd91",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/integration/px4/publication.md",
+      "sha256": "7faae2658ab670d232c0eb8cd105511772847a5ba2f41de7de69847898889605",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "Navigation output binding"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/integration/px4/status.md",
+      "sha256": "87543fb44c6f6bbdf869443c696867c8351c060c4099fc6e2ac73e418e3a5aa7",
+      "regions": [
+        "preamble",
+        "Required behavior",
+        "Bias-stability target",
+        "Stationary-update target",
+        "Diagnostic-reporting target",
+        "Staged INS target mapping"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/height-aiding.md",
+      "sha256": "72bd3832c9497e74fc54b27af837aab897ce27492e9bf5e8418b0450e468f20f",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/height-datum.md",
+      "sha256": "4b9470cdbec4006ed9126dc467a5d3eecde555c27e69f1b7c03747a5b98a1d94",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/barometer-ground-effect.md",
+      "sha256": "3c5d90cc1c884fc22596909625ba0524b0d9fbe2e8fec41cff0c9c48c6bb1f6d",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/zero-velocity.md",
+      "sha256": "bb5ccd84365907d70cbb0afe2b985c625666105546d9bc9586aaa36705f2de41",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/ins-continuity.md",
+      "sha256": "7e9dab9140cbcb43108e787aefb0e8eefe62bc0f1039aafe8cc836438876042e",
+      "regions": [
+        "preamble",
+        "Basis and selected adaptation",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/ins-attachment.md",
+      "sha256": "a3fffeee1753798bf04ab62f6cd8c69d357680d943c50796576cded82a7d7094",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "References"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/origin-rebasing.md",
+      "sha256": "5460c561f26317f026c49d49d031297534d4b4110010f3464b33517d664d11f3",
+      "regions": [
+        "preamble",
+        "Basis and scope",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/diagnostics.md",
+      "sha256": "6008c46e5246dd4cdd720f8e6a7826609405842bfec8d0b60f28767fd8f7a9a4",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/integration/px4/lifecycle.md",
+      "sha256": "7c75ecb27acaf43a334536ee2e77d6b19aa5fcc3dadfdcc67523bb0440f8487f",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/integration/px4/real-time.md",
+      "sha256": "52da52043c39eba9a1f27f63082f74381039e470713ec95aeeeea9d88f1d3481",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/navigation-configuration.md",
+      "sha256": "d5567fdaaa0b93e15b97dbf7d3a191349bc5ae2d3aee1b9d2910c022a2cd5359",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/navigation-rate.md",
+      "sha256": "079a088b3648bd1b8a492c5f2c6685a0e46103a5a173200670dba9624ec015b4",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "Open qualification inputs"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/ins-session.md",
+      "sha256": "69ec6d63e5431731de626035a079aa518ca2d8e5adc99aea1a9e14571b117bcb",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior",
+        "IMU accumulation target",
+        "Mixed-precision applicability",
+        "Navigation output target",
+        "Configuration target",
+        "Direct-rate qualification target"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/imu/bias-stability.md",
+      "sha256": "f4ee597e3fca26e365c73657ebee6833fa8c8e6bf93a2e51a0059a4c7e3a8158",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/gnss/control.md",
+      "sha256": "869fa9fd10cd6587d15d155c4fd33724a24a185eaace9a78fc0ed238f5467f52",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/output-predictor.md",
+      "sha256": "2f5c4d7a36fd7ffe059f4a0cae67354b89ee73505cf95aa2c52bbe93ce22b3de",
+      "regions": [
+        "preamble",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/common/failure.md",
+      "sha256": "64d3d6c7eecbdaec467be08f56c1e683f3fc834f0534f7688f22c38cd4c4dd9f",
+      "regions": [
+        "preamble",
+        "Basis",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/core/state.md",
+      "sha256": "037db7133df31655c1326a3aa04c2b97c26362cb233791e0bea20d2534fb4d69",
+      "regions": [
+        "preamble",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/integration/px4/output-frames.md",
+      "sha256": "61cbe26dfe066a31a06c15758c81002a43ec478f369942e85eb939a60c0c80ae",
+      "regions": [
+        "preamble",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/integration/px4/sensor-positions.md",
+      "sha256": "a924b7980542de5a4b1739615c12aa9eea4d13cd5ee081ce77ebb2407dd122c5",
+      "regions": [
+        "preamble",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/profiles/staged-ins.md",
+      "sha256": "43fc403b3541559124dd2bf4eeefccb3af3c9c9cbec3101bb6d3deebc2b4d9ea",
+      "regions": [
+        "preamble",
+        "Scope and defaults",
+        "Seed and gravity settings",
+        "Output and PX4 binding",
+        "Unaided covariance policy",
+        "Qualification boundaries",
+        "Reference"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/magnetic/heading.md",
+      "sha256": "5800c138677d6519e843abd3a39979209dc36090710350e3e2dba83b99c87930",
+      "regions": [
+        "preamble",
+        "Required behavior"
+      ]
+    },
+    {
+      "path": "docs/spec/requirements/runtime/gnss/lifecycle.md",
+      "sha256": "fec3045e98fa45559343af1f302f321df59402c1ad191ad19027c14c270db62b",
+      "regions": [
+        "preamble",
+        "Required behavior",
+        "Caller bindings",
+        "GNSS control target"
+      ]
+    }
+  ],
+  "inventory_inputs": [
+    {
+      "path": "docs/analysis/scenarios/README.md",
+      "sha256": "e5eb206f16e907af83975d4a8b1ce954f7dabbcf404f24a5a98f26062362568a",
+      "regions": [
+        "existing candidate rows / exclusions / requirement lineage"
+      ]
+    },
+    {
+      "path": "docs/analysis/scenarios/baseline.md",
+      "sha256": "22026254f81ea46252f7cc0ec96ae6a973ec0503c49785c6e2de7579804b2bad",
+      "regions": [
+        "existing candidate rows / exclusions / requirement lineage"
+      ]
+    },
+    {
+      "path": "docs/analysis/scenarios/fha.md",
+      "sha256": "51c6a4bca7327aa56a4bd3c9e2e3fc74024390e5f7b76bfabaa0e5a34bdb45b0",
+      "regions": [
+        "existing candidate rows / exclusions / requirement lineage"
+      ]
+    },
+    {
+      "path": "docs/analysis/scenarios/fmea.md",
+      "sha256": "9c379fe47ea62530e636936521a6b97e3894871cf192926af988ba02ef1107d2",
+      "regions": [
+        "existing candidate rows / exclusions / requirement lineage"
+      ]
+    },
+    {
+      "path": "docs/analysis/scenarios/fta.md",
+      "sha256": "98f84afd6f4b35745468e56eecc9b34d08060dbd4dc979c74098cbafbc299436",
+      "regions": [
+        "existing candidate rows / exclusions / requirement lineage"
+      ]
+    }
+  ],
+  "secondary_fmea_inputs": [
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c001-01.md",
+      "sha256": "ba0206e16060be3baa0874bcb36857a66f36c7bc9fead105a03c8a5ab95c4c3b",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c007-01.md",
+      "sha256": "675151dea0664b808ec5980959341d085fb5fd4d881fa0971ed93bd39c4f901b",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c008-02.md",
+      "sha256": "23a231e4643402facba8b1b0f3b2d70c6f97b0a4e12c5ce79b480f6fe819e692",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c011-02.md",
+      "sha256": "28c32d3c94f3a7f2ecd20604f49b1d099193521b1573d24d4e2b54583a33e7d3",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c016-01.md",
+      "sha256": "146cde7c7fb78ead58fb2ce79ed79e86ce68bedc98f285f2c7478593713f86e1",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c016-02.md",
+      "sha256": "899baf8e14722f7c61399052c79b70a8a69519cbe1b02ff76617245e8d48f25c",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c017-01.md",
+      "sha256": "a7173d40919e3104eaa63228505cdc0155233d063ab1410cc184e4b3c32ba537",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c017-02.md",
+      "sha256": "adab13d95e823f8c328fdbec0ed06dbf95fd649f45786bd8161239fb1bf39ce2",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c019-01.md",
+      "sha256": "4a030ec0b41886b3c7232a910ede24123dd7206aa1f2d62a8ae99272737139af",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c020-01.md",
+      "sha256": "23e94a977fe06f5cf8773b76919ec005b5153b75c18f0815075aa58132c02e9b",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c021-01.md",
+      "sha256": "66dea178411cd4f8f7a73b236a949c0f41a92b7a11b41402d44e1b8296586810",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c022-01.md",
+      "sha256": "140d668e256b2914a3af8fcd9aa0cd4f2bebe9d19d1bc6d9958419a4989034e6",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c023-01.md",
+      "sha256": "24bb9056a85c40bd0dd4cec4fe44598c776e6685cdc979b5c0131dd4a3544ba4",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c024-01.md",
+      "sha256": "6f96e0d2d3ca077523d366403cf590fbab89dbaa28df6cbd309cdbad5146db82",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c025-01.md",
+      "sha256": "c8e20e325229173eddb5613d664499f4da47e0cffffdab449f606acb3fee46c3",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c026-02.md",
+      "sha256": "eb1581c96e74405f308f89ac51b1e828aee9463f9a966a7556f11811df187e6d",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c027-01.md",
+      "sha256": "bac4a88528d0ad413d1a766911fee255a960743b72e87a4707d774e3dc2d41c6",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c028-01.md",
+      "sha256": "59c11e3022a25718ca97850d4485398ed1e3a788a350576d7c6e26215ccf3286",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c028-02.md",
+      "sha256": "cf1543331c9d875f0a2c566a72e8137a450774897bfa1410a3f1e244b0d7bc67",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c029-01.md",
+      "sha256": "9933c98557e65b8363748d1d85b67d9892616c8e711dcaac712274cba1381a9e",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c030-01.md",
+      "sha256": "0e70fbaa01fcdc1963609aca81e24e6e28ebf20aefd3eec4def046871dd486b7",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c031-01.md",
+      "sha256": "0026f7a86e73117db2ddcaa44d1d495dc05ee484fb0f5439632f1b4e9e9c3b09",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c032-01.md",
+      "sha256": "43ddae41b501157c06d2fed4df299f9d798ee37d7f99950bdf62fd54a328e86d",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c033-01.md",
+      "sha256": "47b3e29c04a8d906271ede6b8759d5498449baabbd6455e5da0e6f35475cc9cc",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c034-01.md",
+      "sha256": "497dcdcb72bec0857acad52cd8c6a971aea5241feae2cce9f7da2f9c6436bcb8",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c035-01.md",
+      "sha256": "f1b1d566e37ea371dd88c4da9d65ad8a4deb2c10be464487f987d1da86ba688d",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c036-02.md",
+      "sha256": "ade0117f1e99048111835b4a9ec61dd9c5d14093716b99ba89d6268c7ee31466",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c039-01.md",
+      "sha256": "9ec49ca1c1fcd9900b8e6749d7605f56f705da826437f91dea351668644c502c",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c040-01.md",
+      "sha256": "e639527f20119791ea417f2a163d471b8dcf7379b849f4eb888520cc42641035",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c041-01.md",
+      "sha256": "9395b3ebf467ac392ab56e9e9cb7b0275eb37339e42b2338dc12b3ac04c9a6ef",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c042-01.md",
+      "sha256": "3da3b5659a01f9b2093ea07179c1996b77f1081abfc256b3ae9f52e4a8fe1561",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c043-01.md",
+      "sha256": "00710c07347b234c9ac511038733a189a1054cbc237537ff93eb02250c41f95f",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c044-01.md",
+      "sha256": "a7ddf19e93976707310cff48323f3bd6adf240b9c8a90e8275af09353901e24d",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c045-01.md",
+      "sha256": "4eda62e5a791cc3cb0cd939216f33ff5c3d89755b0666ecd8d2c936b8d3dbee7",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c046-01.md",
+      "sha256": "de23f2dc29640a369ba26d7181303380efdd97dee5f92bb358e84b88e37e9edf",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c047-01.md",
+      "sha256": "28e74075396bcfcea99c25ae85e5906e4df235d4b1acc5d6f9cc9b34a60e1a56",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c048-01.md",
+      "sha256": "8b92eb15cca35d3bae9c55a76fabd97c9b0d65d01e0b2215d21998f7e0f20b1c",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c049-01.md",
+      "sha256": "755f657d1962a01c96b80cf8742fd3a36d1e2ee16653e92fbf27e28b44b1af8f",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c050-01.md",
+      "sha256": "8445294535a9b40bc916b51e144e669058a41fb454fd465e181570becb43aa11",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c050-02.md",
+      "sha256": "4c361f15dfb1a024ca91ff6bb664b50643db52e1c34906d796cb7bbdad9b512b",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c051-01.md",
+      "sha256": "8a1cc85417f1266d3c7dee5280bd34897619c28723caafa2c7e03f3772e56eb9",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c052-01.md",
+      "sha256": "f97c5d6c76f87a5048a061058818144ff348f4fbb21ed3dd611078e411a8edc2",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c053-01.md",
+      "sha256": "373e7191094203f0530384117a22910ecd0113be3a1dfdc6038a98e615d3f981",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c054-01.md",
+      "sha256": "e7038d610a53fb91acc78e61cefe8765fcfda6e7d68cd18c1941c950ffeb0b12",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c055-01.md",
+      "sha256": "6678c19a24e811505edbac19eb4fc8801398de7a80b55c47eb09392e7ec074cb",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c056-01.md",
+      "sha256": "d29868b10babcf1cb72926db0a885cd5a7e274aa6f99db145534f8f7bbe1b424",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c057-01.md",
+      "sha256": "63694382dd1862a727fa187a4e5b5a616553013be4f2be6f0cbec10c4859dbdd",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c058-01.md",
+      "sha256": "44962200fa2e53c105f101e387b58453e10e33b3f19907f0e101254c52448359",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c059-01.md",
+      "sha256": "59da1d08bd2f4852b1baa7632258ab6d34aaf3fcefab5851a8664fae81efb8b7",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c060-01.md",
+      "sha256": "e4a7914a65b64a19106d337c94b8c2a311729bbedb93bb89258e577890a8a53d",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c061-01.md",
+      "sha256": "47d15f38f8d54fe2fc331fa5935e00f8d6c07c4eca3204341dc994e0e2ee6d3a",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c062-01.md",
+      "sha256": "dc000e8c380a8d6a7b97d99a7ca558505b2ff5a68f072b62906278d1874e4326",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c063-01.md",
+      "sha256": "2ce72a41ef5e2a48ce1d4de5d349228d0d8554e5ff534cbaae0acfdff94b931e",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c063-02.md",
+      "sha256": "b0760304676f7b4ffc31d0de2a2ef709f5d0f11b77bfd02f8b5f4be64ed9bd11",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c064-01.md",
+      "sha256": "ee00dbd28b5fffd2d4885686d3a3cfd97596c797019f4626987c23c419a3cf10",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c065-01.md",
+      "sha256": "6af1b5fd9645ac8889ed7601e0ae3d3f849f08619f086d209560f17ed67e68b0",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c066-01.md",
+      "sha256": "6ec36eb0d877616bde41c313318ea4a495b4380f9586579072587a7f222c2f5d",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    },
+    {
+      "path": "docs/analysis/fmea/cases/fmea-c072-02.md",
+      "sha256": "f867ba897e6f73be69a4728269b9e4c5e7e6adf2c14903bb73d675d61be4fd2c",
+      "regions": [
+        "Failure and context",
+        "Propagation",
+        "Controls and limits",
+        "Recovery and service consequence"
+      ],
+      "use": "secondary informed source; no execution or independent control credit"
+    }
+  ],
+  "secondary_scope": "All detailed case titles and selected cause/control/recovery sections were read; inputs record selected files, including reviewed contributors not retained. Their observations are secondary informed analysis, not newly executed evidence.",
+  "source_spotchecks": [
+    {
+      "path": "integrations/px4/module/FormalEskf.cpp",
+      "sha256": "cb8532c63d07fc0332e24c11305e95cdf4ec8335a79e52f0c85d9ca83b6b029e",
+      "regions": [
+        "FormalEskf::Run: backup scheduling, publication/update ordering"
+      ]
+    },
+    {
+      "path": "integrations/px4/module/FormalEskfOutput.cpp",
+      "sha256": "fcc205f12888adbc9f45d0827430f3fdd09944590859ac5a74b6b5ae6a746c7b",
+      "regions": [
+        "publish_local_position: validity mapping, reset counters, variance and terrain fields (lines 140-196)",
+        "publish_sensor_bias: identity, valid/stable and covariance fields (lines 405-434)"
+      ]
+    }
+  ],
+  "method_basis": {
+    "url": "https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_25.1309-1B.pdf",
+    "document": "FAA AC 25.1309-1B, 2024-08-30",
+    "regions": [
+      "6.2",
+      "6.3",
+      "7.9"
+    ],
+    "use": "Functional effects, operational context, combinations and justified response assumptions; no aircraft certification basis or assurance allocation adopted."
+  },
+  "method_inputs": [
+    {
+      "path": ".agents/skills/analyze-fha/SKILL.md",
+      "sha256": "41588c18cb4663b8e546f8727e24989ecdcdcdc2c31b9d23a37f6226025530ab",
+      "binding": "assessment method content; may be introduced by this change"
+    },
+    {
+      "path": "docs/analysis/safety-input-policy.md",
+      "sha256": "8de2c5d0a652f3e986dce0947e655a741334c8ef5562d7dae4ed37cd7be4ec01",
+      "binding": "assessment method content; may be introduced by this change"
+    },
+    {
+      "path": "docs/analysis/safety-templates.md",
+      "sha256": "d11aad6c383cd635414e43b252c3650986a99f4a3cfaeec9015a3ca7b92099cc",
+      "binding": "assessment method content; navigation updated by this change"
+    }
+  ]
+}

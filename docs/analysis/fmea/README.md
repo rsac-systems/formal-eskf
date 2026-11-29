@@ -25,9 +25,12 @@ and a falsifiable negative verification proposal. Child IDs append a suffix to
 the original family, for example `FMEA-C024-01`; existing IDs are not renumbered.
 The indexes contain navigation only, not competing copies of the analysis.
 
-Every case preserves its family's requirement and FHA/FTA links. These express
-lineage, not a claim that every linked requirement clause or final vehicle effect
-was verified. The [14 cross-case actions](actions.md) retain their IDs and owners;
+Every case preserves its family's requirement and FHA/FTA links at the recorded
+FMEA baseline. Later functional links are maintained in the
+[family inventory](../scenarios/fmea.md) and [detailed FHA](../fha/README.md), not
+retroactively treated as FMEA verification. These express lineage, not a claim
+that every linked requirement clause or final vehicle effect was verified.
+The [14 cross-case actions](actions.md) retain their IDs and owners;
 their backlinks identify all applicable detailed cases. All actions remain Open.
 
 ## Boundary and operating assumptions

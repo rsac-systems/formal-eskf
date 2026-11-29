@@ -9,7 +9,7 @@ or detailed safety records. The project skill is
 
 | View | Question | Candidates |
 |---|---|---|
-| [FHA — Functional Hazard Assessment](fha.md) | What functional failure could affect a consumer in a particular context? | 21 |
+| [FHA — Functional Hazard Assessment](fha.md) | What functional failure could affect a consumer in a particular context? | 24 |
 | [FMEA — Failure Modes and Effects Analysis](fmea.md) | Which owner/interface could fail, how, and with what effect? | 72 |
 | [FTA — Fault Tree Analysis](fta.md) | Which bounded top events and possible contributors merit later trees? | 12 |
 
@@ -20,6 +20,10 @@ FMEA families can be split during detailed analysis while preserving ID lineage.
 The [Draft FMEA assessment](../fmea/README.md) follows these families into selected
 implementation paths and open verification actions. It does not close this
 inventory or establish complete source-level coverage.
+The [Draft FHA assessment](../fha/README.md) refines the original 21 FHA families
+and adds three functional distinctions, with 34 detailed cases and eight shared
+open decisions. Its functional effects do not establish vehicle-level severity
+or effective mitigation.
 
 No isolated-discovery exposure record accompanies this baseline. Treat it as an
 existing informed input under the [input policy](../safety-input-policy.md), not
