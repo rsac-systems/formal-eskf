@@ -106,8 +106,19 @@ The [native cases](../../verification/tests/runtime/origin-rebasing.md) cover
 rotation direction, every covariance coefficient, aliases, statuses, numerical
 overflow, half turns, real geographic inputs and subsequent core calls.
 Use an independent congruence oracle and retain untouched-field bit patterns.
-Exact symmetry/PSD and physical invariance proofs, bounded source verification,
-uniform floating-point bounds and target stack/WCET acceptance remain separate
-obligations. No Lean/ESBMC proof of this new operation is claimed.
+
+[OriginRebase.lean](../../../../formal/lean/FormalESKF/OriginRebase.lean) proves
+the exact state/error transformation, consistency with right error injection,
+full covariance congruence and PSD/symmetry, unchanged body blocks, composition
+and inverse. It connects the affine transform to the same ECEF position and
+proves the stated gravity-refresh differences for the direct predictor.
+The frame is represented by a unit quaternion with A equal to its rotation
+matrix; geographic position preservation additionally binds A to the two NED
+bases. No floating-point admission check establishes these exact premises.
+
+Matrix-to-quaternion reconstruction, IEEE arithmetic/bit preservation, failure
+atomicity, coordinated caller publication, uniform numerical bounds and target
+stack/WCET remain separate obligations. This adds no source-level ESBMC proof or
+machine-checked Lean-to-C++ refinement.
 
 Implementation: [origin_rebase.hpp](../../../../include/formal_eskf/runtime/frames/origin_rebase.hpp).

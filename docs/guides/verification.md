@@ -75,6 +75,25 @@ Production C++ validation, IEEE coefficient-bit preservation and source-change
 callers require their own evidence; existing native tests cover their stated
 fixtures. No new ESBMC execution or runtime-composition claim is implied.
 
+### Cartesian origin rebasing
+
+[OriginRebase.lean](../../formal/lean/FormalESKF/OriginRebase.lean) covers
+R-ORIGIN-REBASE's exact transformation with A represented by a unit frame
+quaternion. Left composition commutes with right/body-local error injection,
+giving J = diag(A,A,I,I,I). Full covariance congruence retains cross blocks and
+the lower-right 9x9 block, preserves symmetry/PSD, and has an exact inverse.
+Neither moving the nominal position to zero nor symmetry cleanup adds an
+observation or a variance floor. The model also proves identity/composition,
+body-vector invariance and unchanged ECEF position under the geographic-frame
+premise. It reuses the existing state, injection, block and NED models.
+
+For the direct constant-acceleration predictor, refreshing gravity in the new
+NED yields the specified Delta_g velocity/position differences in both attitude
+modes. This is not a claim about the separate integrated-increment predictor.
+Matrix-to-quaternion reconstruction, IEEE rounding and bit patterns, atomic
+failure handling, histories, origin policy and runtime publication remain
+separate obligations. No ESBMC execution or Lean-to-C++ refinement is implied.
+
 ### Geodesy
 
 `./scripts/verify_esbmc.sh geodesy` selects the binary64 WGS84 and fixed-origin

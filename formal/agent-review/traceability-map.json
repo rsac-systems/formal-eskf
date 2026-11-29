@@ -8198,7 +8198,140 @@
             "symbol": "# R-ORIGIN-REBASE:"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "def rebaseInsState"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "def rebaseInsError"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "def rebaseInsJacobian"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "def rebaseInsCovariance"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_biases"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_attitude"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_hasUnitNorm"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_normalized_attitude"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_body_vector"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_inject"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsError_packed"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_identity"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_compose"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_inverse"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_at_estimate"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsJacobian_identity"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsJacobian_compose"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsCovariance_blocks"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsCovariance_body_blocks"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsCovariance_navigation_body"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsCovariance_symmetric"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsCovariance_pair_mean"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsCovariance_posSemidef"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsCovariance_identity"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsCovariance_compose"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsCovariance_inverse"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsCovariance_posSemidef_iff"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsCovariance_zero"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseNed_position"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_ecef_position"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebase_navigationAcceleration"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebase_predictIns_velocity"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebase_predictIns_position"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/frames/origin_rebase.hpp",
