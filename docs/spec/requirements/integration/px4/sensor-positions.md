@@ -71,7 +71,12 @@ delayed versus current epochs, publication and reset deltas. Independently
 differentiate rotating-point positions for the velocity oracle; do not simply
 repeat the production cross-product expression. Check actual parameter binding,
 invalid inputs and restart-only ownership. Tests and sanitizer runs are empirical
-evidence; no new Lean/ESBMC proof or physical installation qualification is claimed.
+evidence. [LeverArm.lean](../../../../../formal/lean/FormalESKF/LeverArm.lean)
+proves the exact nominal reference-point geometry, rotating-point derivative,
+axes conversion and physical-point reset-delta identities. Its altitude identity
+covers the stated local-level sign convention. It does not establish sample
+selection, startup-reference policy, covariance/acceleration transport, IEEE
+bounds, runtime transactions or physical installation qualification.
 
 Reference: pinned PX4 [GNSS velocity/position preprocessing](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/ekf2/EKF/aid_sources/gnss/gps_control.cpp),
 [GNSS height preprocessing](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/ekf2/EKF/aid_sources/gnss/gnss_height_control.cpp)

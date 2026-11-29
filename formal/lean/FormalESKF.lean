@@ -60,3 +60,4 @@ import FormalESKF.Geodesy
 import FormalESKF.OriginRebase
 import FormalESKF.BarometricAltitude
 import FormalESKF.HeightReference
+import FormalESKF.LeverArm

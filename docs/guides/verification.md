@@ -94,6 +94,25 @@ Matrix-to-quaternion reconstruction, IEEE rounding and bit patterns, atomic
 failure handling, histories, origin policy and runtime publication remain
 separate obligations. No ESBMC execution or Lean-to-C++ refinement is implied.
 
+### Lever-arm geometry
+
+[LeverArm.lean](../../formal/lean/FormalESKF/LeverArm.lean) models deterministic
+body-fixed sensor and output points for R-PX4-SENSOR-POSITIONS and R-NAV-OUTPUT.
+It derives the rotated angular-rate cross product from the exact quaternion Exp
+differential, then proves antenna-to-IMU and IMU-to-body compensation, gyro-bias
+subtraction, zero-arm/rate cases and reference-point composition. Axes conversion
+applies to the entire correction vector; the receiver local-level altitude result
+establishes the Down/Up sign, not a finite geodetic height identity. Rigid INS
+rebasing commutes with reference-point conversion and preserves the body ECEF
+point under the geographic-rotation premise. Physical-point reset deltas include
+changes in the rotated position and velocity offsets.
+
+Physical interpretation requires unit attitudes, fixed mounting offsets and
+coherent attitude/rate epochs. These exact identities do not establish caller
+sample selection, rate accuracy, spherical projection, full body/current
+covariance, acceleration transport, reset counters, IEEE error bounds or runtime
+transactions. No new ESBMC execution or Lean-to-C++ refinement is implied.
+
 ### Geodesy
 
 `./scripts/verify_esbmc.sh geodesy` selects the binary64 WGS84 and fixed-origin

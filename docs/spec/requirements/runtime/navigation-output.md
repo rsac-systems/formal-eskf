@@ -122,6 +122,13 @@ Constant-output fixtures alone cannot establish continuity or motion correctness
 Registered session tests and actual replay/PX4 fixtures cover the implemented binding;
 geographic/resource qualification and formal evidence remain separate.
 
+[LeverArm.lean](../../../../formal/lean/FormalESKF/LeverArm.lean) supplies exact
+body-point position/velocity identities, their rotating-point derivative, rigid
+rebase consistency and reset deltas. These results precede geographic projection
+and do not establish epoch selection, covariance proxies, publication/counters or
+floating-point accuracy. See the [verification guide](../../../guides/verification.md#lever-arm-geometry)
+for the mathematical boundary.
+
 Numerical acceptance follows
 [C-NUMERICAL-ACCEPTANCE](../common/numerical-acceptance.md) and existing frame-domain
 profiles; unresolved error/resource bounds prevent the affected claim. Broader

@@ -6982,7 +6982,7 @@
     },
     {
       "id": "R-PX4-SENSOR-POSITIONS",
-      "title": "Delayed GNSS compensation and current body-point output: native-tested nominal geometry; source formal proof and installation uncertainty remain open",
+      "title": "Nominal sensor/output reference-point geometry: exact lever-arm mathematics; source, epoch selection and installation qualification remain separate",
       "references": {
         "spec": [
           {
@@ -6990,7 +6990,100 @@
             "symbol": "# R-PX4-SENSOR-POSITIONS: sensor and output reference points"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem zero_arm"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem zero_rate"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem positionOffset_length"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem velocityOffset_bias"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem velocityOffset_navigation"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem positionOffset_hasDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem pointPosition_hasDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referencePosition_hasDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referencePosition_point"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referenceVelocity_point"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem reference_zero_arm"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem gnss_position_to_imu"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem gnss_velocity_to_imu"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem antenna_origin"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referencePosition_axes"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referenceVelocity_axes"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem altitude_compensation"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referencePosition_compose"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referenceVelocity_compose"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem body_reference_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem body_reference_ecef"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referencePosition_delta"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referenceVelocity_delta"
+          }
+        ],
         "cpp": [
           {
             "file": "integrations/px4/module/FormalEskf.cpp",
@@ -7063,6 +7156,10 @@
           {
             "file": "include/formal_eskf/runtime/session/ins_session_frames.hpp",
             "symbol": "InsSession<Linalg, Layout>::attach_navigation("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_frames.hpp",
+            "symbol": "InsSession<Linalg, Layout>::geographic_output("
           }
         ],
         "esbmc": []
@@ -9746,7 +9843,7 @@
     },
     {
       "id": "R-NAV-OUTPUT",
-      "title": "Session output provenance and PX4/replay binding; native and consumer tests, formal/target qualification pending",
+      "title": "Session output provenance and PX4/replay binding: exact body-point geometry; runtime composition and target qualification remain separate",
       "references": {
         "spec": [
           {
@@ -9758,7 +9855,64 @@
             "symbol": "## Cases"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem zero_arm"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem zero_rate"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem positionOffset_length"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem positionOffset_hasDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referencePosition_hasDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referencePosition_point"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referenceVelocity_point"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem reference_zero_arm"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referencePosition_axes"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referenceVelocity_axes"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem body_reference_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem body_reference_ecef"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referencePosition_delta"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LeverArm.lean",
+            "symbol": "theorem referenceVelocity_delta"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_session_frames.hpp",
@@ -9771,6 +9925,10 @@
           {
             "file": "integrations/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_global_position("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_frames.hpp",
+            "symbol": "InsSession<Linalg, Layout>::geographic_output("
           }
         ],
         "esbmc": []
