@@ -8487,6 +8487,10 @@
           {
             "file": "formal/cpp/esbmc/geodesy_support.hpp",
             "symbol": "struct ForwardContract"
+          },
+          {
+            "file": "formal/cpp/esbmc/frame_geography.cpp",
+            "symbol": "void verify_ned_transform("
           }
         ]
       }
@@ -8796,7 +8800,7 @@
     },
     {
       "id": "R-FRAME-OBSERVATIONS",
-      "title": "Observations across Cartesian navigation frames; native coverage, formal evidence pending",
+      "title": "Cartesian residual/Jacobian preparation and MSL producer composition; sensor admission and live-frame policy remain separate",
       "references": {
         "spec": [
           {
@@ -8835,7 +8839,40 @@
             "symbol": "reset_navigation_in_frame("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/frame_helpers.cpp",
+            "symbol": "void verify_frame_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/frame_geography.cpp",
+            "symbol": "void verify_msl_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/frame_geography.cpp",
+            "symbol": "void verify_ned_transform("
+          },
+          {
+            "file": "formal/cpp/esbmc/geodesy.cpp",
+            "symbol": "void verify_ned_position("
+          },
+          {
+            "file": "formal/cpp/esbmc/geodesy.cpp",
+            "symbol": "void verify_geodetic_inverse("
+          },
+          {
+            "file": "formal/cpp/esbmc/geodesy.cpp",
+            "symbol": "void verify_ned_origin("
+          },
+          {
+            "file": "formal/cpp/esbmc/geodesy.cpp",
+            "symbol": "void verify_geodetic_forward("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_datum.cpp",
+            "symbol": "void verify_datum_conversion("
+          }
+        ]
       }
     },
     {
@@ -9738,7 +9775,7 @@
     },
     {
       "id": "R-NAV-PRECISION",
-      "title": "Mixed-precision portable session: scoped binary32/binary64 native evidence; numerical deployment/target qualification and new formal evidence remain open",
+      "title": "Checked scalar/matrix precision boundaries; complete session and deployment numerical qualification remain separate",
       "references": {
         "spec": [
           {
@@ -9773,7 +9810,20 @@
             "symbol": "void history_transaction("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/frame_helpers.cpp",
+            "symbol": "void verify_precision_scalar("
+          },
+          {
+            "file": "formal/cpp/esbmc/frame_helpers.cpp",
+            "symbol": "void verify_precision_matrix("
+          },
+          {
+            "file": "formal/cpp/esbmc/frame_helpers.cpp",
+            "symbol": "void verify_precision_widening("
+          }
+        ]
       }
     },
     {

@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -56,6 +56,7 @@ parse_arguments()
                 printf 'correction selects pre-injection validation, gain/Joseph routing, unpack and exact-type matrix producers. all also runs F-SOLVE and the finite-mean dependency; correction publication through injection/reset remains E-STEP.\n'
                 printf 'step-correction selects full correction transactions and same-type injection/reset input frames. Mode-independent callers reuse both reset-mode producers; all also runs E-CORRECT/F-SOLVE dependencies.\n'
                 printf 'linalg selects actual storage/access, block/segment, arithmetic and reduction producers for the enumerated shapes. all also runs the reused normalization, product and covariance dependencies.\n'
+                printf 'frame-helpers selects checked precision conversion, fixed-frame transforms and Cartesian/MSL observation preparation; geodesy producers and numerical accuracy remain separate dependencies.\n'
                 printf 'barometric-altitude selects configure/cache publication and both raw-pressure/supplied-altitude paths with arbitrary power returns; atmosphere and libm accuracy remain separate.\n'
                 printf 'height-datum selects actual binary64 timestamp/filter updates, conversions, reset and complete owner/output frames; geographic validity and datum accuracy remain caller obligations.\n'
                 printf 'power selects actual positive-base power wrapper status, full IEEE results, aliases and StandardMath forwarding; libm accuracy is outside the claim.\n'
@@ -2251,6 +2252,48 @@ run_bias_reset_suite()
     done
 }
 
+run_frame_helpers_suite()
+{
+    local BINARY64 ALIAS COLUMNS ROWS VELOCITY
+    local -a ARGUMENTS=(--proof-unwind 50 --proof-timeout 180s --64 --z3 --array-flattener --tuple-sym-flattener)
+    SOURCE_FILE="${PROOF_DIR}/frame_helpers.cpp"
+    for BINARY64 in 0 1; do
+        for ((ALIAS = 0; ALIAS <= BINARY64; ++ALIAS)); do
+            PROFILE="frame-helpers-binary$((32 + 32 * BINARY64))-scalar-alias${ALIAS}"
+            verify verify_precision_scalar "${ARGUMENTS[@]}" \
+                -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}"
+            for COLUMNS in 1 3; do
+                PROFILE="frame-helpers-binary$((32 + 32 * BINARY64))-matrix3x${COLUMNS}-alias${ALIAS}"
+                verify verify_precision_matrix "${ARGUMENTS[@]}" \
+                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" \
+                    -D "FORMAL_ESKF_PROOF_COLUMNS=${COLUMNS}"
+            done
+        done
+        for COLUMNS in 1 3; do
+            PROFILE="frame-helpers-binary$((32 + 32 * BINARY64))-widen3x${COLUMNS}"
+            verify verify_precision_widening "${ARGUMENTS[@]}" \
+                -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_COLUMNS=${COLUMNS}"
+        done
+        for ROWS in 1 2 3; do
+            for VELOCITY in 0 1; do
+                PROFILE="frame-helpers-binary$((32 + 32 * BINARY64))-observation${ROWS}-velocity${VELOCITY}"
+                verify verify_frame_observation "${ARGUMENTS[@]}" \
+                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_ROWS=${ROWS}" \
+                    -D "FORMAL_ESKF_PROOF_VELOCITY=${VELOCITY}"
+            done
+        done
+    done
+    SOURCE_FILE="${PROOF_DIR}/frame_geography.cpp"
+    for ALIAS in 0 1; do
+        PROFILE="frame-helpers-binary64-transform-alias${ALIAS}"
+        verify verify_ned_transform "${ARGUMENTS[@]}" --multi-property \
+            -D FORMAL_ESKF_PROOF_BINARY64=1 -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}"
+    done
+    PROFILE=frame-helpers-binary64-msl-caller
+    verify verify_msl_observation "${ARGUMENTS[@]}" \
+        -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_MSL_CONTRACT=1
+}
+
 run_barometric_altitude_suite()
 {
     local BINARY64 ALIAS KIND REGION
@@ -2420,7 +2463,7 @@ main()
         if [[ "${SUITE}" == all || "${SUITE}" == height ]]; then
             python3 "${PROOF_DIR}/height_source.py" "${REPO_DIR}/output/esbmc/height"
         fi
-        if [[ "${SUITE}" == geodesy || "${SUITE}" == bias-reset || "${SUITE}" == power || "${SUITE}" == height-datum || "${SUITE}" == barometric-altitude ]]; then
+        if [[ "${SUITE}" == geodesy || "${SUITE}" == bias-reset || "${SUITE}" == power || "${SUITE}" == height-datum || "${SUITE}" == barometric-altitude || "${SUITE}" == frame-helpers ]]; then
             check_reference_support
             check_initialization_support
             check_frame_support
@@ -2486,6 +2529,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == linalg ]]; then
         run_linalg_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == frame-helpers ]]; then
+        run_frame_helpers_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == barometric-altitude ]]; then
         run_barometric_altitude_suite

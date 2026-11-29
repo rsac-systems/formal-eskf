@@ -156,3 +156,41 @@ uniform micrometre accuracy, target backend/compiler/ABI behavior, WCET/stack,
 replay datum correctness or coordinated estimator origin rebasing. Native
 reference comparisons and the separate caller requirements retain their own
 acceptance scopes. The requirement status remains Draft.
+
+## Coordinate preparation and precision boundaries
+
+`./scripts/verify_esbmc.sh frame-helpers` checks the actual pure helpers in
+[frame_helpers.cpp](../../../../formal/cpp/esbmc/frame_helpers.cpp) and
+[frame_geography.cpp](../../../../formal/cpp/esbmc/frame_geography.cpp).
+The qualified reference, initialization and IEEE-frame frontend is required.
+
+- Precision profiles cover binary64-to-binary32/binary64 scalar casts, 3x1/3x3
+  transactions and corresponding widening. Inputs, error allowances and old
+  outputs include all IEEE values. Checks establish ordered rejection, inclusive
+  range/error limits, exact selected-format publication and complete failure/input
+  frames, including same-format complete aliases. Matrix status is the first
+  failing row-major coefficient, not a separate whole-matrix validation policy.
+  This does not choose acceptable navigation error budgets or qualify a float session.
+- Fixed-frame transformation checks both distinct and identical source/destination
+  frames, target-basis/source-transpose rotation, source-minus-target translation,
+  initialization, computed finiteness and complete owner/output frames. No valid
+  cached rotation or finite prior output is assumed. Exact rigid-frame properties
+  require the separately stated geometric premises.
+- Position/velocity preparation executes actual arithmetic for one, two and three
+  measured axes in both scalar formats. The oracle checks ordered residuals,
+  every Jacobian coefficient and every input/output frame. Position includes
+  translation; velocity does not. Failure retains the entire observation.
+- MSL preparation executes the actual caller and datum conversion, with same-type
+  geographic producer summaries admitting arbitrary returns and statuses. It
+  checks call order/direction, full argument forwarding, first failure propagation,
+  held-datum residual sign, the estimated-location Down row and complete publication
+  or preservation. Acceptance requires the matching `geodesy` producers, both
+  transform profiles and the `height-datum` conversion evidence. A caller pass
+  alone is incomplete. Summaries do not assume accurate geographic results.
+
+These helpers require disjoint output/input storage except the explicitly supported
+precision aliases; transform source frames may coincide. Sensor-point, units,
+rigid bases, epoch alignment and observation-covariance meaning remain caller
+premises. No live session migration, source policy, geographic/libm error budget,
+full correction invariance or target backend/compiler claim follows from them.
+Preservation covers values, signed zero and NaN classification, not NaN payloads.

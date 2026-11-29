@@ -62,11 +62,12 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6439 '^PLAN'
+    check_count 6467 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
     check_count 16 'barometric-binary'
+    check_count 28 'frame-helpers-binary'
     check_count 13 'geodesy-binary64-'
     for REGION in non-finite axis general; do
         check_count 1 "geodesy-binary64-inverse-${REGION}[[:space:]]"
@@ -311,8 +312,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 383 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6439 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 389 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6467 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -1787,9 +1788,53 @@ check_observations_arguments()
     run_observations_suite
 )
 
+check_frame_helpers_arguments()
+(
+    local COUNT=0 BINARY64=0 ALIAS=0 COLUMNS=0 ROWS=0 VELOCITY=0
+    local -A SEEN=()
+    verify()
+    {
+        local OPTIONS=" $* " ENTRY="$1"
+        [[ "${OPTIONS}" == *' --64 '* && "${OPTIONS}" == *' --array-flattener '* &&
+           "${OPTIONS}" == *' --tuple-sym-flattener '* ]] || fail 'frame helper solver profile changed'
+        if [[ "${SOURCE_FILE}" == "${PROOF_DIR}/frame_helpers.cpp" ]]; then
+            [[ "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} "* ]] || fail 'frame helper scalar missing'
+            case "${ENTRY}" in
+                verify_precision_scalar|verify_precision_matrix)
+                    [[ "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_ALIAS=${ALIAS} "* ]] || fail 'precision alias missing' ;;
+                verify_precision_widening) ;;
+                verify_frame_observation)
+                    [[ "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_ROWS=${ROWS} "* &&
+                       "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_VELOCITY=${VELOCITY} "* ]] || fail 'observation axes missing' ;;
+                *) fail 'unexpected frame helper entry' ;;
+            esac
+            if [[ "${ENTRY}" == verify_precision_matrix || "${ENTRY}" == verify_precision_widening ]]; then
+                [[ "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_COLUMNS=${COLUMNS} "* ]] || fail 'precision shape missing'
+            fi
+        else
+            [[ "${SOURCE_FILE}" == "${PROOF_DIR}/frame_geography.cpp" &&
+               "${OPTIONS}" == *' -D FORMAL_ESKF_PROOF_BINARY64=1 '* ]] || fail 'geographic helper source/profile changed'
+            case "${ENTRY}" in
+                verify_ned_transform)
+                    [[ "${OPTIONS}" == *' --multi-property '* ]] || fail 'transform property partition missing'
+                    [[ "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_ALIAS=${ALIAS} "* ]] || fail 'transform alias missing' ;;
+                verify_msl_observation)
+                    [[ "${OPTIONS}" == *' -D FORMAL_ESKF_PROOF_MSL_CONTRACT=1 '* ]] || fail 'MSL boundary missing' ;;
+                *) fail 'unexpected geography helper entry' ;;
+            esac
+        fi
+        SEEN["${PROFILE}"]=1
+        COUNT=$((COUNT + 1))
+        shift
+        check_solver_arguments "$@"
+    }
+    run_frame_helpers_suite
+    [[ "${COUNT}" == 28 && "${#SEEN[@]}" == 28 ]] || fail 'incomplete frame helper inventory'
+)
+
 check_barometric_arguments()
 (
-    local COUNT=0
+    local COUNT=0 BINARY64=0 ALIAS=0 KIND=0 REGION=0
     local -A SEEN=()
     verify()
     {
@@ -1815,7 +1860,7 @@ check_barometric_arguments()
 
 check_height_datum_arguments()
 (
-    local COUNT=0
+    local COUNT=0 ALIAS=0 REVERSE=0
     local -A SEEN=()
     verify()
     {
@@ -1841,7 +1886,7 @@ check_height_datum_arguments()
 
 check_power_arguments()
 (
-    local COUNT=0
+    local COUNT=0 BINARY64=0 ALIAS=0
     local -A SEEN=()
     verify()
     {
@@ -3613,6 +3658,7 @@ check_solve_arguments
 check_correction_arguments
 check_step_correction_arguments
 check_linalg_arguments
+check_frame_helpers_arguments
 check_barometric_arguments
 check_height_datum_arguments
 check_power_arguments
@@ -3622,7 +3668,7 @@ check_solver_argument_guard
 check_reference_preflight
 check_frame_preflight
 check_initialization_preflight
-printf 'ESBMC inventory tests: pass (6439 profiles; 383 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6467 profiles; 389 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

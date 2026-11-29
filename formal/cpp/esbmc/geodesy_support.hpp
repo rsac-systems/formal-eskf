@@ -25,7 +25,7 @@ inline bool same(double a, double b)
     // The qualified relation preserves values, signed zeros and NaN class.
     // ESBMC does not establish physical NaN-payload or padding preservation.
     return (__builtin_bit_cast(std::uint64_t, a) == __builtin_bit_cast(std::uint64_t, b)) |
-           (std::isnan(a) & std::isnan(b));
+           (static_cast<unsigned>(std::isnan(a)) & static_cast<unsigned>(std::isnan(b)));
 }
 
 // Every call may return any IEEE value, including NaN/Inf. This overapproximates
