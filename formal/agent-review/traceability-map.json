@@ -2688,7 +2688,7 @@
     },
     {
       "id": "F-SOLVE",
-      "title": "Cholesky recurrences, solve composition and atomic public left/right solve; numerical guarantees separate",
+      "title": "Constructive exact SPD factorization and unique solve; production status/atomicity and numerical guarantees require separate evidence",
       "references": {
         "spec": [
           {
@@ -2728,6 +2728,82 @@
           {
             "file": "formal/lean/FormalESKF/Solve.lean",
             "symbol": "theorem choleskySubstitutions_rightSolve"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "def choleskySchur"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "def choleskyFactor"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "def choleskyForward"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "def choleskyBackward"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "def choleskySolve"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskySchur_posDef"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskyFactor_lower"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskyFactor_diag_pos"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskyFactor_factor"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskyFactor_pivot_pos"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskyFactor_diagonal_recurrence"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskyFactor_division_recurrence"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskyForward_equation"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskyBackward_equation"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskyForward_recurrence"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskyBackward_recurrence"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskySolve_equation"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskySolve_rightSolve"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Cholesky.lean",
+            "symbol": "theorem choleskySolve_unique"
           }
         ],
         "cpp": [

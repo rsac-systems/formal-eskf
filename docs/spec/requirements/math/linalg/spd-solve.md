@@ -54,3 +54,11 @@ non-finite and non-SPD cases, multiple right-hand sides, and all permitted whole
 object aliases. Exact solve theorems, bounded production-source checks and backend
 conformance establish different claims; accepted numerical error needs explicit
 input/conditioning domains and residual bounds.
+
+[Cholesky.lean](../../../../../formal/lean/FormalESKF/Cholesky.lean) constructs
+the exact factor and triangular substitutions from SPD input. It establishes
+positive Schur complements, positive residual pivots, factor reconstruction and
+unique left/right solve results, with the coefficient recurrences specified in
+[Solve.lean](../../../../../formal/lean/FormalESKF/Solve.lean). These mathematical
+results do not certify rounded factorization success, residuals, public failure
+handling or external backend implementations.

@@ -13,7 +13,9 @@ import FormalESKF.Covariance
 
 These are real-arithmetic loop-result contracts, not an IEEE residual bound
 or a proof that floating-point LLT succeeds for every mathematically SPD input.
-The factorization relation and nonzero diagonal are explicit premises.
+The factorization relation and nonzero diagonal are explicit premises here.
+`Cholesky.lean` constructs the factor and substitutions and discharges these
+premises from SPD input; these generic recurrence contracts remain reusable.
 -/
 
 namespace FormalESKF.ESKF
@@ -78,26 +80,48 @@ def backwardSubstitutionStep {n r : ℕ} (L : Covariance n)
     (Y X : Matrix (Fin n) (Fin r) ℝ) (i : Fin n) (j : Fin r) : ℝ :=
   (Y i j - ∑ k, if i < k then L k i * X k j else 0) / L i i
 
+/-- Split a lower-triangular product at its diagonal. Shared by the
+conditional loop-result proof and the constructive substitution algorithm. -/
+theorem lower_mul_entry {n r : ℕ} {L : Covariance n}
+    (hLower : ∀ i k, i < k → L i k = 0) (Y : Matrix (Fin n) (Fin r) ℝ)
+    (i : Fin n) (j : Fin r) :
+    (L * Y) i j = (∑ k, if k < i then L i k * Y k j else 0) + L i i * Y i j := by
+  change (∑ k, L i k * Y k j) = _
+  calc
+    _ = ∑ k, ((if k < i then L i k * Y k j else 0) +
+        (if k = i then L i i * Y i j else 0)) := by
+      apply Finset.sum_congr rfl
+      intro k _
+      rcases lt_trichotomy k i with h | rfl | h
+      · simp [h, ne_of_lt h]
+      · simp
+      · simp [not_lt_of_gt h, ne_of_gt h, hLower i k h]
+    _ = _ := by simp [Finset.sum_add_distrib]
+
+theorem transpose_lower_mul_entry {n r : ℕ} {L : Covariance n}
+    (hLower : ∀ i k, i < k → L i k = 0) (X : Matrix (Fin n) (Fin r) ℝ)
+    (i : Fin n) (j : Fin r) :
+    (Lᵀ * X) i j = (∑ k, if i < k then L k i * X k j else 0) + L i i * X i j := by
+  change (∑ k, L k i * X k j) = _
+  calc
+    _ = ∑ k, ((if i < k then L k i * X k j else 0) +
+        (if k = i then L i i * X i j else 0)) := by
+      apply Finset.sum_congr rfl
+      intro k _
+      rcases lt_trichotomy k i with h | rfl | h
+      · simp [not_lt_of_gt h, ne_of_lt h, hLower k i h]
+      · simp
+      · simp [h, ne_of_gt h]
+    _ = _ := by simp [Finset.sum_add_distrib]
+
 theorem forwardSubstitution_equation {n r : ℕ} {L : Covariance n}
     (hLower : ∀ i k, i < k → L i k = 0) (hdiag : ∀ i, L i i ≠ 0)
     {B Y : Matrix (Fin n) (Fin r) ℝ}
     (hstep : ∀ i j, Y i j = forwardSubstitutionStep L B Y i j) : L * Y = B := by
   ext i j
-  have hsum : ∑ k, L i k * Y k j =
-      (∑ k, if k < i then L i k * Y k j else 0) + L i i * Y i j := by
-    calc
-      _ = ∑ k, ((if k < i then L i k * Y k j else 0) +
-          (if k = i then L i i * Y i j else 0)) := by
-        apply Finset.sum_congr rfl
-        intro k _
-        rcases lt_trichotomy k i with h | rfl | h
-        · simp [h, ne_of_lt h]
-        · simp
-        · simp [not_lt_of_gt h, ne_of_gt h, hLower i k h]
-      _ = _ := by simp [Finset.sum_add_distrib]
   have h := (eq_div_iff (hdiag i)).mp (hstep i j)
   change Y i j * L i i = _ at h
-  rw [Matrix.mul_apply, hsum]
+  rw [lower_mul_entry hLower]
   linarith [mul_comm (Y i j) (L i i)]
 
 theorem backwardSubstitution_equation {n r : ℕ} {L : Covariance n}
@@ -105,22 +129,9 @@ theorem backwardSubstitution_equation {n r : ℕ} {L : Covariance n}
     {Y X : Matrix (Fin n) (Fin r) ℝ}
     (hstep : ∀ i j, X i j = backwardSubstitutionStep L Y X i j) : Lᵀ * X = Y := by
   ext i j
-  have hsum : ∑ k, L k i * X k j =
-      (∑ k, if i < k then L k i * X k j else 0) + L i i * X i j := by
-    calc
-      _ = ∑ k, ((if i < k then L k i * X k j else 0) +
-          (if k = i then L i i * X i j else 0)) := by
-        apply Finset.sum_congr rfl
-        intro k _
-        rcases lt_trichotomy k i with h | rfl | h
-        · simp [not_lt_of_gt h, ne_of_lt h, hLower k i h]
-        · simp
-        · simp [h, ne_of_gt h]
-      _ = _ := by simp [Finset.sum_add_distrib]
   have h := (eq_div_iff (hdiag i)).mp (hstep i j)
   change X i j * L i i = _ at h
-  change (∑ k, L k i * X k j) = Y i j
-  rw [hsum]
+  rw [transpose_lower_mul_entry hLower]
   linarith [mul_comm (X i j) (L i i)]
 
 theorem choleskySubstitutions_solve {n r : ℕ} {S L : Covariance n}

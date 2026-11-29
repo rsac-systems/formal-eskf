@@ -60,6 +60,25 @@ supplies those declarations without a numerical body. Calling harnesses must bin
 explicit scalar summary. Neither that overlay nor an arbitrary-return proof
 establishes libm accuracy, its resource bound or finite-result guarantees.
 
+### Constructive exact Cholesky
+
+[Cholesky.lean](../../formal/lean/FormalESKF/Cholesky.lean) constructs an LLT
+factor by recursively eliminating the leading column. SPD input makes each
+Schur complement SPD, so every diagonal and square-root residual is strictly
+positive. The factor is lower triangular and reconstructs the entire system.
+The model also constructs forward/back substitution for multiple right-hand
+sides, satisfies the coefficient recurrences in
+[Solve.lean](../../formal/lean/FormalESKF/Solve.lean), and produces the unique
+left solution and the existing `rightSolve` result. The top-level theorem assumes
+SPD input, not a supplied factor, successful recurrence or nonzero pivots.
+
+This is dimension-independent exact real arithmetic, including empty dimensions
+for the recursion. It imposes no conditioning cutoff or eigenvalue floor. It does
+not establish floating-point evaluation order, rounded positive pivots, residual
+bounds, C++ failure/aliasing behavior or external backend correctness. Existing
+source profiles and backend tests remain separate evidence; no new ESBMC run or
+machine-checked Lean-to-C++ refinement is implied.
+
 ### Selected bias reset
 
 [BiasReset.lean](../../formal/lean/FormalESKF/BiasReset.lean) covers E-BIAS-RESET's
