@@ -15,6 +15,18 @@ sign and same-point offset transport. It reuses the existing affine-filter and
 geoid accuracy; geographic height derivatives, learned-offset bounds and whole
 height-owner behavior are outside these new mathematical results.
 
+The `height-datum` selector checks the actual binary64 `HeightDatum` owner:
+constructor/reset, arbitrary pre-state update with finite-input/time/result failure
+precedence, exact ordered first-sample or ten-second recurrence, both conversion
+directions and input/output aliases. All IEEE inputs and uint64 epochs are
+admitted to the harness; success establishes finite held separation and a strictly
+increasing positive epoch. Rejection preserves every owned field and output.
+Together with constructor/reset, these transition properties establish the held
+state invariant. Preservation distinguishes signed zero and NaN classification,
+not payloads. Exact round trips, common-shift invariance and convexity belong to
+Lean's real-number model, not these rounded source identities. Receiver datum
+compatibility, once-per-fix admission and geographic validity are caller obligations.
+
 The `height` suite separates scalar/admission producers from the actual
 `HeightAiding` source-processing, reset/recovery and public-update callers.
 Owner profiles bind the explicit deployment settings and flat geometry. They
@@ -49,7 +61,7 @@ owner result does not establish them independently.
 
 The pinned [`height_source.py`](../../../../formal/cpp/esbmc/height_source.py)
 adapter exposes a borrowed conditional sample through explicit reference returns
-because the qualified verifier mishandles the original conditional lvalue.
+as a retained workaround for the earlier verifier's conditional-lvalue limitation.
 Selection profiles check reference identity and complete read-only payloads,
 including shared inputs. No reporting producer is replaced: the portable owner
 returns raw events and the adapter owns `InnovationRatio`. Source pins,

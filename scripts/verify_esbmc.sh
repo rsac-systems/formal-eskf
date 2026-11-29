@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -56,6 +56,7 @@ parse_arguments()
                 printf 'correction selects pre-injection validation, gain/Joseph routing, unpack and exact-type matrix producers. all also runs F-SOLVE and the finite-mean dependency; correction publication through injection/reset remains E-STEP.\n'
                 printf 'step-correction selects full correction transactions and same-type injection/reset input frames. Mode-independent callers reuse both reset-mode producers; all also runs E-CORRECT/F-SOLVE dependencies.\n'
                 printf 'linalg selects actual storage/access, block/segment, arithmetic and reduction producers for the enumerated shapes. all also runs the reused normalization, product and covariance dependencies.\n'
+                printf 'height-datum selects actual binary64 timestamp/filter updates, conversions, reset and complete owner/output frames; geographic validity and datum accuracy remain caller obligations.\n'
                 printf 'power selects actual positive-base power wrapper status, full IEEE results, aliases and StandardMath forwarding; libm accuracy is outside the claim.\n'
                 printf 'scalar selects IEEE primitives, observed StandardMath dispatch and checked wrappers/aliases, plus reused wrapper/root dependencies. Pure libm summaries do not prove target library accuracy.\n'
                 printf 'observations selects eight sensor models/Jacobians and checked wrappers with ESKF_MAG_TILT=0 and all state/covariance aliases. all also runs the matching E-STEP-CORRECT/E-CORRECT/F-SOLVE dependencies; physical model validity and magnetic tilt protection are not claimed.\n'
@@ -2249,6 +2250,24 @@ run_bias_reset_suite()
     done
 }
 
+run_height_datum_suite()
+{
+    local REVERSE ALIAS
+    local -a ARGUMENTS=(--proof-timeout 180s --64 --z3 -D FORMAL_ESKF_PROOF_BINARY64=1)
+    SOURCE_FILE="${PROOF_DIR}/height_datum.cpp"
+    PROFILE=height-datum-binary64-reset
+    verify verify_datum_reset "${ARGUMENTS[@]}"
+    PROFILE=height-datum-binary64-update
+    verify verify_datum_update "${ARGUMENTS[@]}"
+    for REVERSE in 0 1; do
+        for ALIAS in 0 1; do
+            PROFILE="height-datum-binary64-reverse${REVERSE}-alias${ALIAS}"
+            verify verify_datum_conversion "${ARGUMENTS[@]}" \
+                -D "FORMAL_ESKF_PROOF_REVERSE=${REVERSE}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}"
+        done
+    done
+}
+
 run_power_suite()
 {
     local BINARY64 ALIAS
@@ -2375,7 +2394,7 @@ main()
         if [[ "${SUITE}" == all || "${SUITE}" == height ]]; then
             python3 "${PROOF_DIR}/height_source.py" "${REPO_DIR}/output/esbmc/height"
         fi
-        if [[ "${SUITE}" == geodesy || "${SUITE}" == bias-reset || "${SUITE}" == power ]]; then
+        if [[ "${SUITE}" == geodesy || "${SUITE}" == bias-reset || "${SUITE}" == power || "${SUITE}" == height-datum ]]; then
             check_reference_support
             check_initialization_support
             check_frame_support
@@ -2441,6 +2460,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == linalg ]]; then
         run_linalg_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == height-datum ]]; then
+        run_height_datum_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == scalar || "${SUITE}" == power ]]; then
         run_power_suite

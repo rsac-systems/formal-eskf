@@ -8673,7 +8673,7 @@
     },
     {
       "id": "R-HEIGHT-DATUM",
-      "title": "Ellipsoid and MSL height separation; native coverage, formal evidence pending",
+      "title": "Held height datum: exact conversion/filter mathematics and binary64 source frames; receiver validity and adapter sequencing remain separate",
       "references": {
         "spec": [
           {
@@ -8753,7 +8753,20 @@
             "symbol": "class HeightDatum"
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/height_datum.cpp",
+            "symbol": "void verify_datum_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_datum.cpp",
+            "symbol": "void verify_datum_update("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_datum.cpp",
+            "symbol": "void verify_datum_conversion("
+          }
+        ]
       }
     },
     {
