@@ -1808,8 +1808,8 @@
             "symbol": "## Structure and integration boundary"
           },
           {
-            "file": "docs/guides/verification.md",
-            "symbol": "### Generated covariance prediction"
+            "file": "docs/spec/verification/proofs/codegen.md",
+            "symbol": "## Generated covariance prediction"
           }
         ],
         "lean": [
@@ -2022,8 +2022,8 @@
             "symbol": "## Structure and integration boundary"
           },
           {
-            "file": "docs/guides/verification.md",
-            "symbol": "### Generated reset, correction and transactions"
+            "file": "docs/spec/verification/proofs/codegen.md",
+            "symbol": "## Generated reset, correction and transactions"
           }
         ],
         "lean": [
@@ -2232,12 +2232,12 @@
             "symbol": "# E-STEP-CORRECT: Complete correction transaction"
           },
           {
-            "file": "docs/guides/verification.md",
-            "symbol": "### Generated reset, correction and transactions"
+            "file": "docs/spec/verification/proofs/codegen.md",
+            "symbol": "## Generated reset, correction and transactions"
           },
           {
-            "file": "docs/guides/verification.md",
-            "symbol": "### PX4 and replay temporal callers"
+            "file": "docs/spec/verification/proofs/px4-replay.md",
+            "symbol": "# PX4 and replay temporal callers"
           }
         ],
         "lean": [
@@ -2910,8 +2910,8 @@
             "symbol": "## Structure and integration boundary"
           },
           {
-            "file": "docs/guides/verification.md",
-            "symbol": "### Generated reset, correction and transactions"
+            "file": "docs/spec/verification/proofs/codegen.md",
+            "symbol": "## Generated reset, correction and transactions"
           }
         ],
         "lean": [
@@ -4037,8 +4037,8 @@
             "symbol": "# R-PX4-MAGNETIC-MODEL: PX4 module geographic magnetic reference"
           },
           {
-            "file": "docs/guides/verification.md",
-            "symbol": "### PX4 and replay temporal callers"
+            "file": "docs/spec/verification/proofs/px4-replay.md",
+            "symbol": "# PX4 and replay temporal callers"
           }
         ],
         "lean": [],
@@ -4918,8 +4918,8 @@
             "symbol": "# R-IMU-BIAS-INHIBITION: Decaying-peak bias-learning permissions"
           },
           {
-            "file": "docs/guides/verification.md",
-            "symbol": "### PX4 and replay temporal callers"
+            "file": "docs/spec/verification/proofs/px4-replay.md",
+            "symbol": "# PX4 and replay temporal callers"
           }
         ],
         "lean": [],
@@ -5132,8 +5132,8 @@
             "symbol": "# R-REPLAY-BIAS: Replay bias-learning binding"
           },
           {
-            "file": "docs/guides/verification.md",
-            "symbol": "### PX4 and replay temporal callers"
+            "file": "docs/spec/verification/proofs/px4-replay.md",
+            "symbol": "# PX4 and replay temporal callers"
           },
           {
             "file": "docs/spec/requirements/runtime/imu/prediction.md",
@@ -5226,8 +5226,8 @@
             "symbol": "# R-REPLAY-BIAS: Replay bias-learning binding"
           },
           {
-            "file": "docs/guides/verification.md",
-            "symbol": "### PX4 and replay temporal callers"
+            "file": "docs/spec/verification/proofs/px4-replay.md",
+            "symbol": "# PX4 and replay temporal callers"
           }
         ],
         "lean": [
@@ -6334,8 +6334,8 @@
             "symbol": "# R-PX4-GNSS-QUALITY: PX4 GNSS integration"
           },
           {
-            "file": "docs/guides/verification.md",
-            "symbol": "### PX4 and replay temporal callers"
+            "file": "docs/spec/verification/proofs/px4-replay.md",
+            "symbol": "# PX4 and replay temporal callers"
           }
         ],
         "lean": [],
@@ -7853,8 +7853,8 @@
             "symbol": "# PX4-CONFIG: packaged build profile"
           },
           {
-            "file": "docs/guides/verification.md",
-            "symbol": "### PX4 and replay temporal callers"
+            "file": "docs/spec/verification/proofs/px4-replay.md",
+            "symbol": "# PX4 and replay temporal callers"
           },
           {
             "file": "docs/spec/requirements/runtime/ins-initialization.md",

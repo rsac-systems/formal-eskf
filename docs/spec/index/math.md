@@ -55,4 +55,4 @@ Uses dependencies; this catalog does not duplicate approval or execution status.
 
 Source/model/harness bindings belong to the
 [traceability map](../../../formal/agent-review/traceability-map.json); proof
-premises and exclusions are in the [verification guide](../../guides/verification.md).
+premises and exclusions are in the [math proof boundaries](../verification/proofs/math.md).

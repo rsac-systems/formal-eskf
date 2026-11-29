@@ -97,7 +97,7 @@ latency/memory budgets.
 |---|---|---|
 | F-05.1 — Lever arms and output reference point | Completed | Nominal fixed-geometry compensation, delayed GNSS inputs, current body-point output and reset deltas; independent rotating-point cases check signs and points. [Sensor positions](spec/requirements/integration/px4/sensor-positions.md) excludes installation uncertainty and covariance transport. Extending those limits needs a separate reviewed scope. |
 | F-05.2 — Fixed-frame operating envelope | Partial | [Output-frame fixes](spec/requirements/integration/px4/output-frames.md) are implemented; the [origin profile](spec/profiles/px4-origin-rebasing.md) records independent finite-grid projection/frame/curvature checks, datum limits and functional out-of-envelope behavior. Physical model/geoid and flight-target qualification remain open; the fixed PX4 projection still has its declared derivative mismatch. No accepted flight envelope or silent origin reset. |
-| F-05.3 — Geodetic / ECEF / local NED conversion | Review | Portable binary64 conversions and fixed-origin NED are implemented with registered native tests. Review the [architecture and Draft contracts](spec/architecture/geodesy.md); [exact/source formal profiles](guides/verification.md#geodesy) are registered; inverse-convergence proof, uniform numerical bounds and target qualification remain open. PX4-log/KITTI replay and the live module use the shared component; coordinate/event composition is tracked separately below. |
+| F-05.3 — Geodetic / ECEF / local NED conversion | Review | Portable binary64 conversions and fixed-origin NED are implemented with registered native tests. Review the [architecture and Draft contracts](spec/architecture/geodesy.md); [exact/source formal profiles](spec/verification/proofs/math.md#geodesy) are registered; inverse-convergence proof, uniform numerical bounds and target qualification remain open. PX4-log/KITTI replay and the live module use the shared component; coordinate/event composition is tracked separately below. |
 | F-05.4 — Local NED origin rebasing | Completed | Functional Cartesian frame transaction and bounded automatic session/PX4 integration are implemented; replay uses the same session owner. The [reviewed design](analysis/origin-rebasing.md#reviewed-decisions) retains state/motion equations, refreshes local gravity and preserves the fixed PX4 output reference. Native geometry, rollback, callback/validity and resource checks establish the stated SITL scope; new Lean/ESBMC proof, uniform numerical bounds and flight-target qualification remain separate V-01/F-07 obligations. |
 
 The coordinate-frame extension proceeds from F-05.3 to F-05.4. F-05.2 supplies
@@ -364,13 +364,13 @@ inferred from approval of the design.
 
 **Status: Partial.** Scoped core/runtime evidence exists. Close the source,
 numerical and composition gaps listed in the
-[open verification boundaries](guides/verification.md#open-boundaries).
+[open verification boundaries](spec/verification/proofs/README.md#open-boundaries).
 IMU, observation/context, output-predictor and
 `HeightAiding` owners have scoped contracts and inductive evidence within their
 documented producer and source-adapter boundaries. Historical owner/caller evidence
 also includes source-composed PX4/replay temporal checks. Their source pins do not
 cover the portable session extraction; reconcile callers and rerun before
-claiming current composition proof. The [reviewed frames and platform assumptions](guides/verification.md#px4-and-replay-temporal-callers)
+claiming current composition proof. The [reviewed frames and platform assumptions](spec/verification/proofs/px4-replay.md#px4-and-replay-temporal-callers)
 do not establish full deployed-module refinement or numerical tracking bounds.
 Keep producer/caller dependencies and history/feedback transactions explicit;
 the entire callback is not assumed atomic. Record accepted profiles and remaining
@@ -485,7 +485,7 @@ operations, transition/noise producers, short observation formulas, the solve an
 control flow in ordinary C++. Generated `E-PCOV`, `E-RESET`, innovation/Joseph
 correction and combined `E-STEP` have explicit caller, actual-kernel
 frame/mirroring and publication
-profiles, with [shared producer dependencies](guides/verification.md#generated-covariance-prediction).
+profiles, with [shared producer dependencies](spec/verification/proofs/codegen.md#generated-covariance-prediction).
 Source acceptance requires complete matching execution evidence. Qualification
 of the selected deployment's numerical budget, performance and stack remains
 open. Dense core ESBMC profiles and standalone kernel certificates do not discharge

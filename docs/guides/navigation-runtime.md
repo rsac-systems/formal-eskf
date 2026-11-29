@@ -136,7 +136,7 @@ A compiler's largest single-function stack record is not a full call-chain bound
 Use the [registered session cases](../spec/verification/tests/runtime/ins-session.md)
 and existing component/module tests. Same-backend correspondence, independent
 fixture checks, sanitizers and static analysis establish different properties.
-[Open verification boundaries](verification.md#open-boundaries) retain stale caller
+[Open verification boundaries](../spec/verification/proofs/README.md#open-boundaries) retain stale caller
 pins, incomplete solver profiles, numerical budgets and target qualification;
 extracting a session does not close those obligations.
 

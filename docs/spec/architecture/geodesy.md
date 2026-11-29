@@ -144,7 +144,7 @@ sections separate exact geometry, checked source behavior and numerical error.
 The [formal review map](../../../formal/agent-review/traceability-map.json) binds
 both IDs to the exact-real model, production-source harnesses and source APIs;
 the [native suite](../verification/tests/math/geodesy.md) supplies sampled numerical
-comparisons. The [verification guide](../../guides/verification.md#geodesy)
+comparisons. The [verification guide](../verification/proofs/math.md#geodesy)
 defines the formal profiles and exclusions. A registered binding is not a passing
 execution or requirement approval. Machine-checked inverse convergence, uniform
 floating-point/libm bounds and target qualification remain separate obligations.

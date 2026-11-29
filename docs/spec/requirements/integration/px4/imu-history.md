@@ -54,6 +54,6 @@ history loss, invalid completion and restart. Native component tests cover
 portable history; module scenarios establish this caller binding.
 
 Evidence scope and producer dependencies remain in the
-[verification guide](../../../../guides/verification.md#runtime-producer-boundaries).
+[verification guide](../../../verification/proofs/imu-history.md).
 Acceptance requires the actual configured payload/capacity and matching producers;
 no target WCET or full-module refinement claim follows from component evidence.

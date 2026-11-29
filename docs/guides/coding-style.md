@@ -76,7 +76,7 @@ layout changes through their generator and formatter, not manual edits.
 ## Documentation
 
 - Write project documentation in English, including specifications, requirements, guides and analysis drafts.
-- Use the [specification template](../spec/TEMPLATE.md) for requirement writing and approval, and the [documentation index](../README.md#evidence-and-maintenance) for record ownership and maintenance.
+- Use the [specification template](../spec/TEMPLATE.md) for requirement writing and approval, and the [documentation index](../README.md#document-authority) for record ownership and maintenance.
 - Lead with the behavior or decision, then its rationale and assumptions. Link the authoritative contract instead of copying it. Keep README files focused on entry points, operation and current limitations.
 
 ## Applying This Guide

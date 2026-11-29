@@ -237,7 +237,7 @@ binary64 and independently constructed height/frame changes. Check copied/invali
 settings and raw diagnostic ordering, including whole-tick rollback. Adapter
 regression shall preserve filtered reports and reset notifications.
 
-The [height verification scope](../../../guides/verification.md#height-aiding)
+The [height verification scope](../../verification/proofs/height-aiding.md#height-aiding)
 separates real scalar mathematics, IEEE producer/owner contracts, native tests and
 adapter evidence. Source profiles bind the deployment settings and flat geometry;
 they do not prove arbitrary configurations or geometric conversion/reset. Complete

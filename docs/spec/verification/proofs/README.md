@@ -1,0 +1,57 @@
+# Proof Boundaries
+
+Select the affected owner and its producer/caller dependencies. The
+[assurance policy](../assurance.md) owns acceptance, the
+[traceability map](../../../../formal/agent-review/traceability-map.json) owns
+source/model/harness references, and identified execution reports own results.
+
+| Subject | Scope |
+|---|---|
+| [Mathematics](math.md) | Scalar, Cholesky, bias reset, rebasing, lever arms and geodesy |
+| [Generated kernels](codegen.md) | Covariance, reset, correction and transactions |
+| [Height aiding](height-aiding.md) | Pressure/datum helpers and owner composition |
+| [IMU history](imu-history.md) | Admission, storage and prediction inputs |
+| [Output predictor](output-predictor.md) | Seed, prediction, feedback and resets |
+| [Observation history](observation-history.md) | Delayed data/context admission, selection and retirement |
+| [PX4/replay callers](px4-replay.md) | Source extraction and temporal caller obligations |
+| [ESBMC model qualification](esbmc-models.md) | Reference, IEEE frame and initialization models |
+
+Use the [execution guide](../../../guides/verification.md) for commands and
+resource prerequisites. A component result does not establish caller composition,
+physical premises or target qualification.
+
+## Open boundaries
+
+Diagnostic reporting has native bindings under R-INS-DIAGNOSTICS. The new retained
+IMU arrival metadata, height attempt evidence/result layout, portable residual-sign
+events and session/PX4 reporting paths have not been revalidated with Lean/ESBMC.
+Existing height transaction proofs retain their original result-field scope;
+they do not prove the new diagnostic fields. Runtime caller/source checks must
+be reconciled separately before extending historical evidence to these changes.
+
+- PX4/replay caller evidence remains tied to its checked source revision. The
+  module/replay extractor currently rejects stale source pins; the portable-runtime
+  extraction is not covered by those historical results. A-01.12 retains these
+  entries as historical/unreconciled; updated portable-session caller proofs remain
+  V-01 work. Opaque callee contracts, source-fragment frames and platform bindings
+  remain reviewed boundaries, not a complete deployed-module proof.
+- Deployed matrix/libm accuracy, numerical error budgets and repeated-step
+  invariants are not implied by finite outputs or exact-real theorems.
+- Work-queue/consumer behavior, dependency allocation/locking, forced shutdown,
+  full stack/response-time bounds and physical sensor/model validity require
+  target/system evidence. SITL and recorded-log replay do not qualify hardware.
+- AST-to-requirement baselining and one-result-per-symbol completeness remain V-03;
+  the existing extractor does not enforce them.
+
+The current module's functional boundaries are in [the integration guide](../../../../integrations/px4/README.md),
+[PX4 timing](../../profiles/px4-sih-250hz.md) and the
+[functional roadmap](../../../roadmap.md#functional-work). The SIH contact-model failure
+tracked in F-07.1 is not
+converted into a passing landing result by excluding the failed scenario.
+
+The [INS codegen package](../../../../codegen/README.md) is selected by default through
+`ESKF_CODEGEN`. It has separate exact-algebra, conditional numerical and
+memory-safety checks. Production selection is tested by CTest; differential
+fixtures alone do not cover it. Existing ESBMC core producer/caller profiles are
+explicitly dense (`ESKF_CODEGEN=0`) except the explicit [generated suites](codegen.md).
+Run native suites in both modes.

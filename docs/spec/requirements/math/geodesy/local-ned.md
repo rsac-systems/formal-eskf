@@ -152,7 +152,7 @@ Consumers converting the value to binary32 own the range/precision assessment.
 
 The [implementation](../../../../../include/formal_eskf/geodesy/local_ned.hpp)
 and [native test design](../../../verification/tests/math/geodesy.md) are bound.
-The [formal profiles](../../../../guides/verification.md#geodesy) bind existing exact
+The [formal profiles](../../../verification/proofs/math.md#geodesy) bind existing exact
 identities and source equations, initialization, copying, statuses and alias
 preservation. Uniform numerical bounds and target qualification remain open;
 execution evidence is required for every registered profile. The new two-frame

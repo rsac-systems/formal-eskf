@@ -48,9 +48,10 @@ For all three, work in that order, then reconcile in both directions.
 
 ## Record and check
 
-Use `docs/analysis/scenarios/README.md` as the single entry with scope, baseline,
-coverage ledger, gaps and links to `fha.md`, `fmea.md`, `fta.md`. Keep the baseline
-and full coverage table collapsible. The method files contain concise candidate
+Use `docs/analysis/scenarios/README.md` as the entry with scope, gaps and links
+to `fha.md`, `fmea.md`, `fta.md`. Keep the input revision, supplemental inputs,
+fingerprints and coverage ledger in `baseline.md`; read it for inventory and
+change-impact work. The method files contain concise candidate
 tables, not development diaries or duplicated requirement prose. Use English.
 
 The ledger columns are `Requirement`, `SHA-256`, `FHA`, `FMEA`, `FTA`.

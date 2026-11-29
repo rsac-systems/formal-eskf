@@ -81,7 +81,7 @@ def check_inventory(REPO, INVENTORY):
 
     CASES = {}
     ROWS = {}
-    DOCUMENTS = [INVENTORY / "README.md"]
+    DOCUMENTS = [INVENTORY / "README.md", INVENTORY / "baseline.md"]
     for METHOD in ("FHA", "FMEA", "FTA"):
         PATH = INVENTORY / f"{METHOD.lower()}.md"
         DOCUMENTS.append(PATH)
@@ -127,7 +127,7 @@ def check_inventory(REPO, INVENTORY):
 
     LEDGER = {}
     SUPPLEMENTAL = set()
-    for ROW in tables(INVENTORY / "README.md"):
+    for ROW in tables(INVENTORY / "baseline.md"):
         if "Input" in ROW:
             _, PATH = check_fingerprint(ROW, "Input", INVENTORY, ERRORS)
             if PATH in SUPPLEMENTAL:

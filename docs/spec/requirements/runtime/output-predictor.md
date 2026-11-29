@@ -49,7 +49,7 @@ neither covariance nor sensor admission, clock, fusion or publication.
   feedback and no fault; it does not certify freshness, accuracy or safe publication.
 
 Acceptance requires the [output-owner verification
-scope](../../../guides/verification.md#output-predictor): source contracts and complete
+scope](../../verification/proofs/output-predictor.md#output-predictor): source contracts and complete
 storage frames in both scalar formats, temporal and stage/commit induction, and matching
 producer evidence. Source-step extraction and the Lean correspondence require review;
 they are not an automated refinement proof. Native binary64 tests with Eigen and PX4

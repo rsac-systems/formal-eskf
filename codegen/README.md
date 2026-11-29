@@ -140,7 +140,7 @@ python3 codegen/products.py controls
 |---|---|
 | Independent source/algebra checker | Parse actual formatted C++; check allowed syntax, complete assignments and exact identities against independently constructed matrix equations |
 | [Lean prediction](../formal/lean/FormalESKF/codegen) and [products](../formal/lean/FormalESKF/codegen/products) | Exact scalar identities, matrix assembly, conditional PSD/PD and innovation/Joseph algebraic composition |
-| ESBMC generated suites | INS covariance/reset/correction dispatch and combined source transactions, actual same-type kernel frames/mirroring and publication; requires the [shared producer dependencies](../docs/guides/verification.md#generated-covariance-prediction) |
+| ESBMC generated suites | INS covariance/reset/correction dispatch and combined source transactions, actual same-type kernel frames/mirroring and publication; requires the [shared producer dependencies](../docs/spec/verification/proofs/codegen.md#generated-covariance-prediction) |
 | ESBMC `codegen` | Actual pinned kernels and production Matrix wrapper with fixed-array storage: binary32/64 memory/access safety, without arithmetic range restrictions |
 | Native rational checker | Recorded finite numerical values agree with IEEE RNE simulation and propagated error bounds against independent exact references |
 | Differential arithmetic fixtures | Checked statuses, aliases, failure outputs, constrained gains, gate boundaries and dense/generated differences for executed cases |

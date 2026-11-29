@@ -1,0 +1,108 @@
+# ESBMC Model Qualification
+
+[Proof index](README.md). These are scoped claims and dependencies, not a live pass report.
+
+## Reference-address tool qualification
+
+[reference-address.patch](../../../../configs/esbmc/reference-address.patch) applies to
+ESBMC commit `61172c6f9afe6faee097b117edd0347cfbb6f28d` (v8.4). It preserves the
+pointer representing a reference when translating `&reference_returning_call()`;
+the unpatched frontend takes the address of the temporary pointer instead.
+It changes the verifier, not the estimator or a proof summary.
+
+Build this optional tool separately, using Clang/LLVM 18 development files and
+C++23 standard-library headers. The following enables the pinned Z3 and CVC5
+dependencies; suites requiring Bitwuzla need that backend built separately.
+
+```bash
+git clone https://github.com/esbmc/esbmc.git tools/bootstrap/esbmc-reference
+git -C tools/bootstrap/esbmc-reference checkout 61172c6f9afe6faee097b117edd0347cfbb6f28d
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/reference-address.patch"
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/ieee-frame.patch"
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/array-filler.patch"
+cmake -S tools/bootstrap/esbmc-reference -B tools/bootstrap/esbmc-reference/build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
+    -DLLVM_DIR=/usr/lib/llvm-18/lib/cmake/llvm -DClang_DIR=/usr/lib/llvm-18/lib/cmake/clang \
+    -DDOWNLOAD_DEPENDENCIES=ON -DENABLE_Z3=ON -DENABLE_CVC5=ON -DBUILD_TESTING=OFF \
+    -DENABLE_BUNDLE_LIBC_32BIT=OFF
+cmake --build tools/bootstrap/esbmc-reference/build --target esbmc --parallel 2
+FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
+    ./tests/tools/test_esbmc.sh --references
+FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
+    ./tests/tools/test_esbmc.sh --frames
+FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
+    ./tests/tools/test_esbmc.sh --initialization
+FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
+    ./scripts/verify_esbmc.sh delayed-views
+```
+
+This build provides 64-bit target models. Apply the [execution limits](../../../guides/verification.md#proof-execution-resources) to
+builds and solver runs. Record the upstream commit, patch and binary hashes,
+compiler/LLVM/solver versions and test logs.
+The reference checks require five positive properties and three intentional
+failures at their named assertions. They cover live-object alias identity,
+write-through behavior, single evaluation, and pointer/array/function references;
+they do not qualify all C++ lifetime rules or the entire modified verifier.
+Conditional object-reference binding and large aggregate copying in transaction
+harnesses require separate qualification; this patch does not close those gaps.
+Rerun affected source proofs with this exact tool identity. Existing results
+from another binary are not automatically transferred.
+The full runner includes `delayed-views`, `delayed-seed`, `delayed-storage` and
+`delayed-history`;
+these selections run a reference-identity preflight before starting any
+profiles, so an unpatched binary fails immediately.
+The preflight does not replace the positive/negative qualification above. Keep
+tool failures visible rather than omitting profiles from the inventory or
+transferring a different binary's result.
+
+## IEEE frame tool qualification
+
+[ieee-frame.patch](../../../../configs/esbmc/ieee-frame.patch) applies after the
+reference-address patch to the same pinned ESBMC source. It corrects two verifier
+operations: a bit-cast must load a materialized temporary or reference operand
+before its reference annotation is erased; internal floating-point expression
+identity must compare representations, consistent with the existing expression
+hash. Numeric IEEE equality remains distinct from expression identity: positive
+and negative zero compare numerically equal, and NaN compares unequal to itself.
+
+`./tests/tools/test_esbmc.sh --frames` checks both scalar formats, with fourteen positive
+properties and six intentional failures at named assertions. The properties cover
+arbitrary IEEE field equality, signed-zero literals, non-NaN representation round
+trips, reference/value operands with single evaluation, non-NaN sign inversion
+and NaN classification. They do not promise NaN-payload preservation or qualify
+all bit-cast types and the entire verifier. Keep these tool cases separate from
+estimator requirement coverage.
+
+The delayed-owner selections and `all` also run the signed-zero/temporary preflight
+in both formats. A failed preflight stops execution; it is not a substitute for
+the full positive/negative qualification. A tool change requires new binary and
+patch identities and reruns of affected source evidence, including IEEE storage
+frames. Earlier evidence is not transferred to the patched binary. Reviewed
+source, qualification and affected reruns are required together; passing this
+small qualification alone does not establish that all prior proofs remain valid.
+
+## Aggregate initialization tool qualification
+
+[array-filler.patch](../../../../configs/esbmc/array-filler.patch) applies to the same
+pinned frontend. It materializes Clang's omitted array-element initializers
+separately and completes each C++ element's initialization before the next.
+Zero-filling alone loses nonzero default member values, including the identity
+quaternion in an output history record; sharing or delaying evaluation can also
+change constructor and initializer side effects. Production initialization must
+not be rewritten to accommodate that verifier defect.
+
+`./tests/tools/test_esbmc.sh --initialization` compares the cases with a native C/C++
+compiler and checks both scalar formats. It covers default and partial record
+arrays, nested and empty arrays, constructor/default-member evaluation order,
+explicit scalar initializers and C zero-fill/designated initialization. Named
+negative controls must fail their intended assertions. This qualification
+concerns those initialization semantics, not the complete frontend or compiler.
+Retain its tool/source identities and native/solver results with the accepted
+output-owner evidence; a preflight alone does not replace these checks.
+
+Symbolic conditional copies of nested aggregate values remain an isolated tool
+limitation in this build. Output reset source-step profiles bind each Boolean
+seed/history case separately; both cases and all physical slots are mandatory.
+The production conditional is unchanged. Proof oracles avoid that unsupported
+aggregate-copy construct. This does not establish general conditional-copy or
+constant-evaluation support for unrelated source.

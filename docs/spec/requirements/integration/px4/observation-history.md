@@ -44,6 +44,6 @@ Portable admission, selection, retention, frame and generation obligations belon
 to R-OBSERVATION-HISTORY. Verify adapter conversions, seed/caller ordering and
 context provenance against that contract. Compare delayed epochs and decisions
 under the deployed profile, including source changes and no-IMU arrivals.
-The [verification guide](../../../../guides/verification.md#delayed-observations-and-context)
+The [verification guide](../../../verification/proofs/observation-history.md#delayed-observations-and-context)
 records source-proof composition limits. Component evidence does not establish
 live caller correctness, target stack or WCET.

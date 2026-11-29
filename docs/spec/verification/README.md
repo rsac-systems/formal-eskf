@@ -12,7 +12,8 @@ selecting a runner. A case or proof reference is not a successful execution.
 | Core/runtime cases and implementation allocation | [Test index](tests/README.md) |
 | Static analysis | [Cppcheck policy](static-analysis.md) |
 | AST inventory and review boundaries | [Source inventory](source-inventory.md) |
-| Run tools, inspect proof scope and retain results | [Verification guide](../../guides/verification.md) |
+| Scoped proofs and verifier models | [Proof boundaries](proofs/README.md) |
+| Run tools and retain results | [Verification guide](../../guides/verification.md) |
 | Requirement-to-source/model/harness references | [Traceability map](../../../formal/agent-review/traceability-map.json) |
 
 ## Composition and platform acceptance

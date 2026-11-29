@@ -157,6 +157,20 @@ links. Missing evidence and undecided behavior are different issues.>
 
 ## Architecture template
 
+Architectural Design (AD) allocates requirements to layers, owners and interfaces.
+Unit Design (UD) explains an individual module's algorithm, invariants, state
+transitions and transaction boundaries. Keep both under `architecture/`: they may
+share a document when the same owner and review scope make that clearer. Do not
+create one UD file per function or require every simple module to have a separate
+narrative. Link source for signatures and requirements for behavior.
+
+Use the template below for AD; include unit detail only where needed to explain
+how the allocated contracts are achieved. For a substantial unit, a separate
+`<subject>.md` can use Scope and requirements, Algorithm and invariants,
+State and failure transitions, and Verification boundary. Its parent AD links it;
+it links the applicable requirement IDs and acceptance design. A separate file is
+justified by independently useful design content, not by a document-count target.
+
 Architecture allocates requirements to responsibilities and explains the design.
 A new behavioral obligation needs a requirement owner; do not hide it in prose.
 A profile records values, applicability and the requirements it instantiates.
@@ -193,6 +207,20 @@ Reference requirements and the registered mapping without claiming executions.>
 
 <Optional: unresolved choices, affected requirement IDs and existing backlog links.>
 ````
+
+## Navigation and selective reading
+
+Keep `docs/README.md` and the specification entry focused on routing. Layer
+catalogs list stable IDs and canonical paths; topic routes link designs, profiles
+and acceptance cases. They do not repeat requirement prose, changing PASS totals
+or task status. Query the traceability map by affected ID and expand dependencies
+when the claim requires them. An index or search hit locates a document; it does
+not replace reading the relevant clauses, assumptions and callers.
+
+Large tables used only for accounting belong beside their topic entry, not inside
+it. Collapsible Markdown changes visual presentation but does not reduce the text
+loaded by a file read. Keep safety baseline fingerprints and coverage complete;
+a formatting move cannot silently refresh analysis applicability.
 
 ## Traceability and change handling
 

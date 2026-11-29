@@ -126,7 +126,7 @@ geographic/resource qualification and formal evidence remain separate.
 body-point position/velocity identities, their rotating-point derivative, rigid
 rebase consistency and reset deltas. These results precede geographic projection
 and do not establish epoch selection, covariance proxies, publication/counters or
-floating-point accuracy. See the [verification guide](../../../guides/verification.md#lever-arm-geometry)
+floating-point accuracy. See the [verification guide](../../verification/proofs/math.md#lever-arm-geometry)
 for the mathematical boundary.
 
 Numerical acceptance follows

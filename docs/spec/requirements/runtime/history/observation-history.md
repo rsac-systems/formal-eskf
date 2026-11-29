@@ -67,7 +67,7 @@ using the latest receipt to authorize an older delayed observation.
 
 Verification must cover the concrete payloads, owner frames, source provenance
 and temporal protocol in addition to the reusable ring contract. The
-[verification guide](../../../../guides/verification.md#delayed-observations-and-context)
+[verification guide](../../../verification/proofs/observation-history.md#delayed-observations-and-context)
 defines producer/caller composition and evidence limits. Live policy/time binding
 is a caller obligation; the current PX4 binding is
 [R-PX4-DELAYED-FUSION](../../integration/px4/delayed-fusion.md). Target storage,
