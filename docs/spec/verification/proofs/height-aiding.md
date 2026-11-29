@@ -8,6 +8,24 @@ envelope and derivative using positive-base real power from `Scalar.lean`.
 Cached scale/exponent correspond to T0/L and Rd*L/g. This does not establish
 rounded-boundary acceptance, libm error or physical atmosphere accuracy.
 
+The `barometric-altitude` selector executes the actual first-layer converter in
+binary32 and binary64: construction, arbitrary reconfiguration, raw pressure and
+supplied altitude, including output aliases. The oracle binds the profile's
+ordered scale/exponent and inverse pressure-bound equations, interval intersections,
+error precedence and every cached/output field. Failed settings replacement retains
+the complete prior model. Raw pressure endpoints are inclusive and no second
+altitude cutoff is assumed; supplied altitude is admitted against its own stored
+inclusive bounds and copied without a power call. All owner/input fields and
+individual power returns are unrestricted IEEE values. Configuration profiles
+partition nonfinite parameters, finite invalid parameters and finite valid parameters;
+all three are required, including arithmetic failures in the final partition.
+Opaque callable power
+results do not supply atmosphere accuracy, monotonic libm behavior or a uniform
+error bound. `F-SCALAR`'s power profiles establish the checked wrapper and
+StandardMath forwarding separately; the converter also executes that wrapper.
+Native boundary/Decimal comparisons, exact Lean geometry and actual session
+source/time/height-reference composition retain their separate scopes.
+
 [HeightReference.lean](../../../../formal/lean/FormalESKF/HeightReference.lean) covers
 ellipsoid/MSL conversion, the 10-second datum recurrence, local-level residual
 sign and same-point offset transport. It reuses the existing affine-filter and

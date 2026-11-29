@@ -62,10 +62,11 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6423 '^PLAN'
+    check_count 6439 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
+    check_count 16 'barometric-binary'
     check_count 13 'geodesy-binary64-'
     for REGION in non-finite axis general; do
         check_count 1 "geodesy-binary64-inverse-${REGION}[[:space:]]"
@@ -310,8 +311,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 379 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6423 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 383 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6439 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -1784,6 +1785,32 @@ check_observations_arguments()
             fail "wrong observation source, model, dimensions, format, boundary or alias: ${PROFILE}"
     }
     run_observations_suite
+)
+
+check_barometric_arguments()
+(
+    local COUNT=0
+    local -A SEEN=()
+    verify()
+    {
+        local OPTIONS=" $* "
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/barometric_altitude.cpp" &&
+           "$1" == "verify_barometric_${KIND}" && "${OPTIONS}" == *' --64 '* &&
+           "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} "* ]] || fail 'barometric source/format/entry changed'
+        [[ "${OPTIONS}" == *' --array-flattener '* && "${OPTIONS}" == *' --tuple-sym-flattener '* ]] || fail 'barometric solver representation changed'
+        if [[ "${KIND}" == configure ]]; then
+            [[ "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_CONFIG_REGION=${REGION} "* ]] || fail 'barometric configuration region missing'
+        fi
+        if [[ "${KIND}" == pressure || "${KIND}" == altitude ]]; then
+            [[ "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_ALIAS=${ALIAS} "* ]] || fail 'barometric alias missing'
+        fi
+        SEEN["${PROFILE}"]=1
+        COUNT=$((COUNT + 1))
+        shift
+        check_solver_arguments "$@"
+    }
+    run_barometric_altitude_suite
+    [[ "${COUNT}" == 16 && "${#SEEN[@]}" == 16 ]] || fail 'incomplete barometric inventory'
 )
 
 check_height_datum_arguments()
@@ -3586,6 +3613,7 @@ check_solve_arguments
 check_correction_arguments
 check_step_correction_arguments
 check_linalg_arguments
+check_barometric_arguments
 check_height_datum_arguments
 check_power_arguments
 check_scalar_arguments
@@ -3594,7 +3622,7 @@ check_solver_argument_guard
 check_reference_preflight
 check_frame_preflight
 check_initialization_preflight
-printf 'ESBMC inventory tests: pass (6423 profiles; 379 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6439 profiles; 383 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

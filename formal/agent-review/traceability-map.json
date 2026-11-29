@@ -5883,7 +5883,7 @@
     },
     {
       "id": "R-BAROMETRIC-ALTITUDE",
-      "title": "Barometric conversion and session/PX4 ingress admission with native fixtures; staged relative composition, uniform bounds and formal evidence pending",
+      "title": "Pressure/model-altitude conversion: exact model and IEEE configuration/cache/output frames; atmospheric validity and runtime integration remain separate",
       "references": {
         "spec": [
           {
@@ -6007,7 +6007,32 @@
             "symbol": "::push_barometer("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/barometric_altitude.cpp",
+            "symbol": "void verify_barometric_initialization("
+          },
+          {
+            "file": "formal/cpp/esbmc/barometric_altitude.cpp",
+            "symbol": "void verify_barometric_configure("
+          },
+          {
+            "file": "formal/cpp/esbmc/barometric_altitude.cpp",
+            "symbol": "void verify_barometric_pressure("
+          },
+          {
+            "file": "formal/cpp/esbmc/barometric_altitude.cpp",
+            "symbol": "void verify_barometric_altitude("
+          },
+          {
+            "file": "formal/cpp/esbmc/power.cpp",
+            "symbol": "void verify_positive_power("
+          },
+          {
+            "file": "formal/cpp/esbmc/power.cpp",
+            "symbol": "void verify_power_backend("
+          }
+        ]
       }
     },
     {
