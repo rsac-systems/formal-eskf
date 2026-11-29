@@ -250,6 +250,19 @@ do not revive the withdrawn text-based deduplication optimization.
 
 ### Height aiding
 
+[BarometricAltitude.lean](../../formal/lean/FormalESKF/BarometricAltitude.lean)
+proves the first-layer pressure model's exact domain, monotonicity, inverses,
+envelope and derivative using positive-base real power from `Scalar.lean`.
+Cached scale/exponent correspond to T0/L and Rd*L/g. This does not establish
+rounded-boundary acceptance, libm error or physical atmosphere accuracy.
+
+[HeightReference.lean](../../formal/lean/FormalESKF/HeightReference.lean) covers
+ellipsoid/MSL conversion, the 10-second datum recurrence, local-level residual
+sign and same-point offset transport. It reuses the existing affine-filter and
+15-state observation models. Filter bounds concern admitted inputs, not true
+geoid accuracy; geographic height derivatives, learned-offset bounds and whole
+height-owner behavior are outside these new mathematical results.
+
 The `height` suite separates scalar/admission producers from the actual
 `HeightAiding` source-processing, reset/recovery and public-update callers.
 Owner profiles bind the explicit deployment settings and flat geometry. They

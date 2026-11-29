@@ -69,4 +69,11 @@ Reference: pinned PX4 [datum update and conversion](https://github.com/PX4/PX4-A
 
 Implementation: [HeightDatum](../../../../include/formal_eskf/runtime/frames/height_datum.hpp).
 Native cases: [height datum tests](../../verification/tests/runtime/height-datum.md).
-Formal evidence and adapter source/validity integration are separate obligations.
+
+[HeightReference.lean](../../../../formal/lean/FormalESKF/HeightReference.lean)
+proves exact conversion round trips, paired-height common-shift invariance and
+the subsequent-sample filter's convex bounds and residual contraction toward
+that sample's separation. It uses the specified 10-second recurrence and
+positive elapsed time; it does not claim convergence to a true geoid or filter
+the aircraft's altitude. Timestamp admission, IEEE arithmetic, failure/reset
+behavior and adapter source/validity integration remain separate obligations.

@@ -250,8 +250,18 @@ Target acceptance additionally requires relative/attached helper oracles, full
 state/P and history checks across reference/reset events, optional-source builds,
 derived warmup boundaries, source-generation/receipt timing and raw-versus-converted
 admission. Historical height proofs cover their named settings/geometry only;
-new conversion, helper and composition obligations remain unproved until bound
-to current source and evidence.
+new source/helper composition obligations remain unproved until bound to current
+source and evidence.
+
+[HeightReference.lean](../../../../formal/lean/FormalESKF/HeightReference.lean)
+proves the exact local-level residual sign against the existing 1x15 Down row,
+offset alignment, and identity/composition/inverse and residual preservation for
+same-point reference transport. It also derives the transport sign when the
+held height separation changes. These identities do not authorize automatic
+offset transport on ordinary datum updates or replace real measurement resets.
+Geographic height derivatives, offset-learning/clamping, source policy, IEEE
+behavior and complete owner transactions remain separate obligations.
+
 The [height-preparation tests](../../verification/tests/runtime/height-observation.md)
 bind the implemented helper and frozen-offset owner path; staged attachment and
 source composition remain separate acceptance gaps.

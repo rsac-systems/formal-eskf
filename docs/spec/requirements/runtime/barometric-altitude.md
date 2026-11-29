@@ -116,6 +116,16 @@ Exact model identities, bounded IEEE evaluation, source/time admission and physi
 accuracy require distinct evidence. Boundary-rounding and numerical-error bounds
 must be qualified before numerical acceptance; the model envelope is not an
 accuracy guarantee. Native standalone conversion and admission tests cover the
-declared finite partitions. Source/adapter composition and new Lean/ESBMC evidence remain pending.
+declared finite partitions.
+
+[BarometricAltitude.lean](../../../../formal/lean/FormalESKF/BarometricAltitude.lean)
+proves the exact model's positive derived parameters, reference value, decreasing
+pressure-to-altitude relation, inverse round trips, ordered pressure endpoints,
+inclusive envelope equivalence and pressure sensitivity. Premises require
+positive model parameters/pressure and altitude below T0/L for the inverse.
+These results do not qualify rounded endpoints, deployed power evaluation,
+source/configuration transactions or physical altitude accuracy. Source-level
+ESBMC and adapter-composition evidence remain separate obligations.
+
 The [barometric test specification](../../verification/barometric-height-tests.md)
 links executable conversion cases and allocates pending runtime/adapter acceptance.

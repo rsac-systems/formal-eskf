@@ -8,6 +8,7 @@ SPDX-License-Identifier: BSD-3-Clause
 
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Complex.Arg
+import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-! Scalar contracts have two separate models: abstract checked publication,
 with explicit finite/domain predicates, and exact real elementary functions.
@@ -74,6 +75,12 @@ theorem checkedAtan2_success {α : Type*} (finite zero : α → Bool) (y x old a
     (finite y = true ∧ finite x = true) ∧
     (zero y = false ∨ zero x = false) ∧ finite angle = true := by
   simp [checkedAtan2, checked_success_iff]
+
+/-- Positive-base power's exact mathematical meaning. This is not a statement
+about libm: a finite IEEE result may underflow to zero. -/
+theorem positive_pow_spec {base : ℝ} (hb : 0 < base) (exponent : ℝ) :
+    base ^ exponent = Real.exp (Real.log base * exponent) ∧ 0 < base ^ exponent :=
+  ⟨Real.rpow_def_of_pos hb exponent, Real.rpow_pos_of_pos hb exponent⟩
 
 theorem sqrt_spec (x : ℝ) (h : 0 ≤ x) : 0 ≤ Real.sqrt x ∧ (Real.sqrt x) ^ 2 = x :=
   ⟨Real.sqrt_nonneg x, Real.sq_sqrt h⟩

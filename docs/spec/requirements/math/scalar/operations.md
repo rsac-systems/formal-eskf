@@ -66,6 +66,9 @@ preservation, including non-finite inputs and backend results. Exact real-functi
 properties, source control flow and native backend conformance are distinct.
 Status safety under a backend summary is not a bound on deployed math accuracy.
 
-Positive-base power has native domain, dispatch and publication tests. Existing
-Lean/ESBMC scalar evidence does not cover this addition or establish a uniform
-error bound for the deployed power implementation.
+Positive-base power has native domain, dispatch and publication tests.
+[Scalar.lean](../../../../../formal/lean/FormalESKF/Scalar.lean) proves its
+exact-real exponential/logarithm identity and strict positivity for positive
+bases. This does not prove the wrapper's source control flow or libm accuracy;
+a finite IEEE result may underflow to zero. Source-level ESBMC coverage and a
+uniform deployed-power error bound remain separate obligations.

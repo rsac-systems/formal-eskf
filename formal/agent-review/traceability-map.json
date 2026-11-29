@@ -272,6 +272,10 @@
           {
             "file": "formal/lean/FormalESKF/Scalar.lean",
             "symbol": "theorem pi64_half_ulp"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Scalar.lean",
+            "symbol": "theorem positive_pow_spec"
           }
         ],
         "cpp": [
@@ -5815,7 +5819,88 @@
             "symbol": "# Barometric Altitude Tests"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "def heightScale ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "def pressureExponent ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "def altitude ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "def pressure ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem parameters_positive"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem scale_mul_exponent"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem altitude_at_reference"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem pressure_at_zero"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem inverse_base_positive"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem pressure_positive"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem altitude_below_scale"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem altitude_strictAnti"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem altitude_antitone"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem altitude_le_iff"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem altitude_positive_iff"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem pressure_altitude"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem altitude_pressure"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem altitude_envelope_iff"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem pressure_endpoints_ordered"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BarometricAltitude.lean",
+            "symbol": "theorem altitude_hasDerivAt"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/sensors/height/barometric_altitude.hpp",
@@ -5919,6 +6004,58 @@
           {
             "file": "formal/lean/FormalESKF/HeightBias.lean",
             "symbol": "theorem heightOffset_reset_innovation"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "def localHeight ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "def heightResidual ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "def transportHeightOffset ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightResidual_local"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightResidual_aligned"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightResidual_measurement_shift"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightResidual_offset_shift"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightResidual_local_injection"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem transportHeightOffset_identity"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem transportHeightOffset_compose"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem transportHeightOffset_inverse"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem transportHeightOffset_preserves_residual"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem transportHeightOffset_datum"
           }
         ],
         "cpp": [
@@ -8363,7 +8500,72 @@
             "symbol": "# R-HEIGHT-DATUM: Ellipsoid and MSL height separation"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "def heightSeparation ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "def heightToMsl ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "def heightToEllipsoid ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightToMsl_toEllipsoid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightToEllipsoid_toMsl"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightSeparation_common_shift"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightSeparation_conversions"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "def heightDatumWeight ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "def filterHeightDatum ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightDatumWeight_bounds"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem filterHeightDatum_convex"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem filterHeightDatum_bounds"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem filterHeightDatum_constant"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem filterHeightDatum_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem filterHeightDatum_reduces_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem filterHeightDatum_common_shift"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/frames/height_datum.hpp",
