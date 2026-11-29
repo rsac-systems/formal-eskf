@@ -17,6 +17,10 @@ Counts describe different analysis units. They are not independent hazards,
 test/proof counts, likelihoods or a percentage of completed safety analysis.
 FMEA families can be split during detailed analysis while preserving ID lineage.
 
+No isolated-discovery exposure record accompanies this baseline. Treat it as an
+existing informed input under the [input policy](../safety-input-policy.md), not
+as evidence of independently rediscovered scenarios.
+
 ## Scope and precautions
 
 - Read all **144 canonical requirement bodies**, their parent/Uses allocations

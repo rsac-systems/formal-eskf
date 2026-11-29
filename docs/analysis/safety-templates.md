@@ -22,6 +22,14 @@ The [inventory skill](../../.agents/skills/inventory-safety/SKILL.md) defines
 preliminary scenario enumeration. These templates apply to later detailed
 analysis; an inventory entry alone does not complete any of these records.
 
+## Analysis inputs
+
+Use the [input and independence policy](safety-input-policy.md) to distinguish
+independent discovery, informed updates, reconciliation and control assessment.
+Record the input manifest, exposure and frozen result once per analysis pass;
+link that record from the analysis instead of duplicating it in every scenario.
+An existing PASS, risk score or closure decision is not a causal argument.
+
 ## Shared metadata and follow-up
 
 The following are project record-management fields, separate from method-specific

@@ -6,7 +6,10 @@ The numerical core is independent of deployment platforms and linalg backends.
 ## Start with the task
 
 Run `git status --short`; preserve unrelated edits, staged files and ongoing runs.
-Read the affected source, callers and tests, then the relevant contracts below.
+For implementation work, read affected source, callers and tests, then contracts.
+For safety analysis, select the pass and inputs under the
+[input policy](docs/analysis/safety-input-policy.md) before reading prior findings
+or verification results; an exposed session cannot claim blinded discovery.
 Load only the task's documents and dependencies, not the entire spec tree.
 Use the layer catalogs to find IDs, then read their Parent/Uses contracts,
 applicable design/profile, callers and acceptance cases. Query mapped references

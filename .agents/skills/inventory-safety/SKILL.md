@@ -10,6 +10,18 @@ requirement baseline and three linked views. Read the requested method reference
 [FHA](references/fha.md), [FMEA](references/fmea.md), [FTA](references/fta.md).
 For all three, work in that order, then reconcile in both directions.
 
+## Select inputs before discovery
+
+Follow the [input and independence policy](../../../docs/analysis/safety-input-policy.md).
+Declare independent discovery or informed update. Prepare method-specific facts;
+do not treat a full repository, prior inventory, PASS report or this development
+conversation as a blinded packet. If excluded material has already been seen or
+access is not isolated, record the exposure rather than claiming independence.
+Freeze discovery before comparison; reconcile with existing inventories, adverse
+evidence and relevant controls before handing off the result. Preserve stable IDs.
+The coordinator reviews the full baseline; an isolated analyst reads its admitted
+packet. The steps below apply within that division, not as permission to bypass it.
+
 ## Establish the scope
 
 - Read AGENTS.md and the documentation/requirement indexes. Enumerate canonical
