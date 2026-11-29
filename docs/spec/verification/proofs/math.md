@@ -76,9 +76,51 @@ premise. It reuses the existing state, injection, block and NED models.
 For the direct constant-acceleration predictor, refreshing gravity in the new
 NED yields the specified Delta_g velocity/position differences in both attitude
 modes. This is not a claim about the separate integrated-increment predictor.
-Matrix-to-quaternion reconstruction, IEEE rounding and bit patterns, atomic
-failure handling, histories, origin policy and runtime publication remain
-separate obligations. No ESBMC execution or Lean-to-C++ refinement is implied.
+The `origin-rebase` ESBMC selector adds binary32/binary64 C++ source evidence:
+
+- Frame admission partitions every finite matrix into the positive-trace branch
+  or one of three dominant-diagonal branches, including ties and half turns.
+  It checks coefficient bounds, root arguments, quaternion coefficients,
+  normalization/reconstruction forwarding, residual rejection and output frames.
+  Checked-root, constructor, reconstruction and magnitude-reduction returns are
+  arbitrary; the root summary even permits writing its local output on failure,
+  so the caller cannot rely on that failed result. Both complete magnitude inputs,
+  including every signed residual, are checked. The actual checked scalar wrapper,
+  normalization, all three
+  rotation-matrix rows and the 3x3 magnitude producer are required dependencies.
+- The state/P caller checks all input and domain failures, translated position,
+  rotated velocity, left attitude composition, every covariance block, affected
+  pair cleanup and the untouched body block. Both outputs commit together;
+  all four legal input/output alias combinations and complete failure/input
+  frames are covered. Frame admission, normalized composition, vector/block
+  products and covariance finite/symmetry classifications are same-type
+  summaries with arbitrary results/statuses. Their call order and every argument
+  are checked, including both complete covariance classification inputs and zero
+  symmetry tolerance. Extraction, insertion, transpose, scalar/vector checks,
+  cleanup and publication execute production code.
+- Transform conversion checks rotation/position precision allowance forwarding,
+  first failure propagation and atomic publication, including the same-format
+  complete alias. The actual scalar/matrix conversion producers close this boundary.
+
+Acceptance requires the matching `maps.cpp` checked scalar wrappers,
+`normalization.cpp`, `origin_rotation.cpp`, quaternion product,
+`linalg.cpp` 3x3/15x15 reductions, 15x15 symmetry and
+3x3x1/3x3x15/15x3x3 products, finite covariance-mean and
+`frame_helpers.cpp` matrix-conversion evidence. A caller result alone is incomplete.
+The rotation dependency uses the exact OpaqueMath backend of this caller; it
+checks coefficient equations and input preservation. The separate DefaultMath
+`rotation.cpp` profiles also assert bounded-input finiteness, which is not a
+premise consumed by this caller and is not established by this evidence.
+Use the qualified reference/IEEE-frame/initialization tool models. Preservation
+covers values, signed zero and NaN classification, not NaN payloads or padding.
+
+The arbitrary math-return model establishes source decisions, not accurate roots,
+a unit quaternion, a proper recovered rotation or a uniform reconstruction bound.
+The residual comparison is conditional on those numerical producer guarantees;
+it must not be advertised as rejecting every arbitrary nonfinite reconstruction.
+Exact PSD preservation remains the Lean claim under its mathematical premises.
+IEEE PSD/error bounds, target backends/compiler behavior, histories, origin policy,
+live publication and Lean-to-C++ refinement remain separate obligations.
 
 ## Lever-arm geometry
 

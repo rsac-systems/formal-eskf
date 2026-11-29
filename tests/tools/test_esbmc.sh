@@ -62,12 +62,13 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6467 '^PLAN'
+    check_count 6494 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
     check_count 16 'barometric-binary'
     check_count 28 'frame-helpers-binary'
+    check_count 25 'origin-rebase-binary'
     check_count 13 'geodesy-binary64-'
     for REGION in non-finite axis general; do
         check_count 1 "geodesy-binary64-inverse-${REGION}[[:space:]]"
@@ -123,9 +124,9 @@ check_plan()
     check_count 64 'observations-.*-caller-alias'
     check_count 11 'scalar-binary32-'
     check_count 11 'scalar-binary64-'
-    check_count 178 'linalg-binary32'
-    check_count 178 'linalg-binary64'
-    check_count 192 'linalg-binary(32|64)-opaque'
+    check_count 179 'linalg-binary32'
+    check_count 179 'linalg-binary64'
+    check_count 194 'linalg-binary(32|64)-opaque'
     check_count 164 'linalg-binary(32|64)-solve'
     check_count 70 'linalg-.*-storage-'
     check_count 66 'linalg-.*-access-'
@@ -135,7 +136,7 @@ check_plan()
     check_count 16 'linalg-.*-symmetry-'
     check_count 100 'linalg-.*-block-'
     check_count 4 'linalg-.*-vector3'
-    check_count 8 'linalg-.*-product-'
+    check_count 10 'linalg-.*-product-'
     check_count 14 'quaternion-binary32-witness'
     check_count 8 'algebra-binary32'
     check_count 8 'algebra-binary64'
@@ -312,8 +313,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 389 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6467 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 393 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6494 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -334,7 +335,7 @@ check_plan()
     [[ "$("${RUNNER}" step-correction --list | wc -l)" == 84 ]] || fail 'correction transaction/frame coverage changed'
     [[ "$("${RUNNER}" solve --list | wc -l)" == 364 ]] || fail 'solve scalar/column/alias coverage changed'
     [[ "$("${RUNNER}" correction --list | wc -l)" == 212 ]] || fail 'correction caller/producer coverage changed'
-    [[ "$("${RUNNER}" linalg --list | wc -l)" == 356 ]] || fail 'linalg operation/backend/shape coverage changed'
+    [[ "$("${RUNNER}" linalg --list | wc -l)" == 358 ]] || fail 'linalg operation/backend/shape coverage changed'
     [[ "$("${RUNNER}" scalar --list | wc -l)" == 40 ]] || fail 'scalar format/alias/dependency coverage changed'
     [[ "$("${RUNNER}" observations --list | wc -l)" == 82 ]] || fail 'observation model/format/alias coverage changed'
     [[ "$("${RUNNER}" innovation --list | wc -l)" == 30 ]] || fail 'innovation format/size/alias coverage changed'
@@ -1788,6 +1789,51 @@ check_observations_arguments()
     run_observations_suite
 )
 
+check_origin_rebase_arguments()
+(
+    local COUNT=0 BINARY64=0 ALIAS=0 BRANCH=0 ROW=0
+    local -A SEEN=()
+    verify()
+    {
+        local OPTIONS=" $* " ENTRY="$1"
+        [[ "${OPTIONS}" == *' --64 '* &&
+           "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} "* ]] || fail 'origin proof profile changed'
+        if [[ "${ENTRY}" == verify_origin_rotation_matrix ]]; then
+            [[ "${OPTIONS}" == *' --proof-timeout 120s '* ]] || fail 'origin producer budget changed'
+        else
+            [[ "${OPTIONS}" == *' --proof-timeout 600s '* ]] || fail 'origin caller budget changed'
+        fi
+        case "${ENTRY}" in
+            verify_origin_rotation_matrix)
+                [[ "${SOURCE_FILE}" == "${PROOF_DIR}/origin_rotation.cpp" &&
+                   "${OPTIONS}" == *' --multi-property '* &&
+                   "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_AXIS=${ROW} "* ]] || fail 'same-type rotation producer missing' ;;
+            verify_frame_rotation)
+                [[ "${SOURCE_FILE}" == "${PROOF_DIR}/origin_rebase.cpp" &&
+                   "${OPTIONS}" == *' --array-flattener --tuple-node-flattener --smt-during-symex --smt-symex-guard '* &&
+                   "${OPTIONS}" != *' --multi-property '* &&
+                   "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_ROTATION_BRANCH=${BRANCH} "* &&
+                   "${OPTIONS}" == *' -D FORMAL_ESKF_PROOF_CONSTRUCTOR_CONTRACT=0 '* ]] || fail 'rotation branch/boundary missing' ;;
+            verify_origin_rebase)
+                [[ "${SOURCE_FILE}" == "${PROOF_DIR}/origin_rebase.cpp" &&
+                   "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_ALIAS=${ALIAS} "* &&
+                   "${OPTIONS}" == *' --multi-property --tuple-node-flattener '* &&
+                   "${OPTIONS}" == *' -D FORMAL_ESKF_PROOF_REBASE_CALLER=1 '* ]] || fail 'rebase alias/boundary missing' ;;
+            verify_transform_precision)
+                [[ "${SOURCE_FILE}" == "${PROOF_DIR}/origin_precision.cpp" &&
+                   "${OPTIONS}" == *' --multi-property --array-flattener --tuple-sym-flattener '* &&
+                   "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_ALIAS=${ALIAS} "* ]] || fail 'transform precision alias missing' ;;
+            *) fail 'unexpected origin proof entry' ;;
+        esac
+        SEEN["${PROFILE}"]=1
+        COUNT=$((COUNT + 1))
+        shift
+        check_solver_arguments "$@"
+    }
+    run_origin_rebase_suite
+    [[ "${COUNT}" == 25 && "${#SEEN[@]}" == 25 ]] || fail 'incomplete origin proof inventory'
+)
+
 check_frame_helpers_arguments()
 (
     local COUNT=0 BINARY64=0 ALIAS=0 COLUMNS=0 ROWS=0 VELOCITY=0
@@ -1950,7 +1996,11 @@ check_linalg_arguments()
         fi
         EXPECTED=()
         if [[ "${KIND}" == storage || "${KIND}" == access || "${KIND}" == symmetry ]]; then
-            EXPECTED+=(--proof-timeout 300s)
+            if [[ "${PROFILE}" == linalg-binary64-opaque-symmetry-15x15 ]]; then
+                EXPECTED+=(--proof-timeout 600s)
+            else
+                EXPECTED+=(--proof-timeout 300s)
+            fi
         fi
         EXPECTED+=(--proof-unwind 226 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_LINALG_BACKEND=${BACKEND}")
         if [[ "${KIND}" == vector ]]; then
@@ -1968,6 +2018,9 @@ check_linalg_arguments()
                 storage|access|elementwise|transpose|reductions|symmetry) ;;
                 *) fail "unexpected linalg operation: ${KIND}" ;;
             esac
+        fi
+        if [[ "${PROFILE}" == linalg-binary64-opaque-symmetry-15x15 ]]; then
+            EXPECTED+=(--64 --z3 --tuple-node-flattener --multi-property)
         fi
         if [[ -n "${PART}" ]]; then EXPECTED+=(-D "FORMAL_ESKF_PROOF_STORAGE_PART=${PART}"); fi
         [[ "${SOURCE_FILE}" == "${PROOF_DIR}/linalg.cpp" && "${FUNCTION_NAME}" == "verify_linalg_${KIND}" && "$*" == "${EXPECTED[*]}" ]] ||
@@ -3658,6 +3711,7 @@ check_solve_arguments
 check_correction_arguments
 check_step_correction_arguments
 check_linalg_arguments
+check_origin_rebase_arguments
 check_frame_helpers_arguments
 check_barometric_arguments
 check_height_datum_arguments
@@ -3668,7 +3722,7 @@ check_solver_argument_guard
 check_reference_preflight
 check_frame_preflight
 check_initialization_preflight
-printf 'ESBMC inventory tests: pass (6467 profiles; 389 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6494 profiles; 393 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

@@ -116,9 +116,10 @@ The frame is represented by a unit quaternion with A equal to its rotation
 matrix; geographic position preservation additionally binds A to the two NED
 bases. No floating-point admission check establishes these exact premises.
 
-Matrix-to-quaternion reconstruction, IEEE arithmetic/bit preservation, failure
-atomicity, coordinated caller publication, uniform numerical bounds and target
-stack/WCET remain separate obligations. This adds no source-level ESBMC proof or
-machine-checked Lean-to-C++ refinement.
+The [C++ proof boundary](../../verification/proofs/math.md#cartesian-origin-rebasing)
+records source-level frame admission, state/P transactions, precision conversion
+and their required producer evidence. Numerical reconstruction/PSD/error bounds,
+NaN payloads, coordinated live publication, target stack/WCET and machine-checked
+Lean-to-C++ refinement remain separate obligations.
 
 Implementation: [origin_rebase.hpp](../../../../include/formal_eskf/runtime/frames/origin_rebase.hpp).

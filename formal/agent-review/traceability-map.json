@@ -8537,12 +8537,16 @@
     },
     {
       "id": "R-ORIGIN-REBASE",
-      "title": "Cartesian INS state and covariance rebasing",
+      "title": "Exact Cartesian rebasing and scoped C++ frame/state/covariance transactions; live publication and numerical qualification remain separate",
       "references": {
         "spec": [
           {
             "file": "docs/spec/requirements/runtime/origin-rebasing.md",
             "symbol": "# R-ORIGIN-REBASE:"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Cartesian origin rebasing"
           }
         ],
         "lean": [
@@ -8695,9 +8699,82 @@
           {
             "file": "include/formal_eskf/runtime/frames/origin_rebase.hpp",
             "symbol": "struct OriginRebaseCandidate"
+          },
+          {
+            "file": "include/formal_eskf/runtime/frames/origin_rebase.hpp",
+            "symbol": "Status convert_transform("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/maps.cpp",
+            "symbol": "void verify_scalar_wrappers("
+          },
+          {
+            "file": "formal/cpp/esbmc/origin_rebase.cpp",
+            "symbol": "void verify_frame_rotation("
+          },
+          {
+            "file": "formal/cpp/esbmc/origin_rebase.cpp",
+            "symbol": "void verify_origin_rebase("
+          },
+          {
+            "file": "formal/cpp/esbmc/origin_precision.cpp",
+            "symbol": "void verify_transform_precision("
+          },
+          {
+            "file": "formal/cpp/esbmc/normalization.cpp",
+            "symbol": "void verify_norm_producer("
+          },
+          {
+            "file": "formal/cpp/esbmc/normalization.cpp",
+            "symbol": "void verify_division_producer("
+          },
+          {
+            "file": "formal/cpp/esbmc/normalization.cpp",
+            "symbol": "void verify_checked_normalization("
+          },
+          {
+            "file": "formal/cpp/esbmc/normalization.cpp",
+            "symbol": "void verify_constructor("
+          },
+          {
+            "file": "formal/cpp/esbmc/normalization.cpp",
+            "symbol": "void verify_composition_general("
+          },
+          {
+            "file": "formal/cpp/esbmc/origin_rotation.cpp",
+            "symbol": "void verify_origin_rotation_matrix("
+          },
+          {
+            "file": "formal/cpp/esbmc/algebra.cpp",
+            "symbol": "void verify_product("
+          },
+          {
+            "file": "formal/cpp/esbmc/linalg.cpp",
+            "symbol": "void verify_linalg_product("
+          },
+          {
+            "file": "formal/cpp/esbmc/reset.cpp",
+            "symbol": "void verify_covariance_mean("
+          },
+          {
+            "file": "formal/cpp/esbmc/frame_helpers.cpp",
+            "symbol": "void verify_precision_matrix("
+          },
+          {
+            "file": "formal/cpp/esbmc/frame_helpers.cpp",
+            "symbol": "void verify_precision_scalar("
+          },
+          {
+            "file": "formal/cpp/esbmc/linalg.cpp",
+            "symbol": "void verify_linalg_reductions("
+          },
+          {
+            "file": "formal/cpp/esbmc/linalg.cpp",
+            "symbol": "void verify_linalg_symmetry("
+          }
+        ]
       }
     },
     {
@@ -9822,6 +9899,10 @@
           {
             "file": "formal/cpp/esbmc/frame_helpers.cpp",
             "symbol": "void verify_precision_widening("
+          },
+          {
+            "file": "formal/cpp/esbmc/origin_precision.cpp",
+            "symbol": "void verify_transform_precision("
           }
         ]
       }

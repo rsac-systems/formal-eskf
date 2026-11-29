@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -56,6 +56,7 @@ parse_arguments()
                 printf 'correction selects pre-injection validation, gain/Joseph routing, unpack and exact-type matrix producers. all also runs F-SOLVE and the finite-mean dependency; correction publication through injection/reset remains E-STEP.\n'
                 printf 'step-correction selects full correction transactions and same-type injection/reset input frames. Mode-independent callers reuse both reset-mode producers; all also runs E-CORRECT/F-SOLVE dependencies.\n'
                 printf 'linalg selects actual storage/access, block/segment, arithmetic and reduction producers for the enumerated shapes. all also runs the reused normalization, product and covariance dependencies.\n'
+                printf 'origin-rebase selects frame admission, complete state/covariance transactions and precision forwarding; normalization, rotation, linalg products, finite means and precision producers remain required.\n'
                 printf 'frame-helpers selects checked precision conversion, fixed-frame transforms and Cartesian/MSL observation preparation; geodesy producers and numerical accuracy remain separate dependencies.\n'
                 printf 'barometric-altitude selects configure/cache publication and both raw-pressure/supplied-altitude paths with arbitrary power returns; atmosphere and libm accuracy remain separate.\n'
                 printf 'height-datum selects actual binary64 timestamp/filter updates, conversions, reset and complete owner/output frames; geographic validity and datum accuracy remain caller obligations.\n'
@@ -1017,8 +1018,8 @@ run_correction_suite()
 run_linalg_suite()
 {
     local BINARY64 BACKEND KIND SHAPE ROWS COLUMNS OFFSET BLOCK_ROWS BLOCK_COLUMNS START_ROW START_COLUMN OTHER_COLUMNS
-    local BASE_PROFILE NAME PART
-    local -a ARGUMENTS SHAPES
+    local BASE_PROFILE NAME PART TIME_LIMIT
+    local -a ARGUMENTS SHAPES SOLVER_ARGUMENTS
     SOURCE_FILE="${PROOF_DIR}/linalg.cpp"
     for BINARY64 in 0 1; do
         for BACKEND in 0 1; do
@@ -1068,8 +1069,15 @@ run_linalg_suite()
                     -D "FORMAL_ESKF_PROOF_ROWS=${ROWS}" -D "FORMAL_ESKF_PROOF_PRODUCT_COLUMNS=${COLUMNS}"
                 if ((ROWS == COLUMNS)); then
                     PROFILE="${BASE_PROFILE}-symmetry-${SHAPE}"
-                    verify verify_linalg_symmetry --proof-timeout 300s "${ARGUMENTS[@]}" \
-                        -D "FORMAL_ESKF_PROOF_ROWS=${ROWS}" -D "FORMAL_ESKF_PROOF_PRODUCT_COLUMNS=${COLUMNS}"
+                    TIME_LIMIT=300s
+                    SOLVER_ARGUMENTS=()
+                    if ((BINARY64 == 1 && BACKEND == 0 && ROWS == 15)); then
+                        TIME_LIMIT=600s
+                        SOLVER_ARGUMENTS=(--64 --z3 --tuple-node-flattener --multi-property)
+                    fi
+                    verify verify_linalg_symmetry --proof-timeout "${TIME_LIMIT}" "${ARGUMENTS[@]}" \
+                        -D "FORMAL_ESKF_PROOF_ROWS=${ROWS}" -D "FORMAL_ESKF_PROOF_PRODUCT_COLUMNS=${COLUMNS}" \
+                        "${SOLVER_ARGUMENTS[@]}"
                 fi
             done
             # Compile-time rectangles used by transition, noise, reset and
@@ -1095,7 +1103,7 @@ run_linalg_suite()
             PROFILE="${BASE_PROFILE}-vector3"
             verify verify_linalg_vector "${ARGUMENTS[@]}"
             if ((BACKEND == 0)); then
-                for SHAPE in 3x3x1 3x1x3 3x3x3 3x3x15; do
+                for SHAPE in 3x3x1 3x1x3 3x3x3 3x3x15 15x3x3; do
                     IFS=x read -r ROWS COLUMNS OTHER_COLUMNS <<<"${SHAPE}"
                     PROFILE="${BASE_PROFILE}-product-${SHAPE}"
                     verify verify_linalg_product "${ARGUMENTS[@]}" \
@@ -2252,6 +2260,37 @@ run_bias_reset_suite()
     done
 }
 
+run_origin_rebase_suite()
+{
+    local BINARY64 BRANCH ALIAS ROW
+    local -a ARGUMENTS=(--proof-unwind 50 --proof-timeout 600s --64 --z3)
+    for BINARY64 in 0 1; do
+        SOURCE_FILE="${PROOF_DIR}/origin_rotation.cpp"
+        for ROW in 0 1 2; do
+            PROFILE="origin-rebase-binary$((32 + 32 * BINARY64))-matrix-row${ROW}"
+            verify verify_origin_rotation_matrix --proof-timeout 120s --64 --z3 --multi-property \
+                -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_AXIS=${ROW}"
+        done
+        SOURCE_FILE="${PROOF_DIR}/origin_rebase.cpp"
+        for BRANCH in 0 1 2 3; do
+            PROFILE="origin-rebase-binary$((32 + 32 * BINARY64))-rotation-branch${BRANCH}"
+            verify verify_frame_rotation "${ARGUMENTS[@]}" --array-flattener --tuple-node-flattener --smt-during-symex --smt-symex-guard -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" \
+                -D "FORMAL_ESKF_PROOF_ROTATION_BRANCH=${BRANCH}" -D FORMAL_ESKF_PROOF_CONSTRUCTOR_CONTRACT=0
+        done
+        for ALIAS in 0 1 2 3; do
+            PROFILE="origin-rebase-binary$((32 + 32 * BINARY64))-transaction-alias${ALIAS}"
+            verify verify_origin_rebase "${ARGUMENTS[@]}" --multi-property --tuple-node-flattener -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" \
+                -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" -D FORMAL_ESKF_PROOF_REBASE_CALLER=1
+        done
+        SOURCE_FILE="${PROOF_DIR}/origin_precision.cpp"
+        for ((ALIAS = 0; ALIAS <= BINARY64; ++ALIAS)); do
+            PROFILE="origin-rebase-binary$((32 + 32 * BINARY64))-precision-alias${ALIAS}"
+            verify verify_transform_precision "${ARGUMENTS[@]}" --multi-property --array-flattener --tuple-sym-flattener -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" \
+                -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}"
+        done
+    done
+}
+
 run_frame_helpers_suite()
 {
     local BINARY64 ALIAS COLUMNS ROWS VELOCITY
@@ -2463,12 +2502,12 @@ main()
         if [[ "${SUITE}" == all || "${SUITE}" == height ]]; then
             python3 "${PROOF_DIR}/height_source.py" "${REPO_DIR}/output/esbmc/height"
         fi
-        if [[ "${SUITE}" == geodesy || "${SUITE}" == bias-reset || "${SUITE}" == power || "${SUITE}" == height-datum || "${SUITE}" == barometric-altitude || "${SUITE}" == frame-helpers ]]; then
+        if [[ "${SUITE}" == geodesy || "${SUITE}" == bias-reset || "${SUITE}" == power || "${SUITE}" == height-datum || "${SUITE}" == barometric-altitude || "${SUITE}" == frame-helpers || "${SUITE}" == origin-rebase ]]; then
             check_reference_support
             check_initialization_support
             check_frame_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == bias-reset ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == bias-reset || "${SUITE}" == origin-rebase ]]; then
             "${ESBMC_COMMAND}" "${REPO_DIR}/tests/esbmc/reference_checks.cpp" \
                 --std c++20 --64 --assign-param-nondet --quiet --unwind 4 --timeout 15s --memlimit 1g \
                 --function verify_reference_loop --z3 >/dev/null ||
@@ -2529,6 +2568,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == linalg ]]; then
         run_linalg_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == origin-rebase ]]; then
+        run_origin_rebase_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == frame-helpers ]]; then
         run_frame_helpers_suite
