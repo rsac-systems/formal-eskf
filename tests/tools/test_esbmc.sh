@@ -62,8 +62,9 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6409 '^PLAN'
+    check_count 6417 '^PLAN'
     check_count 2 'bias-reset-binary'
+    check_count 8 'power-binary'
     check_count 13 'geodesy-binary64-'
     for REGION in non-finite axis general; do
         check_count 1 "geodesy-binary64-inverse-${REGION}[[:space:]]"
@@ -308,8 +309,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 374 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6409 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 376 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6417 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -331,7 +332,7 @@ check_plan()
     [[ "$("${RUNNER}" solve --list | wc -l)" == 364 ]] || fail 'solve scalar/column/alias coverage changed'
     [[ "$("${RUNNER}" correction --list | wc -l)" == 212 ]] || fail 'correction caller/producer coverage changed'
     [[ "$("${RUNNER}" linalg --list | wc -l)" == 356 ]] || fail 'linalg operation/backend/shape coverage changed'
-    [[ "$("${RUNNER}" scalar --list | wc -l)" == 32 ]] || fail 'scalar format/alias/dependency coverage changed'
+    [[ "$("${RUNNER}" scalar --list | wc -l)" == 40 ]] || fail 'scalar format/alias/dependency coverage changed'
     [[ "$("${RUNNER}" observations --list | wc -l)" == 82 ]] || fail 'observation model/format/alias coverage changed'
     [[ "$("${RUNNER}" innovation --list | wc -l)" == 30 ]] || fail 'innovation format/size/alias coverage changed'
     [[ "$("${RUNNER}" bias --list | wc -l)" == 78 ]] || fail 'bias gain/transaction/wrapper coverage changed'
@@ -1782,6 +1783,31 @@ check_observations_arguments()
             fail "wrong observation source, model, dimensions, format, boundary or alias: ${PROFILE}"
     }
     run_observations_suite
+)
+
+check_power_arguments()
+(
+    local COUNT=0
+    local -A SEEN=()
+    verify()
+    {
+        local OPTIONS=" $* "
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/power.cpp" &&
+           "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} "* &&
+           "${OPTIONS}" == *' -D FORMAL_ESKF_PROOF_SCALAR_LIBM=1 '* && "${OPTIONS}" == *' --64 '* ]] ||
+            fail 'power boundary, format or source changed'
+        if [[ "$1" == verify_positive_power ]]; then
+            [[ "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_ALIAS=${ALIAS} "* ]] || fail 'power alias missing'
+        else
+            [[ "$1" == verify_power_backend ]] || fail 'unexpected power entry'
+        fi
+        SEEN["${PROFILE}"]=1
+        COUNT=$((COUNT + 1))
+        shift
+        check_solver_arguments "$@"
+    }
+    run_power_suite
+    [[ "${COUNT}" == 8 && "${#SEEN[@]}" == 8 ]] || fail 'incomplete power inventory'
 )
 
 check_scalar_arguments()
@@ -3533,13 +3559,14 @@ check_solve_arguments
 check_correction_arguments
 check_step_correction_arguments
 check_linalg_arguments
+check_power_arguments
 check_scalar_arguments
 check_observations_arguments
 check_solver_argument_guard
 check_reference_preflight
 check_frame_preflight
 check_initialization_preflight
-printf 'ESBMC inventory tests: pass (6409 profiles; 374 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6417 profiles; 376 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

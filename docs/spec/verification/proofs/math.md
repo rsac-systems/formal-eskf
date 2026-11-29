@@ -13,6 +13,15 @@ supplies those declarations without a numerical body. Calling harnesses must bin
 explicit scalar summary. Neither that overlay nor an arbitrary-return proof
 establishes libm accuracy, its resource bound or finite-result guarantees.
 
+The `power` selector checks positive-base power separately in both scalar formats:
+StandardMath's matching overload and operand/result forwarding, wrapper failure
+precedence, one library call only after admission, complete output preservation
+and separate/base/exponent output aliases. Inputs and the opaque library return
+span all IEEE values; finite underflow to zero is accepted. It uses the scalar
+boundary's token renaming to prevent an intrinsic from bypassing the observed
+production forwarding body. It does not establish a correctly rounded power,
+strictly positive floating-point results or target library resource bounds.
+
 ## Constructive exact Cholesky
 
 [Cholesky.lean](../../../../formal/lean/FormalESKF/Cholesky.lean) constructs an LLT

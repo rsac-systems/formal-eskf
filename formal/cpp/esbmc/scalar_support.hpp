@@ -27,7 +27,7 @@
 extern void __ESBMC_assert(bool, char const *);
 
 // ESBMC recognizes even a user-defined member named sqrt as an intrinsic and
-// skips its body. Alpha-rename these six tokens in the TWO production headers
+// skips its body. Alpha-rename these seven tokens in the TWO production headers
 // and harness calls only; their bodies, predicates and types are unchanged.
 // The std endpoints below are explicit libm summaries, not reimplemented math.
 // Include standard headers first so their contents are not macro-rewritten.
@@ -46,6 +46,8 @@ float formal_eskf_proof_acos(float);
 double formal_eskf_proof_acos(double);
 float formal_eskf_proof_hypot(float, float);
 double formal_eskf_proof_hypot(double, double);
+float formal_eskf_proof_pow(float, float);
+double formal_eskf_proof_pow(double, double);
 } // namespace std
 
 #define sqrt formal_eskf_proof_sqrt
@@ -54,6 +56,7 @@ double formal_eskf_proof_hypot(double, double);
 #define atan2 formal_eskf_proof_atan2
 #define hypot formal_eskf_proof_hypot
 #define acos formal_eskf_proof_acos
+#define pow formal_eskf_proof_pow
 #endif
 
 #include <formal_eskf/scalar/backend/standard.hpp>
@@ -119,7 +122,7 @@ struct BinaryCall
 struct Libm
 {
     inline static UnaryCall root{}, sine{}, cosine{};
-    inline static BinaryCall angle{};
+    inline static BinaryCall angle{}, power{};
     inline static unsigned count{};
 
     static void prepare(Scalar root_result, Scalar sine_result, Scalar cosine_result, Scalar angle_result)
@@ -128,6 +131,7 @@ struct Libm
         sine = {sine_result};
         cosine = {cosine_result};
         angle = {angle_result};
+        power = {};
         count = 0U;
     }
 };
@@ -142,7 +146,7 @@ inline Scalar UnaryCall::record(Scalar value)
 
 inline Scalar BinaryCall::record(Scalar first, Scalar second)
 {
-    __ESBMC_assert(calls++ == 0U, "F-SCALAR libm boundary: atan2 is called once");
+    __ESBMC_assert(calls++ == 0U, "F-SCALAR libm boundary: each binary primitive is called once");
     y = first;
     x = second;
     order = Libm::count++;
@@ -211,6 +215,17 @@ inline scalar_proof::Scalar formal_eskf_proof_hypot(scalar_proof::Scalar x, scal
 inline scalar_proof::Scalar formal_eskf_proof_acos(scalar_proof::Scalar x)
 {
     return scalar_proof::Libm::cosine.record(x);
+}
+
+inline scalar_proof::Scalar formal_eskf_proof_pow(scalar_proof::Scalar base, scalar_proof::Scalar exponent)
+{
+    return scalar_proof::Libm::power.record(base, exponent);
+}
+
+inline OtherScalar formal_eskf_proof_pow(OtherScalar, OtherScalar)
+{
+    __ESBMC_assert(false, "F-SCALAR: wrong power scalar overload");
+    return OtherScalar{0};
 }
 
 inline OtherScalar formal_eskf_proof_acos(OtherScalar)

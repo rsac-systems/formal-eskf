@@ -196,7 +196,7 @@
     },
     {
       "id": "F-SCALAR",
-      "title": "Elementary scalar semantics and checked publication; positive-base power has native tests, formal evidence pending",
+      "title": "Elementary scalar semantics and checked publication, including positive-base power; deployed libm accuracy remains separate",
       "references": {
         "spec": [
           {
@@ -380,6 +380,14 @@
           {
             "file": "formal/cpp/esbmc/magnetic_scalar.cpp",
             "symbol": "void verify_general_angle("
+          },
+          {
+            "file": "formal/cpp/esbmc/power.cpp",
+            "symbol": "void verify_power_backend("
+          },
+          {
+            "file": "formal/cpp/esbmc/power.cpp",
+            "symbol": "void verify_positive_power("
           }
         ]
       }
