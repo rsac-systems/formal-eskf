@@ -8,6 +8,10 @@ The numerical core is independent of deployment platforms and linalg backends.
 Run `git status --short`; preserve unrelated edits, staged files and ongoing runs.
 Read the affected source, callers and tests, then the relevant contracts below.
 Load only the task's documents and dependencies, not the entire spec tree.
+Use the layer catalogs to find IDs, then read their Parent/Uses contracts,
+applicable design/profile, callers and acceptance cases. Query mapped references
+for those IDs; expand to affected consumers when shared assumptions change.
+A whole-scope inventory still reads its full declared scope in bounded groups.
 
 | Task | Read |
 |---|---|
@@ -46,7 +50,11 @@ completion does not approve a Draft requirement or establish verification.
 Choose checks for the changed behavior, dependencies and configurations. Use
 existing runners and their `--help`; prefer targeted suites. Read the verification
 guide's resource limits before heavy proofs. Documentation-only edits need link,
-reference and consistency checks, not a full proof run.
+reference and consistency checks, not a full proof run. Run
+`python3 scripts/verify_docs.py` for tracked working files or add `--staged` for
+the proposed commit. It checks structure, not semantic or safety completeness.
+Safety input changes also need the inventory skill's fingerprint/impact review;
+do not refresh hashes merely to clear a stale-baseline finding.
 
 - Use `./scripts/format_cpp.sh --check` to inspect formatting; its default edits
   files. Cppcheck only analyzes. ESBMC `--list` only inventories profiles.

@@ -22,6 +22,8 @@ check_scripts()
 {
     shellcheck scripts/*.sh tests/tools/*.sh
     python3 -m compileall -q examples
+    python3 scripts/verify_docs.py
+    python3 tests/tools/test_docs.py
     ./tests/tools/test_ci.sh
     ./tests/tools/test_esbmc.sh
     ./tests/tools/test_agent_review.sh

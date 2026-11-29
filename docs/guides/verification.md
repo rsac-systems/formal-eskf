@@ -31,6 +31,26 @@ tests use offline fixtures by default. For real source checking and agent review
 consult each runner's `--help` and the review criteria; do not launch the entire
 ESBMC suite for an editorial change. No formatting command above fixes source.
 
+## Documentation changes
+
+```bash
+python3 scripts/verify_docs.py
+python3 scripts/verify_docs.py --staged
+python3 tests/tools/test_docs.py
+```
+
+The checker validates tracked inline Markdown links, heading/HTML anchors,
+requirement IDs/status, reciprocal acyclic Parent allocations, Uses targets,
+layer-catalog coverage and specification symbols in the traceability map.
+It checks working contents by default; `--staged` reads the Git index so an
+unstaged file cannot make a proposed commit appear consistent. Local untracked
+research notes are outside this baseline. External URLs are not fetched.
+
+This is structural validation, not a review of requirement meaning, source/proof
+correspondence or test/proof execution. Use the
+[safety inventory procedure](../analysis/scenarios/README.md#updating-a-baseline)
+for changed analysis inputs; preserve stale findings until their impact is reviewed.
+
 ## Record ownership and reuse
 
 Keep development logs, trial configurations and per-run investigation notes in
