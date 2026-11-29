@@ -62,7 +62,8 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6407 '^PLAN'
+    check_count 6409 '^PLAN'
+    check_count 2 'bias-reset-binary'
     check_count 13 'geodesy-binary64-'
     for REGION in non-finite axis general; do
         check_count 1 "geodesy-binary64-inverse-${REGION}[[:space:]]"
@@ -307,8 +308,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 373 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6407 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 374 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6409 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -344,6 +345,25 @@ check_plan()
     [[ -z "$(comm -23 <("${RUNNER}" scalar --list | sort) <(printf '%s\n' "${PLAN}" | sort))" ]] ||
         fail 'scalar dependency profile is not in the full inventory'
 }
+
+check_bias_reset_arguments()
+(
+    local COUNT=0
+    verify()
+    {
+        local OPTIONS=" $* "
+        [[ "$1" == verify_bias_reset && "${SOURCE_FILE}" == "${PROOF_DIR}/bias_reset.cpp" &&
+           "${PROFILE}" == "bias-reset-binary$((32 + 32 * COUNT))-all-ieee" &&
+           "${OPTIONS}" == *" -D FORMAL_ESKF_PROOF_BINARY64=${COUNT} "* &&
+           "${OPTIONS}" == *' --proof-unwind 20 '* && "${OPTIONS}" == *' --64 '* ]] ||
+            fail 'bias reset source, profile or complete format coverage changed'
+        shift
+        check_solver_arguments "$@"
+        COUNT=$((COUNT + 1))
+    }
+    run_bias_reset_suite
+    [[ "${COUNT}" == 2 ]] || fail 'missing bias reset format'
+)
 
 check_geodesy_arguments()
 (
@@ -3421,12 +3441,12 @@ check_reference_regressions()
     LOG="$(mktemp)"
     trap 'rm -f -- "${LOG}"' EXIT
     SOURCE_FILE="${REPO_DIR}/tests/esbmc/reference_checks.cpp"
-    for ENTRY in identity write pointer array function; do
+    for ENTRY in identity write pointer array function conditional loop branch; do
         PROFILE="reference-${ENTRY}"
         verify "verify_reference_${ENTRY}" --proof-unwind 70 --proof-timeout 30s --proof-memory 1g --z3
     done
     ((FAILED_CHECKS == 0)) || fail 'reference semantics are unsupported; see the verification guide tool patch'
-    for ENTRY in identity write calls; do
+    for ENTRY in identity write calls conditional; do
         RESULT=0
         "${ESBMC_COMMAND}" "${SOURCE_FILE}" "${ESBMC_ARGUMENTS[@]}" --unwind 70 --timeout 30s --memlimit 1g \
             --function "verify_negative_${ENTRY}" --z3 >"${LOG}" 2>&1 || RESULT=$?
@@ -3435,7 +3455,7 @@ check_reference_regressions()
             fail "reference negative control ${ENTRY} did not fail at its intended assertion"
         fi
     done
-    printf 'ESBMC reference checks: pass (5 positive; 3 negative controls)\n'
+    printf 'ESBMC reference checks: pass (8 positive; 4 negative controls)\n'
 )
 
 RUN_SOLVER=0
@@ -3470,6 +3490,7 @@ esac
 (($# == 0)) || fail 'too many arguments'
 check_property_results
 check_plan
+check_bias_reset_arguments
 check_geodesy_arguments
 check_codegen_arguments
 check_ring_buffer_arguments
@@ -3518,7 +3539,7 @@ check_solver_argument_guard
 check_reference_preflight
 check_frame_preflight
 check_initialization_preflight
-printf 'ESBMC inventory tests: pass (6407 profiles; 373 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6409 profiles; 374 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

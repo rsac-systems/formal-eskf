@@ -1,0 +1,22 @@
+--- a/src/clang-c-frontend/clang_c_adjust_expr.cpp
++++ b/src/clang-c-frontend/clang_c_adjust_expr.cpp
+@@ -608,5 +608,19 @@
+     return;
+   }
+
++  // Preserve the selected object identity when binding a reference to a
++  // conditional class lvalue. Pointer analysis must see a conditional of
++  // addresses, not an address of an aggregate-valued conditional expression.
++  if (op.id() == "if" && ns.follow(op.type()).is_struct())
++  {
++    const locationt location = expr.location();
++    exprt selected("if", pointer_typet(op.type()));
++    selected.copy_to_operands(
++      op.op0(), address_of_exprt(op.op1()), address_of_exprt(op.op2()));
++    expr.swap(selected);
++    expr.location() = location;
++    return;
++  }
++
+   // special case: address of function designator
+   // ANSI-C 99 section 6.3.2.1 paragraph 4

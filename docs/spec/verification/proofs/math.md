@@ -43,9 +43,14 @@ theorem permits singular prior P and zero selected variances; unselected reset
 variances need no sign premise. Nominal attitude is retained, not renormalized.
 
 This is mathematical evidence for the declared 15-error-state ordering.
-Production C++ validation, IEEE coefficient-bit preservation and source-change
-callers require their own evidence; existing native tests cover their stated
-fixtures. No new ESBMC execution or runtime-composition claim is implied.
+The `bias-reset` ESBMC selector executes the actual C++ reset with fixed-array
+storage in binary32 and binary64. Both selection flags and all inputs are symbolic:
+selected-prior finite/sign validation and precedence, ignored priors, zeroed biases,
+diagonal insertion, every complementary covariance entry and the complete failure
+frame are checked. The source/frame claim needs no PSD or finite-old-state premise;
+those remain the mathematical caller contract. Preservation includes signed zero
+and NaN classification, not NaN payloads or padding. Deployed backend behavior and
+runtime source-change composition require separate evidence.
 
 ## Cartesian origin rebasing
 

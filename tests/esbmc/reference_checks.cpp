@@ -104,3 +104,65 @@ void verify_negative_calls(Object value)
     (void)p;
     __ESBMC_assert(value.calls == 0, "negative calls");
 }
+
+// Class lvalues must select the original object, including in repeated loops.
+struct Pair
+{
+    int first{}, second{};
+
+    Pair() = default;
+    Pair(Pair const &) = default;
+
+    Pair & operator=(Pair const & other)
+    {
+        first = other.first;
+        second = other.second;
+        return *this;
+    }
+};
+
+void verify_reference_conditional(Pair a, Pair b, bool choose_a, int replacement)
+{
+    auto const old_a = a, old_b = b;
+    auto & selected = choose_a ? a : b;
+    __ESBMC_assert(&selected == (choose_a ? &a : &b), "conditional class identity");
+    selected.first = replacement;
+    __ESBMC_assert(a.first == (choose_a ? replacement : old_a.first) &&
+                       b.first == (choose_a ? old_b.first : replacement) && a.second == old_a.second &&
+                       b.second == old_b.second,
+                   "conditional class write and complementary frame");
+    auto const & observed = choose_a ? a : b;
+    __ESBMC_assert(observed.first == replacement, "conditional const class read");
+}
+
+void verify_reference_loop(Pair a, Pair b)
+{
+    for (unsigned group = 0; group < 2; ++group)
+    {
+        auto & selected = group == 0 ? a : b;
+        selected = {};
+    }
+    __ESBMC_assert(a.first == 0 && a.second == 0 && b.first == 0 && b.second == 0,
+                   "conditional class loop clears both objects");
+}
+
+Pair & select_pair(Pair & value, unsigned & count)
+{
+    ++count;
+    return value;
+}
+
+void verify_reference_branch(Pair a, Pair b, bool choice)
+{
+    unsigned left_calls = 0, right_calls = 0;
+    auto & selected = choice ? select_pair(a, left_calls) : select_pair(b, right_calls);
+    __ESBMC_assert(&selected == (choice ? &a : &b) && left_calls == unsigned(choice) &&
+                       right_calls == unsigned(!choice),
+                   "conditional branch has exactly one selected evaluation");
+}
+
+void verify_negative_conditional(Pair a, Pair b, bool choice)
+{
+    auto & selected = choice ? a : b;
+    __ESBMC_assert(&selected == (choice ? &b : &a), "negative conditional");
+}

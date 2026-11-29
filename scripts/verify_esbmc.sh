@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -77,6 +77,7 @@ parse_arguments()
                 printf 'navigation-reset selects exact-type validation, symmetry-pair arithmetic and all four numerical reset callers with independent state/P aliases. Real PSD is proved separately in Lean; source permission and target backends remain separate.\n'
                 printf 'ring-buffer selects actual fixed-storage operations and inductive history invariants for capacities 1/3/8 and 32/64-bit word models. Caller admission, deployed sample types, other capacities and target timing remain separate.\n'
                 printf 'codegen selects memory/access safety of pinned INS prediction/reset/innovation/Joseph kernels with actual Matrix and fixed-array storage for binary32/64. No arithmetic accuracy or production integration is claimed.\n'
+                printf 'bias-reset checks actual selected INS bias/P replacement, ignored priors and complete failure frames over all IEEE inputs in both formats. Caller policy and PSD evidence remain separate.\n'
                 printf 'geodesy selects binary64 WGS84 conversion and fixed-origin NED source contracts with arbitrary libm returns; exact geometry is separate Lean evidence, not a uniform floating-point bound.\n'
                 printf 'gnss-lifecycle selects actual integer/Boolean lifecycle transitions and inductive permission/history safety. Estimator repair, external timestamps and actual caller scheduling remain separate.\n'
                 printf 'gnss-quality selects parameter/sample domains, actual motion filters, health timers and composed public-update invariants. Caller metadata, geographic projection and accurate libm remain separate.\n'
@@ -2236,6 +2237,17 @@ run_innovation_suite()
     done
 }
 
+run_bias_reset_suite()
+{
+    local BINARY64
+    SOURCE_FILE="${PROOF_DIR}/bias_reset.cpp"
+    for BINARY64 in 0 1; do
+        PROFILE="bias-reset-binary$((32 + 32 * BINARY64))-all-ieee"
+        verify verify_bias_reset --proof-unwind 20 --proof-timeout 180s --64 \
+            -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" --z3 --array-flattener --tuple-sym-flattener
+    done
+}
+
 run_scalar_suite()
 {
     local BINARY64 KIND ALIAS MAX_ALIAS BASE_PROFILE
@@ -2347,10 +2359,16 @@ main()
         if [[ "${SUITE}" == all || "${SUITE}" == height ]]; then
             python3 "${PROOF_DIR}/height_source.py" "${REPO_DIR}/output/esbmc/height"
         fi
-        if [[ "${SUITE}" == geodesy ]]; then
+        if [[ "${SUITE}" == geodesy || "${SUITE}" == bias-reset ]]; then
             check_reference_support
             check_initialization_support
             check_frame_support
+        fi
+        if [[ "${SUITE}" == all || "${SUITE}" == bias-reset ]]; then
+            "${ESBMC_COMMAND}" "${REPO_DIR}/tests/esbmc/reference_checks.cpp" \
+                --std c++20 --64 --assign-param-nondet --quiet --unwind 4 --timeout 15s --memlimit 1g \
+                --function verify_reference_loop --z3 >/dev/null ||
+                fail 'conditional class-reference tool preflight failed; see docs/spec/verification/proofs/esbmc-models.md'
         fi
         printf 'SELECTION\t%s\tshard %d/%d\n' "${SUITE}" "${SHARD_INDEX}" "${SHARD_COUNT}"
     fi
@@ -2489,6 +2507,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == module-flow ]]; then
         run_module_flow_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == bias-reset ]]; then
+        run_bias_reset_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == geodesy ]]; then
         run_geodesy_suite

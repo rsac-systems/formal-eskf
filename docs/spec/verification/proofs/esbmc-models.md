@@ -20,6 +20,7 @@ git -C tools/bootstrap/esbmc-reference checkout 61172c6f9afe6faee097b117edd0347c
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/reference-address.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/ieee-frame.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/array-filler.patch"
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/conditional-reference.patch"
 cmake -S tools/bootstrap/esbmc-reference -B tools/bootstrap/esbmc-reference/build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
     -DLLVM_DIR=/usr/lib/llvm-18/lib/cmake/llvm -DClang_DIR=/usr/lib/llvm-18/lib/cmake/clang \
@@ -39,12 +40,17 @@ FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
 This build provides 64-bit target models. Apply the [execution limits](../../../guides/verification.md#proof-execution-resources) to
 builds and solver runs. Record the upstream commit, patch and binary hashes,
 compiler/LLVM/solver versions and test logs.
-The reference checks require five positive properties and three intentional
+The reference checks require eight positive properties and four intentional
 failures at their named assertions. They cover live-object alias identity,
 write-through behavior, single evaluation, and pointer/array/function references;
 they do not qualify all C++ lifetime rules or the entire modified verifier.
-Conditional object-reference binding and large aggregate copying in transaction
-harnesses require separate qualification; this patch does not close those gaps.
+The additional [conditional-reference.patch](../../../../configs/esbmc/conditional-reference.patch)
+distributes the address of a conditional class lvalue over its selected branch.
+Its qualification covers symbolic mutable/const references, repeated loop binding,
+selected-branch evaluation counts and wrong-object rejection. The `bias-reset`
+selector and `all` check the loop case before execution. This is a verifier fix;
+production reference binding remains unchanged. General aggregate copying and
+C++ lifetime rules still require their own qualification.
 Rerun affected source proofs with this exact tool identity. Existing results
 from another binary are not automatically transferred.
 The full runner includes `delayed-views`, `delayed-seed`, `delayed-storage` and

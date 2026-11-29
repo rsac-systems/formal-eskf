@@ -9294,7 +9294,7 @@
     },
     {
       "id": "E-BIAS-RESET",
-      "title": "Selected INS bias/P reset: exact Lean block restriction and invariants; native unit coverage; IEEE source and runtime composition proofs remain open",
+      "title": "Selected INS bias/P reset: exact Lean block restriction and IEEE source frames; runtime source-change composition remains separate",
       "references": {
         "spec": [
           {
@@ -9390,7 +9390,12 @@
             "symbol": "void blocks"
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/bias_reset.cpp",
+            "symbol": "void verify_bias_reset("
+          }
+        ]
       }
     },
     {
