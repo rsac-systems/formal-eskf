@@ -8786,7 +8786,7 @@
     },
     {
       "id": "E-BIAS-RESET",
-      "title": "Selected INS bias/P reset: direct numerical reset with native unit coverage; formal evidence pending; native source-event composition is bound by R-IMU-SOURCE",
+      "title": "Selected INS bias/P reset: exact Lean block restriction and invariants; native unit coverage; IEEE source and runtime composition proofs remain open",
       "references": {
         "spec": [
           {
@@ -8802,7 +8802,76 @@
             "symbol": "## Core reset cases"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "structure BiasReset"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "def ValidBiasReset"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "def resetBiases"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiasState_fields"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiasCovariance_decomposition"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem biasResetVariance_nonnegative"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiasCovariance_posSemidef"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiasCovariance_symmetric"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiasCovariance_untouched"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiasCovariance_navigation"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiasCovariance_decoupled"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiasCovariance_accelerometer"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiasCovariance_gyroscope"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiases_none"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiases_idempotent"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiases_unused_variance"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiases_invariants"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/eskf/bias_reset.hpp",

@@ -60,6 +60,21 @@ supplies those declarations without a numerical body. Calling harnesses must bin
 explicit scalar summary. Neither that overlay nor an arbitrary-return proof
 establishes libm accuracy, its resource bound or finite-result guarantees.
 
+### Selected bias reset
+
+[BiasReset.lean](../../formal/lean/FormalESKF/BiasReset.lean) covers E-BIAS-RESET's
+exact INS model: selected bias zeroing, covariance block restriction plus the
+supplied diagonal, PSD/symmetry, untouched fields, empty selection, idempotence
+and independence from unused variances. It reuses `NavigationReset`'s generic
+covariance restriction without applying navigation variance floors. The PSD
+theorem permits singular prior P and zero selected variances; unselected reset
+variances need no sign premise. Nominal attitude is retained, not renormalized.
+
+This is mathematical evidence for the declared 15-error-state ordering.
+Production C++ validation, IEEE coefficient-bit preservation and source-change
+callers require their own evidence; existing native tests cover their stated
+fixtures. No new ESBMC execution or runtime-composition claim is implied.
+
 ### Geodesy
 
 `./scripts/verify_esbmc.sh geodesy` selects the binary64 WGS84 and fixed-origin

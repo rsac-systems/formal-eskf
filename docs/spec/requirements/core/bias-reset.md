@@ -69,5 +69,11 @@ The independent mathematical oracle is block restriction plus a fresh diagonal,
 not another invocation of the reset implementation. Exact PSD/symmetry properties,
 bounded source execution and source-event composition require separate evidence.
 [Native reset tests](../../verification/tests/core/bias-reset.md) bind the executable cases.
-Existing bias-inhibition and quaternion covariance-reset proofs do not prove
-this operation or qualify its numerical prior.
+[BiasReset.lean](../../../../formal/lean/FormalESKF/BiasReset.lean) specializes
+principal-submatrix restriction to the selected INS bias indices. It establishes
+the exact reset algebra, PSD/symmetry, complementary-field preservation, unused
+variance independence, no-op and idempotence. Nonnegative reset variances are
+required only for selected groups; singular PSD priors and zero reset variance
+are included. These real-number results do not prove IEEE bit preservation,
+C++ validation/failure behavior, runtime source-event composition or the physical
+credibility of the reset prior.
