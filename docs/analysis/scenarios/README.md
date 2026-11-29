@@ -24,6 +24,9 @@ The [Draft FHA assessment](../fha/README.md) refines the original 21 FHA familie
 and adds three functional distinctions, with 34 detailed cases and eight shared
 open decisions. Its functional effects do not establish vehicle-level severity
 or effective mitigation.
+The [Draft FTA assessment](../fta/README.md) develops the 12 top-event families
+into interface-level trees and computed minimal sets. Undeveloped physical and
+temporal predicates remain open; Boolean evaluation does not close those gaps.
 
 No isolated-discovery exposure record accompanies this baseline. Treat it as an
 existing informed input under the [input policy](../safety-input-policy.md), not
@@ -53,9 +56,9 @@ changed-input review and the retained limitations. All candidate IDs remain open
 - The flight-related boundary ends at estimate/status/reset consumers. Vehicle
   consequences are conditional. Replay-only failures are assurance contributors;
   do not invent an in-flight function for a host-only requirement.
-- No severity, probability, DAL/SIL, FMECA/RPN, mitigation effectiveness,
-  cut sets, risk acceptance or certification conclusion is assigned. No complete
-  fault tree, code audit, formal proof or exhaustive physical hazard search is claimed.
+- This inventory assigns no severity, probability, DAL/SIL, FMECA/RPN, mitigation
+  effectiveness, cut sets, risk acceptance or certification conclusion. It claims
+  no complete fault tree, code audit, formal proof or exhaustive physical hazard search.
 
 ## Accounting and reconciliation
 

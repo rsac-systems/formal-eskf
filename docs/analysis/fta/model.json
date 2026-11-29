@@ -1,0 +1,2261 @@
+{
+  "format_version": 1,
+  "status": "Draft",
+  "baseline_commit": "32af35919a8ae784f4e08948bcdd6b1821cb754c",
+  "events": {
+    "USE-ATT": {
+      "kind": "condition",
+      "label": "Attitude delivered as usable",
+      "predicate": "The assessed attitude sample reaches the selected receiver carrying usable status. This is producer/transport admission of that sample; its physical error is a separate predicate, not an assumed independent monitor failure.",
+      "owner": "Output and receiver",
+      "limit": "Ordinary enabling/use condition, not an additional independent fault."
+    },
+    "ATT-PROP": {
+      "kind": "undeveloped",
+      "label": "Propagation produces excessive attitude error",
+      "predicate": "At the compared physical epoch, propagation/IMU/bias/rounding/model behavior leaves orientation outside the agreed attitude error envelope. Input perturbation alone is insufficient: this leaf requires the resulting error.",
+      "owner": "Core and IMU caller",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "ATT-GRAV": {
+      "kind": "undeveloped",
+      "label": "Gravity premise drives wrong tilt",
+      "predicate": "A gravity correction or gravity-based seed drives tilt outside its allowed envelope because acceleration/bias is interpreted as gravity; subsequent refinement has not removed the error by the assessed sample.",
+      "owner": "Gravity/startup owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "ATT-MAG": {
+      "kind": "undeveloped",
+      "label": "Magnetic update drives wrong orientation",
+      "predicate": "An applied magnetic correction/reset leaves orientation outside the agreed envelope, including the declared tilt-projection variant. A disturbed but rejected field does not satisfy this leaf.",
+      "owner": "Magnetic owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "ATT-TXN": {
+      "kind": "undeveloped",
+      "label": "Correction or reset corrupts orientation",
+      "predicate": "An erroneous correction, injection/reset, frame transport or partial state commit leaves the nominal orientation wrong at the assessed epoch. Includes unit/sign/order and source/profile mismatches with a propagated effect.",
+      "owner": "Core and session",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "ATT-OUTPUT": {
+      "kind": "undeveloped",
+      "label": "Current output or serialization changes orientation incorrectly",
+      "predicate": "Main-state orientation is not faithfully tracked/mapped/serialized into the delivered sample: wrong feedback epoch, history, body/frame mapping or output coefficient conversion breaches the error envelope.",
+      "owner": "Predictor and adapter",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "ATT-AID": {
+      "kind": "gate",
+      "label": "Aiding or seed supplies erroneous orientation",
+      "predicate": "Aiding or seed supplies erroneous orientation",
+      "op": "OR",
+      "inputs": [
+        "ATT-GRAV",
+        "ATT-MAG"
+      ],
+      "rationale": "Either applied gravity/seed or magnetic path can independently produce the defined orientation error; both need not be active. Optional inactive paths are false for that configuration."
+    },
+    "ATT-WRONG": {
+      "kind": "gate",
+      "label": "The offered attitude is outside its error envelope",
+      "predicate": "The offered attitude is outside its error envelope",
+      "op": "OR",
+      "inputs": [
+        "ATT-PROP",
+        "ATT-AID",
+        "ATT-TXN",
+        "ATT-OUTPUT"
+      ],
+      "rationale": "The offered error can originate in propagation, applied aiding/seed, state transaction, or current-output mapping. These effect categories may overlap; there is no independence or completeness-of-physical-causes claim."
+    },
+    "T001": {
+      "kind": "gate",
+      "label": "Incorrect usable attitude reaches the receiver",
+      "predicate": "Incorrect usable attitude reaches the receiver",
+      "op": "AND",
+      "inputs": [
+        "ATT-WRONG",
+        "USE-ATT"
+      ],
+      "rationale": "Wrong orientation alone can be contained by withdrawal; ordinary delivery alone need not be erroneous. Both predicates must refer to the same sample. No separate failed flight controller is required to reach this receiver-boundary event."
+    },
+    "USE-HEAD": {
+      "kind": "condition",
+      "label": "Referenced heading delivered as usable",
+      "predicate": "The heading-dependent receiver is offered the affected referenced-heading result as usable, with its advertised reference kind. Relative-yaw-only delivery is excluded.",
+      "owner": "Heading/publication owner",
+      "limit": "Ordinary enabling/use condition, not an additional independent fault."
+    },
+    "HEAD-FIELD": {
+      "kind": "undeveloped",
+      "label": "Accepted field creates excessive heading error",
+      "predicate": "An applied field observation/reset leaves heading beyond the declared error envelope despite plausible strength, inclination or residuals; rejected unused fields are excluded.",
+      "owner": "Magnetic fusion",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "HEAD-REF": {
+      "kind": "undeveloped",
+      "label": "Reference kind or declination is wrong",
+      "predicate": "The used declination/true-North or magnetic reference/geographic lookup is wrong enough to rotate the offered referenced heading beyond the envelope. Model agreement can share this error.",
+      "owner": "Magnetic model and frame caller",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "HEAD-DRIFT": {
+      "kind": "undeveloped",
+      "label": "Propagated heading exceeds its use envelope",
+      "predicate": "Unaided gyro/bias drift or numerical heading intervention leaves heading outside the consumer envelope at the current epoch. Retained reference identity does not measure current accuracy.",
+      "owner": "IMU and continuity owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "HEAD-RESET": {
+      "kind": "undeveloped",
+      "label": "Heading reset or publication has wrong meaning",
+      "predicate": "The applied reset, frame convention or reported heading/reference disagrees with the intended physical heading at the assessed sample. Includes incorrect source-generation handoff or a partial reset transaction.",
+      "owner": "Heading reset and output",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "HEAD-WRONG": {
+      "kind": "gate",
+      "label": "Offered referenced heading is erroneous",
+      "predicate": "Offered referenced heading is erroneous",
+      "op": "OR",
+      "inputs": [
+        "HEAD-FIELD",
+        "HEAD-REF",
+        "HEAD-DRIFT",
+        "HEAD-RESET"
+      ],
+      "rationale": "These are immediate error locations, not an OR of every magnetic FMEA label. Each leaf already requires an excessive offered error after its path acts."
+    },
+    "T002": {
+      "kind": "gate",
+      "label": "Incorrect referenced heading is delivered as usable",
+      "predicate": "Incorrect referenced heading is delivered as usable",
+      "op": "AND",
+      "inputs": [
+        "HEAD-WRONG",
+        "USE-HEAD"
+      ],
+      "rationale": "Reference-dependent delivery and incorrect referenced heading must concern the same epoch/reference. There is no assumed independent heading sensor or check."
+    },
+    "USE-NAV": {
+      "kind": "condition",
+      "label": "Affected navigation component is used",
+      "predicate": "The selected navigation consumer actually uses the affected position or velocity component for a decision in its declared frame and epoch. Presence of an unused topic is insufficient.",
+      "owner": "Navigation consumer",
+      "limit": "Ordinary enabling/use condition, not an additional independent fault."
+    },
+    "NAV-PROP": {
+      "kind": "undeveloped",
+      "label": "Propagation or covariance correction causes wrong translation",
+      "predicate": "The main/output translation lies outside the specified position or speed envelope after propagation, numerical covariance/solve/gain behavior or applied real correction. A finite residual alone does not establish accuracy.",
+      "owner": "Core and predictor",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "NAV-GNSS": {
+      "kind": "undeveloped",
+      "label": "Accepted GNSS drives wrong navigation",
+      "predicate": "Biased/wrong-frame or wrong-point GNSS passes applicable qualification/use and its correction/reset leaves position or velocity outside the envelope. A receiver-quality flag alone is not this propagated effect.",
+      "owner": "GNSS intake and fusion",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "NAV-REST": {
+      "kind": "undeveloped",
+      "label": "False rest update suppresses real motion",
+      "predicate": "With ZUPT enabled, an applied false/stale at-rest premise changes speed or coupled states enough to breach the navigation envelope before the consumer decision. Merely enabling ZUPT does not satisfy this event.",
+      "owner": "Rest producer and ZUPT",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "NAV-MAP": {
+      "kind": "undeveloped",
+      "label": "Frame or physical-point mapping is wrong",
+      "predicate": "A local/global, antenna/IMU/body or reference mapping used in the consumer path changes physical position/velocity beyond the envelope. Includes compatible-looking units and source-generation errors.",
+      "owner": "Frame helpers and adapters",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "NAV-RESET": {
+      "kind": "undeveloped",
+      "label": "Navigation reset or retained output is inconsistent",
+      "predicate": "A real reset/recovery, origin attachment or output-history transaction leaves the offered position/velocity or target relation inconsistent beyond the envelope. Pure representation changes are not exempt from mapping correctness.",
+      "owner": "Session/reset and output",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "NAV-WRONG": {
+      "kind": "gate",
+      "label": "Offered navigation component is erroneous",
+      "predicate": "Offered navigation component is erroneous",
+      "op": "OR",
+      "inputs": [
+        "NAV-PROP",
+        "NAV-GNSS",
+        "NAV-REST",
+        "NAV-MAP",
+        "NAV-RESET"
+      ],
+      "rationale": "The wrong component may arise before conversion, from applied sensor/rest input, during conversion or at a reset/history boundary. A single path is sufficient only with the effect magnitude in its predicate."
+    },
+    "T003": {
+      "kind": "gate",
+      "label": "Consumer uses incorrect navigation",
+      "predicate": "Consumer uses incorrect navigation",
+      "op": "AND",
+      "inputs": [
+        "NAV-WRONG",
+        "USE-NAV"
+      ],
+      "rationale": "The value must be erroneous and used; a stopped/refused mode does not satisfy this top event. The same frame/component/epoch is required for both predicates."
+    },
+    "USE-VERT": {
+      "kind": "condition",
+      "label": "Vertical quantity is used in a decision",
+      "predicate": "A vertical-control or landing consumer uses the affected height/Down speed/altitude interpretation at the assessed epoch.",
+      "owner": "Vertical/landing consumer",
+      "limit": "Ordinary enabling/use condition, not an additional independent fault."
+    },
+    "VERT-GNSS": {
+      "kind": "undeveloped",
+      "label": "GNSS height or speed has a propagated error",
+      "predicate": "An applied GNSS height/velocity error leaves the vertical estimate outside its required envelope; shared receiver/datum and recovery effects are included.",
+      "owner": "GNSS/height owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "VERT-PRESS": {
+      "kind": "undeveloped",
+      "label": "Pressure or learned offset misleads height",
+      "predicate": "An applied pressure/model/learned offset error exceeds the height envelope. Includes common GNSS-trained offset error and optional wrong ground-effect treatment; zero applied residual can still change P.",
+      "owner": "Height owner and pressure caller",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "VERT-DYN": {
+      "kind": "undeveloped",
+      "label": "Vertical dynamics or numerical update is wrong",
+      "predicate": "IMU bias, gravity/coordinate model, covariance update or vertical recovery leaves excessive physical Down-speed/height error at the consumer epoch.",
+      "owner": "Core/IMU/height recovery",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "VERT-MAP": {
+      "kind": "undeveloped",
+      "label": "Vertical reference or point is misconverted",
+      "predicate": "The delivered sign, local/ellipsoid/MSL datum, frame or physical point is inconsistent with the promised vertical quantity enough to breach its envelope.",
+      "owner": "Datum/output adapter",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "VERT-TERRAIN": {
+      "kind": "undeveloped",
+      "label": "Altitude is incorrectly interpreted as clearance",
+      "predicate": "The receiving landing/control decision treats correct local zero, pressure altitude or MSL altitude as destination terrain clearance/contact without a valid relation; the resulting control interpretation is wrong.",
+      "owner": "Terrain/landing consumer",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "VERT-WRONG": {
+      "kind": "gate",
+      "label": "Value or interpretation is wrong for vertical control",
+      "predicate": "Value or interpretation is wrong for vertical control",
+      "op": "OR",
+      "inputs": [
+        "VERT-GNSS",
+        "VERT-PRESS",
+        "VERT-DYN",
+        "VERT-MAP",
+        "VERT-TERRAIN"
+      ],
+      "rationale": "The top covers incorrect use semantics as well as incorrect numbers. Correct altitude can therefore enter through VERT-TERRAIN without an estimator arithmetic failure."
+    },
+    "T004": {
+      "kind": "gate",
+      "label": "Incorrect height or Down velocity drives a vertical decision",
+      "predicate": "Incorrect height or Down velocity drives a vertical decision",
+      "op": "AND",
+      "inputs": [
+        "VERT-WRONG",
+        "USE-VERT"
+      ],
+      "rationale": "A wrong vertical quantity/interpretation must be used. The scope excludes an unused invalid field; no automatic landing/contact detector is credited."
+    },
+    "LOSS-FAULT": {
+      "kind": "undeveloped",
+      "label": "Session fault withdraws required service through deadline",
+      "predicate": "A genuine IMU/history/numerical or ownership fault causes required service withdrawal that persists beyond the selected consumer allowance. Correct fault detection is included, not counted as an additional failure.",
+      "owner": "Session/platform",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "LOSS-INIT": {
+      "kind": "undeveloped",
+      "label": "Supported service never becomes ready by its deadline",
+      "predicate": "With admitted inputs and the selected supported profile, startup/recovery cannot provide the required service within its allowance. Legitimate refusal outside the admitted envelope is excluded here.",
+      "owner": "Initialization/caller",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "LOSS-SOURCE": {
+      "kind": "undeveloped",
+      "label": "The only applicable source/support path expires",
+      "predicate": "For the selected attitude/heading/translation/global component, its sole admissible support/reference route is absent, disabled, repeatedly rejected or expires beyond the allowance. Other unusable components are not credited as replacement support.",
+      "owner": "Source/capability owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "LOSS-DELIVERY": {
+      "kind": "undeveloped",
+      "label": "No timely usable estimate reaches the receiver",
+      "predicate": "Processing, publication, transport or consumer admission prevents timely delivery of the required service through the allowance, including intermittent arrivals that never supply an admissible update.",
+      "owner": "Execution/output/receiver",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "LOSS-FALSE": {
+      "kind": "undeveloped",
+      "label": "Healthy required service is needlessly withheld",
+      "predicate": "A false fault, incorrect blanket prerequisite or policy/mode mapping withholds an otherwise supported required service through the allowance. This is distinct from correct protective withdrawal.",
+      "owner": "Capability/adapter/consumer",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "HEIGHT-DUAL": {
+      "kind": "condition",
+      "label": "Two eligible routes can each support required relative height",
+      "predicate": "The assessed profile selects relative/geometric height and configures GNSS-height and barometer as alternative support routes, each sufficient when healthy under its admission/expiry/recovery rules. This is an intended route capability, not a claim that both are currently healthy, independently referenced, or sufficient for vertical speed.",
+      "owner": "Deployment profile",
+      "limit": "Ordinary enabling/use condition, not an additional independent fault."
+    },
+    "HEIGHT-GNSS-LOST": {
+      "kind": "undeveloped",
+      "label": "GNSS route cannot support height at the deadline",
+      "predicate": "The GNSS-height route cannot supply accepted support by the declared endpoint because its own admission, data, fusion or recovery fails. It cannot be replaced by horizontal GNSS support.",
+      "owner": "GNSS-height owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "HEIGHT-BARO-LOST": {
+      "kind": "undeveloped",
+      "label": "Barometer route cannot support height at the deadline",
+      "predicate": "The barometer route cannot supply accepted support by the same endpoint because its own admission, data, fusion or recovery fails. A retained offset alone is not current support.",
+      "owner": "Barometer owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "HEIGHT-COMMON-LOST": {
+      "kind": "undeveloped",
+      "label": "Shared height coordination removes both routes",
+      "predicate": "A single shared height-reference/coordinator failure leaves both configured height routes unable to supply their required usable product by the same endpoint. The two instances below name this identical occurrence.",
+      "owner": "Height coordination",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "HEIGHT-NO-GNSS": {
+      "kind": "gate",
+      "label": "GNSS height is not available by the endpoint",
+      "predicate": "GNSS height is not available by the endpoint",
+      "op": "OR",
+      "inputs": [
+        "HEIGHT-GNSS-LOST",
+        "HEIGHT-COMMON-LOST"
+      ],
+      "rationale": "Either its own route fails or the shared coordinator prevents its usable product."
+    },
+    "HEIGHT-NO-BARO": {
+      "kind": "gate",
+      "label": "Barometric height is not available by the endpoint",
+      "predicate": "Barometric height is not available by the endpoint",
+      "op": "OR",
+      "inputs": [
+        "HEIGHT-BARO-LOST",
+        "HEIGHT-COMMON-LOST"
+      ],
+      "rationale": "The shared occurrence is reused, not copied into an independent barometer failure."
+    },
+    "LOSS-DUAL": {
+      "kind": "gate",
+      "label": "Neither eligible alternative supports required height",
+      "predicate": "Neither eligible alternative supports required height",
+      "op": "AND",
+      "inputs": [
+        "HEIGHT-DUAL",
+        "HEIGHT-NO-GNSS",
+        "HEIGHT-NO-BARO"
+      ],
+      "rationale": "In this explicitly two-route height context, either qualified route would suffice; both must be unavailable at the same exhausted response endpoint. This does not model transition duration or independent source probabilities."
+    },
+    "T005": {
+      "kind": "gate",
+      "label": "Required service remains unavailable beyond its allowance",
+      "predicate": "Required service remains unavailable beyond its allowance",
+      "op": "OR",
+      "inputs": [
+        "LOSS-FAULT",
+        "LOSS-INIT",
+        "LOSS-SOURCE",
+        "LOSS-DELIVERY",
+        "LOSS-FALSE",
+        "LOSS-DUAL"
+      ],
+      "rationale": "Required service can be lost at preparation, support, execution/delivery or admission. LOSS-SOURCE is the sole-route context; LOSS-DUAL expands the admitted height-alternative context rather than assuming all missing sensors must fail together."
+    },
+    "TIME-STAMP": {
+      "kind": "undeveloped",
+      "label": "Observation epoch mapping is physically wrong",
+      "predicate": "The admitted clock mapping, configured delay, period offset, wrap or source time is wrong beyond the agreed synchronization tolerance for this observation, though raw numbers may be ordered.",
+      "owner": "Clock/adapter/history",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "TIME-ALLOW": {
+      "kind": "condition",
+      "label": "Selected observation is applied at fusion",
+      "predicate": "The selected observation survives selection/admission and is applied at the assessed fusion epoch. This ordinary use condition can be true for correctly or incorrectly timed data; physical alignment is a separate predicate.",
+      "owner": "History/session",
+      "limit": "Ordinary enabling/use condition, not an additional independent fault."
+    },
+    "TIME-COMMON": {
+      "kind": "undeveloped",
+      "label": "Shared clock error corrupts epoch and its apparent validation",
+      "predicate": "One shared clock/reference error both shifts the physical sample/fusion relation beyond tolerance and makes the admission comparison accept that same wrong relation. This node is identical in both branches.",
+      "owner": "Clock architecture",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "TIME-CURSOR": {
+      "kind": "undeveloped",
+      "label": "Wrong interval or context is committed at fusion",
+      "predicate": "An interval cursor, aggregate boundary, source generation, historical context or repeated/skipped completion is consumed at the wrong fusion epoch; the mismatch exceeds tolerance and affects the operation.",
+      "owner": "History/session phase owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "TIME-OUTPUT": {
+      "kind": "undeveloped",
+      "label": "Retained output is used with false freshness",
+      "predicate": "A receiver uses retained/current-predictor output beyond its allowed physical age because epoch publication, clock comparison or its freshness interpretation is wrong. Includes use while the producer/backup is stalled.",
+      "owner": "Output and receiver",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "TIME-PAIR": {
+      "kind": "undeveloped",
+      "label": "Consumer combines incompatible phases or epochs",
+      "predicate": "A consumer combines separately published attitude/navigation/uncertainty or reset products whose relevant epochs/phases differ beyond its pairing allowance, producing an invalid joint state/decision.",
+      "owner": "Receiving synchronization owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "TIME-WRONG": {
+      "kind": "gate",
+      "label": "The observation time relation is wrong",
+      "predicate": "The observation time relation is wrong",
+      "op": "OR",
+      "inputs": [
+        "TIME-STAMP",
+        "TIME-COMMON"
+      ],
+      "rationale": "A local mapping error or the explicitly shared clock mechanism can produce the physical epoch mismatch."
+    },
+    "TIME-ACCEPT": {
+      "kind": "gate",
+      "label": "The selected observation is applied",
+      "predicate": "The selected observation reaches the fusion operation",
+      "op": "OR",
+      "inputs": [
+        "TIME-ALLOW",
+        "TIME-COMMON"
+      ],
+      "rationale": "The shared mechanism already includes the wrong comparison acceptance; it is not multiplied by an independent failed age check."
+    },
+    "TIME-FUSION": {
+      "kind": "gate",
+      "label": "Wrongly timed observation is applied",
+      "predicate": "Wrongly timed observation is applied",
+      "op": "AND",
+      "inputs": [
+        "TIME-WRONG",
+        "TIME-ACCEPT"
+      ],
+      "rationale": "Both terms refer to the same observation and fusion decision. A timestamp defect rejected before fusion does not satisfy this branch."
+    },
+    "T006": {
+      "kind": "gate",
+      "label": "Fusion or consumer uses incompatible temporal information",
+      "predicate": "Fusion or consumer uses incompatible temporal information",
+      "op": "OR",
+      "inputs": [
+        "TIME-FUSION",
+        "TIME-CURSOR",
+        "TIME-OUTPUT",
+        "TIME-PAIR"
+      ],
+      "rationale": "The timing error can be introduced at input mapping/admission, interval/context commitment, output freshness or consumer pairing. The branches overlap rather than represent independent channels."
+    },
+    "RESET-ACTUAL": {
+      "kind": "condition",
+      "label": "A real reset changes the published reference relation",
+      "predicate": "A committed real state reset requires the receiver to compensate its retained reference under the declared delta/counter protocol. Ordinary tracking and pure rebase are excluded.",
+      "owner": "Reset producer",
+      "limit": "Ordinary enabling/use condition, not an additional independent fault."
+    },
+    "RESET-DELTA": {
+      "kind": "undeveloped",
+      "label": "Reset record has the wrong change or identity",
+      "predicate": "The emitted delta, physical point/frame, count, accumulation order or generation does not describe the actual reset sufficiently for the receiving protocol.",
+      "owner": "Reset/publication owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "RESET-RECEIVER": {
+      "kind": "undeveloped",
+      "label": "Consumer misses or repeats a required compensation",
+      "predicate": "Transport/sample loss, wrap ambiguity, restart confusion or consumer handling causes a required reset to be applied zero or multiple times to its reference.",
+      "owner": "Transport and controller",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "RESET-SPURIOUS": {
+      "kind": "undeveloped",
+      "label": "A non-reset changes the physical command relation",
+      "predicate": "A pure coordinate event or ordinary tracking update is mislabeled/applied as a reset or changes physical outputs/setpoints incorrectly beyond the permitted discontinuity envelope.",
+      "owner": "Frame/output/consumer",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "RESET-PARTIAL": {
+      "kind": "undeveloped",
+      "label": "Partial reset history is exposed coherently only in name",
+      "predicate": "A failed or wrongly ordered multi-owner reset leaves current/history/reference/delta from incompatible transactions and exposes that inconsistent relation to the consumer. An already published valid earlier phase is not itself this failure.",
+      "owner": "Session/output transaction",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "RESET-BAD-REPORT": {
+      "kind": "gate",
+      "label": "The required compensation protocol fails",
+      "predicate": "The required compensation protocol fails",
+      "op": "OR",
+      "inputs": [
+        "RESET-DELTA",
+        "RESET-RECEIVER"
+      ],
+      "rationale": "Either producer record semantics or actual reception/application can fail the matching compensation."
+    },
+    "RESET-UNCOMP": {
+      "kind": "gate",
+      "label": "A real reset is not correctly compensated",
+      "predicate": "A real reset is not correctly compensated",
+      "op": "AND",
+      "inputs": [
+        "RESET-ACTUAL",
+        "RESET-BAD-REPORT"
+      ],
+      "rationale": "A bad reset record alone is not a physical tracking discontinuity in the absence of its relevant reset; spurious actions are modeled separately."
+    },
+    "T007": {
+      "kind": "gate",
+      "label": "Reset or frame event changes the consumer relation incorrectly",
+      "predicate": "Reset or frame event changes the consumer relation incorrectly",
+      "op": "OR",
+      "inputs": [
+        "RESET-UNCOMP",
+        "RESET-SPURIOUS",
+        "RESET-PARTIAL"
+      ],
+      "rationale": "Real-reset compensation, non-reset corruption and exposed transaction inconsistency are distinct immediate paths to the specified discontinuity."
+    },
+    "USE-CONFIDENCE": {
+      "kind": "condition",
+      "label": "A decision relies on the affected confidence or availability",
+      "predicate": "An estimator policy or external consumer actually uses the affected uncertainty/support evidence to admit a source, mode, reset or continued operation. Merely displaying it without a decision is excluded.",
+      "owner": "Policy/consumer",
+      "limit": "Ordinary enabling/use condition, not an additional independent fault."
+    },
+    "CONF-NUM": {
+      "kind": "undeveloped",
+      "label": "P or diagnostic evidence overstates support",
+      "predicate": "Numerical/noise/model/solve/update behavior makes P or diagnostic evidence inconsistent with its declared model/provenance, or overstates the physical claim used by the receiver. Finite PSD matrices need not describe the actual physical error.",
+      "owner": "Core and diagnostics",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "CONF-CORRELATED": {
+      "kind": "undeveloped",
+      "label": "Correlated inputs are interpreted as independent support",
+      "predicate": "Shared IMU, GNSS/barometer offset, frame or magnetic reference information is reused so the resulting reported confidence/support overstates physical knowledge for the decision.",
+      "owner": "Estimator/model architecture",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "CONF-PROXY": {
+      "kind": "undeveloped",
+      "label": "Delayed or wrong-point proxy is used as a stronger bound",
+      "predicate": "A delayed IMU-point uncertainty proxy is interpreted as a full current body/global-point uncertainty or calibrated accuracy bound that it does not supply.",
+      "owner": "Output/consumer",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "REG-AS-AID": {
+      "kind": "undeveloped",
+      "label": "Numerical intervention is counted as physical support",
+      "predicate": "Numerical regularization, seed/gauge or reduced P without qualified real support is accepted as restored observable/usable state. This is the same provenance error in confidence and readiness trees.",
+      "owner": "Continuity/capability/consumer",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "CONF-STATUS": {
+      "kind": "undeveloped",
+      "label": "Wrong status evidence grants unjustified confidence",
+      "predicate": "Stale, unevaluated, wrong-source or partial-success diagnostics are interpreted as a current healthy/support result beyond their actual meaning.",
+      "owner": "Diagnostic producer/consumer",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "CONF-WRONG": {
+      "kind": "gate",
+      "label": "Evidence overstates the claimed knowledge",
+      "predicate": "Evidence overstates the claimed knowledge",
+      "op": "OR",
+      "inputs": [
+        "CONF-NUM",
+        "CONF-CORRELATED",
+        "CONF-PROXY",
+        "REG-AS-AID",
+        "CONF-STATUS"
+      ],
+      "rationale": "These describe erroneous numerical evidence, information assumptions, proxy meaning, numerical provenance or status. A plain small covariance is not itself a fault without the stronger claim/use."
+    },
+    "T008": {
+      "kind": "gate",
+      "label": "A decision relies on overstated confidence or availability",
+      "predicate": "A decision relies on overstated confidence or availability",
+      "op": "AND",
+      "inputs": [
+        "CONF-WRONG",
+        "USE-CONFIDENCE"
+      ],
+      "rationale": "The overstated claim and the decision using it must refer to the same evidence. No independent state-truth monitor is assumed."
+    },
+    "RT-BLOCK": {
+      "kind": "undeveloped",
+      "label": "Estimator-owned execution blocks the required response",
+      "predicate": "An estimator callback, synchronous provider, diagnostic exchange or first-use dependency blocks progress beyond the selected service deadline. A backup on the same work queue cannot preempt it.",
+      "owner": "PX4/session dependency owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "RT-WORK": {
+      "kind": "undeveloped",
+      "label": "Required estimator work exceeds its available CPU budget",
+      "predicate": "For the admitted due events/profile, estimator execution plus its required scheduling/locking/publication contribution exceeds the remaining response budget after declared interference. A merely high average load is not this predicate.",
+      "owner": "Deployment and estimator scheduling",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "RT-STORAGE": {
+      "kind": "undeveloped",
+      "label": "Estimator storage or lifetime failure denies the response",
+      "predicate": "Estimator stack/workspace/history overflow, unexpected allocation failure or invalid lifetime prevents the required timely service or disrupts its co-resident consumer. Fixed capacity alone does not exclude this failure.",
+      "owner": "Deployment/ownership",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "RT-INTERFERENCE": {
+      "kind": "undeveloped",
+      "label": "Estimator interferes with another required service",
+      "predicate": "Estimator execution, dependency synchronization or diagnostic/publication behavior causes another named required function to miss its own deadline. This requires estimator-caused interference, not arbitrary unrelated platform failure.",
+      "owner": "Shared-resource owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "T009": {
+      "kind": "gate",
+      "label": "Estimator execution prevents a required timely service",
+      "predicate": "Estimator execution prevents a required timely service",
+      "op": "OR",
+      "inputs": [
+        "RT-BLOCK",
+        "RT-WORK",
+        "RT-STORAGE",
+        "RT-INTERFERENCE"
+      ],
+      "rationale": "Blocking, excessive admitted work, storage/lifetime failure or interference can each deny the named deadline. Leaves include the actual deadline effect; branch metrics alone are not sufficient."
+    },
+    "ASSURE-ACCEPT": {
+      "kind": "condition",
+      "label": "Acceptance decision relies on the evidence",
+      "predicate": "A release/profile/scope acceptance decision actually relies on the affected evidence or analysis assertion. Running a local experiment without making that decision is not this condition.",
+      "owner": "Release/assurance owner",
+      "limit": "Ordinary enabling/use condition, not an additional independent fault."
+    },
+    "ASSURE-IDENTITY": {
+      "kind": "undeveloped",
+      "label": "Evidence does not match the accepted subject",
+      "predicate": "The evidence source/build/configuration/target/dependency/assumption identity differs from the intended acceptance subject without a justified refinement/reuse argument, but the evidence package represents it as applicable.",
+      "owner": "Evidence/release owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "ASSURE-PROPERTY": {
+      "kind": "undeveloped",
+      "label": "Evidence omits a required property or domain",
+      "predicate": "The proposed assurance claim exceeds the bounded property/domain actually examined; absent producers, unwinding, unexecuted tests or proof gaps are omitted or represented as completed in that claim.",
+      "owner": "Verification/requirements owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "ASSURE-ORACLE": {
+      "kind": "undeveloped",
+      "label": "Shared model or answer bias makes the evidence misleading",
+      "predicate": "The offered evidence shares a wrong specification/model/oracle or prior-answer-led omission, suppresses adverse facts or confuses correlated reference data with independent truth, so it cannot support the proposed claim.",
+      "owner": "Analysis/test/model owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "ASSURE-REPLAY": {
+      "kind": "undeveloped",
+      "label": "Replay assumptions are promoted to deployment evidence",
+      "predicate": "Synthetic quality/context/prior data, segmentation, omitted delays, gaps or truth reuse in host replay are not preserved in its proposed claim, which asserts production behavior or accuracy the replay did not evaluate.",
+      "owner": "Replay and assurance owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "ASSURE-TOOL": {
+      "kind": "undeveloped",
+      "label": "Report or verification execution is misrepresented",
+      "predicate": "A parser, runner, summary, solver/tool boundary or analysis evaluator reports an incomplete/failed/unexecuted/stale result as a valid result for the acceptance decision.",
+      "owner": "Tool/evidence owner",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "ASSURE-BAD": {
+      "kind": "gate",
+      "label": "Evidence is insufficient or misleading for the claim",
+      "predicate": "Evidence is insufficient or misleading for the claim",
+      "op": "OR",
+      "inputs": [
+        "ASSURE-IDENTITY",
+        "ASSURE-PROPERTY",
+        "ASSURE-ORACLE",
+        "ASSURE-REPLAY",
+        "ASSURE-TOOL"
+      ],
+      "rationale": "Identity, claimed property, oracle, replay premise and execution/report semantics are different routes to inapplicable evidence; they can share a cause and overlap."
+    },
+    "T010": {
+      "kind": "gate",
+      "label": "Acceptance uses inapplicable or misleading evidence",
+      "predicate": "Acceptance uses inapplicable or misleading evidence",
+      "op": "AND",
+      "inputs": [
+        "ASSURE-BAD",
+        "ASSURE-ACCEPT"
+      ],
+      "rationale": "An imperfect artifact alone does not equal an acceptance escape. The affected decision must rely on it. There is no claim that a flight failure follows without an additional product/mission chain."
+    },
+    "CAL-ADOPT": {
+      "kind": "condition",
+      "label": "External consumer adopts the affected candidate",
+      "predicate": "The configured external calibration consumer selects/applies/persists the affected candidate for its intended sensor; this includes an adopted retained candidate. Merely publishing stable does not satisfy adoption.",
+      "owner": "External calibration owner",
+      "limit": "Ordinary enabling/use condition, not an additional independent fault."
+    },
+    "CAL-PHYSICAL": {
+      "kind": "undeveloped",
+      "label": "Stable-looking bias is physically wrong for calibration",
+      "predicate": "The offered bias is outside the justified calibration accuracy/model envelope although validity/stability criteria can be satisfied. Temporal stability and variance tests do not independently measure physical correctness.",
+      "owner": "Bias estimation/monitor",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "CAL-IDENTITY": {
+      "kind": "undeveloped",
+      "label": "Candidate identity or epoch is mismatched",
+      "predicate": "The candidate offered for adoption is bound to the wrong device/calibration generation, sign/units or estimate epoch, or is too stale for the intended adoption.",
+      "owner": "Adapter/calibration consumer",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "CAL-RETAINED": {
+      "kind": "undeveloped",
+      "label": "Previously retained candidate is no longer admissible",
+      "predicate": "An earlier retained candidate becomes invalid for the adoption after fault/source/takeoff/qualification change but is not revoked or revalidated before use. Current publication flags alone do not describe the retained candidate.",
+      "owner": "External calibration consumer",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "CAL-WRONG": {
+      "kind": "gate",
+      "label": "The calibration candidate is erroneous",
+      "predicate": "The candidate is unsuitable for the specified calibration purpose",
+      "op": "OR",
+      "inputs": [
+        "CAL-PHYSICAL",
+        "CAL-IDENTITY",
+        "CAL-RETAINED"
+      ],
+      "rationale": "Wrong physical bias, binding or retained-candidate applicability each makes the candidate unsuitable for the named adoption; no extra library writer is assumed."
+    },
+    "T011": {
+      "kind": "gate",
+      "label": "External calibration adopts an erroneous bias candidate",
+      "predicate": "External calibration adopts an erroneous bias candidate",
+      "op": "AND",
+      "inputs": [
+        "CAL-WRONG",
+        "CAL-ADOPT"
+      ],
+      "rationale": "The same erroneous candidate must actually be adopted. Adoption-disabled configurations remove this event, not all estimator bias errors."
+    },
+    "USE-READY": {
+      "kind": "condition",
+      "label": "Consumer admits the requested state-dependent operation",
+      "predicate": "The consumer actually admits a requested initialization/recovery-dependent mode/operation using the affected readiness information. A stored readiness bit alone is not this decision.",
+      "owner": "Mode/policy consumer",
+      "limit": "Ordinary enabling/use condition, not an additional independent fault."
+    },
+    "READY-SEED": {
+      "kind": "undeveloped",
+      "label": "Seed or tilt milestone is overinterpreted",
+      "predicate": "A seeded state, prior, completed tilt latch or small covariance is treated as establishing an unobserved state or physical accuracy prerequisite that it does not establish.",
+      "owner": "Startup/capability/consumer",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "READY-REFERENCE": {
+      "kind": "undeveloped",
+      "label": "Reference identity is mistaken for supported navigation",
+      "predicate": "An origin/reference candidate, relative yaw or absent MSL datum is treated as a usable true-North/global/height state before the corresponding support exists.",
+      "owner": "Attachment/capability/consumer",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "READY-SOURCE": {
+      "kind": "undeveloped",
+      "label": "Receipt or partial recovery is treated as full support",
+      "predicate": "A received/qualified but unfused source, rejected update, stale generation or recovery of only one observed subspace is treated as support for an unmet requested state. Includes height-only recovery incorrectly used as independent vertical-speed qualification.",
+      "owner": "Source/continuity/capability",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "READY-MAPPING": {
+      "kind": "undeveloped",
+      "label": "Adapter or consumer readiness mapping overpromotes state",
+      "predicate": "Correct separate capability/status facts are combined, omitted or interpreted into a readiness assertion that promises an unavailable required state. Compatibility fields are represented as stronger support than the portable facts; actual operation admission is separate.",
+      "owner": "Adapter and consumer",
+      "limit": "Undeveloped interface effect; initiation, magnitude and temporal reachability remain open."
+    },
+    "READY-FALSE": {
+      "kind": "gate",
+      "label": "Readiness assertion exceeds observable/reference support",
+      "predicate": "Readiness assertion exceeds observable/reference support",
+      "op": "OR",
+      "inputs": [
+        "READY-SEED",
+        "READY-REFERENCE",
+        "READY-SOURCE",
+        "REG-AS-AID",
+        "READY-MAPPING"
+      ],
+      "rationale": "These identify seed, geometric reference, source recovery, numerical provenance and interface interpretation errors. Full covariance coupling does not itself establish observability of every state."
+    },
+    "T012": {
+      "kind": "gate",
+      "label": "Consumer accepts readiness without its required state",
+      "predicate": "Consumer accepts readiness without its required state",
+      "op": "AND",
+      "inputs": [
+        "READY-FALSE",
+        "USE-READY"
+      ],
+      "rationale": "An unjustified assertion and admission based on it are both needed. Legitimate tilt-only operation without navigation is not a failure unless the requested operation needs the missing state."
+    }
+  },
+  "trees": [
+    {
+      "id": "FTA-C001",
+      "title": "Incorrect usable attitude",
+      "context": "Selected INS or AHRS attitude receiver during startup/takeoff or airborne stabilization. Bind an independent physical orientation oracle, allowable angular error and persistence window; not just quaternion norm. AHRS callers own any absent runtime services.",
+      "top_event": "An orientation outside that envelope reaches the receiver as usable at the assessed epoch.",
+      "root": "T001",
+      "fha": [
+        "FHA-C002-01",
+        "FHA-C002-02",
+        "FHA-C024-01"
+      ],
+      "requirements": [
+        "E-STATE",
+        "SW-CORE",
+        "R-INS-CAPABILITIES",
+        "PX4-OUT"
+      ],
+      "interpretation": "The set ATT-GRAV + USE-ATT does not require a broken finite/norm check: those checks do not guarantee the gravity premise. Withdrawal removes this particular misleading-output event but can enter FTA-C005. No aircraft harm is inferred from receiver delivery alone.",
+      "negative_review": "Use a known accelerating trajectory that yields a plausible gravity norm and compare actual orientation independently. Inspect delivery/admission for the erroneous sample. Also force correct withdrawal and a truly static healthy case: the misleading-output event must disappear on withdrawal, while service loss is tracked separately.",
+      "limits": "Physical thresholds, affected variants and occurrence domains are unbound. Leaves stop at operation-output effects, not every arithmetic defect. The Boolean calculation neither proves that a fault reaches the stated magnitude nor that a controller can tolerate it.",
+      "actions": [
+        "FTA-A01",
+        "FTA-A02",
+        "FTA-A04"
+      ],
+      "fmea_reconciliation": [
+        {
+          "id": "FMEA-C001",
+          "nodes": [
+            "ATT-TXN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C002",
+          "nodes": [
+            "ATT-TXN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C003",
+          "nodes": [
+            "ATT-PROP",
+            "ATT-TXN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C004",
+          "nodes": [
+            "ATT-OUTPUT",
+            "ATT-TXN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C005",
+          "nodes": [
+            "ATT-OUTPUT",
+            "ATT-TXN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C006",
+          "nodes": [
+            "ATT-TXN"
+          ],
+          "disposition": "A rejected solve belongs to the service-loss tree; this path requires an excessive error in an offered update."
+        },
+        {
+          "id": "FMEA-C007",
+          "nodes": [
+            "ATT-TXN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C008",
+          "nodes": [
+            "ATT-PROP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C010",
+          "nodes": [
+            "ATT-PROP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C012",
+          "nodes": [
+            "ATT-TXN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C025",
+          "nodes": [
+            "ATT-OUTPUT"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C027",
+          "nodes": [
+            "ATT-OUTPUT"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C028",
+          "nodes": [
+            "ATT-TXN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C029",
+          "nodes": [
+            "ATT-OUTPUT"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C032",
+          "nodes": [
+            "ATT-GRAV"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C037",
+          "nodes": [
+            "ATT-PROP",
+            "ATT-TXN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C038",
+          "nodes": [
+            "ATT-OUTPUT",
+            "ATT-PROP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C039",
+          "nodes": [
+            "ATT-GRAV",
+            "ATT-PROP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C042",
+          "nodes": [
+            "ATT-GRAV"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C043",
+          "nodes": [
+            "ATT-GRAV"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C055",
+          "nodes": [
+            "ATT-MAG"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C059",
+          "nodes": [
+            "ATT-MAG"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C064",
+          "nodes": [
+            "ATT-TXN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C067",
+          "nodes": [
+            "ATT-PROP"
+          ],
+          "disposition": ""
+        }
+      ]
+    },
+    {
+      "id": "FTA-C002",
+      "title": "Incorrect usable referenced heading",
+      "context": "A mode requires the declared magnetic or true-North heading during its specified flight phase. Bind angular tolerance, reference kind and exposure interval.",
+      "top_event": "The receiver gets referenced heading outside that tolerance while it is offered as usable.",
+      "root": "T002",
+      "fha": [
+        "FHA-C004-01",
+        "FHA-C024-01"
+      ],
+      "requirements": [
+        "SW-MAGNETIC",
+        "R-MAGNETIC-HEADING",
+        "R-INS-CAPABILITIES",
+        "R-NAV-OUTPUT"
+      ],
+      "interpretation": "Field/reference consistency is not an independent barrier when both use the same model or estimated attitude. A successful heading reset can eliminate a residual without supplying independent truth. Loss of heading alone belongs to FTA-C005, not this wrong-heading tree.",
+      "negative_review": "Rotate a plausible field/reference and separately bias declination; retain independent heading truth. Check actual accepted update/reset and delivered reference. Rejected disturbance or relative-yaw-only admission must not satisfy the top predicate.",
+      "limits": "No universal magnetic interference rejection is assumed. GNSS/WMM and same-state diagnostics are shared dependencies; their detailed propagation remains a physical/reference validation obligation.",
+      "actions": [
+        "FTA-A01",
+        "FTA-A02",
+        "FTA-A04"
+      ],
+      "fmea_reconciliation": [
+        {
+          "id": "FMEA-C055",
+          "nodes": [
+            "HEAD-FIELD"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C056",
+          "nodes": [
+            "HEAD-FIELD",
+            "HEAD-REF"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C057",
+          "nodes": [
+            "HEAD-REF",
+            "HEAD-RESET"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C058",
+          "nodes": [
+            "HEAD-DRIFT",
+            "HEAD-RESET"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C059",
+          "nodes": [
+            "HEAD-RESET"
+          ],
+          "disposition": ""
+        }
+      ]
+    },
+    {
+      "id": "FTA-C003",
+      "title": "Incorrect local/global position or velocity is used",
+      "context": "Position/velocity-dependent navigation with named spatial/speed bounds and destination/obstacle context. Global reference and terrain semantics remain distinct.",
+      "top_event": "An affected navigation component outside the agreed physical envelope is used in the consumer decision.",
+      "root": "T003",
+      "fha": [
+        "FHA-C006-01",
+        "FHA-C007-01",
+        "FHA-C007-02",
+        "FHA-C021-01",
+        "FHA-C024-01"
+      ],
+      "requirements": [
+        "E-STATE",
+        "R-GNSS-CONTROL",
+        "R-ZUPT",
+        "R-NAV-OUTPUT",
+        "R-INS-ATTACHMENT"
+      ],
+      "interpretation": "A false at-rest producer plus an applied ZUPT effect needs no extra innovation-gate failure: the current ZUPT path adds no such gate. Shared frame/receiver errors can make measurements, reference and output agree. Offset/reference reset correctness must include the physical point used by the controller.",
+      "negative_review": "Use slow coherent GNSS displacement, a lever-arm trajectory, and a false-rest constant-speed trajectory separately. Evaluate actual consumer use against independent physical truth and targets. Include a correct frame rebase and a refused invalid component to challenge false positive top events.",
+      "limits": "A source fault without sufficient state error is below this leaf abstraction. The tree is not an estimator error-bound proof and does not convert unimplemented external-pose/heading sources into existing controls.",
+      "actions": [
+        "FTA-A01",
+        "FTA-A02",
+        "FTA-A03",
+        "FTA-A04"
+      ],
+      "fmea_reconciliation": [
+        {
+          "id": "FMEA-C001",
+          "nodes": [
+            "NAV-MAP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C006",
+          "nodes": [
+            "NAV-PROP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C007",
+          "nodes": [
+            "NAV-RESET"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C008",
+          "nodes": [
+            "NAV-PROP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C011",
+          "nodes": [
+            "NAV-PROP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C013",
+          "nodes": [
+            "NAV-GNSS",
+            "NAV-MAP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C014",
+          "nodes": [
+            "NAV-GNSS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C016",
+          "nodes": [
+            "NAV-MAP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C017",
+          "nodes": [
+            "NAV-MAP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C019",
+          "nodes": [
+            "NAV-PROP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C020",
+          "nodes": [
+            "NAV-MAP",
+            "NAV-RESET"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C021",
+          "nodes": [
+            "NAV-MAP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C022",
+          "nodes": [
+            "NAV-MAP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C028",
+          "nodes": [
+            "NAV-RESET"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C033",
+          "nodes": [
+            "NAV-MAP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C044",
+          "nodes": [
+            "NAV-REST"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C045",
+          "nodes": [
+            "NAV-GNSS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C047",
+          "nodes": [
+            "NAV-GNSS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C048",
+          "nodes": [
+            "NAV-RESET"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C051",
+          "nodes": [
+            "NAV-MAP"
+          ],
+          "disposition": ""
+        }
+      ]
+    },
+    {
+      "id": "FTA-C004",
+      "title": "Incorrect vertical feedback is used",
+      "context": "Climb/descent/landing with a named height or speed requirement, datum and phase; pressure and optional ground-effect settings are explicit.",
+      "top_event": "The vertical consumer uses a numerically or semantically incorrect height/Down-speed quantity outside its acceptance envelope.",
+      "root": "T004",
+      "fha": [
+        "FHA-C008-01",
+        "FHA-C008-02",
+        "FHA-C009-01",
+        "FHA-C024-01"
+      ],
+      "requirements": [
+        "R-HEIGHT-AIDING",
+        "R-HEIGHT-DATUM",
+        "R-BARO-GROUND-EFFECT",
+        "R-INS-CAPABILITIES",
+        "R-NAV-OUTPUT"
+      ],
+      "interpretation": "Barometer and GNSS cannot be presumed independent after offset training. Local z/vz compatibility does not prove independent velocity convergence. A terrain-interpretation branch exists even with correct estimator arithmetic; changing the origin to make landing zero is not its mitigation.",
+      "negative_review": "Use independent altitude/vertical-speed/terrain truth with pressure ramp, shared GNSS-offset bias and wrong-sign/terrain interpretation. Observe actual vertical commands and raw/applied residuals, P and flags. Correct altitude with an explicit valid terrain model is the containment contrast for VERT-TERRAIN.",
+      "limits": "Physical pressure disturbances, terrain and control stopping distance are external inputs. Detection probabilities and joint error distributions are unknown; this graph cannot assign them.",
+      "actions": [
+        "FTA-A01",
+        "FTA-A02",
+        "FTA-A04"
+      ],
+      "fmea_reconciliation": [
+        {
+          "id": "FMEA-C019",
+          "nodes": [
+            "VERT-DYN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C041",
+          "nodes": [
+            "VERT-DYN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C049",
+          "nodes": [
+            "VERT-DYN",
+            "VERT-GNSS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C050",
+          "nodes": [
+            "VERT-MAP",
+            "VERT-PRESS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C051",
+          "nodes": [
+            "VERT-MAP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C052",
+          "nodes": [
+            "VERT-PRESS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C053",
+          "nodes": [
+            "VERT-DYN"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C054",
+          "nodes": [
+            "VERT-PRESS"
+          ],
+          "disposition": ""
+        }
+      ]
+    },
+    {
+      "id": "FTA-C005",
+      "title": "Required service unavailable beyond its allowance",
+      "context": "Choose one service, phase and maximum tolerated outage measured from last acceptable delivery (or a startup request). Source-loss leaves include owner expiry and unsuccessful timely recovery; they do not equate one missing sample with service loss.",
+      "top_event": "No acceptable instance of that required service is available to its receiver by the agreed response endpoint.",
+      "root": "T005",
+      "fha": [
+        "FHA-C001-01",
+        "FHA-C003-01",
+        "FHA-C005-01",
+        "FHA-C005-02",
+        "FHA-C014-01",
+        "FHA-C017-01",
+        "FHA-C017-02",
+        "FHA-C019-01",
+        "FHA-C022-01",
+        "FHA-C023-01"
+      ],
+      "requirements": [
+        "R-INS-CAPABILITIES",
+        "R-INS-CONTINUITY",
+        "R-HEIGHT-AIDING",
+        "PX4-LIFE",
+        "PX4-RT",
+        "PX4-OUT"
+      ],
+      "interpretation": "The dual-height branch reduces to either both individual unavailable routes or the shared coordinator occurrence, each with HEIGHT-DUAL. A singleton LOSS-FAULT is a composite withdrawal-through-deadline event, not proof of an elementary single-point defect. A correctly inhibited heading/global function is not a total attitude loss.",
+      "negative_review": "Use a prescribed event timeline: one qualified height route remains, then both expire, then a common reference/coordinator failure. Confirm the selected height service and endpoint, not all navigation flags. Separately exercise protected shutdown and false blanket shutdown while a consumer observes age independently of the stalled producer.",
+      "limits": "All source modes must be instantiated separately; both-height alternatives apply only to the named relative/geometric height contract. A static gate does not prove recovery-before-deadline or cover every switching trajectory. The consumer response after loss remains the FHA obligation.",
+      "actions": [
+        "FTA-A01",
+        "FTA-A02",
+        "FTA-A03",
+        "FTA-A04"
+      ],
+      "fmea_reconciliation": [
+        {
+          "id": "FMEA-C006",
+          "nodes": [
+            "LOSS-FAULT"
+          ],
+          "disposition": "Correct numerical rejection can still enter the loss path if withdrawal outlasts the required service allowance."
+        },
+        {
+          "id": "FMEA-C014",
+          "nodes": [
+            "LOSS-SOURCE"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C024",
+          "nodes": [
+            "LOSS-DELIVERY",
+            "LOSS-FAULT"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C031",
+          "nodes": [
+            "LOSS-FALSE",
+            "LOSS-INIT"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C034",
+          "nodes": [
+            "LOSS-FALSE"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C036",
+          "nodes": [
+            "LOSS-FALSE",
+            "LOSS-FAULT"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C043",
+          "nodes": [
+            "LOSS-SOURCE"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C045",
+          "nodes": [
+            "LOSS-SOURCE"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C046",
+          "nodes": [
+            "LOSS-SOURCE"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C053",
+          "nodes": [
+            "HEIGHT-BARO-LOST",
+            "HEIGHT-COMMON-LOST",
+            "HEIGHT-GNSS-LOST",
+            "LOSS-SOURCE"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C054",
+          "nodes": [
+            "LOSS-SOURCE"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C058",
+          "nodes": [
+            "LOSS-SOURCE"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C060",
+          "nodes": [
+            "LOSS-FALSE"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C063",
+          "nodes": [
+            "LOSS-DELIVERY",
+            "LOSS-FAULT"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C065",
+          "nodes": [
+            "LOSS-DELIVERY"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C066",
+          "nodes": [
+            "LOSS-INIT"
+          ],
+          "disposition": ""
+        }
+      ]
+    },
+    {
+      "id": "FTA-C006",
+      "title": "Incompatible sample or output epoch is used",
+      "context": "A selected observation/fusion step or output-consuming decision, with named physical sample epoch, known-at context, synchronization/age/skew tolerances and clock authorities.",
+      "top_event": "The operation uses temporal information outside those tolerances for its actual observation or decision.",
+      "root": "T006",
+      "fha": [
+        "FHA-C010-01",
+        "FHA-C010-02",
+        "FHA-C024-01"
+      ],
+      "requirements": [
+        "R-SENSOR-INPUT",
+        "R-INS-SESSION",
+        "R-NAV-OUTPUT",
+        "R-INS-DIAGNOSTICS",
+        "PX4-OUT"
+      ],
+      "interpretation": "TIME-COMMON appears once in a minimal set even though it drives two intermediate events. It is not evidence of two independent errors. Arrival, selection, fusion and publication clocks are different facts; monotonic numeric values can all be physically shifted.",
+      "negative_review": "Supply a known physical event timeline with a shared clock shift and, separately, a local wrong timestamp that is rejected before use. Check actual applied sample/context and consumer pairing. Stalling the queue while the observer clock advances must not be simulated by pausing both clocks.",
+      "limits": "The shared-clock leaf is explicitly undeveloped until its producer/comparator domains are pinned. Static Boolean equivalence does not verify temporal satisfiability, causal ordering or synchronization accuracy.",
+      "actions": [
+        "FTA-A01",
+        "FTA-A02",
+        "FTA-A03",
+        "FTA-A04"
+      ],
+      "fmea_reconciliation": [
+        {
+          "id": "FMEA-C023",
+          "nodes": [
+            "TIME-ALLOW",
+            "TIME-COMMON",
+            "TIME-STAMP"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C024",
+          "nodes": [
+            "TIME-CURSOR"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C025",
+          "nodes": [
+            "TIME-CURSOR"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C026",
+          "nodes": [
+            "TIME-CURSOR"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C027",
+          "nodes": [
+            "TIME-CURSOR"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C028",
+          "nodes": [
+            "TIME-CURSOR"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C029",
+          "nodes": [
+            "TIME-CURSOR"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C063",
+          "nodes": [
+            "TIME-OUTPUT"
+          ],
+          "disposition": ""
+        }
+      ]
+    },
+    {
+      "id": "FTA-C007",
+      "title": "Uncompensated or duplicated output discontinuity",
+      "context": "Consumer with retained control reference during reset, attachment, rebase or restart. Bind allowed transient, delivery pattern, modulo counter semantics and physical point.",
+      "top_event": "A producer/consumer reference relation changes incorrectly beyond the allowed reset/frame transient at the relevant event.",
+      "root": "T007",
+      "fha": [
+        "FHA-C011-01",
+        "FHA-C011-02",
+        "FHA-C018-01"
+      ],
+      "requirements": [
+        "R-NAV-OUTPUT",
+        "R-INS-ATTACHMENT",
+        "R-ORIGIN-REBASE",
+        "PX4-OUT",
+        "R-PX4-SENSOR-POSITIONS"
+      ],
+      "interpretation": "RESET-ACTUAL is an ordinary required event, not a failure. Two labels in a minimal set therefore do not imply fault tolerance. A finite counter cannot identify arbitrarily many missed events; separate-topic publication is not a callback-wide transaction.",
+      "negative_review": "Exercise a true reset with correct record and once-only consumption, then incorrect delta and skipped/duplicated consumption. Exercise pure rebase without reset and a failed late history preparation. Compare the physical target relation, not only counters or internal state equality.",
+      "limits": "The order-sensitive leaves require an event/state-machine argument. The graph does not demonstrate controller compensation, counter-loss bounds, or same-cycle reset order under every schedule.",
+      "actions": [
+        "FTA-A01",
+        "FTA-A02",
+        "FTA-A03"
+      ],
+      "fmea_reconciliation": [
+        {
+          "id": "FMEA-C004",
+          "nodes": [
+            "RESET-SPURIOUS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C007",
+          "nodes": [
+            "RESET-PARTIAL"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C018",
+          "nodes": [
+            "RESET-PARTIAL"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C020",
+          "nodes": [
+            "RESET-DELTA",
+            "RESET-PARTIAL"
+          ],
+          "disposition": "Coordinate-only rebase and a physical measurement reset require different consumer records; neither is automatically a controller discontinuity."
+        },
+        {
+          "id": "FMEA-C021",
+          "nodes": [
+            "RESET-DELTA"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C022",
+          "nodes": [
+            "RESET-SPURIOUS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C030",
+          "nodes": [
+            "RESET-PARTIAL",
+            "RESET-SPURIOUS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C036",
+          "nodes": [
+            "RESET-PARTIAL"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C038",
+          "nodes": [
+            "RESET-PARTIAL"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C048",
+          "nodes": [
+            "RESET-DELTA"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C053",
+          "nodes": [
+            "RESET-PARTIAL"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C057",
+          "nodes": [
+            "RESET-DELTA",
+            "RESET-SPURIOUS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C059",
+          "nodes": [
+            "RESET-DELTA"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C062",
+          "nodes": [
+            "RESET-DELTA",
+            "RESET-RECEIVER",
+            "RESET-SPURIOUS"
+          ],
+          "disposition": ""
+        }
+      ]
+    },
+    {
+      "id": "FTA-C008",
+      "title": "Overstated confidence or availability is relied on",
+      "context": "A named internal admission policy, external mode/accuracy decision or operator action at a known evidence epoch; define the physical/provenance claim the field is supposed to support. An unused display alone does not satisfy the top event.",
+      "top_event": "The decision relies on a stronger confidence/support assertion than the available evidence justifies.",
+      "root": "T008",
+      "fha": [
+        "FHA-C012-01",
+        "FHA-C012-02",
+        "FHA-C013-01",
+        "FHA-C016-01",
+        "FHA-C022-01",
+        "FHA-C024-01",
+        "FHA-C016-02"
+      ],
+      "requirements": [
+        "R-INS-CONTINUITY",
+        "R-INS-CAPABILITIES",
+        "R-NAV-OUTPUT",
+        "R-INS-DIAGNOSTICS",
+        "R-PX4-STATUS"
+      ],
+      "interpretation": "Exact-real covariance properties do not justify physical consistency, and correlated checks are not independent protections. REG-AS-AID is shared with FTA-C012; do not count two separate causes when comparing the top events.",
+      "negative_review": "With independent truth, introduce correlated aiding or an unsupported regularized state with small P; observe the actual policy decision. Contrast a correctly interpreted delayed proxy and an unused diagnostic. Record zero-residual updates and P separately rather than treating no mean change as no information change.",
+      "limits": "Confidence calibration, conditioning/noise bounds and consumer interpretations remain qualification inputs. This tree is not a statistical consistency proof or probability of misleading information.",
+      "actions": [
+        "FTA-A01",
+        "FTA-A02",
+        "FTA-A04"
+      ],
+      "fmea_reconciliation": [
+        {
+          "id": "FMEA-C002",
+          "nodes": [
+            "CONF-NUM"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C003",
+          "nodes": [
+            "CONF-NUM"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C006",
+          "nodes": [
+            "CONF-NUM"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C009",
+          "nodes": [
+            "CONF-NUM"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C010",
+          "nodes": [
+            "CONF-NUM"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C011",
+          "nodes": [
+            "CONF-CORRELATED",
+            "CONF-NUM"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C012",
+          "nodes": [
+            "CONF-NUM"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C013",
+          "nodes": [
+            "CONF-CORRELATED"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C014",
+          "nodes": [
+            "CONF-STATUS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C015",
+          "nodes": [
+            "CONF-NUM"
+          ],
+          "disposition": "Only the applied model/numerical effect is here; unsupported equivalence claims belong to FTA-C010."
+        },
+        {
+          "id": "FMEA-C017",
+          "nodes": [
+            "CONF-PROXY"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C028",
+          "nodes": [
+            "CONF-STATUS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C034",
+          "nodes": [
+            "CONF-STATUS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C035",
+          "nodes": [
+            "CONF-NUM",
+            "REG-AS-AID"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C037",
+          "nodes": [
+            "CONF-NUM",
+            "CONF-STATUS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C039",
+          "nodes": [
+            "CONF-NUM"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C040",
+          "nodes": [
+            "CONF-STATUS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C042",
+          "nodes": [
+            "CONF-CORRELATED"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C044",
+          "nodes": [
+            "CONF-NUM",
+            "CONF-STATUS"
+          ],
+          "disposition": "ZUPT can be a genuine conditional rest observation. False rest or promotion to navigation aiding is the issue; it is not automatically numerical regularization."
+        },
+        {
+          "id": "FMEA-C046",
+          "nodes": [
+            "CONF-STATUS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C047",
+          "nodes": [
+            "CONF-STATUS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C048",
+          "nodes": [
+            "CONF-NUM"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C052",
+          "nodes": [
+            "CONF-CORRELATED"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C054",
+          "nodes": [
+            "CONF-NUM",
+            "CONF-STATUS"
+          ],
+          "disposition": "A permitted deadzone can reduce P under a physically wrong pressure model; shared-source independence is not needed for this path."
+        },
+        {
+          "id": "FMEA-C056",
+          "nodes": [
+            "CONF-CORRELATED"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C060",
+          "nodes": [
+            "CONF-STATUS"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C061",
+          "nodes": [
+            "CONF-PROXY"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C066",
+          "nodes": [
+            "CONF-NUM"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C067",
+          "nodes": [
+            "CONF-NUM"
+          ],
+          "disposition": ""
+        }
+      ]
+    },
+    {
+      "id": "FTA-C009",
+      "title": "Required real-time service misses its deadline",
+      "context": "One pinned board/OS/compiler/profile and workload, with named victim service and deadline. Includes estimator output response and co-resident control/sensor/supervisor services.",
+      "top_event": "Estimator execution or its owned dependencies cause that service to miss its required deadline.",
+      "root": "T009",
+      "fha": [
+        "FHA-C015-01",
+        "FHA-C015-02",
+        "FHA-C001-01"
+      ],
+      "requirements": [
+        "PX4-RT",
+        "R-NAV-RATE",
+        "R-INS-DIAGNOSTICS",
+        "PX4-LIFE"
+      ],
+      "interpretation": "The same queue supports estimator work and backup status; it is not an independent watchdog. Single abstract cut sets denote whole blocking/overload/ownership mechanisms, not proven single component defects. Increasing the timer frequency does not create a preemptive response.",
+      "negative_review": "On the chosen target, block a synchronous provider or diagnostic dependency and run simultaneous due fusion/reset/rebase with co-resident control. Observe wall-clock response from an independent observer. Contrast high load that stays within the bound and unrelated task failure, which must not be attributed to estimator interference.",
+      "limits": "No board WCET, hard stack bound or scheduler-interference proof is supplied. Percentiles and lockstep speed cannot establish the predicates. Low-level allocator/OS/power failures stay outside decomposition and require deployment analysis.",
+      "actions": [
+        "FTA-A01",
+        "FTA-A02",
+        "FTA-A03",
+        "FTA-A04"
+      ],
+      "fmea_reconciliation": [
+        {
+          "id": "FMEA-C064",
+          "nodes": [
+            "RT-BLOCK",
+            "RT-INTERFERENCE",
+            "RT-STORAGE"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C065",
+          "nodes": [
+            "RT-BLOCK",
+            "RT-INTERFERENCE",
+            "RT-STORAGE",
+            "RT-WORK"
+          ],
+          "disposition": ""
+        }
+      ]
+    },
+    {
+      "id": "FTA-C010",
+      "title": "Assurance acceptance uses misleading evidence",
+      "context": "A named project release, supported configuration or verification-scope acceptance decision. This is a process boundary, not an in-flight sensor function.",
+      "top_event": "That decision relies on evidence that does not support the accepted identity, property, domain or physical claim.",
+      "root": "T010",
+      "fha": [],
+      "requirements": [
+        "PX4-VERIFY",
+        "SW-REPLAY",
+        "C-NUMERICAL-ACCEPTANCE"
+      ],
+      "interpretation": "Multiple tools can confirm one wrong model. A correct script-generated cut set likewise verifies Boolean algebra, not the physical tree. Unassessed FHA effects, undeveloped FTA leaves and pending evidence must remain visible instead of becoming a green coverage percentage.",
+      "negative_review": "Present deliberately stale profile evidence, an unexecuted test, a shared wrong oracle and a replay using substituted quality/prior data. Inspect the actual acceptance record for an explicit bounded claim or refusal. A local reported failure that is properly rejected is not this top event.",
+      "limits": "No release authority, certification approval or automatic risk closure is created here. Software tools and review procedures require their own bounded validation. Host-only requirements stay in this assurance tree rather than being invented as aircraft functions.",
+      "actions": [
+        "FTA-A01",
+        "FTA-A02",
+        "FTA-A04"
+      ],
+      "fmea_reconciliation": [
+        {
+          "id": "FMEA-C015",
+          "nodes": [
+            "ASSURE-IDENTITY",
+            "ASSURE-ORACLE",
+            "ASSURE-PROPERTY"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C066",
+          "nodes": [
+            "ASSURE-IDENTITY"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C068",
+          "nodes": [
+            "ASSURE-REPLAY"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C069",
+          "nodes": [
+            "ASSURE-REPLAY"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C070",
+          "nodes": [
+            "ASSURE-REPLAY"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C071",
+          "nodes": [
+            "ASSURE-REPLAY"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C072",
+          "nodes": [
+            "ASSURE-IDENTITY",
+            "ASSURE-ORACLE",
+            "ASSURE-PROPERTY",
+            "ASSURE-TOOL"
+          ],
+          "disposition": ""
+        }
+      ]
+    },
+    {
+      "id": "FTA-C011",
+      "title": "Erroneous estimator bias is adopted as calibration",
+      "context": "Optional external calibration adoption configured for a pinned sensor/consumer, often disarmed and possibly affecting the next session. Bind accuracy, device/generation, age and persistence semantics.",
+      "top_event": "That consumer adopts the erroneous bias candidate as a valid calibration input.",
+      "root": "T011",
+      "fha": [
+        "FHA-C020-01"
+      ],
+      "requirements": [
+        "R-BIAS-STABILITY",
+        "R-PX4-STATUS",
+        "R-SENSOR-INPUT",
+        "R-IMU-SOURCE"
+      ],
+      "interpretation": "Publishing a false stability result is not sufficient without adoption; disabling the writer can contain this path. Clearing stable after retention is not necessarily revocation. The Boolean terms concern the same candidate across time, not independent simultaneous failures.",
+      "negative_review": "Feed a stable biased candidate with independent IMU truth, allow retention, then change source or clear qualification before disarmed adoption. Follow the actual external consumer through saving and next-session input. Repeat with adoption disabled and with correctly revalidated/revoked candidates.",
+      "limits": "The library has no calibration writer. Actual PX4 or other consumer retention, parameter settings and revocation are undeveloped external predicates here; the source analysis does not establish their mitigation or an inevitable persistence bug.",
+      "actions": [
+        "FTA-A01",
+        "FTA-A02",
+        "FTA-A03"
+      ],
+      "fmea_reconciliation": [
+        {
+          "id": "FMEA-C040",
+          "nodes": [
+            "CAL-IDENTITY",
+            "CAL-PHYSICAL",
+            "CAL-RETAINED"
+          ],
+          "disposition": "Library publication is only a producer step. Actual adoption and retention are external and remain undeveloped."
+        }
+      ]
+    },
+    {
+      "id": "FTA-C012",
+      "title": "Initialization or recovery readiness is overaccepted",
+      "context": "One named requested mode/operation with explicit state/reference prerequisites during startup, degraded operation, attachment or recovery.",
+      "top_event": "The consumer admits that operation while a required observable/reference state is absent.",
+      "root": "T012",
+      "fha": [
+        "FHA-C013-01",
+        "FHA-C022-01",
+        "FHA-C023-01"
+      ],
+      "requirements": [
+        "R-INS-STARTUP",
+        "R-TILT-ALIGNMENT",
+        "R-INS-CAPABILITIES",
+        "R-INS-ATTACHMENT",
+        "R-INS-CONTINUITY",
+        "R-PX4-STATUS"
+      ],
+      "interpretation": "One full INS can legitimately provide partial service. The failure is overclaiming what a requested mode needs, not missing observability of unused states. REG-AS-AID is the identical numerical-provenance event used by FTA-C008. Preserving useful partial service is checked separately from preventing overadmission.",
+      "negative_review": "Exercise seed-only, tilt-only, relative-heading, reference-candidate, regularized and height-only recovery conditions with a consumer prerequisite matrix. Check both forbidden and permitted modes. Establish real velocity support separately from height recovery; do not manufacture a velocity observation to make a flag pass.",
+      "limits": "The current PX4 z/vz compatibility OR is an interface fact, not by itself a confirmed defect. Actual modes and their prerequisite interpretation need consumer qualification; universal arming thresholds are not invented.",
+      "actions": [
+        "FTA-A01",
+        "FTA-A02",
+        "FTA-A03",
+        "FTA-A04"
+      ],
+      "fmea_reconciliation": [
+        {
+          "id": "FMEA-C026",
+          "nodes": [
+            "READY-SOURCE"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C031",
+          "nodes": [
+            "READY-SEED"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C032",
+          "nodes": [
+            "READY-SEED"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C033",
+          "nodes": [
+            "READY-REFERENCE",
+            "READY-SEED"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C034",
+          "nodes": [
+            "READY-MAPPING"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C035",
+          "nodes": [
+            "READY-SOURCE",
+            "REG-AS-AID"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C060",
+          "nodes": [
+            "READY-MAPPING"
+          ],
+          "disposition": ""
+        },
+        {
+          "id": "FMEA-C066",
+          "nodes": [
+            "READY-MAPPING",
+            "READY-SEED"
+          ],
+          "disposition": ""
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "FTA-A01",
+      "owner": "Application/vehicle integrator and requirement owner",
+      "work": "Bind each tree to the actual service, receiver, profile, phase, error/age/outage predicate and response window. Keep height, vertical speed, global components and terrain distinct; identify unused modes and optional paths explicitly. Preserve the generic parametric analysis instead of inventing universal bounds.",
+      "closure": "Reviewed concrete top-event predicates and configuration/consumer contracts, with justified limits and matching FHA consequence/response review. Until then these graphs support design review, not target acceptance.",
+      "related": "[FHA-A01](../fha/actions.md#fha-a01), [FHA-A02](../fha/actions.md#fha-a02), [FMEA-A13](../fmea/actions.md#fmea-a13)."
+    },
+    {
+      "id": "FTA-A02",
+      "owner": "Estimation/runtime owner with output and consumer owners",
+      "work": "For each material minimal set, establish a physically admissible propagation witness or a justified exclusion under the bound profile. Exercise contained faults as well as escaped faults. Reconcile proposed checks with existing assertions before adding tests. Preserve unresolved contract conflicts, including unknown clipping; do not weaken predicates to obtain a pass.",
+      "closure": "Reviewed node/gate reasoning backed by applicable source, input-domain and physical/consumer evidence. Every exclusion identifies its premises and outside-domain cases; every undeveloped effect retains its owner and remaining obligation. Boolean evaluation alone cannot close this action.",
+      "related": "[FMEA-A01](../fmea/actions.md#fmea-a01), [FMEA-A02](../fmea/actions.md#fmea-a02), [FMEA-A04](../fmea/actions.md#fmea-a04), [FMEA-A11](../fmea/actions.md#fmea-a11)."
+    },
+    {
+      "id": "FTA-A03",
+      "owner": "History/transaction, target scheduling and external consumer owners",
+      "work": "Refine order-sensitive predicates using the actual event timeline/state machine: delayed selection and feedback, reset/counter delivery, lost-source recovery, queue stalls and retained calibration adoption. Bind all conjunctions to the same observation/candidate or overlapping response interval. Separate physically impossible combinations from merely unlikely ones without inventing probabilities.",
+      "closure": "Timed or event-sequence evidence for the relevant minimal sets and containment cases, including independent clock observations and actual consumer behavior. Qualified board/load/stack and transport envelopes are required where used.",
+      "related": "[FMEA-A05](../fmea/actions.md#fmea-a05), [FMEA-A06](../fmea/actions.md#fmea-a06), [FMEA-A08](../fmea/actions.md#fmea-a08), [FMEA-A12](../fmea/actions.md#fmea-a12), [FHA-A04](../fha/actions.md#fha-a04), [FHA-A05](../fha/actions.md#fha-a05)."
+    },
+    {
+      "id": "FTA-A04",
+      "owner": "System architecture, qualification and analysis-process owners",
+      "work": "Resolve shared clock, height coordinator, IMU/state, receiver/reference, execution and verification-oracle dependencies before crediting redundancy or a monitor. Refine undeveloped shared-event predicates with concrete producer paths. Preserve repeated event identities and the distinct assurance acceptance boundary. An independent review, if claimed later, needs controlled inputs and a fresh analyst context.",
+      "closure": "Reviewed dependency identities and actual monitor/fallback independence, or explicit retained limitations, plus applicable analysis/evidence input bindings. Do not quantify joint probabilities or claim risk acceptance from cut-set size.",
+      "related": "[FMEA-A09](../fmea/actions.md#fmea-a09), [FMEA-A10](../fmea/actions.md#fmea-a10), [FMEA-A14](../fmea/actions.md#fmea-a14), [FHA-A08](../fha/actions.md#fha-a08)."
+    }
+  ]
+}

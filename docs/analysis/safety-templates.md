@@ -29,6 +29,10 @@ For detailed software FMEA, use the
 [analysis skill](../../.agents/skills/analyze-fmea/SKILL.md) and the
 [Draft assessment](fmea/README.md). Its source observations do not establish
 mitigation effectiveness or accepted residual risk.
+For detailed qualitative FTA, use the
+[fault-tree skill](../../.agents/skills/analyze-fta/SKILL.md) and the
+[Draft trees](fta/README.md). Computed cut sets establish the recorded Boolean
+relationships, not physical completeness or independent failure probabilities.
 
 ## Analysis inputs
 

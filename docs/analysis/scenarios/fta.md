@@ -1,6 +1,6 @@
 # Preliminary FTA scope inventory
 
-**Status:** Draft — top-event and contributor candidates only.
+**Status:** Draft — family index and contributor scope.
 
 [Scope, input baseline, coverage and open questions](README.md) apply to every row.
 These are proposed analysis boundaries, not fault trees. Contributor links mean
@@ -8,6 +8,9 @@ possible causal relevance, not sufficient causes, AND/OR gates, independence,
 minimal cut sets or probabilities. The events can overlap; they are not mutually
 exclusive. Consumer tolerances and response intervals remain open in G-01.
 FTA-C010 is explicitly an assurance-process event, outside in-flight FHA scope.
+The [detailed FTA assessment](../fta/README.md) develops these families into
+separate trees with explicit gate reasoning, cut sets and open boundaries.
+The contributor lists below remain lineage, not sufficient-cause formulas.
 
 | ID | Top event / boundary | Candidate contributor scope | Contributors | Dependencies / unresolved predicate |
 |---|---|---|---|---|
