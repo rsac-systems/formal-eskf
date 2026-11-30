@@ -68,3 +68,29 @@ requires all applicable children. The current map preserves its registered IDs;
 newly separated caller/shared contracts do not automatically add passing rows.
 An unmapped requirement remains an obligation whose evidence must be registered
 before claiming its verification.
+
+## GitHub design lineage
+
+The original design issues remain discussion references. The tracked owners below
+are the current specification route; issue examples are not an API compatibility
+promise. Follow each requirement's Status rather than treating an issue as approval.
+
+| Issue | Current owner |
+|---|---|
+| [#1 Formal Verification Strategy](https://github.com/rsac-systems/formal-eskf/issues/1) | [Assurance policy](verification/assurance.md) |
+| [#2 Linear Algebra Abstraction](https://github.com/rsac-systems/formal-eskf/issues/2) | [F-LINALG](requirements/math/linalg/operations.md), [F-SOLVE](requirements/math/linalg/spd-solve.md) |
+| [#3 SO(3) and Unit Quaternion](https://github.com/rsac-systems/formal-eskf/issues/3) | [Math catalog](index/math.md) |
+| [#4 State Conventions](https://github.com/rsac-systems/formal-eskf/issues/4) | [E-STATE](requirements/core/state.md) |
+| [#5 Scalar, IEEE-754 and Failure](https://github.com/rsac-systems/formal-eskf/issues/5) | [Common constraints](index/common.md), [F-SCALAR](requirements/math/scalar/operations.md) |
+| [#6 C++ Portability](https://github.com/rsac-systems/formal-eskf/issues/6) | [C-CPP-SUBSET](requirements/common/cpp-subset.md), [coding style](../guides/coding-style.md) |
+| [#7 Function Inventory and Review Queue](https://github.com/rsac-systems/formal-eskf/issues/7) | [Source inventory](verification/source-inventory.md); enforced mapping/review remains T-30/T-31 |
+| [#8 Architecture and Verification Boundaries](https://github.com/rsac-systems/formal-eskf/issues/8) | [Architecture](architecture/overview.md), [C-LAYER-BOUNDARY](requirements/common/layer-boundaries.md) |
+| [#9 Static Analysis](https://github.com/rsac-systems/formal-eskf/issues/9) | [Static-analysis policy](verification/static-analysis.md) |
+| [#10 Traceability and Review Criteria](https://github.com/rsac-systems/formal-eskf/issues/10) | [Assurance policy](verification/assurance.md), [verification index](verification/README.md) |
+
+Reconcile issue examples before reusing them: old `try_`/element-access names and
+`EigenLinalg` are not current interface names; the current C++ subset narrows broad
+language permissions. Failure preservation applies to each declared transaction,
+not rollback of an entire runtime callback after earlier stages have committed.
+Issue-local relative links are not repository navigation. Current source bindings
+and complete AI review enforcement must not be inferred from the proposed workflow.

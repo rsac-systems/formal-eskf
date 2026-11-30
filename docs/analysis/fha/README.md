@@ -95,9 +95,9 @@ tests. A passing structural document check cannot establish hazard completeness.
   physical accuracy evidence. Delayed IMU-point uncertainty remains a proxy.
 - Shared clocks, IMU, state, references and learned offsets can make several
   wrong products agree. A predictor or duplicate topic is not redundant sensing.
-- The existing unknown-clipping contract conflict remains in
-  [FMEA-A01](../fmea/actions.md#fmea-a01); this analysis does not resolve it by
-  choosing whichever text matches current code.
+- [FMEA-A01](../fmea/actions.md#fmea-a01) records the reviewed unknown-clipping
+  resolution and its scoped software evidence. This does not qualify physical
+  sensor behavior or close FHA-A03.
 
 These are functional consequences and qualification boundaries, not newly
 demonstrated implementation bugs. The library-level analysis is ready for review;

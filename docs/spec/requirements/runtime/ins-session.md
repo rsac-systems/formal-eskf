@@ -270,5 +270,5 @@ misuse, and compile/run a caller without platform headers or libraries.
 Inspect fixed storage, bounded stage work and downward dependencies. Component
 proofs and native adapter comparisons do not prove full session composition,
 external libm/backends, scheduler behavior, target WCET or physical accuracy.
-Changed source bindings require reviewed current evidence; stale module extraction
-pins remain a gap rather than an inherited proof of the portable session.
+Changed source bindings require reviewed current evidence; pending module caller
+bindings remain a gap rather than an inherited proof of the portable session.

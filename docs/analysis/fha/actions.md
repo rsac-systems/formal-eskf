@@ -62,8 +62,9 @@ stable bias cannot independently establish physical truth.
 
 **Closure:** Independently specified motion/measurement truth and agreed physical
 error/response bounds for the admitted envelope, with retained adverse cases.
-Resolve the unknown-clipping contract conflict through
-[FMEA-A01](../fmea/actions.md#fmea-a01), not by silently choosing the implementation.
+Use the reviewed unknown-clipping resolution and scoped software evidence in
+[FMEA-A01](../fmea/actions.md#fmea-a01). Physical sensor/model qualification and
+the other cases in this action remain open.
 Reuse model, correlated-input and pressure work in
 [FMEA-A04](../fmea/actions.md#fmea-a04),
 [FMEA-A09](../fmea/actions.md#fmea-a09) and

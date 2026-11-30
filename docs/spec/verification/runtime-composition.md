@@ -1,0 +1,143 @@
+# Runtime composition verification plan
+
+**Status:** Draft verification allocation. This plan does not approve a
+requirement or report a successful proof execution.
+
+## Scope and acceptance
+
+This is the V-01 allocation for the portable-runtime extraction. Behavior remains
+defined by [R-INS-SESSION](../requirements/runtime/ins-session.md) and its linked
+component requirements. The [evidence policy](assurance.md) governs acceptance;
+the [verification guide](../../guides/verification.md) owns commands and resource
+limits. Source extraction, native regression and symbolic proof are distinct.
+
+The runner's `delayed-output`, `height` and `module-flow` inventories retain their
+existing profile IDs. A profile is accepted only with its source, harness,
+transitive dependencies, tool/models, arguments, assertions and complete result.
+Matching an entry-point name or an exit-zero label is insufficient. Historical
+results remain historical until these identities and premises are reconciled.
+Changed identity requires a rerun unless a reviewed, dependency-specific reuse
+argument establishes that the checked program and contract still apply.
+
+Keep the per-profile identity comparison, logs and results in retained evidence,
+not this specification. Classify evidence as accepted/reusable, rerun required,
+incomplete, stale binding or missing. These categories describe evidence, not
+estimator defects. Do not use invocation counts as a functionality percentage.
+
+## Configuration boundary
+
+| Family | Initial acceptance domain | Required dependencies |
+|---|---|---|
+| Output predictor | Existing binary32 and binary64 profiles; 64 physical history/staging slots, including inactive slots; fixed settings captured by the harness. | Actual interval/mean, propagation, initialization, typed ring/storage and frame producers; scalar models and their qualified tool behavior. |
+| Height aiding | Existing source/scalar partitions, including barometer and GNSS; the harness's explicit fixed settings and two-source storage model. | Admission/filter/bias, selection, reset/recovery, navigation correction, bias limiting, reporting and storage producers. |
+| Portable INS session | First target: binary64, fixed deployment layout/settings, generated core, exact attitude prediction/reset and heading-projected magnetic updates. | Bootstrap, IMU/observation histories, output, height, sensor policies, core transactions, frame/datum and geographic producers. |
+| PX4/replay callers | Preserve each historical caller obligation and allocate it to its current owner. PX4 and replay have separate settings and scheduling. | Matching session/component evidence plus actual adapter ingress, provider, publication and replay-loop frames. |
+
+Before a session proof run, capture the resolved `ESKF_CODEGEN=1`,
+`ESKF_QUAT_APPROX=0`, `ESKF_RESET_APPROX=0`, `ESKF_MAG_TILT=1`, the complete
+deployment feature/threshold definitions, settings values and capacities.
+Use the existing profile definitions; do not copy thresholds into another
+specification. Do not extend this initial domain to arbitrary runtime settings,
+other capacities, AHRS, feature combinations or deployment backends. Component
+dense proofs and generated-kernel proofs remain separate mandatory dependencies
+when their contracts are composed into the generated session.
+
+## Contract allocation
+
+Each row covers a distinct clause group of R-INS-SESSION. The P identifiers are
+V-01 work items, not new requirement IDs or counts of proved features.
+
+| Contract clause | Actual owner/source | Closure item |
+|---|---|---|
+| Valid settings, copied configuration, freeze and partial configuration commits | `InsSession` configuration and `InsInitialization`; adapter validation | P05, P06, P11 |
+| Single writer, borrowed views, calibrated inputs and common monotonic clock | Session ownership, history APIs and caller | P06, P07, P11; concurrency/platform premises remain external |
+| Startup collection, readiness, attitude/navigation and common seed epoch | `InsInitialization` and session startup methods | P05, P06 |
+| Current-before-delayed prediction, held-before-real interval, selection/context | Session steps, IMU/observation histories and output predictor | P03, P07 |
+| Magnetic consumption, captured conditions and optional provider result | Session magnetic steps and reference/lifecycle owners | P07, P11 |
+| Feedback before interval completion, resets, validity and publication epochs | Output predictor, session output/reporting and adapter | P03, P08, P11 |
+| Phase misuse, latched faults and retained earlier commits | All session phase transitions and failure paths | P06–P08 |
+| Ordered innovation effects and once-only event drain | Session event buffer and caller drain sites | P08, P11 |
+| Working frame, fixed consumer projection, MSL datum and coordinated migration | Geographic/frame producers and session frame transaction | P09, P10; valid projection domain remains explicit |
+
+Height process P04 is a dependency of the fusion and reset paths. Geographic
+producer gaps that predate extraction remain required for session acceptance.
+Existing exact-real geometry/rotation/covariance theorems should be reused;
+neither raw libm summaries nor finite-result checks establish numerical accuracy.
+
+## Ordered work and deferred proofs
+
+P01–P04 preparation is authorized; actual Lean/ESBMC execution is deferred.
+Do not change production behavior or narrow harness domains during preparation.
+
+| Item | Preparation / acceptance obligation | Proof disposition |
+|---|---|---|
+| P01 | Inventory every registered profile and its historical/current evidence; classify identity differences and allocate session clauses/dependencies above. | Reuse decisions needing semantic proof remain open; no results promoted by inventory. |
+| P02 | Extract current session, PX4 and replay sources separately; retain every historical caller's destination; test changed/missing pins and output protection offline. | Source correspondence only. Legacy caller harnesses require migration before execution. |
+| P03 | Prepare the output-prediction owner obligations below. | Deferred: both scalar profiles and matching dependencies. |
+| P04 | Prepare the height-process owner obligations below. | Deferred: both sources in both scalar formats and matching dependencies. |
+| P05 | Bootstrap collection/readiness, arguments, exact seed writes and partial failures. | Deferred. |
+| P06 | Session configuration, five-phase protocol, faults and common epoch. | Deferred; requires P05. |
+| P07 | Prediction, observation/context and magnetic-provider composition. | Deferred; requires P03–P06 and actual producer evidence. |
+| P08 | Feedback, real reset deltas/counters, validity and reporting frames. | Deferred; requires P06–P07. |
+| P09 | Geographic, datum and output-history rebase producer contracts. | Deferred; includes pre-existing numerical/source boundaries. |
+| P10 | Coordinated main/history/heading/tilt origin transaction. | Deferred; requires P07–P09. |
+| P11 | Current PX4 and replay caller bindings, invocation and publication. | Deferred; preserves all historical caller obligations. |
+| P12 | Review complete dependency/configuration closure and claims. | Deferred until all applicable predecessors are accepted. |
+
+### P03: Output prediction
+
+Target `verify_output_prediction` in `formal/cpp/esbmc/output/prediction.cpp`:
+`delayed-output-binary32-prediction` and
+`delayed-output-binary64-prediction`.
+
+1. Retain the current epoch/interval/period premises and their IMU producers.
+   Check eligibility, mismatch/history-loss precedence and inclusive boundaries.
+2. Check hold propagation before real propagation, exact inputs/durations/biases,
+   and arbitrary successful or failed callee results. A later failure must retain
+   the actual fault/publication semantics, not invented whole-tick rollback.
+3. Check publication only after every required propagation succeeds. Cover all
+   owner parameters, history/staging slots, metadata and frame/rebase fields.
+4. Diagnose symbolic aggregate copies and equation/solver cost separately. Split
+   control and frame checks only if they retain the same quantified domain and
+   jointly cover the original obligation. Keep all physical-slot partitions.
+5. Accept only with actual advance/mean, typed storage, initialization and frame
+   producer evidence. Add semantic mutation controls; a parse error or timeout
+   is not an accepted control result.
+
+### P04: Height source processing
+
+Target `verify_height_process` in `formal/cpp/esbmc/height_process.cpp`:
+`height-owner-invariants-binary{32,64}-source{0,1}-process`, where source 0 is
+barometer and source 1 is GNSS.
+
+1. Preserve admission, barometer preparation, bias update, reset, fusion,
+   bias-limit and recovery order, including source-authority decisions.
+2. Check exact inputs and the producer-declared write footprint at each stage.
+   Preserve arbitrary result/status/state/P outputs and earlier successful writes
+   when a later stage rejects; do not assume whole-process atomicity.
+3. Include copied settings, origin, source sessions, tick/result/report fields and
+   state/P frames. Fixing the profile does not imply arbitrary settings coverage.
+4. Review repeated symbolic aggregate snapshots before changing solver budgets.
+   Remove a snapshot only after showing that the same pre/post-state relation is
+   still checked. No finite-input or successful-callee assumption may replace it.
+5. Accept all four profiles with their actual admission/filter/bias,
+   reset/recovery, correction/bias-limit, reporting and storage dependencies.
+   Retain matching positive baselines and semantic negative controls.
+
+## Source extraction boundary
+
+`formal/cpp/esbmc/module_source.py` is the owner of review extraction. T-35 must
+bind current session, PX4 and replay definitions and allocate every historical
+entry point. Extracted definitions must retain their declarations and bodies;
+any projection needs explicit boundaries and parent hashes. A limited hash-pinned
+extractor is not an AST parser or a refinement proof.
+
+The legacy `Flow` harnesses do not yet model the current session owner. The runner
+must reject `module-flow` execution before invoking the solver until bindings are
+reviewed and migrated. Extraction success and offline fixture success cannot
+unlock that proof claim. `--list` remains available for inventory. This also blocks
+an `all` run containing the pending suite; component suites remain selectable.
+
+Keep solver runs sequential under the documented aggregate memory/swap limits.
+Full target scheduling, WCET/stack, external library accuracy, physical model
+validity and machine-checked Lean-to-C++ refinement remain outside this allocation.

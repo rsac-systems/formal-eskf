@@ -1,5 +1,5 @@
 {
-  "model_sha256": "e46aa9ad8bb27805f473db6d2933311ca0008f6689831b8bf205be76154cd5cc",
+  "model_sha256": "1201df6b6a0ec0e8b1f8fc8b129813d47682367e56602a0aa2ee6644335ca271",
   "evaluator_sha256": "4644402482642159c154c58e6cb95a93c8cc6664373b8cfb8b2e471b3272c8b5",
   "scope": "Exact monotone Boolean evaluation with conditions and undeveloped leaves; not physical completeness or mitigation verification.",
   "truncated": false,

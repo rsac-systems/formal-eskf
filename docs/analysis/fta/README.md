@@ -135,8 +135,9 @@ same-queue backup, z/vz compatibility mapping and external calibration boundary.
 They do not prove the materiality of a fault or effectiveness of containment.
 No production test, consumer execution, Lean, ESBMC or target timing result is
 credited here. Negative proposals in each case require physical/event oracles
-and bound profiles before execution. The unknown-clipping contract conflict in
-[FMEA-A01](../fmea/actions.md#fmea-a01) remains open.
+and bound profiles before execution. The later scoped clipping resolution in
+[FMEA-A01](../fmea/actions.md#fmea-a01) does not establish propagation witnesses
+or renew this analysis baseline; FTA-A02 remains open.
 
 ## Findings and remaining exposure
 

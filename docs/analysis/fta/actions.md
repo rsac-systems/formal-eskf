@@ -33,9 +33,10 @@ support design review, not target acceptance.
 
 For each material minimal set, establish a physically admissible propagation witness or a
 justified exclusion under the bound profile. Exercise contained faults as well as escaped
-faults. Reconcile proposed checks with existing assertions before adding tests. Preserve
-unresolved contract conflicts, including unknown clipping; do not weaken predicates to
-obtain a pass.
+faults. Reconcile proposed checks with existing assertions before adding tests. Use the
+reviewed clipping resolution in FMEA-A01 without treating its software evidence as a
+physical propagation witness. Preserve other unresolved contract conflicts; do not weaken
+predicates to obtain a pass.
 
 **Closure:** Reviewed node/gate reasoning backed by applicable source, input-domain and
 physical/consumer evidence. Every exclusion identifies its premises and outside-domain

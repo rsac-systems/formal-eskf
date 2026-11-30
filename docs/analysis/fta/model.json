@@ -2239,7 +2239,7 @@
     {
       "id": "FTA-A02",
       "owner": "Estimation/runtime owner with output and consumer owners",
-      "work": "For each material minimal set, establish a physically admissible propagation witness or a justified exclusion under the bound profile. Exercise contained faults as well as escaped faults. Reconcile proposed checks with existing assertions before adding tests. Preserve unresolved contract conflicts, including unknown clipping; do not weaken predicates to obtain a pass.",
+      "work": "For each material minimal set, establish a physically admissible propagation witness or a justified exclusion under the bound profile. Exercise contained faults as well as escaped faults. Reconcile proposed checks with existing assertions before adding tests. Use the reviewed clipping resolution in FMEA-A01 without treating its software evidence as a physical propagation witness. Preserve other unresolved contract conflicts; do not weaken predicates to obtain a pass.",
       "closure": "Reviewed node/gate reasoning backed by applicable source, input-domain and physical/consumer evidence. Every exclusion identifies its premises and outside-domain cases; every undeveloped effect retains its owner and remaining obligation. Boolean evaluation alone cannot close this action.",
       "related": "[FMEA-A01](../fmea/actions.md#fmea-a01), [FMEA-A02](../fmea/actions.md#fmea-a02), [FMEA-A04](../fmea/actions.md#fmea-a04), [FMEA-A11](../fmea/actions.md#fmea-a11)."
     },

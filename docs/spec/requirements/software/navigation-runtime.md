@@ -94,13 +94,14 @@ qualified. Core template support alone does not discharge this composition.
 
 | Child | Allocated obligation |
 |---|---|
-| [R-NAV-RATE](../runtime/navigation-rate.md) | Complete direct-rate qualification, fixed histories, physical-time/noise semantics and tested-target references; 400/500 Hz remain candidates. |
-| [R-NAV-CONFIG](../runtime/navigation-configuration.md) | Target complete configuration validation, frozen/live boundaries and effective identity; implementation and acceptance pending. |
-| [R-NAV-PRECISION](../runtime/navigation-precision.md) | Target local scalar selection with binary64 geography and checked conversion boundaries. |
-| [R-IMU-ACCUMULATION](../runtime/imu/accumulation.md) | Optional increment accumulation, two-rate ownership and the integrated-increment core binding; implementation/qualification pending. |
-| [R-ZUPT](../runtime/zero-velocity.md) | Default-ON selectable stationary constraint, delayed eligibility and separate outcome provenance; implementation/qualification pending. |
+| [R-NAV-PRECISION](../runtime/navigation-precision.md) | Local scalar selection with binary64 geography and checked conversion boundaries. |
+| [R-IMU-ACCUMULATION](../runtime/imu/accumulation.md) | Optional increment accumulation, two-rate ownership and the integrated-increment core binding. |
+| [R-ZUPT](../runtime/zero-velocity.md) | Default-ON selectable stationary constraint, delayed eligibility and separate outcome provenance. |
+| [R-NAV-OUTPUT](../runtime/navigation-output.md) | Corrected local/global output, point/frame/epoch, delayed uncertainty provenance and consumer-visible continuity. |
+| [R-NAV-CONFIG](../runtime/navigation-configuration.md) | Complete configuration validation, frozen/live boundaries and effective identity. |
+| [R-NAV-RATE](../runtime/navigation-rate.md) | Complete direct-rate qualification, fixed histories, physical-time/noise semantics and tested-target references; 400/500 Hz remain experimental. |
 | [R-SENSOR-INPUT](../runtime/sensor-input.md) | Common input units, epochs, frames, provenance and profile-owned uncertainty/qualification. |
-| [R-IMU-SOURCE](../runtime/imu/source-change.md) | Target IMU source/calibration events, selected bias/P reset and continued current/delayed history. |
+| [R-IMU-SOURCE](../runtime/imu/source-change.md) | IMU source/calibration events, selected bias/P reset and continued current/delayed history. |
 | [R-INS-SESSION](../runtime/ins-session.md) | Ordered owner phases, external model boundary, faults and raw reports. |
 | [R-INS-DIAGNOSTICS](../runtime/diagnostics.md) | Target bounded owner evidence, result epochs, coherent snapshots and event-count semantics. |
 | [R-INS-INITIALIZATION](../runtime/ins-initialization.md) | Strict stationary accumulation, tilt/heading preparation and initial state/P values. |
@@ -111,10 +112,9 @@ qualified. Core template support alone does not discharge this composition.
 | [R-INS-CONTINUITY](../runtime/ins-continuity.md) | Staged target: source-loss covariance propagation, constrained numerical regularization and qualified recovery. |
 | [R-INS-ATTACHMENT](../runtime/ins-attachment.md) | Staged target: first local-to-geographic transaction, real measurement initialization and coherent history/reference publication. |
 | [R-HEIGHT-AIDING](../runtime/height-aiding.md) | Two-source altitude/bias coordination, recovery and transactional raw outcomes. |
-| [R-BARO-GROUND-EFFECT](../runtime/barometer-ground-effect.md) | Optional target: admitted protection events, delayed latch/hold, barometer-only residual policy and diagnostics; adapter defaults remain external. |
+| [R-BARO-GROUND-EFFECT](../runtime/barometer-ground-effect.md) | Optional admitted protection events, delayed latch/hold, barometer-only residual policy and diagnostics; adapter defaults remain external. |
 | [R-BAROMETRIC-ALTITUDE](../runtime/barometric-altitude.md) | Optional barometric input/conversion and model-domain admission; applicable only when that source is enabled. |
 | [R-OBSERVATION-HISTORY](../runtime/history/observation-history.md) | Delayed raw source/context retention, admission, generation and once-only selection. |
-| [R-NAV-OUTPUT](../runtime/navigation-output.md) | Corrected local/global output, point/frame/epoch, delayed uncertainty provenance and consumer-visible continuity; target acceptance pending. |
 | [R-OUTPUT-PREDICTOR](../runtime/output-predictor.md) | Current nominal propagation, delayed feedback and output-history transactions. |
 | [R-IMU-HISTORY](../runtime/history/imu-history.md) | Retained IMU intervals, configured timing, source admission and completion cursor. |
 

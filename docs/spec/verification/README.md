@@ -24,6 +24,7 @@ this index does not duplicate completion status.
 
 | Subject | Acceptance design |
 |---|---|
+| Runtime proof composition | [Producer/caller allocation](runtime-composition.md) |
 | Staged and partial INS | [Portable service](staged-ins-tests.md), [PX4 consumers](px4-staged-ins-tests.md) |
 | Barometric height | [Converter](tests/runtime/barometric-altitude.md), [height preparation](tests/runtime/height-observation.md), [source/session/PX4 composition](barometric-height-tests.md) |
 | Ground effect | [Runtime, adapter and physical acceptance](barometer-ground-effect-tests.md) |
