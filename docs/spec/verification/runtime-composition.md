@@ -112,7 +112,7 @@ Do not change production behavior or narrow harness domains during preparation.
 | P01 | Inventory every registered profile and its historical/current evidence; classify identity differences and allocate session clauses/dependencies above. | Reuse decisions needing semantic proof remain open; no results promoted by inventory. |
 | P02 | Extract current session, PX4 and replay sources separately; retain every historical caller's destination; test changed/missing pins and output protection offline. | Source correspondence only. Legacy caller harnesses require migration before execution. |
 | P03 | Complete the output-prediction owner obligations below. | Accepted for the current non-integrated binary32/binary64 prediction scope and matching dependencies; integrated/session composition remains P07-P11. |
-| P04 | Prepare the height-process owner obligations below. | Deferred: both sources in both scalar formats and matching dependencies. |
+| P04 | Complete the height-process owner obligations below. | Accepted for current flat barometer/GNSS processing in both scalar formats and matching dependencies; public-update, geographic and session composition remain P07-P11. See the [claim boundary](proofs/height-aiding.md#flat-source-processing-boundary). |
 | P05 | Bootstrap collection/readiness, arguments, exact seed writes and partial failures. | Deferred. |
 | P06 | Session configuration, five-phase protocol, faults and common epoch. | Deferred; requires P05. |
 | P07 | Prediction, observation/context and magnetic-provider composition. | Deferred; requires P03–P06 and actual producer evidence. |

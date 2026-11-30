@@ -62,7 +62,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6498 '^PLAN'
+    check_count 6523 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -80,7 +80,7 @@ check_plan()
     check_count 2 'codegen-binary(32|64)-memory'
     check_count 32 'codegen-ins_.*-binary(32|64)-memory'
     check_count 160 'magnetic-runtime-'
-    check_count 55 'height-'
+    check_count 80 'height-'
     check_count 22 'module-flow-binary64-'
     check_count 3 'delayed-input-'
     check_count 4 'delayed-views-'
@@ -92,7 +92,7 @@ check_plan()
     check_count 4 'step-binary(32|64)-ins-quat[01]-nominal-transaction'
     check_count 36 'accelerometer-binary'
     check_count 1 'accelerometer-double-sample_round'
-    check_count 28 'navigation-recovery-'
+    check_count 34 'navigation-recovery-'
     check_count 46 'navigation-reset-'
     check_count 42 'ring-buffer-'
     check_count 7 'gnss-lifecycle-'
@@ -313,8 +313,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 395 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6498 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 399 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6523 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -1162,19 +1162,24 @@ check_height_arguments()
                 [[ "${SOURCE_FILE}" == "${PROOF_DIR}/innovation_reporting.cpp" && "${ENTRY}" == verify_innovation_reporting && "$*" == '--cvc5' ]] || fail 'wrong innovation reporting arguments' ;;
             height-library-*-storage)
                 [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_session_storage.cpp" && "${ENTRY}" == verify_height_session_storage && "$*" == "--proof-unwind 230 -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1 -D FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}" ]] || fail 'wrong session storage control' ;;
+            height-library-binary*-max)
+                [[ "${SOURCE_FILE}" == "${PROOF_DIR}/imu_inhibition.cpp" && "${ENTRY}" == verify_imu_max_model && "$*" == "-D FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" ]] || fail 'wrong height max library arguments' ;;
             height-library-*)
                 [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_library.cpp" ]] || fail 'wrong height library source'
                 case "${PROFILE}" in
                     *-unsigned-min) [[ "${ENTRY}" == verify_height_min_unsigned && $# == 0 ]] || fail 'wrong unsigned minimum control' ;;
+                    *-timing) [[ "${ENTRY}" == verify_height_timing_library && $# == 0 ]] || fail 'wrong height timing library control' ;;
                     *-any-of) [[ "${ENTRY}" == verify_height_any_of && $# == 0 ]] || fail 'wrong any_of control' ;;
                     *) [[ "${ENTRY}" == verify_height_min && "$*" == "-D FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" ]] || fail 'wrong scalar minimum control' ;;
                 esac ;;
             *)
                 local BASE="--proof-unwind 230 -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1"
                 case "${PROFILE}" in
+                    height-binary*-prediction|height-binary*-observation) [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_preparation.cpp" && "${ENTRY}" == "verify_height_${KIND}" && "$*" == "${BASE} --z3 --fp2bv --array-flattener --tuple-node-flattener" ]] || fail 'wrong height preparation producer arguments' ;;
                     height-bias-*-update) [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_bias.cpp" && "${ENTRY}" == verify_height_bias_update && "$*" == "${BASE} --cvc5 --multi-property" ]] || fail 'wrong bias update solver arguments' ;;
                     height-bias-*) [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_bias.cpp" && "${ENTRY}" == "verify_height_bias_${KIND}" && "$*" == "${BASE}" ]] || fail 'wrong bias producer arguments' ;;
                     *-filter|*-filter_range) [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_filter.cpp" && "${ENTRY}" == "verify_height_${KIND}" && "$*" == "${BASE} --cvc5" ]] || fail 'wrong height filter arguments' ;;
+                    *-configuration) [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_admission.cpp" && "${ENTRY}" == verify_height_configuration && "$*" == "${BASE} --cvc5 --multi-property" ]] || fail 'wrong height configuration arguments' ;;
                     *-initialization) [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_admission.cpp" && "${ENTRY}" == verify_height_initialization && "$*" == "${BASE} --cvc5 --multi-property" ]] || fail 'wrong height initialization arguments' ;;
                     *-stop) [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_admission.cpp" && "${ENTRY}" == verify_height_stop && "$*" == "${BASE} -D FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE} --cvc5 --multi-property" ]] || fail 'wrong height stop solver arguments' ;;
                     *-admission) [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_admission.cpp" && "${ENTRY}" == verify_height_admission && "$*" == "${BASE} -D FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE} --cvc5" ]] || fail 'wrong height admission arguments' ;;
@@ -1184,7 +1189,7 @@ check_height_arguments()
         COUNT=$((COUNT + 1))
     }
     run_height_suite
-    [[ "${COUNT}" == 33 ]] || fail 'height producer matrix incomplete'
+    [[ "${COUNT}" == 42 ]] || fail 'height producer matrix incomplete'
 )
 
 check_height_owner_arguments()
@@ -1196,22 +1201,60 @@ check_height_owner_arguments()
         shift
         local BASE="--proof-unwind 230 --proof-timeout 300s --proof-memory 4g --64 --z3 --array-flattener -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1"
         local ADAPTER="-I ${REPO_DIR}/integrations/px4/module -D FORMAL_ESKF_PROOF_HEIGHT_HEADER=\"${REPO_DIR}/output/esbmc/height/HeightAiding.hpp\""
+        local MODEL_FLAGS_STRING="-D FORMAL_ESKF_PROOF_HEIGHT_LIBRARY=1 -D FORMAL_ESKF_PROOF_HEIGHT_HEADER=\"${REPO_DIR}/output/esbmc/height-producers/HeightAiding.hpp\""
         [[ " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* ]] || fail 'height owner must bind the deployment codegen selection'
         case "${PROFILE}" in
             *-selection|*-transaction)
                 [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_${KIND}.cpp" && "${ENTRY}" == "verify_height_${KIND}" && "$*" == "${BASE} ${ADAPTER} --tuple-node-flattener --multi-property" ]] || fail 'wrong height transaction/selection arguments' ;;
             *-process)
-                [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_process.cpp" && "${ENTRY}" == verify_height_process && "$*" == "${BASE} ${ADAPTER} --tuple-node-flattener --multi-property -D FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}" ]] || fail 'wrong height process arguments' ;;
+                [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_process.cpp" && "${ENTRY}" == verify_height_process && "$*" == "${BASE} ${MODEL_FLAGS_STRING} --tuple-node-flattener --multi-property -D FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}" ]] || fail 'wrong height process arguments' ;;
             *-reset|*-recovery)
                 local SOLVER=--tuple-sym-flattener
                 if [[ "${KIND}" == recovery ]]; then SOLVER='--tuple-node-flattener --multi-property'; fi
-                [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_reset.cpp" && "${ENTRY}" == "verify_height_${KIND}" && "$*" == "${BASE} ${SOLVER} -D FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}" ]] || fail 'wrong height reset/recovery arguments' ;;
+                [[ "${SOURCE_FILE}" == "${PROOF_DIR}/height_reset.cpp" && "${ENTRY}" == "verify_height_${KIND}" && "$*" == "${BASE} ${MODEL_FLAGS_STRING} ${SOLVER} -D FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}" ]] || fail 'wrong height reset/recovery arguments' ;;
             *) fail 'unknown height-owner profile' ;;
         esac
         COUNT=$((COUNT + 1))
     }
     run_height_owner_suite
     [[ "${COUNT}" == 16 ]] || fail 'height owner matrix incomplete'
+)
+
+check_height_correction_arguments()
+(
+    local COUNT=0
+    verify()
+    {
+        local ENTRY="$1"
+        shift
+        local BASE="--proof-unwind 230 --proof-timeout 300s -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1 -D FORMAL_ESKF_PROOF_CORRECTION_MODEL=0 --z3 --array-flattener --tuple-node-flattener --multi-property"
+        [[ " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* && " ${ESBMC_ARGUMENTS[*]} " == *' --64 '* ]] || fail 'height correction configuration mismatch'
+        case "${PROFILE}" in
+            *-caller-alias3)
+                [[ "${ENTRY}" == verify_correction_step && "${SOURCE_FILE}" == "${PROOF_DIR}/step_correction.cpp" && "$*" == "${BASE} -D FORMAL_ESKF_PROOF_STEP_ALIAS=3 -D FORMAL_ESKF_PROOF_STEP_CONTRACT=1" ]] || fail 'height correction caller mismatch' ;;
+            *-injection-frame)
+                [[ "${ENTRY}" == verify_correction_injection_frame && "${SOURCE_FILE}" == "${PROOF_DIR}/step_correction_frames.cpp" && "$*" == "${BASE} -D FORMAL_ESKF_PROOF_STEP_FRAME=1" ]] || fail 'height injection frame mismatch' ;;
+            *-reset[01]-frame)
+                [[ "${ENTRY}" == verify_correction_reset_frame && "${SOURCE_FILE}" == "${PROOF_DIR}/step_correction_frames.cpp" && "$*" == "${BASE} -D FORMAL_ESKF_PROOF_STEP_FRAME=2 -D ESKF_RESET_APPROX=${APPROX}" ]] || fail 'height reset frame mismatch' ;;
+            *-reset-kernel-frame)
+                [[ "${ENTRY}" == verify_generated_reset_frame && "${SOURCE_FILE}" == "${PROOF_DIR}/correction_generated.cpp" && "$*" == "${BASE/FORMAL_ESKF_PROOF_CORRECTION_MODEL=0/FORMAL_ESKF_PROOF_CORRECTION_MODEL=2}" ]] || fail 'height reset kernel frame mismatch' ;;
+            *) fail 'unknown height correction dependency' ;;
+        esac
+        COUNT=$((COUNT + 1))
+    }
+    run_height_correction_suite
+    [[ "${COUNT}" == 10 ]] || fail 'height correction dependencies incomplete'
+
+    local PLAN
+    PLAN="$("${RUNNER}" height-process --list)"
+    check_count 84 '^PLAN'
+    check_count 42 '[[:space:]]height-(double|library|bias|binary)'
+    check_count 12 'height-owner-'
+    check_count 10 'height-correction-'
+    check_count 6 'navigation-recovery-.*-frame-height-'
+    check_count 8 'navigation-reset-'
+    check_count 2 'imu-policies-'
+    check_count 4 'navigation-recovery-.*-(limit_product|clamp)'
 )
 
 check_module_flow_arguments()
@@ -1442,6 +1485,54 @@ for TEXT in ('absent', 'target target'):
         pass
     else:
         raise AssertionError('missing or ambiguous replacement accepted')
+# The current producer mode is independent of the stale historical caller pin.
+with tempfile.TemporaryDirectory(prefix='formal-eskf-height-model-') as TEMP:
+    FIXTURE = Path(TEMP) / 'repo'
+    for NAME in [*MODULE.MODEL_PINS, str(RELATIVE)]:
+        TARGET = FIXTURE / NAME
+        TARGET.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / NAME, TARGET)
+    COMMAND = [sys.executable, str(FIXTURE / RELATIVE), '--library-only']
+    OUTPUT = FIXTURE / 'output'
+    SOURCE = FIXTURE / next(iter(MODULE.MODEL_PINS))
+    ORIGINAL = SOURCE.read_text()
+    subprocess.run([*COMMAND, str(OUTPUT)], check=True, capture_output=True)
+    MANIFEST = json.loads((OUTPUT / 'manifest.json').read_text())
+    assert MANIFEST['source_sha256'] == MODULE.MODEL_PINS
+    assert MANIFEST['generator_sha256'] == hashlib.sha256((FIXTURE / RELATIVE).read_bytes()).hexdigest()
+    GENERATED = (OUTPUT / 'HeightAiding.hpp').read_text()
+    assert hashlib.sha256(GENERATED.encode()).hexdigest() == MANIFEST['generated_sha256']['HeightAiding.hpp']
+    RESTORED = GENERATED
+    for NAME in ('min', 'max', 'any_of'):
+        RESTORED = RESTORED.replace('std::formal_eskf_proof_' + NAME, 'std::' + NAME)
+    assert RESTORED == ORIGINAL
+    assert 'std::numeric_limits<unsigned>::max()' in GENERATED
+    SNAPSHOT = {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
+    SOURCE.write_text(ORIGINAL + '\n// changed source\n')
+    RESULT = subprocess.run([*COMMAND, str(OUTPUT)], capture_output=True, text=True)
+    assert RESULT.returncode == 1 and 'source changed' in RESULT.stderr
+    assert SNAPSHOT == {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
+    SOURCE.write_text(ORIGINAL)
+    for NAME in ('include', 'integrations', 'formal', 'tests', 'scripts', 'configs'):
+        RESULT = subprocess.run([*COMMAND, str(FIXTURE / NAME)], capture_output=True, text=True)
+        assert RESULT.returncode == 1 and 'must not replace' in RESULT.stderr
+    for NAME in ('HeightAiding.hpp', 'manifest.json'):
+        TARGET = OUTPUT / NAME
+        TARGET.unlink()
+        TARGET.symlink_to(SOURCE)
+        RESULT = subprocess.run([*COMMAND, str(OUTPUT)], capture_output=True, text=True)
+        assert RESULT.returncode == 1 and 'symlinks' in RESULT.stderr
+        assert SOURCE.read_text() == ORIGINAL
+        TARGET.unlink()
+        TARGET.write_bytes(SNAPSHOT[NAME])
+    for CHANGED in (ORIGINAL.replace('std::min', 'std::other', 1),
+                    ORIGINAL + '\nstd::max(0, 1);', ORIGINAL + '\nstd::formal_eskf_proof_any_of'):
+        try:
+            MODULE.library_models(CHANGED)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('changed library substitution accepted')
 sys.path.insert(0, str(ROOT / 'tests/tools'))
 from source_binding import check_source_binding
 if not check_source_binding(ROOT, RELATIVE, MODULE, 'source changed'):
@@ -1489,7 +1580,16 @@ check_navigation_recovery_arguments()
         local ENTRY="$1" BASE="--proof-unwind 230 -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE:-1} -D ESKF_MAG_TILT=0"
         shift
         [[ "${SOURCE_FILE}" == "${PROOF_DIR}/navigation_recovery.cpp" ]] || fail 'wrong navigation recovery source'
+        if [[ "${PROFILE}" == *-frame-height-* ]]; then
+            [[ " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* && " ${ESBMC_ARGUMENTS[*]} " == *' --64 '* ]] || fail 'frame height must use the owner deployment profile'
+            BASE="--proof-unwind 230 -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1 -D ESKF_MAG_TILT=0 -D FORMAL_ESKF_PROOF_FRAME_HEIGHT=1"
+        fi
         case "${PROFILE}" in
+            *-frame-height-diagnostics)
+                local EXPECTED_DIAGNOSTIC_SOLVER='--cvc5 --multi-property'
+                if ((BINARY64)); then EXPECTED_DIAGNOSTIC_SOLVER='--z3 --array-flattener --tuple-node-flattener --multi-property'; fi
+                [[ "${ENTRY}" == verify_navigation_diagnostics && "$*" == "${BASE} -D FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY=1 ${EXPECTED_DIAGNOSTIC_SOLVER}" ]] || fail 'wrong frame height gate arguments' ;;
+            *-frame-height-caller-alias3) [[ "${ENTRY}" == verify_navigation_recovery && "$*" == "${BASE} -D FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY=2 -D FORMAL_ESKF_PROOF_STEP_ALIAS=3 --z3 --array-flattener --tuple-node-flattener --multi-property" ]] || fail 'wrong frame height recovery caller arguments' ;;
             *-limit_product|*-clamp) [[ "${ENTRY}" == "verify_navigation_${KIND}" && "$*" == "--proof-unwind 230 --cvc5 -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1 -D ESKF_MAG_TILT=0" ]] || fail 'wrong recovery scalar arguments' ;;
             *-diagnostics) [[ "${ENTRY}" == verify_navigation_diagnostics && "$*" == "${BASE} -D FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY=1" ]] || fail 'wrong recovery gate producer arguments' ;;
             *-limit) [[ "${ENTRY}" == verify_navigation_limit && "$*" == "${BASE} --cvc5" ]] || fail 'wrong recovery limit arguments' ;;
@@ -1499,7 +1599,7 @@ check_navigation_recovery_arguments()
         COUNT=$((COUNT + 1))
     }
     run_navigation_recovery_suite
-    [[ "${COUNT}" == 28 ]] || fail 'recovery matrix incomplete'
+    [[ "${COUNT}" == 34 ]] || fail 'recovery matrix incomplete'
 )
 
 check_navigation_reset_arguments()
@@ -1669,7 +1769,11 @@ check_imu_policies_arguments()
         [[ "${KIND}" == imu_noise || "${KIND}" == bias_noise || "${KIND}" == bias_limits ]] || fail 'unknown IMU policy'
         [[ "${ENTRY}" == "verify_${KIND}" && "${SOURCE_FILE}" == "${PROOF_DIR}/imu_policies.cpp" ]] || fail 'wrong IMU policy entry/source'
         EXPECTED=(--proof-unwind 226 -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}" -D FORMAL_ESKF_PROOF_STATE_SIZE=15)
-        if [[ "${KIND}" != bias_limits ]]; then EXPECTED+=(-D "FORMAL_ESKF_PROOF_STEP_ALIAS=${REST##*alias}"); fi
+        if [[ "${KIND}" == bias_limits ]]; then
+            EXPECTED+=(--cvc5 --multi-property)
+        else
+            EXPECTED+=(-D "FORMAL_ESKF_PROOF_STEP_ALIAS=${REST##*alias}")
+        fi
         [[ "$*" == "${EXPECTED[*]}" ]] || fail "wrong IMU policy arguments: ${PROFILE}"
         COUNT=$((COUNT + 1))
     }
@@ -3830,6 +3934,101 @@ print("ESBMC output controls: pass (6 positive; 8 semantic negative controls)")
 PYTHON
 )
 
+check_height_process_regressions()
+(
+    select_esbmc
+    check_esbmc_version
+    python3 - "${REPO_DIR}" "${ESBMC_COMMAND}" <<'PYTHON'
+from pathlib import Path
+import subprocess
+import os
+import sys
+import tempfile
+
+ROOT = Path(sys.argv[1])
+TOOL = sys.argv[2]
+CASES = [
+    ('success', 0, None, None, None),
+    ('late-limit-failure', 1, None, None, None),
+    ('numerical-reset', 2, None, None, None),
+    ('stale-receipt', 3, None, None, None),
+    ('prior-bias', 0, 'prediction, sample.altitude, aid.bias.value, observation,',
+     'prediction, sample.altitude, aid.bias.value + value_type{1}, observation,',
+     'Height process: observation preparation receives PRIOR bias'),
+    ('diagnostic-sign', 0, 'diagnostic.innovation = aid.fusion.innovation(0U);',
+     'diagnostic.innovation = -aid.fusion.innovation(0U);',
+     'Height frame: complete raw diagnostic events'),
+    ('covariance-frame', 1, 'aid.fusion = measurement.fusion;',
+     'aid.fusion = measurement.fusion; covariance(14, 7) = value_type{1};',
+     'Height frame: every matrix coefficient'),
+    ('reset-authority', 2, 'if (m_reference == Source::none)', 'if (m_reference != Source::none)',
+     'Height frame: reference, warmup counter'),
+    ('stale-startup', 3, 'if (barometer && !receipt_recent)', 'if (false)',
+     'Height frame: bias value'),
+]
+with tempfile.TemporaryDirectory(prefix='formal-eskf-height-controls-') as DIRECTORY:
+    WORK = Path(DIRECTORY)
+    HEADER = WORK / 'base' / 'HeightAiding.hpp'
+    subprocess.run([sys.executable, str(ROOT / 'formal/cpp/esbmc/height_source.py'),
+                    str(HEADER.parent), '--library-only'], check=True)
+    SOURCE = HEADER.read_text()
+    START = SOURCE.index('void HeightAiding<Linalg, Geography>::process(')
+    END = SOURCE.index('\ntemplate <', START)
+    BODY = SOURCE[START:END]
+    for BITS in (0, 1):
+        for SENSOR in (0, 1):
+            for NAME, WITNESS, BEFORE, AFTER, EXPECTED in CASES:
+                if SENSOR == 1 and NAME == 'stale-receipt':
+                    NAME = 'gnss-startup'
+                if SENSOR == 1 and NAME == 'stale-startup':
+                    NAME = 'gnss-initialization'
+                    BEFORE = 'm_gnss_reference_initialized = true;'
+                    AFTER = 'm_gnss_reference_initialized = false;'
+                    EXPECTED = 'Height frame: reference initialization and precision'
+                INPUT = HEADER
+                if BEFORE is not None:
+                    assert BODY.count(BEFORE) == 1, NAME
+                    INPUT = WORK / (NAME + '.hpp')
+                    INPUT.write_text(SOURCE[:START] + BODY.replace(BEFORE, AFTER) + SOURCE[END:])
+                COMMAND = [TOOL, str(ROOT / 'tests/esbmc/height_process_checks.cpp'),
+                           '--std', 'c++20', '--64', '--quiet', '--z3', '--unwind', '230',
+                           '--timeout', '120s', '--memlimit', '4g', '--function', 'verify_height_process_witness',
+                           '-I', str(ROOT / 'formal/cpp/esbmc/include'), '-I', str(ROOT / 'include'),
+                           '-I', str(ROOT / 'formal/cpp/esbmc'), '-D', 'ESKF_CODEGEN=1',
+                           '-D', 'FORMAL_ESKF_PROOF_STATE_SIZE=15', '-D', 'FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1',
+                           '-D', 'FORMAL_ESKF_PROOF_HEIGHT_LIBRARY=1',
+                           '-D', f'FORMAL_ESKF_PROOF_HEIGHT_HEADER="{INPUT}"',
+                           '-D', f'FORMAL_ESKF_PROOF_HEIGHT_SOURCE={SENSOR}', '-D', f'FORMAL_ESKF_PROOF_BINARY64={BITS}', '-D', f'FORMAL_ESKF_PROOF_WITNESS={WITNESS}']
+                RESULT = subprocess.run(COMMAND, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                if EXPECTED is None:
+                    OK = RESULT.returncode == 0 and 'VERIFICATION SUCCESSFUL' in RESULT.stdout
+                else:
+                    VIOLATION = RESULT.stdout.rsplit('Violated property:', 1)[-1]
+                    OK = RESULT.returncode == 1 and 'Violated property:' in RESULT.stdout and 'VERIFICATION FAILED' in VIOLATION and EXPECTED in VIOLATION
+                if not OK:
+                    print(RESULT.stdout, file=sys.stderr)
+                    sys.exit(f'height control failed: binary{32 + 32 * BITS} source{SENSOR} {NAME}')
+                print(f'Height control: binary{32 + 32 * BITS} source{SENSOR} {NAME}: pass', flush=True)
+    for BITS in (0, 1):
+        for SENSOR in (0, 1):
+            for WITNESS in range(4):
+                for OPTIMIZATION in ('-O0', '-O2'):
+                    COMMAND = [os.environ.get('CXX', 'c++'), '-std=c++20', OPTIMIZATION,
+                               '-Wall', '-Wextra', '-Werror',
+                               '-I', str(ROOT / 'include'), '-I', str(ROOT / 'formal/cpp/esbmc'),
+                               '-DESKF_CODEGEN=1', '-DFORMAL_ESKF_PROOF_STATE_SIZE=15',
+                               '-DFORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1', '-DFORMAL_ESKF_TEST_NATIVE=1',
+                               '-DFORMAL_ESKF_PROOF_HEIGHT_LIBRARY=1',
+                               f'-DFORMAL_ESKF_PROOF_HEIGHT_HEADER="{HEADER}"',
+                               f'-DFORMAL_ESKF_PROOF_HEIGHT_SOURCE={SENSOR}',
+                               f'-DFORMAL_ESKF_PROOF_BINARY64={BITS}', f'-DFORMAL_ESKF_PROOF_WITNESS={WITNESS}',
+                               str(ROOT / 'tests/esbmc/height_process_checks.cpp'), '-o', str(WORK / 'native')]
+                    subprocess.run(COMMAND, check=True)
+                    subprocess.run([str(WORK / 'native')], check=True)
+print('ESBMC height controls: pass (16 positive; 20 semantic negative; 32 native witnesses)')
+PYTHON
+)
+
 check_lambda_preflight()
 {
     local PROBE_RESULT=0 ESBMC_COMMAND=lambda_probe
@@ -3892,6 +4091,11 @@ case "${1:-}" in
         check_output_prediction_regressions
         exit 0
         ;;
+    --height-process)
+        (($# == 1)) || fail '--height-process takes no other arguments'
+        check_height_process_regressions
+        exit 0
+        ;;
     --lambdas)
         (($# == 1)) || fail '--lambdas takes no other arguments'
         check_lambda_regressions
@@ -3903,7 +4107,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--frames|--initialization|--lambdas|--output-prediction]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--frames|--initialization|--lambdas|--output-prediction|--height-process]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
         printf '%s\n' '--output-prediction checks positive witnesses and production semantic mutations.'
@@ -3925,6 +4129,7 @@ check_magnetic_runtime_arguments
 check_accelerometer_arguments
 check_height_arguments
 check_height_owner_arguments
+check_height_correction_arguments
 check_height_source_boundary
 check_module_flow_arguments
 check_module_source_boundary
@@ -3972,7 +4177,7 @@ check_reference_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6498 profiles; 395 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6523 profiles; 399 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

@@ -10,7 +10,11 @@
 #define FORMAL_ESKF_PROOF_ARITHMETIC_CONTRACT 1
 #include "step_correction_support.hpp"
 #include "bias_support.hpp"
-#include <formal_eskf/runtime/fusion/navigation.hpp>
+#include <formal_eskf/runtime/fusion/frame_navigation.hpp>
+
+#ifndef FORMAL_ESKF_PROOF_FRAME_HEIGHT
+#define FORMAL_ESKF_PROOF_FRAME_HEIGHT 0
+#endif
 
 #ifndef FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY
 #define FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY 0
@@ -29,6 +33,12 @@ using step_correction_proof::same_state;
 using step_correction_proof::Scalar;
 using step_correction_proof::State;
 constexpr std::size_t width = correction_proof::measurement_size;
+static_assert(FORMAL_ESKF_PROOF_FRAME_HEIGHT == 0 || (FORMAL_ESKF_PROOF_FRAME_HEIGHT == 1 && width == 1));
+#if FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY != 0
+constexpr auto correction_model = FORMAL_ESKF_PROOF_FRAME_HEIGHT ? formal_eskf::detail::CorrectionModel::arbitrary_h
+                                  : width == 3                   ? formal_eskf::detail::CorrectionModel::velocity
+                                               : formal_eskf::detail::CorrectionModel::vertical_position;
+#endif
 using Check = formal_eskf::runtime::MeasurementCheck<Backend, width>;
 using NavigationCheck = formal_eskf::runtime::NavigationInnovationCheck<Backend, width>;
 using Result = formal_eskf::runtime::NavigationFusionResult<Backend, width>;
@@ -114,6 +124,7 @@ struct Call
     inline static Residual const * raw{};
     inline static Residual const * selected{};
     inline static Noise const * V{};
+    inline static Jacobian const * H{};
     inline static Permissions const * permissions{};
     inline static State * state_target{};
     inline static Covariance * covariance_target{};
@@ -132,6 +143,11 @@ struct Call
 
 void assert_H(Jacobian const & H)
 {
+    if constexpr (FORMAL_ESKF_PROOF_FRAME_HEIGHT)
+    {
+        __ESBMC_assert(same_matrix(H, *Call::H), "Frame height fusion forwards the complete supplied Jacobian");
+        return;
+    }
     for (std::size_t i = 0; i < width; ++i)
     {
         for (std::size_t j = 0; j < 15U; ++j)
@@ -166,9 +182,7 @@ namespace formal_eskf
 {
 template <>
 inline Status
-correction_covariances<recovery_proof::Backend, 15U, recovery_proof::width,
-                       (recovery_proof::width == 3U ? formal_eskf::detail::CorrectionModel::velocity
-                                                    : formal_eskf::detail::CorrectionModel::vertical_position)>(
+correction_covariances<recovery_proof::Backend, 15U, recovery_proof::width, recovery_proof::correction_model>(
     recovery_proof::Covariance const &, recovery_proof::Residual const &, recovery_proof::Jacobian const &,
     recovery_proof::Noise const &, recovery_proof::Scalar, correction_proof::Gain &, recovery_proof::Noise & S)
 {
@@ -204,9 +218,7 @@ namespace formal_eskf::runtime
 {
 template <>
 inline recovery_proof::Check
-check_measurement<recovery_proof::Backend, recovery_proof::width,
-                  (recovery_proof::width == 3U ? formal_eskf::detail::CorrectionModel::velocity
-                                               : formal_eskf::detail::CorrectionModel::vertical_position)>(
+check_measurement<recovery_proof::Backend, recovery_proof::width, recovery_proof::correction_model>(
     recovery_proof::State const & state, recovery_proof::Covariance const & P, recovery_proof::Residual const & r,
     recovery_proof::Jacobian const & H, recovery_proof::Noise const & V, recovery_proof::Scalar minimum,
     recovery_proof::Scalar sigma)
@@ -225,9 +237,7 @@ check_measurement<recovery_proof::Backend, recovery_proof::width,
 namespace formal_eskf
 {
 template <>
-inline Status correct<recovery_proof::Backend, recovery_proof::width,
-                      (recovery_proof::width == 3U ? formal_eskf::detail::CorrectionModel::velocity
-                                                   : formal_eskf::detail::CorrectionModel::vertical_position)>(
+inline Status correct<recovery_proof::Backend, recovery_proof::width, recovery_proof::correction_model>(
     recovery_proof::State const & state, recovery_proof::Covariance const & P, recovery_proof::Residual const & r,
     recovery_proof::Jacobian const & H, recovery_proof::Noise const & V, recovery_proof::Scalar minimum,
     recovery_proof::State & state_output, recovery_proof::Covariance & covariance_output,
@@ -290,10 +300,9 @@ void verify_navigation_diagnostics(State state, Covariance P, Residual r, Jacobi
     Preparation::S = S;
     Preparation::status = preparation_status;
     Preparation::count = 0U;
-    auto const check = formal_eskf::runtime::check_measurement<
-        recovery_proof::Backend, width,
-        (width == 3U ? formal_eskf::detail::CorrectionModel::velocity
-                     : formal_eskf::detail::CorrectionModel::vertical_position)>(state, P, r, H, V, minimum, sigma);
+    auto const check =
+        formal_eskf::runtime::check_measurement<recovery_proof::Backend, width, recovery_proof::correction_model>(
+            state, P, r, H, V, minimum, sigma);
     __ESBMC_assert(diagnostic_contract(check, sigma), "R-GNSS-VERTICAL-RECOVERY: actual gate producer establishes "
                                                       "finite positive S, sigma and finite raw diagnostics");
     __ESBMC_assert(!check.diagnostics_valid || same_matrix(check.innovation, r),
@@ -348,7 +357,7 @@ void verify_navigation_limit(NavigationCheck check, std::size_t axis, Scalar sig
 void verify_navigation_recovery(State state, Covariance P, Residual observation, Noise V, Scalar minimum, Scalar sigma,
                                 Conditions conditions, bool bad_acceleration, Permissions permissions, Check gate,
                                 Scalar root, State state_output, Covariance covariance_output, State successful_state,
-                                Covariance successful_P, Status correction_status, Scalar deadzone)
+                                Covariance successful_P, Status correction_status, Scalar deadzone, Jacobian frame_H)
 {
     __ESBMC_assume(diagnostic_contract(gate, sigma));
     auto const old_state = state;
@@ -376,7 +385,11 @@ void verify_navigation_recovery(State state, Covariance P, Residual observation,
     Residual raw;
     for (std::size_t i = 0; i < width; ++i)
     {
-        if constexpr (width == 3U)
+        if constexpr (FORMAL_ESKF_PROOF_FRAME_HEIGHT)
+        {
+            raw(i) = observation(i);
+        }
+        else if constexpr (width == 3U)
         {
             raw(i) = observation(i) - state.v_n(i);
         }
@@ -387,7 +400,13 @@ void verify_navigation_recovery(State state, Covariance P, Residual observation,
     }
 
     Status prefix = Status::success;
-    if constexpr (width == 3U)
+    if constexpr (FORMAL_ESKF_PROOF_FRAME_HEIGHT)
+    {
+        prefix = !std::isfinite(deadzone) ? Status::non_finite_input
+                 : deadzone < Scalar{0}   ? Status::domain_error
+                                          : Status::success;
+    }
+    else if constexpr (width == 3U)
     {
         if (!correction_proof::finite_matrix(state.v_n) || !correction_proof::finite_matrix(observation) ||
             !std::isfinite(conditions.speed_accuracy) || !std::isfinite(conditions.maximum_speed_accuracy))
@@ -412,7 +431,7 @@ void verify_navigation_recovery(State state, Covariance P, Residual observation,
         }
     }
 
-    if (prefix == Status::success && !correction_proof::finite_matrix(raw))
+    if (!FORMAL_ESKF_PROOF_FRAME_HEIGHT && prefix == Status::success && !correction_proof::finite_matrix(raw))
     {
         prefix = Status::non_finite_result;
     }
@@ -453,6 +472,7 @@ void verify_navigation_recovery(State state, Covariance P, Residual observation,
     Call::raw = &raw;
     Call::selected = &expected.fusion_innovation;
     Call::V = &old_V;
+    Call::H = &frame_H;
     Call::minimum = minimum;
     Call::sigma = sigma;
     Call::permissions = &old_permissions;
@@ -477,7 +497,15 @@ void verify_navigation_recovery(State state, Covariance P, Residual observation,
     recovery_proof::expected_root_result = root;
     solve_proof::Math::sqrt.results[0U] = root;
     solve_proof::Math::sqrt.calls = 0U;
-#if FORMAL_ESKF_PROOF_MEASUREMENT_SIZE == 3
+#if FORMAL_ESKF_PROOF_FRAME_HEIGHT
+    formal_eskf::runtime::FrameObservation<Backend, 1> frame;
+    frame.innovation = observation;
+    frame.H = frame_H;
+    auto const actual = formal_eskf::runtime::fuse_frame_height(
+        state, P, frame, V(0, 0), minimum, sigma, bad_acceleration, *state_target, *P_target, permissions, deadzone);
+    __ESBMC_assert(same_matrix(frame.H, frame_H) && same_matrix(frame.innovation, old_observation),
+                   "Frame height fusion preserves the caller's complete observation");
+#elif FORMAL_ESKF_PROOF_MEASUREMENT_SIZE == 3
     auto const actual = formal_eskf::runtime::fuse_gnss_velocity(state, P, observation, V, minimum, sigma, conditions,
                                                                  *state_target, *P_target, permissions);
 #else

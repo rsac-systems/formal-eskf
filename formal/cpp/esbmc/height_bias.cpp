@@ -13,11 +13,17 @@
 #include "../../../integrations/px4/module/DeploymentProfile.hpp"
 #include <formal_eskf/runtime/fusion/frame_navigation.hpp>
 // Scoped library models and member-name workaround; source bodies are unchanged.
+#ifndef FORMAL_ESKF_PROOF_HEIGHT_LIBRARY
 #define max formal_eskf_proof_max
 #define min formal_eskf_proof_min
 #define any_of formal_eskf_proof_any_of
+#endif
 #define finite formal_eskf_proof_finite
+#ifdef FORMAL_ESKF_PROOF_HEIGHT_HEADER
+#include FORMAL_ESKF_PROOF_HEIGHT_HEADER
+#else
 #include "../../../include/formal_eskf/runtime/sensors/height/height_aiding.hpp"
+#endif
 #undef finite
 #undef any_of
 #undef min

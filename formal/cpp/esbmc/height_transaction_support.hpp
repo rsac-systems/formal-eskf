@@ -14,6 +14,21 @@ using step_correction_proof::State;
 using Acceleration = Manager::Acceleration;
 using Permissions = formal_eskf::configuration::Ins::BiasUpdate;
 
+// One conjunction per covariance row retains all 15 coefficient properties.
+inline void check_cells(formal_eskf::verification::CovarianceRow<Scalar> const & a,
+                        formal_eskf::verification::CovarianceRow<Scalar> const & b)
+{
+    using Bits = std::conditional_t<sizeof(Scalar) == 4U, std::uint32_t, std::uint64_t>;
+#define HEIGHT_SAME(I)                                                                                                 \
+    ((__builtin_bit_cast(Bits, a.c##I) == __builtin_bit_cast(Bits, b.c##I)) ||                                         \
+     (std::isnan(a.c##I) && std::isnan(b.c##I)))
+    __ESBMC_assert(HEIGHT_SAME(0) && HEIGHT_SAME(1) && HEIGHT_SAME(2) && HEIGHT_SAME(3) && HEIGHT_SAME(4) &&
+                       HEIGHT_SAME(5) && HEIGHT_SAME(6) && HEIGHT_SAME(7) && HEIGHT_SAME(8) && HEIGHT_SAME(9) &&
+                       HEIGHT_SAME(10) && HEIGHT_SAME(11) && HEIGHT_SAME(12) && HEIGHT_SAME(13) && HEIGHT_SAME(14),
+                   "Height frame: every matrix coefficient");
+#undef HEIGHT_SAME
+}
+
 template <typename Cell> void check_cells(Cell const & a, Cell const & b)
 {
     if constexpr (std::is_same_v<Cell, Scalar>)
@@ -22,7 +37,7 @@ template <typename Cell> void check_cells(Cell const & a, Cell const & b)
         // compared by classification. Avoid an arithmetic equality query for
         // each coefficient of a copied candidate.
         using Bits = std::conditional_t<sizeof(Scalar) == 4U, std::uint32_t, std::uint64_t>;
-        __ESBMC_assert((__builtin_bit_cast(Bits, a) == __builtin_bit_cast(Bits, b)) | (std::isnan(a) & std::isnan(b)),
+        __ESBMC_assert((__builtin_bit_cast(Bits, a) == __builtin_bit_cast(Bits, b)) || (std::isnan(a) && std::isnan(b)),
                        "Height frame: every matrix coefficient");
     }
     else if constexpr (requires { a.rows; })
@@ -103,7 +118,8 @@ inline void check_session(Session const & a, Session const & b)
     __ESBMC_assert(same(a.fusion_innovation, b.fusion_innovation), "Height frame: fusion innovation");
     __ESBMC_assert(
         a.innovation_limited == b.innovation_limited && a.sample_time == b.sample_time && a.data_time == b.data_time &&
-            a.progress_time == b.progress_time && a.fused_time == b.fused_time && a.device_id == b.device_id &&
+            a.progress_time == b.progress_time && a.fused_time == b.fused_time && a.reset_time == b.reset_time &&
+            a.logical_stream_id == b.logical_stream_id && a.device_id == b.device_id &&
             a.calibration_count == b.calibration_count && a.generation == b.generation && a.active == b.active &&
             a.fusion_reset == b.fusion_reset && a.fault == b.fault && a.stop_reason == b.stop_reason,
         "Height frame: complete session timestamps, identity, lifecycle and diagnostics");
@@ -114,6 +130,9 @@ inline void check_manager(Manager const & a, Manager const & b)
     __ESBMC_assert(same_parameters(a.m_parameters, b.m_parameters), "Height frame: complete copied settings");
     check_session(a.m_sessions[0U], b.m_sessions[0U]);
     check_session(a.m_sessions[1U], b.m_sessions[1U]);
+    __ESBMC_assert(a.m_gnss_reference_initialized == b.m_gnss_reference_initialized &&
+                       same_precision(a.m_precision, b.m_precision),
+                   "Height frame: reference initialization and precision");
     __ESBMC_assert(same(a.m_origin_altitude, b.m_origin_altitude), "Height frame: configured origin");
     __ESBMC_assert(same(a.m_barometer_lpf, b.m_barometer_lpf), "Height frame: barometer filter");
     __ESBMC_assert(a.m_reference == b.m_reference && a.m_barometer_samples == b.m_barometer_samples &&
@@ -127,6 +146,8 @@ inline void check_result(Result const & a, Result const & b)
     __ESBMC_assert(same_diagnostic(a.diagnostics[0], b.diagnostics[0]) &&
                        same_diagnostic(a.diagnostics[1], b.diagnostics[1]),
                    "Height frame: complete raw diagnostic events for both sources");
+    __ESBMC_assert(same_evidence(a.evidence[0], b.evidence[0]) && same_evidence(a.evidence[1], b.evidence[1]),
+                   "Height frame: both attempt evidence records, including reset attempts");
     check_matrix(a.position_delta_n, b.position_delta_n);
     check_matrix(a.velocity_delta_n, b.velocity_delta_n);
     __ESBMC_assert(a.status == b.status && a.fused == b.fused && a.rejected == b.rejected &&

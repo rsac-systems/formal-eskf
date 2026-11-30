@@ -15,7 +15,9 @@ using height_proof::Session;
 using Sessions = std::FormalEskfHeightSessions<Session, 2U>;
 
 void verify_height_session_storage(Session first, Session second, height_proof::Manager::DiagnosticUpdate first_event,
-                                   height_proof::Manager::DiagnosticUpdate second_event)
+                                   height_proof::Manager::DiagnosticUpdate second_event,
+                                   height_proof::Manager::Evidence first_evidence,
+                                   height_proof::Manager::Evidence second_evidence)
 {
     auto const old_first = first;
     auto const old_second = second;
@@ -25,7 +27,8 @@ void verify_height_session_storage(Session first, Session second, height_proof::
     Sessions copy(values);
     Sessions assigned;
     assigned = values;
-    assigned = assigned;
+    auto const & assigned_self = assigned;
+    assigned = assigned_self;
     __ESBMC_assert(
         same_session(copy[0U], first) && same_session(copy[1U], second) && same_session(assigned[0U], first) &&
             same_session(assigned[1U], second),
@@ -114,7 +117,8 @@ void verify_height_session_storage(Session first, Session second, height_proof::
     Events copied_events(events);
     Events assigned_events;
     assigned_events = copied_events;
-    assigned_events = assigned_events;
+    auto const & assigned_events_self = assigned_events;
+    assigned_events = assigned_events_self;
     __ESBMC_assert(height_proof::same_diagnostic(assigned_events[0], first_event) &&
                        height_proof::same_diagnostic(assigned_events[1], second_event),
                    "height diagnostic storage: complete event copies and self assignment");
@@ -136,6 +140,36 @@ void verify_height_session_storage(Session first, Session second, height_proof::
                        height_proof::same_diagnostic(events[0], first_event) &&
                        height_proof::same_diagnostic(events[1], second_event),
                    "height diagnostic storage: selected record mutation preserves the other source and originals");
+    using Evidence = height_proof::Manager::Evidence;
+    std::FormalEskfHeightSessions<Evidence, 2> evidence{};
+    __ESBMC_assert(height_proof::same_evidence(evidence[0], Evidence{}) &&
+                       height_proof::same_evidence(evidence[1], Evidence{}),
+                   "height evidence storage: complete default initialization for both sources");
+    evidence[0] = first_evidence;
+    evidence[1] = second_evidence;
+    auto copied_evidence = evidence;
+    auto assigned_evidence = copied_evidence;
+    auto const & assigned_evidence_self = assigned_evidence;
+    assigned_evidence = assigned_evidence_self;
+    __ESBMC_assert(height_proof::same_evidence(assigned_evidence[0], first_evidence) &&
+                       height_proof::same_evidence(assigned_evidence[1], second_evidence),
+                   "height evidence storage: copied attempted status, diagnostics and reset provenance");
+    assigned_evidence[index].reset_attempted = !assigned_evidence[index].reset_attempted;
+    auto expected_evidence0 = first_evidence;
+    auto expected_evidence1 = second_evidence;
+    if constexpr (index == 0)
+    {
+        expected_evidence0.reset_attempted = !expected_evidence0.reset_attempted;
+    }
+    else
+    {
+        expected_evidence1.reset_attempted = !expected_evidence1.reset_attempted;
+    }
+    __ESBMC_assert(height_proof::same_evidence(assigned_evidence[0], expected_evidence0) &&
+                       height_proof::same_evidence(assigned_evidence[1], expected_evidence1) &&
+                       height_proof::same_evidence(evidence[0], first_evidence) &&
+                       height_proof::same_evidence(evidence[1], second_evidence),
+                   "height evidence storage: changing one source preserves the other source and original");
 }
 
 int main() { return 0; }

@@ -7,6 +7,7 @@
  */
 #include "contracts.hpp"
 #include "height_support.hpp"
+#include <cstdint>
 using contract_proof::Scalar;
 
 void verify_height_min(Scalar first, Scalar second)
@@ -39,6 +40,14 @@ void verify_height_any_of(bool first, bool second, unsigned length)
     __ESBMC_assert(
         result == expected && calls == (length > 0U && first ? 1U : length),
         "height library contract: any_of checks the bounded session range and stops on the first true result");
+}
+
+void verify_height_timing_library(std::uint64_t first, std::uint64_t second)
+{
+    auto const & minimum = std::formal_eskf_proof_min(first, second);
+    auto const & maximum = std::formal_eskf_proof_max(first, second);
+    __ESBMC_assert(&minimum == (second < first ? &second : &first) && &maximum == (first < second ? &second : &first),
+                   "height timing library: exact uint64 selection and first reference on equality");
 }
 
 int main() { return 0; }

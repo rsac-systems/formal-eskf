@@ -102,6 +102,11 @@ void verify_height_reset(Manager owner, State state, Covariance P, std::uint64_t
     ResetCall::variance = variance;
     ResetCall::count = 0U;
     expected_result.status = numerical.status;
+    expected_result.evidence[FORMAL_ESKF_PROOF_HEIGHT_SOURCE].reset_attempted = true;
+    if (numerical.status != Status::success)
+    {
+        expected_result.evidence[FORMAL_ESKF_PROOF_HEIGHT_SOURCE].reset_status = numerical.status;
+    }
     if (numerical.status == Status::success)
     {
         expected.m_sessions[0U].bias.value += numerical.delta;
@@ -112,6 +117,7 @@ void verify_height_reset(Manager owner, State state, Covariance P, std::uint64_t
         expected.m_last_height_progress = now;
         auto & selected = expected.m_sessions[FORMAL_ESKF_PROOF_HEIGHT_SOURCE];
         selected.progress_time = now;
+        selected.reset_time = now;
         selected.fusion_reset = true;
         expected_result.diagnostics[FORMAL_ESKF_PROOF_HEIGHT_SOURCE].time_us = selected.sample_time;
         expected_result.diagnostics[FORMAL_ESKF_PROOF_HEIGHT_SOURCE].reset = true;
@@ -165,8 +171,11 @@ void verify_height_recovery(Manager owner, State state, Covariance P, std::uint6
         acceleration_reset || (progress != 0U && now > progress && now - progress > setting::fusion_timeout_us);
     bool const reset = owner.m_reference == source && needs_reset;
     Scalar const altitude_after = owner.m_origin_altitude - position.state.p_n(2);
-    bool const altitude_ok = std::isfinite(altitude_after);
-    bool const vertical = reset && position.status == Status::success && altitude_ok && barometer && !velocity_aiding;
+    bool const height_inputs = std::isfinite(owner.m_origin_altitude) && std::isfinite(position.state.p_n(0)) &&
+                               std::isfinite(position.state.p_n(1)) && std::isfinite(position.state.p_n(2));
+    bool const altitude_ok = height_inputs && std::isfinite(altitude_after);
+    bool const vertical = reset && position.status == Status::success && altitude_ok && barometer && !velocity_aiding &&
+                          owner.m_parameters.zero_velocity_on_barometer_reset;
     ResetCall::result = &position;
     ResetCall::velocity = &velocity;
     ResetCall::count = ResetCall::velocity_calls = 0U;
@@ -178,6 +187,11 @@ void verify_height_recovery(Manager owner, State state, Covariance P, std::uint6
     if (reset)
     {
         expected_result.status = position.status;
+        expected_result.evidence[FORMAL_ESKF_PROOF_HEIGHT_SOURCE].reset_attempted = true;
+        if (position.status != Status::success)
+        {
+            expected_result.evidence[FORMAL_ESKF_PROOF_HEIGHT_SOURCE].reset_status = position.status;
+        }
         if (position.status == Status::success)
         {
             expected.m_sessions[0U].bias.value += position.delta;
@@ -187,11 +201,14 @@ void verify_height_recovery(Manager owner, State state, Covariance P, std::uint6
             expected_result.height_resets = result.height_resets + 1U;
             expected.m_last_height_progress = now;
             aid.progress_time = now;
+            aid.reset_time = now;
             aid.fusion_reset = true;
             expected_result.diagnostics[FORMAL_ESKF_PROOF_HEIGHT_SOURCE].time_us = aid.sample_time;
             expected_result.diagnostics[FORMAL_ESKF_PROOF_HEIGHT_SOURCE].reset = true;
             expected_result.position_delta_n = result.position_delta_n + (position.state.p_n - old_state.p_n);
-            expected_result.status = altitude_ok ? Status::success : Status::non_finite_result;
+            expected_result.status = !height_inputs ? Status::non_finite_input
+                                     : altitude_ok  ? Status::success
+                                                    : Status::non_finite_result;
             if (altitude_ok)
             {
                 aid.bias.value = (barometer ? expected.m_barometer_lpf : sample.altitude) - altitude_after;

@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -78,6 +78,7 @@ parse_arguments()
                 printf 'delayed-output selects typed output storage, owner/caller contracts and source steps; every frame/position profile, Lean induction and producer dependency is required.\n'
                 printf 'output-prediction selects the current non-integrated predictor, both scalar formats, all storage/frame positions and its startup/IMU producers. It does not require feedback/reset source-step extraction or claim integrated-mode coverage.\n'
                 printf 'module-flow selects source-composed PX4 startup/callback/timeline/reset/publication and replay temporal callers for the pinned default binary64 profile. Numeric producers, source frames, native bindings and external scheduler/STL contracts remain required.\n'
+                printf 'height-process selects the current flat process owners and their scoped producer dependencies; historical public-update/selection bindings remain fail-closed.\n'
                 printf 'height selects scalar producers and complete height-owner transactions/invariants in both formats; numerical producer dependencies and live module publication require separate evidence.\n'
                 printf 'navigation-recovery selects actual gate diagnostic contracts, vertical limiter and both public recovery callers with every state/P alias. Same-type correction frames are reused; root accuracy and caller health/permission remain separate.\n'
                 printf 'navigation-reset selects exact-type validation, symmetry-pair arithmetic and all four numerical reset callers with independent state/P aliases. Real PSD is proved separately in Lean; source permission and target backends remain separate.\n'
@@ -1851,6 +1852,9 @@ run_height_suite()
 {
     local BINARY64 SOURCE KIND
     local -a ARGUMENTS
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" --64
+        -D FORMAL_ESKF_PROOF_HEIGHT_LIBRARY=1
+        -D "FORMAL_ESKF_PROOF_HEIGHT_HEADER=\"${REPO_DIR}/output/esbmc/height-producers/HeightAiding.hpp\"")
     SOURCE_FILE="${PROOF_DIR}/innovation_reporting.cpp"
     PROFILE=height-double-reporting
     verify verify_innovation_reporting --cvc5
@@ -1859,12 +1863,22 @@ run_height_suite()
     verify verify_height_min_unsigned
     PROFILE=height-library-any-of
     verify verify_height_any_of
+    PROFILE=height-library-timing
+    verify verify_height_timing_library
     for BINARY64 in 0 1; do
         SOURCE_FILE="${PROOF_DIR}/height_library.cpp"
         PROFILE="height-library-binary$((32 + 32 * BINARY64))-min"
         verify verify_height_min -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
+        SOURCE_FILE="${PROOF_DIR}/imu_inhibition.cpp"
+        PROFILE="height-library-binary$((32 + 32 * BINARY64))-max"
+        verify verify_imu_max_model -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
         ARGUMENTS=(--proof-unwind 230 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" \
             -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1)
+        SOURCE_FILE="${PROOF_DIR}/height_preparation.cpp"
+        for KIND in prediction observation; do
+            PROFILE="height-binary$((32 + 32 * BINARY64))-${KIND}"
+            verify "verify_height_${KIND}" "${ARGUMENTS[@]}" --z3 --fp2bv --array-flattener --tuple-node-flattener
+        done
         SOURCE_FILE="${PROOF_DIR}/height_bias.cpp"
         for KIND in initialization prediction update; do
             PROFILE="height-bias-binary$((32 + 32 * BINARY64))-${KIND}"
@@ -1880,6 +1894,8 @@ run_height_suite()
             verify "verify_height_${KIND}" "${ARGUMENTS[@]}" --cvc5
         done
         SOURCE_FILE="${PROOF_DIR}/height_admission.cpp"
+        PROFILE="height-binary$((32 + 32 * BINARY64))-configuration"
+        verify verify_height_configuration "${ARGUMENTS[@]}" --cvc5 --multi-property
         PROFILE="height-binary$((32 + 32 * BINARY64))-initialization"
         verify verify_height_initialization "${ARGUMENTS[@]}" --cvc5 --multi-property
         for SOURCE in 0 1; do
@@ -1910,12 +1926,15 @@ run_height_owner_suite()
     local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
     local -a HEADER=(-I "${REPO_DIR}/integrations/px4/module"
         -D "FORMAL_ESKF_PROOF_HEIGHT_HEADER=\"${REPO_DIR}/output/esbmc/height/HeightAiding.hpp\"")
+    local -a MODEL_HEADER=(-D FORMAL_ESKF_PROOF_HEIGHT_LIBRARY=1
+        -D "FORMAL_ESKF_PROOF_HEIGHT_HEADER=\"${REPO_DIR}/output/esbmc/height-producers/HeightAiding.hpp\"")
     local -a ARGUMENTS
     for BINARY64 in 0 1; do
         ARGUMENTS=(--proof-unwind 230 --proof-timeout 300s --proof-memory 4g --64 --z3 --array-flattener
             -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_STATE_SIZE=15
             -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1)
         for KIND in selection transaction; do
+            [[ "${SUITE}" != height-process ]] || continue
             SOURCE_FILE="${PROOF_DIR}/height_${KIND}.cpp"
             PROFILE="height-owner-invariants-binary$((32 + 32 * BINARY64))-${KIND}"
             verify "verify_height_${KIND}" "${ARGUMENTS[@]}" "${HEADER[@]}" --tuple-node-flattener --multi-property
@@ -1923,7 +1942,7 @@ run_height_owner_suite()
         for SOURCE in 0 1; do
             SOURCE_FILE="${PROOF_DIR}/height_process.cpp"
             PROFILE="height-owner-invariants-binary$((32 + 32 * BINARY64))-source${SOURCE}-process"
-            verify verify_height_process "${ARGUMENTS[@]}" "${HEADER[@]}" --tuple-node-flattener --multi-property \
+            verify verify_height_process "${ARGUMENTS[@]}" "${MODEL_HEADER[@]}" --tuple-node-flattener --multi-property \
                 -D "FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}"
             SOURCE_FILE="${PROOF_DIR}/height_reset.cpp"
             for KIND in reset recovery; do
@@ -1932,15 +1951,75 @@ run_height_owner_suite()
                 if [[ "${KIND}" == recovery ]]; then
                     SOLVER_ARGUMENTS=(--tuple-node-flattener --multi-property)
                 fi
-                verify "verify_height_${KIND}" "${ARGUMENTS[@]}" "${SOLVER_ARGUMENTS[@]}" \
+                verify "verify_height_${KIND}" "${ARGUMENTS[@]}" "${MODEL_HEADER[@]}" "${SOLVER_ARGUMENTS[@]}" \
                     -D "FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}"
             done
         done
     done
 }
 
+# The frame-height path uses the generic one-row correction model, even with
+# code generation enabled. Keep its same-type publisher and reset dependencies
+# in the height selector; specialized vertical-position profiles do not bind it.
+run_height_correction_suite()
+{
+    local BINARY64 APPROX BASE_PROFILE
+    local -a ARGUMENTS
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" --64)
+    for BINARY64 in 0 1; do
+        BASE_PROFILE="height-correction-binary$((32 + 32 * BINARY64))"
+        ARGUMENTS=(--proof-unwind 230 --proof-timeout 300s
+            -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_STATE_SIZE=15
+            -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1 -D FORMAL_ESKF_PROOF_CORRECTION_MODEL=0
+            --z3 --array-flattener --tuple-node-flattener --multi-property)
+        SOURCE_FILE="${PROOF_DIR}/step_correction.cpp"
+        PROFILE="${BASE_PROFILE}-caller-alias3"
+        verify verify_correction_step "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_STEP_ALIAS=3 \
+            -D FORMAL_ESKF_PROOF_STEP_CONTRACT=1
+        SOURCE_FILE="${PROOF_DIR}/step_correction_frames.cpp"
+        PROFILE="${BASE_PROFILE}-injection-frame"
+        verify verify_correction_injection_frame "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_STEP_FRAME=1
+        for APPROX in 0 1; do
+            PROFILE="${BASE_PROFILE}-reset${APPROX}-frame"
+            verify verify_correction_reset_frame "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_STEP_FRAME=2 \
+                -D "ESKF_RESET_APPROX=${APPROX}"
+        done
+        SOURCE_FILE="${PROOF_DIR}/correction_generated.cpp"
+        PROFILE="${BASE_PROFILE}-reset-kernel-frame"
+        # The reset kernel is independent of the measurement model. This file
+        # also instantiates generated observation checks, requiring model 1..5.
+        verify verify_generated_reset_frame "${ARGUMENTS[@]/FORMAL_ESKF_PROOF_CORRECTION_MODEL=0/FORMAL_ESKF_PROOF_CORRECTION_MODEL=2}"
+    done
+}
+
+run_frame_height_suite()
+{
+    local BINARY64
+    local -a ARGUMENTS DIAGNOSTIC_SOLVER
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" --64)
+    SOURCE_FILE="${PROOF_DIR}/navigation_recovery.cpp"
+    for BINARY64 in 0 1; do
+        ARGUMENTS=(--proof-unwind 230 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
+            -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1 -D ESKF_MAG_TILT=0
+            -D FORMAL_ESKF_PROOF_FRAME_HEIGHT=1)
+        PROFILE="navigation-recovery-binary$((32 + 32 * BINARY64))-frame-height-diagnostics"
+        DIAGNOSTIC_SOLVER=(--cvc5 --multi-property)
+        if ((BINARY64)); then
+            DIAGNOSTIC_SOLVER=(--z3 --array-flattener --tuple-node-flattener --multi-property)
+        fi
+        verify verify_navigation_diagnostics "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY=1 \
+            "${DIAGNOSTIC_SOLVER[@]}"
+        PROFILE="navigation-recovery-binary$((32 + 32 * BINARY64))-frame-height-limit"
+        verify verify_navigation_limit "${ARGUMENTS[@]}" --cvc5
+        PROFILE="navigation-recovery-binary$((32 + 32 * BINARY64))-frame-height-caller-alias3"
+        verify verify_navigation_recovery "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY=2 \
+            -D FORMAL_ESKF_PROOF_STEP_ALIAS=3 --z3 --array-flattener --tuple-node-flattener --multi-property
+    done
+}
+
 run_navigation_recovery_suite()
 {
+    run_frame_height_suite
     local BINARY64 SIZE ALIAS KIND
     local -a ARGUMENTS
     SOURCE_FILE="${PROOF_DIR}/navigation_recovery.cpp"
@@ -1950,6 +2029,7 @@ run_navigation_recovery_suite()
             verify "verify_navigation_${KIND}" --proof-unwind 230 --cvc5 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" \
                 -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1 -D ESKF_MAG_TILT=0
         done
+        [[ "${SUITE}" != height-process ]] || continue
         for SIZE in 1 3; do
             ARGUMENTS=(--proof-unwind 230 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" \
                 -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D "FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE}" -D ESKF_MAG_TILT=0)
@@ -1973,6 +2053,7 @@ run_navigation_reset_suite()
     for BINARY64 in 0 1; do
         PROFILE="navigation-reset-binary$((32 + 32 * BINARY64))-symmetry-pair"
         verify verify_navigation_symmetry_pair --proof-unwind 230 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
+        [[ "${SUITE}" != height-process ]] || continue
         for MODEL in 0 1 3; do
             PROFILE="navigation-reset-binary$((32 + 32 * BINARY64))-validation${MODEL}"
             verify verify_navigation_validation --proof-unwind 230 --proof-timeout 420s -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" \
@@ -2156,13 +2237,14 @@ run_imu_policies_suite()
     for BINARY64 in 0 1; do
         ARGUMENTS=(--proof-unwind 226 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_STATE_SIZE=15)
         for KIND in imu_noise bias_noise; do
+            [[ "${SUITE}" != height-process ]] || continue
             for ALIAS in 0 1; do
                 PROFILE="imu-policies-binary$((32 + 32 * BINARY64))-${KIND}-alias${ALIAS}"
                 verify "verify_${KIND}" "${ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_STEP_ALIAS=${ALIAS}"
             done
         done
         PROFILE="imu-policies-binary$((32 + 32 * BINARY64))-bias_limits"
-        verify verify_bias_limits "${ARGUMENTS[@]}"
+        verify verify_bias_limits "${ARGUMENTS[@]}" --cvc5 --multi-property
     done
 }
 
@@ -2536,10 +2618,12 @@ main()
             check_initialization_support
             python3 "${PROOF_DIR}/output_steps.py" "${REPO_DIR}/output/esbmc/output-steps"
         fi
-        if [[ "${SUITE}" == height ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == height || "${SUITE}" == height-process ]]; then
             check_reference_support
             check_frame_support
             check_initialization_support
+            check_lambda_support
+            python3 "${PROOF_DIR}/height_source.py" "${REPO_DIR}/output/esbmc/height-producers" --library-only
         fi
         if [[ "${SUITE}" == module-flow ]]; then
             check_reference_support
@@ -2653,7 +2737,7 @@ main()
     if [[ "${SUITE}" == all || "${SUITE}" == fusion ]]; then
         run_fusion_suite
     fi
-    if [[ "${SUITE}" == all || "${SUITE}" == imu-policies ]]; then
+    if [[ "${SUITE}" == all || "${SUITE}" == imu-policies || "${SUITE}" == height-process ]]; then
         run_imu_policies_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == vertical-health ]]; then
@@ -2677,10 +2761,10 @@ main()
     if [[ "${SUITE}" == all || "${SUITE}" == gnss-lifecycle ]]; then
         run_gnss_lifecycle_suite
     fi
-    if [[ "${SUITE}" == all || "${SUITE}" == navigation-reset ]]; then
+    if [[ "${SUITE}" == all || "${SUITE}" == navigation-reset || "${SUITE}" == height-process ]]; then
         run_navigation_reset_suite
     fi
-    if [[ "${SUITE}" == all || "${SUITE}" == navigation-recovery ]]; then
+    if [[ "${SUITE}" == all || "${SUITE}" == navigation-recovery || "${SUITE}" == height-process ]]; then
         run_navigation_recovery_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == magnetic-runtime ]]; then
@@ -2689,9 +2773,10 @@ main()
     if [[ "${SUITE}" == all || "${SUITE}" == accelerometer ]]; then
         run_accelerometer_suite
     fi
-    if [[ "${SUITE}" == all || "${SUITE}" == height ]]; then
+    if [[ "${SUITE}" == all || "${SUITE}" == height || "${SUITE}" == height-process ]]; then
         run_height_suite
         run_height_owner_suite
+        run_height_correction_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == delayed-input || "${SUITE}" == output-prediction ]]; then
         run_delayed_input_suite

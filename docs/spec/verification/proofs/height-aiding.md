@@ -45,50 +45,67 @@ not payloads. Exact round trips, common-shift invariance and convexity belong to
 Lean's real-number model, not these rounded source identities. Receiver datum
 compatibility, once-per-fix admission and geographic validity are caller obligations.
 
-The `height` suite separates scalar/admission producers from the actual
-`HeightAiding` source-processing, reset/recovery and public-update callers.
-Owner profiles bind the explicit deployment settings and flat geometry. They
-cover both sources, binary32/binary64, the complete 15-state
-covariance, arbitrary numerical producer outcomes and shared read-only sample
-arguments. They check barometer-before-GNSS order, prior-offset observation
-construction, reference-only recovery authority, complete reset accounting,
-validation precedence and joint owner/state/covariance rollback on failure.
-Frames include copied settings, both raw event records and working reset vectors.
-Completed process-owner revalidation remains missing for both sources and scalar
-formats. The binary32 attempts timed out; the binary64 profiles are unresolved.
-Passing the surrounding transaction, reset or scalar profiles does not discharge
-these producer contracts, and no complete height-owner proof is claimed.
-Geographic observations/resets retain native coverage only; they are outside these
-source profiles. Migration requires completed same-baseline reruns, not inherited
-results or merely refreshed source hashes.
+## Flat source-processing boundary
 
-Construction and initialization establish the chronological/control domain.
-Actual admission, filter, stop, reset, recovery and update contracts preserve
-its clocks, bounded warmup/filter, active-reference relationship and finite
-nonnegative bias interval. Conditional preservation assertions retain the older
-producer domains. Non-finite scratch bias values remain admitted; the public
-update must reject them before commit. These properties do not establish a
-numerical covariance invariant or physical sensor validity.
+The `height-process` selection allocates the current `HeightAiding::process`
+owner and its producer dependencies. It covers barometer and GNSS in binary32
+and binary64, with the fixed deployment settings, same-format height arithmetic,
+flat geometry and complete INS state/covariance. Both values of the optional
+barometer velocity-reset setting remain admitted. Configuration checks bind the
+warmup count to the direct prediction period and maximum fusion delay; other
+rate/integration profiles require their own qualification.
 
-Acceptance requires all owner profiles and the matching actual bias,
-reporting, library, admission/filter, navigation reset, vertical recovery,
-bias-limit and generated correction/step dependencies. Summaries admit arbitrary
-failure candidates and check exact prior receiver state and forwarded arguments.
-Core state/quaternion/covariance premises remain caller obligations; a successful
-owner result does not establish them independently.
+| Boundary | Required properties |
+|---|---|
+| Preparation | Actual origin-minus-Down prediction, complete Down Jacobian, prior-offset residual, precision-allowance failure precedence and unchanged outputs on failure. |
+| Process owner | Exact admission/preparation/learning/reset/fusion/limiting/recovery order and arguments; source authority; complete state/P, owner and result frames. A later failure retains earlier writes instead of assuming whole-process atomicity. |
+| Reset and recovery | Actual numerical-reset forwarding, optional velocity reset, reset/progress epochs, bias shifts and delta accounting, including failures after a successful position reset. |
+| Admission/filter/bias | Source and calibration identity, receipt recency, timeout boundaries, finite bounded LPF, bounded warmup, bias variance domain and active-reference relationship. Non-finite scratch values remain admitted. |
+| Library and reporting | Typed two-source storage, initialization/copy/self-assignment/iteration, complete raw diagnostics and attempt evidence, scoped minimum/maximum/any-of semantics and the separate reporting conversion. |
+
+The process harness uses explicit producer summaries at actual function
+boundaries. Numerical outcomes and failure candidates remain arbitrary; only
+independently established producer postconditions may constrain them. Successful
+prediction/preparation guarantees finite output, not accuracy or unconditional
+success. Settings, precision, source epochs and all borrowed arguments retain
+their declared frames. The six bias permissions are observed individually to
+avoid an extra verifier-side `std::array` copy; production retains its actual type.
+State/P expectations select the actual final producer directly. Covariance
+comparisons group all fifteen coefficients of each row into one conjunction;
+every row remains checked, with signed zero retained and NaNs compared by class.
+This changes query grouping, not the input domain or the required write footprint.
+
+Acceptance requires all source/scalar owner profiles and matching preparation,
+admission/filter/bias, reset/recovery, frame-height fusion, bias-limit, reporting
+and storage dependencies. Frame-height fusion uses the arbitrary-Jacobian core
+path; it must not be described as a specialized vertical-position generated
+correction. Required core correction/reset and backend contracts remain explicit
+dependencies. An owner result alone does not establish numerical state/covariance
+invariants, physical validity, target library accuracy or runtime timing.
+
+`./tests/tools/test_esbmc.sh --height-process` supplies positive controls reachable
+under the declared producer summaries, intentional prior-bias/diagnostic/covariance/
+authority/startup defects and native harness witnesses.
+These qualify sensitivity of the oracle; they do not replace arbitrary-input
+proofs. Full results, identities and required dependencies are acceptance evidence,
+not an exit-zero label or the inventory printed by `--list`.
+
+## Source binding and remaining composition
 
 The pinned [`height_source.py`](../../../../formal/cpp/esbmc/height_source.py)
-adapter exposes a borrowed conditional sample through explicit reference returns
-as a retained workaround for the earlier verifier's conditional-lvalue limitation.
-Selection profiles check reference identity and complete read-only payloads,
-including shared inputs. No reporting producer is replaced: the portable owner
-returns raw events and the adapter owns `InnovationRatio`. Source pins,
-reverse-comparison checks and native controls guard this reviewed
-correspondence. Unknown source revisions fail generation. Neither this adapter
-nor the qualified two-session library model proves target STL layout or ABI.
+`--library-only` mode substitutes only the qualified standard-library model
+names in the current source. It verifies exact occurrences and reversal, retains
+all function bodies and records source/generator/output hashes. Private-field
+exposure and the finite-member alpha rename are harness instrumentation. Unknown
+source revisions fail generation. Scoped storage models preserve logical values;
+they do not qualify target STL layout or ABI.
 
-Base/transition preservation supplies owner induction through these contracts;
-the source/model correspondence is reviewed, not machine-checked refinement.
-Retain successful logs and named negative controls for the same baseline.
-The [module caller obligations](px4-replay.md) connects owner results to output notification
-and reporting. Deployed numerical accuracy and target timing remain separate.
+The historical `height` public-update/selection extraction retains its separate
+pin and conditional-reference boundary. It remains fail-closed until the outer
+caller is migrated. Source processing does not establish barometer-before-GNSS
+composition, whole-update rollback, geographic observations/resets, session output
+notification or adapter publication. Those remain separate
+[runtime composition obligations](../runtime-composition.md#p04-height-source-processing).
+Base/transition invariants are conditional on their producer contracts; reviewed
+source correspondence is not machine-checked Lean-to-C++ refinement. Retain
+successful logs and named negative controls for the same baseline.

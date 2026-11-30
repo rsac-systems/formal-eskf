@@ -6041,7 +6041,7 @@
     },
     {
       "id": "R-HEIGHT-FUSION",
-      "title": "Portable height/PX4 geographic and staged relative operation, source recovery and prepared reset transactions have native bindings; uniform numerical/target qualification, ground-effect implementation and changed source-proof rebinding remain open",
+      "title": "Height source processing, preparation and producer contracts; public update, geographic/session composition and numerical/target qualification remain separate obligations",
       "references": {
         "spec": [
           {
@@ -6087,6 +6087,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/height-aiding.md",
             "symbol": "# Two-Source Height Aiding Tests"
+          },
+          {
+            "file": "docs/spec/verification/proofs/height-aiding.md",
+            "symbol": "## Flat source-processing boundary"
           }
         ],
         "lean": [
@@ -6349,6 +6353,50 @@
           {
             "file": "formal/cpp/esbmc/innovation_reporting.cpp",
             "symbol": "void verify_innovation_reporting("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_preparation.cpp",
+            "symbol": "void verify_height_prediction("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_preparation.cpp",
+            "symbol": "void verify_height_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_admission.cpp",
+            "symbol": "void verify_height_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_library.cpp",
+            "symbol": "void verify_height_timing_library("
+          },
+          {
+            "file": "formal/cpp/esbmc/navigation_recovery.cpp",
+            "symbol": "void verify_navigation_diagnostics("
+          },
+          {
+            "file": "formal/cpp/esbmc/navigation_recovery.cpp",
+            "symbol": "void verify_navigation_limit("
+          },
+          {
+            "file": "formal/cpp/esbmc/navigation_recovery.cpp",
+            "symbol": "void verify_navigation_recovery("
+          },
+          {
+            "file": "formal/cpp/esbmc/step_correction.cpp",
+            "symbol": "void verify_correction_step("
+          },
+          {
+            "file": "formal/cpp/esbmc/step_correction_frames.cpp",
+            "symbol": "void verify_correction_injection_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/step_correction_frames.cpp",
+            "symbol": "void verify_correction_reset_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/correction_generated.cpp",
+            "symbol": "void verify_generated_reset_frame("
           }
         ]
       }

@@ -18,6 +18,7 @@ static_assert(FORMAL_ESKF_PROOF_HEIGHT_SOURCE == 0 || FORMAL_ESKF_PROOF_HEIGHT_S
 void retain_constants(Manager & candidate, Manager const & original)
 {
     candidate.m_parameters = original.m_parameters;
+    candidate.m_precision = original.m_precision;
     candidate.m_origin_altitude = original.m_origin_altitude;
     candidate.m_started = original.m_started;
     candidate.m_tick = original.m_tick;
@@ -37,30 +38,54 @@ struct Phase
     Result result;
 };
 
+// Snapshot six scalar values without invoking the verifier's std::array copy
+// constructor. Production permissions keep their actual type and full domain.
+struct PermissionSnapshot
+{
+    bool ax{}, ay{}, az{}, gx{}, gy{}, gz{};
+};
+
+PermissionSnapshot snapshot(Permissions const & value)
+{
+    return {value.accelerometer[0], value.accelerometer[1], value.accelerometer[2],
+            value.gyroscope[0],     value.gyroscope[1],     value.gyroscope[2]};
+}
+
+bool same_permissions(Permissions const & value, PermissionSnapshot const & saved)
+{
+    return value.accelerometer[0] == saved.ax && value.accelerometer[1] == saved.ay &&
+           value.accelerometer[2] == saved.az && value.gyroscope[0] == saved.gx && value.gyroscope[1] == saved.gy &&
+           value.gyroscope[2] == saved.gz;
+}
+
 struct Calls
 {
     inline static Management const * admitted = nullptr;
     inline static Management const * prepared = nullptr;
     inline static Phase const * reset = nullptr;
     inline static Phase const * recovered = nullptr;
-    inline static Manager before_recovery{height_proof::parameters()};
-    inline static Result recovery_result{};
-    inline static State const * recovery_state = nullptr;
-    inline static Covariance const * recovery_covariance = nullptr;
-    inline static Manager initial{height_proof::parameters()}, ready{height_proof::parameters()};
+    inline static Manager const * before_recovery = nullptr;
+    inline static Result const * recovery_result = nullptr;
+    inline static Manager const * initial = nullptr;
+    inline static Manager const * ready = nullptr;
     inline static Result initial_result{}, ready_result{};
     inline static Sample sample{};
-    inline static State prior{}, fused{}, limited{};
-    inline static Covariance covariance{}, fused_covariance{};
+    inline static State const * prior = nullptr;
+    inline static State const * fused = nullptr;
+    inline static State const * limited = nullptr;
+    inline static Covariance const * covariance = nullptr;
+    inline static Covariance const * fused_covariance = nullptr;
     inline static Measurement measurement{};
     inline static Bias bias{};
-    inline static Permissions permissions{};
+    inline static PermissionSnapshot permissions{};
     inline static Acceleration acceleration{};
     inline static std::uint64_t now{};
-    inline static Scalar variance{}, observation{}, observation_variance{};
-    inline static Status limit_status{};
-    inline static bool admit{}, prepare{}, velocity{}, ground{};
-    inline static unsigned admissions{}, preparations{}, biases{}, resets{}, fusions{}, limits{}, recoveries{};
+    inline static Scalar variance{}, observation{}, observation_variance{}, reset_altitude{}, reset_variance{};
+    inline static Status limit_status{}, prediction_status{}, observation_status{};
+    inline static Scalar predicted_altitude{};
+    inline static bool admit{}, prepare{}, velocity{}, ground{}, receipt_recent{};
+    inline static unsigned admissions{}, preparations{}, predictions{}, observations{}, biases{}, resets{}, fusions{},
+        limits{}, recoveries{};
 };
 } // namespace height_process_proof
 
@@ -69,16 +94,69 @@ struct Calls
 // failure paths. This file proves their actual process() caller, not the producer.
 namespace formal_eskf::runtime
 {
+// The actual flat prediction and observation-preparation producers are checked
+// separately. Keep their numeric outputs arbitrary here, including failures;
+// only successful finiteness and the flat Down row are producer guarantees.
+template <>
+inline Status HeightAiding<height_process_proof::Backend>::height_prediction(state_type const & state,
+                                                                             Geometry const * geometry,
+                                                                             prediction_type & output) const
+{
+    using namespace height_process_proof;
+    __ESBMC_assert(Calls::predictions++ == 0U && geometry == nullptr,
+                   "Height process: one flat height prediction follows admission");
+    check_state(state, *Calls::prior);
+    check_manager(*this, Calls::admitted->manager);
+    if (Calls::prediction_status == Status::success)
+    {
+        prediction_type candidate;
+        candidate.altitude = Calls::predicted_altitude;
+        candidate.H(0, 2) = Scalar{1};
+        output = candidate;
+    }
+    return Calls::prediction_status;
+}
+
+template <>
+inline Status prepare_height_observation<height_process_proof::Backend, height_process_proof::Scalar>(
+    HeightPrediction<height_process_proof::Backend, height_process_proof::Scalar> const & prediction,
+    height_process_proof::Scalar measured_altitude, height_process_proof::Scalar prior_offset,
+    FrameObservation<height_process_proof::Backend, 1> & output, double allowance)
+{
+    using namespace height_process_proof;
+    __ESBMC_assert(Calls::observations++ == 0U && same(prediction.altitude, Calls::predicted_altitude) &&
+                       same(measured_altitude, Calls::sample.altitude) &&
+                       same(prior_offset, Calls::ready->m_sessions[FORMAL_ESKF_PROOF_HEIGHT_SOURCE].bias.value) &&
+                       (__builtin_bit_cast(std::uint64_t, allowance) ==
+                            __builtin_bit_cast(std::uint64_t, Calls::ready->m_precision.position_m) ||
+                        (std::isnan(allowance) && std::isnan(Calls::ready->m_precision.position_m))),
+                   "Height process: observation preparation receives PRIOR bias and the declared height and allowance");
+    for (std::size_t column = 0; column < 15; ++column)
+    {
+        __ESBMC_assert(same(prediction.H(0, column), column == 2 ? Scalar{1} : Scalar{0}),
+                       "Height process: preparation receives the complete flat Down row");
+    }
+    if (Calls::observation_status == Status::success)
+    {
+        FrameObservation<Backend, 1> candidate;
+        candidate.innovation(0) = Calls::observation;
+        candidate.H = prediction.H;
+        output = candidate;
+    }
+    return Calls::observation_status;
+}
+
 template <>
 inline bool HeightAiding<height_process_proof::Backend>::admit(Source selected, std::uint64_t now,
-                                                               Sample const & sample, Result & result)
+                                                               Sample const & sample, bool receipt_recent,
+                                                               Result & result)
 {
     using namespace height_process_proof;
     __ESBMC_assert(Calls::admissions++ == 0U && selected == source && now == Calls::now &&
-                       same_sample(sample, Calls::sample),
+                       same_sample(sample, Calls::sample) && receipt_recent == Calls::receipt_recent,
                    "Height process: source admission receives the original source, epoch and complete sample");
 
-    check_manager(*this, Calls::initial);
+    check_manager(*this, *Calls::initial);
     check_result(result, Calls::initial_result);
     *this = Calls::admitted->manager;
     result = Calls::admitted->result;
@@ -91,7 +169,7 @@ inline bool HeightAiding<height_process_proof::Backend>::prepare_barometer(Sampl
 {
     using namespace height_process_proof;
     __ESBMC_assert(barometer && Calls::admit && Calls::preparations++ == 0U && same_sample(sample, Calls::sample) &&
-                       same(altitude, Calls::admitted->manager.m_origin_altitude - Calls::prior.p_n(2U)),
+                       same(altitude, Calls::predicted_altitude),
                    "Height process: barometer warmup uses the original state altitude after admission");
 
     check_manager(*this, Calls::admitted->manager);
@@ -116,12 +194,11 @@ HeightBias<height_process_proof::Scalar>::fuse(height_process_proof::Scalar meas
     __ESBMC_assert(same_parameters(supplied_parameters, expected_parameters),
                    "Height process: bias learning receives complete configured settings");
 
-    auto const & ready = Calls::ready;
+    auto const & ready = *Calls::ready;
     auto const & aid = ready.m_sessions[FORMAL_ESKF_PROOF_HEIGHT_SOURCE];
     __ESBMC_assert(Calls::biases++ == 0U && aid.active && ready.m_reference != source && same_bias(*this, aid.bias) &&
-                       same(measurement, Calls::sample.altitude -
-                                             (Calls::admitted->manager.m_origin_altitude - Calls::prior.p_n(2U))) &&
-                       same(noise, Calls::variance + Calls::covariance(2U, 2U)) && same(sensor, Calls::variance) &&
+                       same(measurement, Calls::sample.altitude - Calls::predicted_altitude) &&
+                       same(noise, Calls::variance + (*Calls::covariance)(2U, 2U)) && same(sensor, Calls::variance) &&
                        std::isfinite(sensor) && sensor > Scalar{0},
                    "Height process: only an active nonreference learns bias, with admitted positive sensor variance");
 
@@ -139,14 +216,14 @@ inline void HeightAiding<height_process_proof::Backend>::reset_height(Source sel
     using namespace height_process_proof;
     __ESBMC_assert(geometry == nullptr, "Height process: flat reset binding");
 
-    check_state(state, Calls::prior);
-    check_matrix(P, Calls::covariance);
+    check_state(state, *Calls::prior);
+    check_matrix(P, *Calls::covariance);
     __ESBMC_assert(
-        !barometer && Calls::resets++ == 0U && selected == source && now == Calls::now &&
-            same(altitude, Calls::sample.altitude) && same(variance, Calls::variance),
-        "Height process: GNSS startup resets the current candidate using raw altitude and selected variance");
+        Calls::resets++ == 0U && selected == source && now == Calls::now && same(altitude, Calls::reset_altitude) &&
+            same(variance, Calls::reset_variance),
+        "Height process: startup/numerical reset uses the selected altitude and variance on the current candidate");
 
-    check_manager(*this, Calls::ready);
+    check_manager(*this, *Calls::ready);
     check_result(result, Calls::ready_result);
     *this = Calls::reset->manager;
     state = Calls::reset->state;
@@ -164,7 +241,7 @@ inline void HeightAiding<height_process_proof::Backend>::recover(Source selected
     using namespace height_process_proof;
     __ESBMC_assert(geometry == nullptr, "Height process: flat recovery binding");
 
-    auto const & expected = Calls::before_recovery;
+    auto const & expected = *Calls::before_recovery;
     __ESBMC_assert(Calls::recoveries++ == 0U && selected == source && now == Calls::now &&
                        same_sample(sample, Calls::sample) && same(variance, Calls::variance) &&
                        velocity == Calls::velocity && acceleration.bad == Calls::acceleration.bad &&
@@ -172,10 +249,17 @@ inline void HeightAiding<height_process_proof::Backend>::recover(Source selected
                        acceleration.times.last_good_time_us == Calls::acceleration.times.last_good_time_us,
                    "Height process: recovery follows successful fusion status and receives complete accounting/health");
 
-    check_state(state, *Calls::recovery_state);
-    check_matrix(P, *Calls::recovery_covariance);
+    if (Calls::measurement.fusion.decision == FusionDecision::fused)
+    {
+        check_state(state, *Calls::limited);
+    }
+    else
+    {
+        check_state(state, *Calls::fused);
+    }
+    check_matrix(P, *Calls::fused_covariance);
     check_manager(*this, expected);
-    check_result(result, Calls::recovery_result);
+    check_result(result, *Calls::recovery_result);
     *this = Calls::recovered->manager;
     state = Calls::recovered->state;
     P = Calls::recovered->covariance;
@@ -187,28 +271,35 @@ namespace formal_eskf::runtime
 {
 template <>
 inline NavigationFusionResult<height_process_proof::Backend, 1U>
-fuse_height(height_process_proof::State const & state, height_process_proof::Covariance const & P,
-            height_process_proof::Scalar observation, height_process_proof::Scalar variance,
-            height_process_proof::Scalar minimum, height_process_proof::Scalar gate, bool bad,
-            height_process_proof::State & output, height_process_proof::Covariance & covariance,
-            configuration::Ins::BiasUpdate const & permissions, height_process_proof::Scalar deadzone)
+fuse_frame_height(height_process_proof::State const & state, height_process_proof::Covariance const & P,
+                  FrameObservation<height_process_proof::Backend, 1> const & observation,
+                  height_process_proof::Scalar variance, height_process_proof::Scalar minimum,
+                  height_process_proof::Scalar gate, bool bad, height_process_proof::State & output,
+                  height_process_proof::Covariance & covariance, configuration::Ins::BiasUpdate const & permissions,
+                  height_process_proof::Scalar deadzone)
 {
     using namespace height_process_proof;
-    check_state(state, Calls::prior);
-    check_matrix(P, Calls::covariance);
+    check_state(state, *Calls::prior);
+    check_matrix(P, *Calls::covariance);
     __ESBMC_assert(
-        Calls::fusions++ == 0U && &state == &output && &P == &covariance && same(observation, Calls::observation) &&
-            same(variance, Calls::observation_variance) &&
+        Calls::fusions++ == 0U && &state == &output && &P == &covariance &&
+            same(observation.innovation(0), Calls::observation) && same(variance, Calls::observation_variance) &&
             same(minimum, static_cast<Scalar>(px4::profile::minimum_quaternion_norm)) &&
             same(gate, static_cast<Scalar>(px4::profile::height::gate_sigma)) && bad == Calls::acceleration.bad &&
-            bias_proof::same_permissions(permissions, Calls::permissions) &&
+            same_permissions(permissions, Calls::permissions) &&
             same(deadzone, barometer && Calls::ground
                                ? static_cast<Scalar>(px4::profile::height::ground_effect_deadzone_m)
                                : Scalar{0}),
         "Height process: fusion freezes PRIOR bias, forwards complete permissions and limits deadzone to barometer");
 
-    output = Calls::fused;
-    covariance = Calls::fused_covariance;
+    for (std::size_t column = 0; column < 15; ++column)
+    {
+        __ESBMC_assert(same(observation.H(0, column), column == 2 ? Scalar{1} : Scalar{0}),
+                       "Height process: flat observation forwards the complete Down Jacobian");
+    }
+
+    output = *Calls::fused;
+    covariance = *Calls::fused_covariance;
     return Calls::measurement;
 }
 
@@ -217,12 +308,12 @@ inline Status limit_bias(height_process_proof::State & state, BiasLimits<height_
 {
     using namespace height_process_proof;
     auto const expected = px4::profile::bias_limits<Scalar>();
-    check_state(state, Calls::fused);
+    check_state(state, *Calls::fused);
     __ESBMC_assert(Calls::limits++ == 0U && same(limits.accelerometer, expected.accelerometer) &&
                        same(limits.gyroscope, expected.gyroscope),
                    "Height process: successful fusion invokes deployment bias limits before recording progress");
 
-    state = Calls::limited;
+    state = *Calls::limited;
     return Calls::limit_status;
 }
 } // namespace formal_eskf::runtime
@@ -233,7 +324,9 @@ void verify_height_process(Manager owner, State state, Covariance P, Sample samp
                            Permissions permissions, Acceleration acceleration, bool velocity, bool ground,
                            Management admitted, Management prepared, Phase reset, Phase recovered,
                            Measurement measurement, State fused, Covariance fused_P, State limited, Status limit_status,
-                           Bias bias, bool admit, bool prepare)
+                           Bias bias, bool admit, bool prepare, bool receipt_recent, bool numerical_reset_required,
+                           Status prediction_status, Scalar predicted_altitude, Status observation_status,
+                           Scalar residual)
 {
     height_proof::bind_parameters(owner);
     // The independently checked admission producer establishes this on true.
@@ -253,70 +346,121 @@ void verify_height_process(Manager owner, State state, Covariance P, Sample samp
     __ESBMC_assume(!control || (control_domain(admitted.manager) && control_domain(prepared.manager) &&
                                 control_domain(reset.manager) && control_domain(recovered.manager)));
     auto const before = owner;
-    Calls::initial = owner;
+    auto const prior_state = state;
+    auto const prior_covariance = P;
+    Calls::initial = &before;
     Calls::initial_result = result;
     Calls::admitted = &admitted;
     Calls::prepared = &prepared;
     Calls::reset = &reset;
     Calls::recovered = &recovered;
     Calls::sample = sample;
-    Calls::prior = state;
-    Calls::covariance = P;
-    Calls::permissions = permissions;
+    Calls::prior = &prior_state;
+    Calls::covariance = &prior_covariance;
+    Calls::permissions = snapshot(permissions);
     Calls::acceleration = acceleration;
     Calls::now = now;
     Calls::velocity = velocity;
     Calls::ground = ground;
+    Calls::receipt_recent = receipt_recent;
     Calls::admit = admit;
     Calls::prepare = prepare;
     Calls::measurement = measurement;
-    Calls::fused = fused;
-    Calls::fused_covariance = fused_P;
-    Calls::limited = limited;
+    Calls::fused = &fused;
+    Calls::fused_covariance = &fused_P;
+    Calls::limited = &limited;
     Calls::limit_status = limit_status;
     Calls::bias = bias;
-    Calls::admissions = Calls::preparations = Calls::biases = Calls::resets = Calls::fusions = Calls::limits =
-        Calls::recoveries = 0U;
+    Calls::prediction_status = prediction_status;
+    Calls::observation_status = observation_status;
+    Calls::predicted_altitude = predicted_altitude;
+    Calls::observation = residual;
+    // Independently checked numerical preparation establishes these on success.
+    __ESBMC_assume(prediction_status != Status::success || std::isfinite(predicted_altitude));
+    __ESBMC_assume(observation_status != Status::success || std::isfinite(residual));
+    Calls::admissions = Calls::preparations = Calls::predictions = Calls::observations = Calls::biases = Calls::resets =
+        Calls::fusions = Calls::limits = Calls::recoveries = 0U;
     Manager expected = admitted.manager;
     Result expected_result = admitted.result;
-    State const * expected_state = &Calls::prior;
-    Covariance const * expected_covariance = &Calls::covariance;
-    Scalar const altitude = admitted.manager.m_origin_altitude - state.p_n(2);
-    bool const height_finite = std::isfinite(altitude);
+    Scalar const altitude = predicted_altitude;
     bool const variance_finite = std::isfinite(P(2, 2));
-    bool const observation_ok = height_finite && variance_finite && P(2, 2) >= Scalar{0};
+    bool const observation_ok = prediction_status == Status::success && variance_finite && P(2, 2) >= Scalar{0};
     if (admit)
     {
-        expected_result.status = !height_finite || !variance_finite ? Status::non_finite_result
-                                 : P(2, 2) < Scalar{0}              ? Status::domain_error
-                                                                    : Status::success;
+        expected_result.status = prediction_status != Status::success ? prediction_status
+                                 : !variance_finite                   ? Status::non_finite_result
+                                 : P(2, 2) < Scalar{0}                ? Status::domain_error
+                                                                      : Status::success;
+        if (!observation_ok)
+        {
+            auto & evidence = expected_result.evidence[FORMAL_ESKF_PROOF_HEIGHT_SOURCE];
+            evidence.evaluated = true;
+            evidence.fusion.status = expected_result.status;
+        }
     }
 
     if (admit && observation_ok && barometer)
     {
         expected = prepared.manager;
         expected_result = prepared.result;
+        if (!prepare && expected_result.status != Status::success)
+        {
+            auto & evidence = expected_result.evidence[FORMAL_ESKF_PROOF_HEIGHT_SOURCE];
+            evidence.evaluated = true;
+            evidence.fusion.status = expected_result.status;
+        }
     }
 
     bool const ready = admit && observation_ok && (!barometer || prepare);
-    Calls::ready = expected;
+    auto const ready_owner = expected;
+    Calls::ready = &ready_owner;
     Calls::ready_result = expected_result;
     auto & aid = expected.m_sessions[FORMAL_ESKF_PROOF_HEIGHT_SOURCE];
-    bool const learn = ready && aid.active && expected.m_reference != source;
-    bool const start = ready && !aid.active;
-    bool const fuse = ready && aid.active;
+    bool const numerical_reset = ready && numerical_reset_required && (!barometer || receipt_recent);
+    bool const start = ready && !numerical_reset && !aid.active && (!barometer || receipt_recent);
+    bool const active = ready && !numerical_reset && aid.active;
+    Calls::variance =
+        !barometer && expected.m_sessions[0U].active && sample.variance > Scalar{100} ? Scalar{100} : sample.variance;
+    Calls::observation_variance = Calls::variance + aid.bias.variance;
+    Calls::reset_altitude =
+        numerical_reset ? (barometer ? expected.m_barometer_lpf : sample.altitude) - aid.bias.value : sample.altitude;
+    Calls::reset_variance = numerical_reset ? Calls::observation_variance : Calls::variance;
+    Status const preparation_status = observation_status;
+    bool const fuse = active && preparation_status == Status::success;
+    bool const learn = fuse && expected.m_reference != source;
     bool const success = fuse && measurement.fusion.status == Status::success;
     bool const limit = success && measurement.fusion.decision == formal_eskf::runtime::FusionDecision::fused;
     bool const recover = success && (!limit || limit_status == Status::success);
-    Calls::variance =
-        !barometer && expected.m_sessions[0U].active && sample.variance > Scalar{100} ? Scalar{100} : sample.variance;
-    Calls::observation = expected.m_origin_altitude - (sample.altitude - aid.bias.value);
-    Calls::observation_variance = Calls::variance + aid.bias.variance;
+    if (active)
+    {
+        expected_result.status = preparation_status;
+        if (!fuse)
+        {
+            auto & evidence = expected_result.evidence[FORMAL_ESKF_PROOF_HEIGHT_SOURCE];
+            evidence.evaluated = true;
+            evidence.fusion.status = preparation_status;
+        }
+    }
     if (learn)
     {
         Scalar const prior_interval = aid.bias.dt;
         aid.bias = bias;
         aid.bias.dt = prior_interval;
+    }
+
+    if (numerical_reset)
+    {
+        expected = reset.manager;
+        expected_result = reset.result;
+        if (reset.result.status == Status::success)
+        {
+            aid.active = true;
+            aid.stop_reason = Reason::none;
+            if (expected.m_reference == Source::none)
+            {
+                expected.m_reference = source;
+            }
+        }
     }
 
     if (start)
@@ -325,17 +469,17 @@ void verify_height_process(Manager owner, State state, Covariance P, Sample samp
         {
             expected = reset.manager;
             expected_result = reset.result;
-            expected_state = &reset.state;
-            expected_covariance = &reset.covariance;
             if (reset.result.status == Status::success)
             {
                 aid.bias = Bias{height_proof::parameters().bias};
+                expected.m_gnss_reference_initialized = true;
                 expected.m_reference = source;
             }
         }
         else
         {
-            aid.bias.value = expected.m_barometer_lpf - (admitted.manager.m_origin_altitude - state.p_n(2U));
+            expected_result.status = Status::success;
+            aid.bias.value = expected.m_barometer_lpf - altitude;
         }
 
         if (barometer || reset.result.status == Status::success)
@@ -350,20 +494,22 @@ void verify_height_process(Manager owner, State state, Covariance P, Sample samp
     {
         aid.fusion_reset = false;
         aid.fusion = measurement.fusion;
+        auto & evidence = expected_result.evidence[FORMAL_ESKF_PROOF_HEIGHT_SOURCE];
+        evidence.evaluated = true;
+        evidence.fusion = measurement.fusion;
+        evidence.fusion_innovation = measurement.fusion_innovation(0);
+        evidence.limited = measurement.innovation_limited;
         auto & diagnostic = expected_result.diagnostics[FORMAL_ESKF_PROOF_HEIGHT_SOURCE];
         diagnostic.time_us = sample.time_us;
-        diagnostic.innovation = -measurement.fusion.innovation(0);
+        diagnostic.innovation = measurement.fusion.innovation(0);
         diagnostic.test_ratio = measurement.fusion.test_ratio(0);
         diagnostic.valid = measurement.fusion.diagnostics_valid;
         diagnostic.measurement = true;
         aid.fusion_innovation = measurement.fusion_innovation(0U);
         aid.innovation_limited = measurement.innovation_limited;
         expected_result.status = aid.fusion.status;
-        expected_state = &fused;
-        expected_covariance = &fused_P;
         if (limit)
         {
-            expected_state = &limited;
             expected_result.status = limit_status;
             if (limit_status == Status::success)
             {
@@ -376,20 +522,20 @@ void verify_height_process(Manager owner, State state, Covariance P, Sample samp
             ++expected_result.rejected;
         }
 
-        Calls::before_recovery = expected;
-        Calls::recovery_result = expected_result;
-        Calls::recovery_state = expected_state;
-        Calls::recovery_covariance = expected_covariance;
+        Calls::before_recovery = &expected;
+        Calls::recovery_result = &expected_result;
     }
 
-    owner.process(source, now, sample, velocity, state, P, result, permissions, acceleration, ground, nullptr);
-    __ESBMC_assert(Calls::admissions == 1U &&
-                       Calls::preparations == static_cast<unsigned>(admit && observation_ok && barometer) &&
-                       Calls::biases == static_cast<unsigned>(learn) &&
-                       Calls::resets == static_cast<unsigned>(start && !barometer) &&
-                       Calls::fusions == static_cast<unsigned>(fuse) && Calls::limits == static_cast<unsigned>(limit) &&
-                       Calls::recoveries == static_cast<unsigned>(recover),
-                   "Height process: exact startup, nonreference bias, fusion, limiting and recovery eligibility");
+    owner.process(source, now, sample, velocity, state, P, result, permissions, acceleration, ground, nullptr,
+                  receipt_recent, numerical_reset_required);
+    __ESBMC_assert(
+        Calls::admissions == 1U && Calls::preparations == static_cast<unsigned>(admit && observation_ok && barometer) &&
+            Calls::predictions == static_cast<unsigned>(admit) &&
+            Calls::observations == static_cast<unsigned>(active) && Calls::biases == static_cast<unsigned>(learn) &&
+            Calls::resets == static_cast<unsigned>(numerical_reset || (start && !barometer)) &&
+            Calls::fusions == static_cast<unsigned>(fuse) && Calls::limits == static_cast<unsigned>(limit) &&
+            Calls::recoveries == static_cast<unsigned>(recover),
+        "Height process: exact startup, nonreference bias, fusion, limiting and recovery eligibility");
 
     if (recover)
     {
@@ -402,15 +548,35 @@ void verify_height_process(Manager owner, State state, Covariance P, Sample samp
     {
         check_manager(owner, expected);
         check_result(result, expected_result);
-        check_state(state, *expected_state);
-        check_matrix(P, *expected_covariance);
+        if (numerical_reset || (start && !barometer))
+        {
+            check_state(state, reset.state);
+            check_matrix(P, reset.covariance);
+        }
+        else if (fuse)
+        {
+            if (limit)
+            {
+                check_state(state, limited);
+            }
+            else
+            {
+                check_state(state, fused);
+            }
+            check_matrix(P, fused_P);
+        }
+        else
+        {
+            check_state(state, prior_state);
+            check_matrix(P, prior_covariance);
+        }
     }
 
     __ESBMC_assert(!control || control_domain(owner),
                    "Height process: control-domain induction through every source phase and failure");
     __ESBMC_assert(history_domain(owner, now) && same_owner_constants(owner, before),
                    "Height process: admitted producer domains preserve chronological and bias-ceiling induction");
-    __ESBMC_assert(same_sample(sample, Calls::sample) && bias_proof::same_permissions(permissions, Calls::permissions),
+    __ESBMC_assert(same_sample(sample, Calls::sample) && same_permissions(permissions, Calls::permissions),
                    "Height process: borrowed sample and bias permissions remain unchanged");
 }
 

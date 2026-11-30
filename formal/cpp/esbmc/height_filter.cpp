@@ -24,7 +24,7 @@ void verify_height_filter(height_proof::Manager manager, height_proof::Sample sa
 {
     height_proof::bind_parameters(manager);
     using namespace height_proof;
-    __ESBMC_assume(manager.m_barometer_samples <= setting::barometer_warmup_samples + 1U);
+    __ESBMC_assume(manager.m_barometer_samples <= warmup_samples + 1U);
     auto const epoch = manager.m_tick > manager.m_started ? manager.m_tick : manager.m_started;
     bool const domain = history_domain(manager, epoch);
     bool const control = control_domain(manager) && altitude_valid(sample.altitude);
@@ -37,11 +37,12 @@ void verify_height_filter(height_proof::Manager manager, height_proof::Sample sa
                                                                   (sample.altitude - manager.m_barometer_lpf);
     expected.m_barometer_lpf = filtered;
     unsigned const count = manager.m_barometer_samples + 1U;
-    expected.m_barometer_samples = count > 21U ? 21U : count;
+    expected.m_barometer_samples = count > warmup_samples + 1U ? warmup_samples + 1U : count;
     bool ready = false;
-    if (count <= 20U)
+    if (count <= warmup_samples)
     {
         expected.m_sessions[0U].bias.value = filtered - altitude;
+        expected_result.status = Status::success;
     }
     else if (manager.m_sessions[0U].fault)
     {
@@ -57,8 +58,8 @@ void verify_height_filter(height_proof::Manager manager, height_proof::Sample sa
     __ESBMC_assert(!control || control_domain(manager),
                    "Height filter: admitted altitude preserves bounded LPF and remaining owner invariants");
     __ESBMC_assert(actual == ready && same_manager(manager, expected) && same_result(result, expected_result),
-                   "R-HEIGHT-FUSION: actual LPF, twenty-sample warmup, saturation, fault rejection and full frame");
-    __ESBMC_assert(manager.m_barometer_samples >= 1U && manager.m_barometer_samples <= 21U,
+                   "R-HEIGHT-FUSION: actual LPF, configured warmup, saturation, fault rejection and full frame");
+    __ESBMC_assert(manager.m_barometer_samples >= 1U && manager.m_barometer_samples <= warmup_samples + 1U,
                    "R-HEIGHT-FUSION: the bounded warmup counter cannot wrap or grow with flight duration");
     __ESBMC_assert(same_sample(sample, old_sample), "R-HEIGHT-FUSION: filter preserves the borrowed sample");
 }
