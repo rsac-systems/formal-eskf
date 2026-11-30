@@ -8,6 +8,7 @@
 
 #include "covariance_oracle.hpp"
 
+#include <cstdint>
 #include <type_traits>
 
 #include <formal_eskf/eskf/covariance_prediction.hpp>
@@ -240,6 +241,7 @@ namespace step_proof
 struct LeafResults
 {
     Quaternion exponential, composition, constructor;
+    Vector3 rotation;
     Status exponential_status, composition_status, constructor_status;
 };
 
@@ -250,9 +252,16 @@ inline LeafResults const * leaves = nullptr;
 namespace formal_eskf::so3
 {
 // Leaf summaries need only output-local writes, not mathematical correctness.
-// The same-type actual vector constructor, Exp and composition producers are
-// retained dependencies (normalization.cpp and maps.cpp). No attitude helper,
-// nominal wrapper, validation or translation arithmetic is summarized here.
+// Normalization/Exp/composition and verify_nominal_rotation_frame establish the
+// required input frames with the same backend. Numeric returns remain arbitrary;
+// the actual nominal wrapper, attitude helper and validation still execute.
+template <>
+inline contract_proof::Vector3 rotate<contract_proof::Linalg>(contract_proof::Quaternion const &,
+                                                              contract_proof::Vector3 const &)
+{
+    return step_proof::leaves->rotation;
+}
+
 template <>
 inline Status UnitQuaternion<contract_proof::Linalg>::from_coefficients(vector4_type const &, value_type,
                                                                         UnitQuaternion & output)
@@ -470,13 +479,30 @@ void verify_nominal_prediction_frame(State state, Imu imu, Scalar dt, Parameters
 #endif
 }
 
+// Actual rotation, with no arithmetic/body substitution. Only input purity is
+// needed by the nominal frame proof; formula/numerical accuracy is separate.
+void verify_nominal_rotation_frame(Quaternion quaternion, Vector3 vector)
+{
+    constexpr bool configured = !FORMAL_ESKF_PROOF_STEP_FRAME && !FORMAL_ESKF_PROOF_STEP_CONTRACT && boundaries_clear;
+    __ESBMC_assert(configured, "Runner error: rotation frame requires its actual body");
+    if constexpr (!configured)
+    {
+        return;
+    }
+    auto const before_q = quaternion.coefficients();
+    auto const before_vector = vector;
+    (void)formal_eskf::so3::rotate(quaternion, vector);
+    __ESBMC_assert(same_matrix(quaternion.coefficients(), before_q) && same_matrix(vector, before_vector),
+                   "Nominal rotation producer preserves every quaternion and vector input coefficient");
+}
+
 // The output predictor calls nominal prediction in place. Its summary requires
 // failure atomicity in addition to the disjoint-input frame checked above.
 void verify_nominal_prediction_transaction(State state, Imu imu, Scalar dt, Parameters parameters,
                                            LeafResults leaf_results)
 {
     constexpr bool configured = FORMAL_ESKF_PROOF_STEP_FRAME && !FORMAL_ESKF_PROOF_STEP_CONTRACT && boundaries_clear;
-    __ESBMC_assert(configured, "Runner error: nominal transaction requires only quaternion leaf summaries");
+    __ESBMC_assert(configured, "Runner error: nominal transaction requires the documented pure leaf summaries");
     if constexpr (!configured)
     {
         return;
@@ -487,8 +513,30 @@ void verify_nominal_prediction_transaction(State state, Imu imu, Scalar dt, Para
     auto const old_parameters = parameters;
     leaves = &leaf_results;
     auto const status = formal_eskf::predict_nominal(state, imu, dt, parameters, state);
-    __ESBMC_assert(status == Status::success || same_state(state, old_state),
-                   "Output prediction dependency: same-type in-place nominal failure preserves the complete state");
+    // Separate representation frames avoid one large arithmetic equality query.
+    // Preserve the existing value/signed-zero/NaN-classification contract for
+    // every field; neither the input domain nor the callee outcomes are restricted.
+    using Bits = std::conditional_t<sizeof(Scalar) == 4, std::uint32_t, std::uint64_t>;
+#define NOMINAL_FRAME(A, B)                                                                                            \
+    __ESBMC_assert(status == Status::success || ((__builtin_bit_cast(Bits, A) == __builtin_bit_cast(Bits, B)) ||       \
+                                                 (std::isnan(A) && std::isnan(B))),                                    \
+                   "Output prediction dependency: nominal failure frame " #A)
+    auto const q = state.q_nb.coefficients();
+    auto const old_q = old_state.q_nb.coefficients();
+    for (std::size_t axis = 0; axis < 4; ++axis)
+    {
+        NOMINAL_FRAME(q(axis), old_q(axis));
+    }
+#if FORMAL_ESKF_PROOF_INS
+    for (std::size_t axis = 0; axis < 3; ++axis)
+    {
+        NOMINAL_FRAME(state.p_n(axis), old_state.p_n(axis));
+        NOMINAL_FRAME(state.v_n(axis), old_state.v_n(axis));
+        NOMINAL_FRAME(state.b_a(axis), old_state.b_a(axis));
+        NOMINAL_FRAME(state.b_g(axis), old_state.b_g(axis));
+    }
+#endif
+#undef NOMINAL_FRAME
     __ESBMC_assert(same_imu(imu, old_imu) && same_parameters(parameters, old_parameters),
                    "Output prediction dependency: same-type nominal prediction preserves IMU and parameters");
 #else

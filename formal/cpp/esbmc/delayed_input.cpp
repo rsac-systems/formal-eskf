@@ -42,6 +42,7 @@ inline bool same_input(Input const & a, Input const & b)
     return a.time_us == b.time_us && a.angular_period_us == b.angular_period_us &&
            a.acceleration_period_us == b.acceleration_period_us &&
            a.accelerometer_clipping == b.accelerometer_clipping && a.gyroscope_clipping == b.gyroscope_clipping &&
+           a.accelerometer_clipping_available == b.accelerometer_clipping_available &&
            same_source(a.source, b.source) && contract_proof::same_vector(a.delta_angle_b, b.delta_angle_b) &&
            contract_proof::same_vector(a.delta_velocity_b, b.delta_velocity_b);
 }
@@ -85,7 +86,9 @@ bool admitted_input(Input const & sample, std::uint64_t now)
 {
     if (sample.time_us == 0U || sample.time_us > now || now - sample.time_us > profile::output::maximum_age_us ||
         sample.angular_period_us < 3800U || sample.angular_period_us > 4200U || sample.acceleration_period_us < 3800U ||
-        sample.acceleration_period_us > 4200U || sample.accelerometer_clipping > 7U || sample.gyroscope_clipping != 0U)
+        sample.acceleration_period_us > 4200U || sample.accelerometer_clipping > 7U ||
+        sample.gyroscope_clipping != 0U ||
+        (!sample.accelerometer_clipping_available && sample.accelerometer_clipping != 0U))
     {
         return false;
     }
@@ -103,7 +106,8 @@ bool admitted_input(Input const & sample, std::uint64_t now)
 void verify_imu_input(Input sample, std::uint64_t now)
 {
     auto const before = sample;
-    __ESBMC_assert(Imu::valid_input(sample, now, profile::history::timing) == admitted_input(sample, now) &&
+    __ESBMC_assert(formal_eskf::runtime::valid_imu_input(sample, now, profile::history::timing) ==
+                           admitted_input(sample, now) &&
                        same_input(sample, before),
                    "IMU history: exact timestamp, period, clipping and finite-rate admission without input mutation");
 }

@@ -48,7 +48,11 @@ inline bool same_parameters(Parameters const & a, Parameters const & b)
            __builtin_bit_cast(std::uint64_t, a.attitude_tracking_gain) ==
                __builtin_bit_cast(std::uint64_t, b.attitude_tracking_gain) &&
            __builtin_bit_cast(std::uint64_t, a.integral_tracking_gain) ==
-               __builtin_bit_cast(std::uint64_t, b.integral_tracking_gain);
+               __builtin_bit_cast(std::uint64_t, b.integral_tracking_gain) &&
+           __builtin_bit_cast(std::uint64_t, a.aggregate_limits.raw_angle_rad) ==
+               __builtin_bit_cast(std::uint64_t, b.aggregate_limits.raw_angle_rad) &&
+           __builtin_bit_cast(std::uint64_t, a.aggregate_limits.corrected_angle_rad) ==
+               __builtin_bit_cast(std::uint64_t, b.aggregate_limits.corrected_angle_rad);
 }
 
 // The source profiles retain the deployed values, now explicitly copied by construction.
@@ -57,12 +61,15 @@ inline void bind_parameters(Output & owner)
     // Materialize the fixed-profile premise before symbolic execution. Other owner
     // fields and numerical producer outcomes remain arbitrary, including failures.
     owner.m_parameters = profile::output_parameters;
+    owner.m_retention = profile::output_parameters.timing;
 }
 
 inline void check_parameters(Output const & owner)
 {
     __ESBMC_assert(same_parameters(owner.m_parameters, profile::output_parameters),
                    "Output owner preserves its complete deployment parameters");
+    __ESBMC_assert(imu_proof::same_timing(owner.m_retention, profile::output_parameters.timing),
+                   "Output owner preserves its default deployment retention timing");
 }
 
 void zero_vector(Vector const & vector)

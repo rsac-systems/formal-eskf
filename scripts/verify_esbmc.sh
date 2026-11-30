@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -76,6 +76,7 @@ parse_arguments()
                 printf 'delayed-storage checks actual 64-slot IMU ring insertion, source preservation and complete backing frames in binary32/64. Every destination partition and equality profile is required; owner admission/completion/reset remain separate.\n'
                 printf 'delayed-observations selects typed storage, source control, complete owner/caller frames and context source steps; acceptance also requires Lean loop induction, reviewed source correspondence and the matching storage producers.\n'
                 printf 'delayed-output selects typed output storage, owner/caller contracts and source steps; every frame/position profile, Lean induction and producer dependency is required.\n'
+                printf 'output-prediction selects the current non-integrated predictor, both scalar formats, all storage/frame positions and its startup/IMU producers. It does not require feedback/reset source-step extraction or claim integrated-mode coverage.\n'
                 printf 'module-flow selects source-composed PX4 startup/callback/timeline/reset/publication and replay temporal callers for the pinned default binary64 profile. Numeric producers, source frames, native bindings and external scheduler/STL contracts remain required.\n'
                 printf 'height selects scalar producers and complete height-owner transactions/invariants in both formats; numerical producer dependencies and live module publication require separate evidence.\n'
                 printf 'navigation-recovery selects actual gate diagnostic contracts, vertical limiter and both public recovery callers with every state/P alias. Same-type correction frames are reused; root accuracy and caller health/permission remain separate.\n'
@@ -144,6 +145,17 @@ check_frame_support()
             fail 'IEEE frame tool preflight failed; see docs/guides/verification.md'
         fi
     done
+}
+
+check_lambda_support()
+{
+    local DETAILS
+    if ! DETAILS="$("${ESBMC_COMMAND}" "${REPO_DIR}/tests/esbmc/lambda_checks.cpp" \
+        --std c++20 --64 --assign-param-nondet --quiet --unwind 5 --timeout 15s --memlimit 1g \
+        --function verify_lambda_identity --z3 2>&1)"; then
+        printf '%s\n' "${DETAILS}" >&2
+        fail 'template-local lambda tool preflight failed; see docs/spec/verification/proofs/esbmc-models.md'
+    fi
 }
 
 check_initialization_support()
@@ -292,6 +304,10 @@ run_algebra_suite()
         BASE_PROFILE="algebra-binary$((32 + 32 * BINARY64))-all-ieee"
         PROFILE_ARGUMENTS=(-D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}")
         PROFILE="${BASE_PROFILE}"
+        if [[ "${SUITE}" == output-prediction ]]; then
+            verify verify_product "${PROFILE_ARGUMENTS[@]}" --multi-property
+            continue
+        fi
         for FUNCTION_NAME in verify_representation verify_product verify_hat_entries verify_principal_representative; do
             verify "${FUNCTION_NAME}" "${PROFILE_ARGUMENTS[@]}" --multi-property
         done
@@ -318,14 +334,17 @@ run_normalization_suite()
         PROFILE="${BASE_PROFILE}-actual-constructor"
         verify verify_constructor "${PROFILE_ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_NORMALIZATION_BOUNDARY=2 --multi-property
         for ALIAS in 0 1; do
+            [[ "${SUITE}" != output-prediction || "${ALIAS}" == 0 ]] || continue
             PROFILE="${BASE_PROFILE}-checked-vector-alias${ALIAS}"
             verify verify_checked_normalization "${PROFILE_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" \
                 -D FORMAL_ESKF_PROOF_NORMALIZATION_BOUNDARY=1 --multi-property
+            [[ "${SUITE}" != output-prediction ]] || continue
             PROFILE="${BASE_PROFILE}-quaternion-wrapper-alias${ALIAS}"
             verify verify_normalize_wrapper "${PROFILE_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" \
                 -D FORMAL_ESKF_PROOF_CONSTRUCTOR_CONTRACT=1 --multi-property
         done
         for ALIAS in 0 1 2 3 4; do
+            [[ "${SUITE}" != output-prediction || "${ALIAS}" == 0 ]] || continue
             PROFILE="${BASE_PROFILE}-composition-alias${ALIAS}"
             verify verify_composition_general "${PROFILE_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" \
                 -D FORMAL_ESKF_PROOF_CONSTRUCTOR_CONTRACT=1 --multi-property
@@ -342,9 +361,13 @@ run_maps_suite()
         PROFILE="maps-binary$((32 + 32 * BINARY64))-all-ieee"
         PROFILE_ARGUMENTS=(-D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}")
         verify verify_scalar_wrappers "${PROFILE_ARGUMENTS[@]}" --multi-property
-        verify verify_log_arithmetic "${PROFILE_ARGUMENTS[@]}" --multi-property
+        if [[ "${SUITE}" != output-prediction ]]; then
+            verify verify_log_arithmetic "${PROFILE_ARGUMENTS[@]}" --multi-property
+        fi
         verify verify_squared_norm_producer "${PROFILE_ARGUMENTS[@]}" --multi-property
-        verify verify_log_behavior "${PROFILE_ARGUMENTS[@]}" --cvc5 --multi-property
+        if [[ "${SUITE}" != output-prediction ]]; then
+            verify verify_log_behavior "${PROFILE_ARGUMENTS[@]}" --cvc5 --multi-property
+        fi
         verify verify_exp_behavior "${PROFILE_ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_CONSTRUCTOR_CONTRACT=1 \
             -D FORMAL_ESKF_PROOF_SQUARED_NORM_CONTRACT=1 --cvc5 --multi-property
     done
@@ -827,20 +850,27 @@ run_step_suite()
     SOURCE_FILE="${PROOF_DIR}/step.cpp"
     for BINARY64 in 0 1; do
         for INS in 0 1; do
+            [[ "${SUITE}" != output-prediction || "${INS}" == 1 ]] || continue
             CONFIGURATION=ahrs
             UNWIND=10
             if ((INS)); then CONFIGURATION=ins; UNWIND=226; fi
             BASE_PROFILE="step-binary$((32 + 32 * BINARY64))-${CONFIGURATION}"
             PROFILE_ARGUMENTS=(-D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_INS=${INS}")
+            if ((INS)); then
+                PROFILE="${BASE_PROFILE}-rotation-frame"
+                verify verify_nominal_rotation_frame --proof-unwind "${UNWIND}" "${PROFILE_ARGUMENTS[@]}" --multi-property
+            fi
             for APPROX in 0 1; do
+                [[ "${SUITE}" != output-prediction || "${APPROX}" == 0 ]] || continue
                 PROFILE="${BASE_PROFILE}-quat${APPROX}-nominal-frame"
                 verify verify_nominal_prediction_frame --proof-unwind "${UNWIND}" "${PROFILE_ARGUMENTS[@]}" \
                     -D "ESKF_QUAT_APPROX=${APPROX}" -D FORMAL_ESKF_PROOF_STEP_FRAME=1 --multi-property
                 if ((INS)); then
                     PROFILE="${BASE_PROFILE}-quat${APPROX}-nominal-transaction"
-                    verify verify_nominal_prediction_transaction --proof-unwind "${UNWIND}" "${PROFILE_ARGUMENTS[@]}" \
-                        -D "ESKF_QUAT_APPROX=${APPROX}" -D FORMAL_ESKF_PROOF_STEP_FRAME=1 --multi-property
+                    verify verify_nominal_prediction_transaction --proof-unwind "${UNWIND}" --proof-timeout 180s "${PROFILE_ARGUMENTS[@]}" \
+                        -D "ESKF_QUAT_APPROX=${APPROX}" -D FORMAL_ESKF_PROOF_STEP_FRAME=1 --multi-property --fp2bv --array-flattener --tuple-sym-flattener --z3
                 fi
+                [[ "${SUITE}" != output-prediction ]] || continue
                 # Partition alias arrangements, not coefficients or numeric
                 # domains. Dynamic aggregate references mis-model/expand badly
                 # in ESBMC 8.4; every legal arrangement is still mandatory.
@@ -1452,6 +1482,7 @@ run_delayed_history_suite()
             verify "verify_imu_${KIND}" --proof-unwind 70 --proof-timeout 120s --proof-memory 4g \
                 --64 --cvc5 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
         done
+        [[ "${SUITE}" != output-prediction ]] || continue
         SOURCE_FILE="${PROOF_DIR}/imu_push.cpp"
         PROFILE="delayed-history-binary$((32 + 32 * BINARY64))-push"
         verify verify_imu_push_contract --proof-unwind 70 --proof-timeout 120s --proof-memory 4g \
@@ -1466,6 +1497,7 @@ run_delayed_history_suite()
                 -D "FORMAL_ESKF_PROOF_SLOT=${SLOT}"
         done
     done
+    [[ "${SUITE}" != output-prediction ]] || return 0
     for BINARY64 in 0 1; do
         SOURCE_FILE="${PROOF_DIR}/imu_configuration.cpp"
         PROFILE="delayed-history-binary$((32 + 32 * BINARY64))-configuration"
@@ -1685,16 +1717,23 @@ run_delayed_output_suite()
     local -a OUTPUT_BASE_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}")
     for BINARY64 in 0 1; do
         ESBMC_ARGUMENTS=("${OUTPUT_BASE_ARGUMENTS[@]}")
-        for KIND in initialization session_reset validation seed advance; do
+        for KIND in initialization session_reset validation seed advance rate; do
             case "${KIND}" in
                 initialization|session_reset) FILE=owner ;;
                 validation) FILE=state ;;
+                rate) FILE=rate ;;
                 *) FILE="${KIND}" ;;
             esac
             SOURCE_FILE="${PROOF_DIR}/output/${FILE}.cpp"
             PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-${KIND}"
-            verify "verify_output_${KIND}" --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
-                -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
+            if [[ "${KIND}" == session_reset || "${KIND}" == rate ]]; then
+                local ENTRY="verify_output_${KIND}"
+                [[ "${KIND}" != rate ]] || ENTRY=verify_output_rate_operations
+                verify "${ENTRY}" --proof-unwind 70 --64 --z3 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
+            else
+                verify "verify_output_${KIND}" --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
+                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
+            fi
         done
         SOURCE_FILE="${PROOF_DIR}/output/storage.cpp"
         for ((SLOT = 0; SLOT < 64; ++SLOT)); do
@@ -1714,10 +1753,11 @@ run_delayed_output_suite()
         done
         SOURCE_FILE="${PROOF_DIR}/output/prediction.cpp"
         PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-prediction"
-        verify verify_output_prediction --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
+        verify verify_output_prediction --proof-unwind 70 --proof-timeout 300s --64 --z3 --fp2bv --array-flattener --tuple-sym-flattener \
             -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_FRAME_FIRST=0 -D FORMAL_ESKF_PROOF_FRAME_END=0
         for KIND in prediction feedback; do
             if [[ "${KIND}" == feedback ]]; then
+                [[ "${SUITE}" != output-prediction ]] || continue
                 ESBMC_ARGUMENTS+=(-I "${REPO_DIR}/output/esbmc/output-steps")
             fi
             SOURCE_FILE="${PROOF_DIR}/output/${KIND}_frame.cpp"
@@ -1727,6 +1767,7 @@ run_delayed_output_suite()
                     -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_SLOT=${SLOT}"
             done
         done
+        [[ "${SUITE}" != output-prediction ]] || continue
         for KIND in admission normalization numerics; do
             FILE=feedback_admission
             if [[ "${KIND}" == numerics ]]; then FILE=feedback_numerics; fi
@@ -2479,14 +2520,19 @@ main()
         fi
         select_esbmc
         check_esbmc_version
-        if [[ "${SUITE}" == all || "${SUITE}" == delayed-views || "${SUITE}" == delayed-seed || "${SUITE}" == delayed-storage || "${SUITE}" == delayed-history || "${SUITE}" == delayed-observations || "${SUITE}" == delayed-output ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == delayed-views || "${SUITE}" == delayed-seed || "${SUITE}" == delayed-storage || "${SUITE}" == delayed-history || "${SUITE}" == delayed-observations || "${SUITE}" == delayed-output || "${SUITE}" == output-prediction ]]; then
             check_reference_support
             check_frame_support
         fi
         if [[ "${SUITE}" == all || "${SUITE}" == delayed-observations ]]; then
             python3 "${PROOF_DIR}/ring_steps.py" "${REPO_DIR}/output/esbmc/ring-steps"
         fi
+        if [[ "${SUITE}" == output-prediction ]]; then
+            check_lambda_support
+            check_initialization_support
+        fi
         if [[ "${SUITE}" == all || "${SUITE}" == delayed-output ]]; then
+            check_lambda_support
             check_initialization_support
             python3 "${PROOF_DIR}/output_steps.py" "${REPO_DIR}/output/esbmc/output-steps"
         fi
@@ -2521,6 +2567,10 @@ main()
         run_algebra_suite
         run_normalization_suite
         run_maps_suite
+    elif [[ "${SUITE}" == output-prediction ]]; then
+        run_algebra_suite
+        run_normalization_suite
+        run_maps_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == quaternion || "${SUITE}" == rotation ]]; then
         run_rotation_suite
@@ -2552,7 +2602,7 @@ main()
     if [[ "${SUITE}" == all || "${SUITE}" == step-generated ]]; then
         run_step_generated_suite
     fi
-    if [[ "${SUITE}" == all || "${SUITE}" == step ]]; then
+    if [[ "${SUITE}" == all || "${SUITE}" == step || "${SUITE}" == output-prediction ]]; then
         run_step_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == solve ]]; then
@@ -2643,7 +2693,7 @@ main()
         run_height_suite
         run_height_owner_suite
     fi
-    if [[ "${SUITE}" == all || "${SUITE}" == delayed-input ]]; then
+    if [[ "${SUITE}" == all || "${SUITE}" == delayed-input || "${SUITE}" == output-prediction ]]; then
         run_delayed_input_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == delayed-views ]]; then
@@ -2655,13 +2705,13 @@ main()
     if [[ "${SUITE}" == all || "${SUITE}" == delayed-storage ]]; then
         run_delayed_storage_suite
     fi
-    if [[ "${SUITE}" == all || "${SUITE}" == delayed-history ]]; then
+    if [[ "${SUITE}" == all || "${SUITE}" == delayed-history || "${SUITE}" == output-prediction ]]; then
         run_delayed_history_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == delayed-observations ]]; then
         run_delayed_observations_suite
     fi
-    if [[ "${SUITE}" == all || "${SUITE}" == delayed-output ]]; then
+    if [[ "${SUITE}" == all || "${SUITE}" == delayed-output || "${SUITE}" == output-prediction ]]; then
         run_delayed_output_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == module-flow ]]; then

@@ -58,10 +58,11 @@ inline bool same_source(formal_eskf::runtime::ImuSource const & a, formal_eskf::
 
 inline bool same_input(Input const & a, Input const & b)
 {
-    bool result = a.time_us == b.time_us && a.angular_period_us == b.angular_period_us &&
-                  a.acceleration_period_us == b.acceleration_period_us &&
-                  a.accelerometer_clipping == b.accelerometer_clipping &&
-                  a.gyroscope_clipping == b.gyroscope_clipping && same_source(a.source, b.source);
+    bool result =
+        a.time_us == b.time_us && a.angular_period_us == b.angular_period_us &&
+        a.acceleration_period_us == b.acceleration_period_us && a.accelerometer_clipping == b.accelerometer_clipping &&
+        a.gyroscope_clipping == b.gyroscope_clipping &&
+        a.accelerometer_clipping_available == b.accelerometer_clipping_available && same_source(a.source, b.source);
     for (std::size_t axis = 0; axis < 3; ++axis)
     {
         result = same(a.delta_angle_b(axis), b.delta_angle_b(axis)) &

@@ -59,11 +59,16 @@ template <> void formal_eskf::runtime::RingBuffer<output_proof::Sample, 64>::res
                    "Output configure resets the actual allocated ring exactly once");
     integers[field::length] = requested_length;
     check();
-    __ESBMC_init_object(owner);
+    // The actual typed-reset profile proves zero/identity payloads in every
+    // physical slot. Use that exact postcondition and its ring-only footprint;
+    // no surrounding owner needs havoc or reconstruction.
+    m_samples.fill(Sample{});
+    m_count = 0;
+    m_oldest = 0;
+    m_write = 0;
     integers[field::count] = 0;
     integers[field::oldest] = 0;
     integers[field::write] = 0;
-    restore_outer();
     capture_storage();
     ++resets;
 }

@@ -79,6 +79,7 @@ std::uint64_t integers[13];
 bool tracking;
 Output::Fault fault;
 Parameters parameter_snapshot;
+formal_eskf::runtime::ImuTiming retention_snapshot;
 Scalar rebase_values[25];
 std::uint64_t rebase_integers[3];
 bool rebase_prepared;
@@ -139,6 +140,7 @@ void check_rebase()
 void capture()
 {
     parameter_snapshot = owner->m_parameters;
+    retention_snapshot = owner->m_retention;
     capture_rebase();
     integers[field::time] = owner->m_current.time_us;
     integers[field::start_time] = owner->m_current.start_time_us;
@@ -227,6 +229,7 @@ void capture()
 void check()
 {
     __ESBMC_assert(same_parameters(owner->m_parameters, parameter_snapshot), "Output complete parameter frame");
+    __ESBMC_assert(imu_proof::same_timing(owner->m_retention, retention_snapshot), "Output retention timing frame");
 
     check_rebase();
     __ESBMC_assert(owner->m_current.time_us == integers[field::time], "Output complete owner frame: m_current.time_us");

@@ -1,0 +1,69 @@
+diff --git a/src/clang-c-frontend/clang_c_convert.cpp b/src/clang-c-frontend/clang_c_convert.cpp
+index e074c4c5..b395459a 100644
+--- a/src/clang-c-frontend/clang_c_convert.cpp
++++ b/src/clang-c-frontend/clang_c_convert.cpp
+@@ -4706,6 +4738,19 @@ void clang_c_convertert::get_decl_name(
+         getFullyQualifiedName(ASTContext->getTagDeclType(&rd), *ASTContext);
+ #endif
+ 
++    if (const auto *record = llvm::dyn_cast<clang::CXXRecordDecl>(&rd);
++        record && record->isLambda())
++    {
++      // A source location alone is shared by template instantiations. Include
++      // the enclosing declaration USR so their closure layouts remain distinct.
++      if (const auto *enclosing = llvm::dyn_cast<clang::NamedDecl>(
++            clang::Decl::castFromDeclContext(record->getDeclContext())))
++      {
++        clang::SmallString<128> enclosing_usr;
++        if (!clang::index::generateUSRForDecl(enclosing, enclosing_usr))
++          name += "@scope@" + enclosing_usr.str().str();
++      }
++    }
+     id = "tag-" + name;
+     return;
+   }
+diff --git a/src/clang-cpp-frontend/clang_cpp_convert.cpp b/src/clang-cpp-frontend/clang_cpp_convert.cpp
+index 65baedf6..bc18701d 100644
+--- a/src/clang-cpp-frontend/clang_cpp_convert.cpp
++++ b/src/clang-cpp-frontend/clang_cpp_convert.cpp
+@@ -168,6 +168,22 @@ void clang_cpp_convertert::get_decl_name(
+ 
+   switch (nd.getKind())
+   {
++  case clang::Decl::CXXMethod:
++  {
++    const auto &method = static_cast<const clang::CXXMethodDecl &>(nd);
++    if (method.getParent()->isLambda())
++    {
++      // Clang USRs can merge distinct template-local lambda operators.
++      // Retain the instantiated method USR and the closure's source identity.
++      clang_c_convertert::get_decl_name(nd, name, id);
++      std::string closure_name, closure_id;
++      get_decl_name(*method.getParent(), closure_name, closure_id);
++      id += "@closure@" + closure_id;
++      return;
++    }
++    clang_c_convertert::get_decl_name(nd, name, id);
++    return;
++  }
+   case clang::Decl::CXXConstructor:
+     if (name.empty())
+     {
+@@ -209,6 +225,17 @@ void clang_cpp_convertert::get_decl_name(
+   case clang::Decl::ParmVar:
+   {
+     const clang::ParmVarDecl &pd = static_cast<const clang::ParmVarDecl &>(nd);
++    if (const auto *method = llvm::dyn_cast_or_null<clang::CXXMethodDecl>(
++          pd.getParentFunctionOrMethod());
++        method && method->getParent()->isLambda())
++    {
++      std::string method_name, method_id;
++      get_decl_name(*method, method_name, method_id);
++      const std::string suffix = "::p" + std::to_string(pd.getFunctionScopeIndex());
++      id = method_id + suffix;
++      name = name.empty() ? suffix : name + suffix;
++      return;
++    }
+     // If the parameter is unnamed, it will be handled by `name_param_and_continue`, but not here.
+     if (!name.empty())
+     {

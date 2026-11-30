@@ -62,7 +62,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6494 '^PLAN'
+    check_count 6498 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -88,7 +88,7 @@ check_plan()
     check_count 130 'delayed-storage-'
     check_count 409 'delayed-history-'
     check_count 2163 'delayed-observations-'
-    check_count 1188 'delayed-output-'
+    check_count 1190 'delayed-output-'
     check_count 4 'step-binary(32|64)-ins-quat[01]-nominal-transaction'
     check_count 36 'accelerometer-binary'
     check_count 1 'accelerometer-double-sample_round'
@@ -156,8 +156,8 @@ check_plan()
     check_count 23 '[[:space:]]reset-binary64'
     check_count 15 'pcov-binary32'
     check_count 15 'pcov-binary64'
-    check_count 54 'step-binary32'
-    check_count 54 'step-binary64'
+    check_count 55 'step-binary32'
+    check_count 55 'step-binary64'
     check_count 182 '[[:space:]]solve-binary32'
     check_count 182 '[[:space:]]solve-binary64'
     check_count 106 '[[:space:]]correction-binary32'
@@ -313,8 +313,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 393 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6494 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 395 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6498 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -324,6 +324,11 @@ check_plan()
     [[ "$("${RUNNER}" prediction --list | wc -l)" == 164 ]] || fail 'prediction selection changed'
     [[ "$("${RUNNER}" prediction32 --list | wc -l)" == 82 ]] || fail 'binary32 selection changed'
     [[ "$("${RUNNER}" prediction64 --list | wc -l)" == 82 ]] || fail 'binary64 selection changed'
+    local OUTPUT_PLAN
+    OUTPUT_PLAN="$("${RUNNER}" output-prediction --list)"
+    [[ "$(printf '%s\n' "${OUTPUT_PLAN}" | wc -l)" == 312 ]] || fail 'output prediction dependency/partition coverage changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '($2 ~ /\/algebra\.cpp$/ && $4 == "verify_product") || ($2 ~ /\/normalization\.cpp$/ && $3 ~ /-(actual-producer|actual-constructor|checked-vector-alias0|composition-alias0)$/) || ($2 ~ /\/maps\.cpp$/ && $4 ~ /^verify_(scalar_wrappers|squared_norm_producer|exp_behavior)$/) || $2 ~ /\/output\/(owner|state|seed|advance|rate|storage|configuration|prediction|prediction_frame)\.cpp$/ || $2 ~ /\/imu_producers\.cpp$/ || $3 ~ /^delayed-input-/ || $3 ~ /^step-binary(32|64)-ins-quat0-nominal-(frame|transaction)$/ || $3 ~ /^step-binary(32|64)-ins-rotation-frame$/') \
+        <(printf '%s\n' "${OUTPUT_PLAN}")
     [[ "$("${RUNNER}" noise --list | wc -l)" == 6 ]] || fail 'noise configuration/dependency coverage changed'
     [[ "$("${RUNNER}" injection --list | wc -l)" == 8 ]] || fail 'injection configuration/alias coverage changed'
     [[ "$("${RUNNER}" jacobian --list | wc -l)" == 10 ]] || fail 'Jacobian flow/entries/dependency coverage changed'
@@ -331,7 +336,7 @@ check_plan()
     [[ "$("${RUNNER}" pcov --list | wc -l)" == 30 ]] || fail 'covariance prediction configuration/mode/alias/dependency coverage changed'
     [[ "$("${RUNNER}" pcov-generated --list | wc -l)" == 14 ]] || fail 'generated covariance composition coverage changed'
     [[ "$("${RUNNER}" codegen --list | wc -l)" == 34 ]] || fail 'generated kernel scalar coverage changed'
-    [[ "$("${RUNNER}" step --list | wc -l)" == 192 ]] || fail 'step configuration/mode/frame coverage changed'
+    [[ "$("${RUNNER}" step --list | wc -l)" == 194 ]] || fail 'step configuration/mode/frame coverage changed'
     [[ "$("${RUNNER}" step-correction --list | wc -l)" == 84 ]] || fail 'correction transaction/frame coverage changed'
     [[ "$("${RUNNER}" solve --list | wc -l)" == 364 ]] || fail 'solve scalar/column/alias coverage changed'
     [[ "$("${RUNNER}" correction --list | wc -l)" == 212 ]] || fail 'correction caller/producer coverage changed'
@@ -927,7 +932,11 @@ check_delayed_output_arguments()
         EXPECTED_ENTRY="verify_output_${REST}"
         KEY="${REST}" FILE="${REST}"
         case "${REST}" in
-            initialization|session_reset) FILE=owner ;;
+            initialization) FILE=owner ;;
+            session_reset|rate)
+                FILE=owner
+                if [[ "${REST}" == rate ]]; then FILE=rate; EXPECTED_ENTRY=verify_output_rate_operations; fi
+                EXPECTED=(--proof-unwind 70 --64 --z3 -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}") ;;
             validation) FILE=state ;;
             seed|advance) ;;
             storage[0-9]*)
@@ -948,7 +957,9 @@ check_delayed_output_arguments()
                           -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}" -D "FORMAL_ESKF_PROOF_FRAME_FIRST=${FIRST}"
                           -D "FORMAL_ESKF_PROOF_FRAME_END=$((FIRST + 16))") ;;
             prediction)
-                EXPECTED+=(-D FORMAL_ESKF_PROOF_FRAME_FIRST=0 -D FORMAL_ESKF_PROOF_FRAME_END=0) ;;
+                EXPECTED=(--proof-unwind 70 --proof-timeout 300s --64 --z3 --fp2bv --array-flattener --tuple-sym-flattener
+                          -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}" -D FORMAL_ESKF_PROOF_FRAME_FIRST=0
+                          -D FORMAL_ESKF_PROOF_FRAME_END=0) ;;
             prediction-frame*|feedback-frame*|reset-frame*)
                 SLOT="${REST##*frame}"
                 if [[ ! "${SLOT}" =~ ^[0-9]+$ ]] || ((SLOT >= 64)); then
@@ -996,10 +1007,10 @@ check_delayed_output_arguments()
         COUNT=$((COUNT + 1))
     }
     run_delayed_output_suite
-    [[ "${COUNT}" == 1188 && "${#VISITED[@]}" == 1188 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]}" ]] ||
+    [[ "${COUNT}" == 1190 && "${#VISITED[@]}" == 1190 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]}" ]] ||
         fail 'output inventory incomplete or model selection leaked'
     for KEY in initialization:2 session_reset:2 validation:2 seed:2 advance:2 storage:128 storage-reset:2 \
-        configuration:8 prediction:2 prediction-frame:128 feedback-frame:128 feedback-admission:2 \
+        configuration:8 prediction:2 rate:2 prediction-frame:128 feedback-frame:128 feedback-admission:2 \
         feedback-normalization:2 feedback-numerics:2 feedback-publication:2 interval:2 reset-plan:2 reset-finish:2 reset-frame:128 \
         translation_step:128 commit_step:128 commit_finish:128 transform-seed0:128 transform-seed1:128; do
         [[ "${COUNTS[${KEY%:*}]:-0}" == "${KEY#*:}" ]] || fail "missing output partitions: ${KEY}"
@@ -2255,8 +2266,13 @@ check_step_arguments()
         shift
         [[ "${PROFILE}" != step-binary64-* ]] || BITS=1
         if [[ "${PROFILE}" == *-ins-* ]]; then INS=1; UNWIND=226; fi
-        EXPECTED=(--proof-unwind "${UNWIND}" -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}" -D "FORMAL_ESKF_PROOF_INS=${INS}")
+        EXPECTED=(--proof-unwind "${UNWIND}")
+        [[ "${PROFILE}" != *-nominal-transaction ]] || EXPECTED+=(--proof-timeout 180s)
+        EXPECTED+=(-D "FORMAL_ESKF_PROOF_BINARY64=${BITS}" -D "FORMAL_ESKF_PROOF_INS=${INS}")
         case "${PROFILE}" in
+            *-ins-rotation-frame)
+                EXPECTED_FUNCTION=verify_nominal_rotation_frame
+                ;;
             *-quat[01]-nominal-frame|*-ins-quat[01]-nominal-transaction)
                 EXPECTED_FUNCTION=verify_nominal_prediction_frame
                 [[ "${PROFILE}" != *-transaction ]] || EXPECTED_FUNCTION=verify_nominal_prediction_transaction
@@ -2276,6 +2292,9 @@ check_step_arguments()
             *) fail "unexpected step profile: ${PROFILE}" ;;
         esac
         EXPECTED+=(--multi-property)
+        if [[ "${PROFILE}" == *-nominal-transaction ]]; then
+            EXPECTED+=(--fp2bv --array-flattener --tuple-sym-flattener --z3)
+        fi
         [[ "${SOURCE_FILE}" == "${PROOF_DIR}/step.cpp" && "${FUNCTION_NAME}" == "${EXPECTED_FUNCTION}" && "$*" == "${EXPECTED[*]}" ]] ||
             fail "wrong step source, scalar, configuration, mode, boundary or solver arguments: ${PROFILE}"
     }
@@ -2791,13 +2810,14 @@ import sys
 ROOT, OUTPUT = map(pathlib.Path, sys.argv[1:])
 CASES = {
     'timing': ('include/formal_eskf/runtime/history/timing.hpp', 'static_cast<std::size_t>(intervals) + 1', 'static_cast<std::size_t>(intervals) + 2'),
-    'period': ('include/formal_eskf/runtime/history/imu_history.hpp', 'sample.angular_period_us < timing.minimum_period_us',
+    'period': ('include/formal_eskf/runtime/history/imu_input.hpp', 'sample.angular_period_us < timing.minimum_period_us',
                'sample.angular_period_us <= timing.minimum_period_us'),
     'reporting': ('integrations/px4/module/InnovationRatio.hpp', 'innovation > 0. ? ratio', 'innovation > 0. ? -ratio'),
 }
 for CASE, (HEADER, OLD, NEW) in CASES.items():
     DEST = OUTPUT / CASE
     for NAME in ('include/formal_eskf/runtime/history/imu_history.hpp',
+                 'include/formal_eskf/runtime/history/imu_input.hpp',
                  'include/formal_eskf/runtime/history/timing.hpp',
                  'integrations/px4/module/DeploymentProfile.hpp',
                  'integrations/px4/module/InnovationRatio.hpp'):
@@ -2839,8 +2859,18 @@ void verify_nominal_mutation()
     verify_nominal_prediction_transaction(state, Imu{}, Scalar{0}, Parameters{}, LeafResults{});
 }
 ''')
+DEST = OUTPUT / 'rotation'
+TARGET = DEST / 'include/formal_eskf/so3/operations.hpp'
+TARGET.parent.mkdir(parents=True, exist_ok=True)
+TEXT = (ROOT / 'include/formal_eskf/so3/operations.hpp').read_text()
+OLD = '    return to_rotation_matrix(quaternion) * vector;'
+assert TEXT.count(OLD) == 1
+TARGET.write_text(TEXT.replace(OLD, '    const_cast<linalg::Vector<Linalg, 3U> &>(vector)(0) = 0;\n' + OLD))
+TARGET = DEST / 'formal/cpp/esbmc/step.cpp'
+TARGET.parent.mkdir(parents=True, exist_ok=True)
+shutil.copy2(ROOT / 'formal/cpp/esbmc/step.cpp', TARGET)
 PY_MUTATIONS
-    for CASE in timing period reporting nominal; do
+    for CASE in timing period reporting nominal rotation; do
         SOURCE=delayed_input.cpp
         ARGUMENTS=()
         case "${CASE}" in
@@ -2849,8 +2879,13 @@ PY_MUTATIONS
             reporting) SOURCE=innovation_reporting.cpp; ENTRY=verify_reporting_mutation; LABEL='Innovation reporting: exact double-precision' ;;
             nominal)
                 SOURCE=step.cpp; ENTRY=verify_nominal_mutation
-                LABEL='Output prediction dependency: same-type in-place nominal failure'
+                LABEL='Output prediction dependency: nominal failure frame state.p_n'
                 ARGUMENTS=(-D FORMAL_ESKF_PROOF_INS=1 -D FORMAL_ESKF_PROOF_STEP_FRAME=1)
+                ;;
+            rotation)
+                SOURCE=step.cpp; ENTRY=verify_nominal_rotation_frame
+                LABEL='Nominal rotation producer preserves every quaternion and vector input coefficient'
+                ARGUMENTS=(-D FORMAL_ESKF_PROOF_INS=1)
                 ;;
         esac
         RESULT=0
@@ -2864,7 +2899,7 @@ PY_MUTATIONS
             fail "runtime input mutation was not detected: ${CASE}"
         fi
     done
-    printf 'ESBMC runtime input regressions: pass (timing capacity, inclusive period boundary, reporting sign, nominal rollback)\n'
+    printf 'ESBMC runtime input regressions: pass (timing capacity, inclusive period boundary, reporting sign, nominal rollback, rotation purity)\n'
 )
 
 check_ring_buffer_regressions()
@@ -3723,6 +3758,121 @@ check_reference_regressions()
     printf 'ESBMC reference checks: pass (8 positive; 4 negative controls)\n'
 )
 
+check_output_prediction_regressions()
+(
+    select_esbmc
+    check_esbmc_version
+    # The mutations apply to an isolated production header. Fixed witnesses
+    # check oracle sensitivity; the registered symbolic profiles remain required.
+    python3 - "${REPO_DIR}" "${ESBMC_COMMAND}" <<'PYTHON'
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(sys.argv[1])
+TOOL = sys.argv[2]
+HEADER = Path("include/formal_eskf/runtime/session/output_predictor.hpp")
+SOURCE = (ROOT / HEADER).read_text()
+START = SOURCE.index("::predict(")
+END = SOURCE.index("\ntemplate <", START)
+BODY = SOURCE[START:END]
+CASES = [
+    ("success", 0, 0, None, None, None),
+    ("failed-propagation", 0, 1, None, None, None),
+    ("workspace", 1, 0, None, None, None),
+    ("epoch", 0, 0, "interval.start_time_us != m_current.time_us", "interval.start_time_us == m_current.time_us",
+     "Output prediction exact guard precedence"),
+    ("early-publication", 0, 1, "auto const imu = interval.sample.mean_rates();",
+     "m_current = candidate;\n    auto const imu = interval.sample.mean_rates();",
+     "Output complete owner frame: m_current.p_n"),
+    ("rate-operation", 0, 0, "imu.angular_rate_b + m_angular_rate_correction - m_gyro_bias",
+     "imu.angular_rate_b + m_angular_rate_correction + m_gyro_bias",
+     "Output rate addition follows successful history publication"),
+    ("staging-write", 1, 0, "m_rebase.prepared = false;",
+     "m_staged[63].time_us = interval.time_us;\n    m_rebase.prepared = false;",
+     "Output selected workspace frame: time_us"),
+]
+with tempfile.TemporaryDirectory(prefix="formal-eskf-output-controls-") as DIRECTORY:
+    WORK = Path(DIRECTORY)
+    for BITS in (0, 1):
+        for NAME, FRAME, FAILURE, OLD, NEW, EXPECTED in CASES:
+            INCLUDES = []
+            if OLD is not None:
+                if BODY.count(OLD) != 1:
+                    raise SystemExit(f"mutation binding changed: {NAME}")
+                DESTINATION = WORK / NAME / HEADER
+                DESTINATION.parent.mkdir(parents=True, exist_ok=True)
+                DESTINATION.write_text(SOURCE[:START] + BODY.replace(OLD, NEW) + SOURCE[END:])
+                INCLUDES = ["-I", str(WORK / NAME / "include")]
+            COMMAND = [TOOL, str(ROOT / "tests/esbmc/output_prediction_checks.cpp"), *INCLUDES,
+                       "--std", "c++20", "--64", "--assign-param-nondet", "--quiet", "--z3",
+                       "--unwind", "70", "--timeout", "120s", "--memlimit", "4g",
+                       "--function", "verify_output_prediction_witness",
+                       "-I", str(ROOT / "formal/cpp/esbmc/include"), "-I", str(ROOT / "include"),
+                       "-I", str(ROOT / "formal/cpp/esbmc"), "-D", "ESKF_CODEGEN=1",
+                       "-D", f"FORMAL_ESKF_PROOF_BINARY64={BITS}",
+                       "-D", "FORMAL_ESKF_PROOF_FRAME_FIRST=0", "-D", "FORMAL_ESKF_PROOF_FRAME_END=0",
+                       "-D", "FORMAL_ESKF_PROOF_SLOT=63", "-D", f"FORMAL_ESKF_PROOF_WITNESS_FRAME={FRAME}",
+                       "-D", f"FORMAL_ESKF_PROOF_WITNESS_FAILURE={FAILURE}"]
+            RESULT = subprocess.run(COMMAND, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            if EXPECTED is None:
+                OK = RESULT.returncode == 0 and "VERIFICATION SUCCESSFUL" in RESULT.stdout
+            else:
+                VIOLATION = RESULT.stdout.rsplit("Violated property:", 1)[-1]
+                OK = (RESULT.returncode == 1 and "Violated property:" in RESULT.stdout
+                      and "VERIFICATION FAILED" in VIOLATION and EXPECTED in VIOLATION)
+            if not OK:
+                print(RESULT.stdout, file=sys.stderr)
+                raise SystemExit(f"output control failed: binary{32 + 32 * BITS} {NAME}")
+            print(f"Output control: binary{32 + 32 * BITS} {NAME}: pass", flush=True)
+print("ESBMC output controls: pass (6 positive; 8 semantic negative controls)")
+PYTHON
+)
+
+check_lambda_preflight()
+{
+    local PROBE_RESULT=0 ESBMC_COMMAND=lambda_probe
+    # shellcheck disable=SC2317
+    lambda_probe()
+    {
+        [[ "$1" == "${REPO_DIR}/tests/esbmc/lambda_checks.cpp" && "$*" == *"--function verify_lambda_identity --z3" ]] || return 2
+        return "${PROBE_RESULT}"
+    }
+    check_lambda_support
+    PROBE_RESULT=1
+    if (check_lambda_support) >/dev/null 2>&1; then
+        fail 'unsupported lambda identity passed the preflight'
+    fi
+    unset -f lambda_probe
+}
+
+check_lambda_regressions()
+(
+    select_esbmc
+    check_esbmc_version
+    local ENTRY RESULT LOG
+    LOG="$(mktemp)"
+    trap 'rm -f -- "${LOG}"' EXIT
+    SOURCE_FILE="${REPO_DIR}/tests/esbmc/lambda_checks.cpp"
+    for ENTRY in identity capture instances; do
+        PROFILE="lambda-${ENTRY}"
+        verify "verify_lambda_${ENTRY}" --proof-unwind 5 --proof-timeout 30s --proof-memory 1g --z3
+    done
+    ((FAILED_CHECKS == 0)) || fail 'template-local lambda semantics are unsupported'
+    for ENTRY in identity capture instances; do
+        RESULT=0
+        "${ESBMC_COMMAND}" "${SOURCE_FILE}" "${ESBMC_ARGUMENTS[@]}" --unwind 5 --timeout 30s --memlimit 1g \
+            --function "verify_negative_lambda_${ENTRY}" --z3 >"${LOG}" 2>&1 || RESULT=$?
+        if ((RESULT != 1)) || ! grep -q 'Violated property:' "${LOG}" || ! grep -q "negative lambda ${ENTRY}" "${LOG}"; then
+            cat "${LOG}"
+            fail "lambda negative control ${ENTRY} did not fail at its intended assertion"
+        fi
+    done
+    check_lambda_support
+    printf 'ESBMC lambda checks: pass (3 positive; 3 negative controls)\n'
+)
+
 RUN_SOLVER=0
 case "${1:-}" in
     '') ;;
@@ -3737,15 +3887,27 @@ case "${1:-}" in
         check_initialization_regressions
         exit 0
         ;;
+    --output-prediction)
+        (($# == 1)) || fail '--output-prediction takes no other arguments'
+        check_output_prediction_regressions
+        exit 0
+        ;;
+    --lambdas)
+        (($# == 1)) || fail '--lambdas takes no other arguments'
+        check_lambda_regressions
+        exit 0
+        ;;
     --references)
         (($# == 1)) || fail '--references takes no other arguments'
         check_reference_regressions
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--frames|--initialization]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--frames|--initialization|--lambdas|--output-prediction]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
+        printf '%s\n' '--output-prediction checks positive witnesses and production semantic mutations.'
+        printf '%s\n' '--lambdas checks template-local closure identity with positive and negative controls.'
         printf '%s\n' '--references runs only the reference-address tool qualification cases.'
         printf '%s\n' '--initialization compares aggregate initialization with native C/C++ and checks tool regressions.'
         exit 0
@@ -3809,7 +3971,8 @@ check_solver_argument_guard
 check_reference_preflight
 check_frame_preflight
 check_initialization_preflight
-printf 'ESBMC inventory tests: pass (6494 profiles; 393 entry points; all shards)\n'
+check_lambda_preflight
+printf 'ESBMC inventory tests: pass (6498 profiles; 395 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

@@ -21,6 +21,7 @@ git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/reference-addre
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/ieee-frame.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/array-filler.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/conditional-reference.patch"
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/lambda-identity.patch"
 cmake -S tools/bootstrap/esbmc-reference -B tools/bootstrap/esbmc-reference/build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
     -DLLVM_DIR=/usr/lib/llvm-18/lib/cmake/llvm -DClang_DIR=/usr/lib/llvm-18/lib/cmake/clang \
@@ -33,6 +34,8 @@ FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
     ./tests/tools/test_esbmc.sh --frames
 FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
     ./tests/tools/test_esbmc.sh --initialization
+FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
+    ./tests/tools/test_esbmc.sh --lambdas
 FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
     ./scripts/verify_esbmc.sh delayed-views
 ```
@@ -60,6 +63,23 @@ profiles, so an unpatched binary fails immediately.
 The preflight does not replace the positive/negative qualification above. Keep
 tool failures visible rather than omitting profiles from the inventory or
 transferring a different binary's result.
+
+## Template-local lambda qualification
+
+[lambda-identity.patch](../../../../configs/esbmc/lambda-identity.patch) applies
+with the preceding patches to the same pinned source. Clang USRs can coincide
+for distinct template-local lambda call operators. The patch distinguishes
+operators and their parameters by closure identity, and closure types by their
+source location and enclosing instantiated declaration. Otherwise the verifier
+can replace a call to one closure with another, including false recursion in
+output-parameter validation. Production lambdas and their behavior are unchanged.
+
+`./tests/tools/test_esbmc.sh --lambdas` checks distinct operators, reference/value
+captures and multiple template instances. Three positive cases and three named
+negative assertions are required. The fixture also supports native compilation
+with `FORMAL_ESKF_NATIVE`. The output selectors check the identity preflight;
+full qualification and affected producer reruns remain mandatory. These cases
+do not qualify arbitrary nested/generic closures, lifetime rules or all C++.
 
 ## IEEE frame tool qualification
 

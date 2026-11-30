@@ -30,15 +30,7 @@ bool OutputPredictor<output_proof::Backend, 64>::advance(Sample & candidate, Imu
     bool const ok = held ? held_ok : real_ok;
     if (ok)
     {
-        Sample result;
-        if (held)
-        {
-            result = held_result;
-        }
-        else
-        {
-            result = real_result;
-        }
+        Sample const & result = held ? held_result : real_result;
         candidate.q_nb = result.q_nb;
         candidate.v_n = result.v_n;
         candidate.p_n = result.p_n;
@@ -65,8 +57,8 @@ template <> void formal_eskf::runtime::RingBuffer<output_proof::Sample, 64>::pus
     ++stores;
 }
 
-void verify_output_prediction_frame(Output object, Interval interval, Sample hold, Sample real, Rates rates,
-                                    bool hold_success, bool real_success)
+void check_output_prediction_frame(Output & object, Interval interval, Sample hold, Sample real, Rates rates,
+                                   bool hold_success, bool real_success)
 {
     output_proof::bind_parameters(object);
     owner = &object;
@@ -88,4 +80,10 @@ void verify_output_prediction_frame(Output object, Interval interval, Sample hol
     (void)object.predict(interval);
     check_selected();
     output_proof::check_parameters(object);
+}
+
+void verify_output_prediction_frame(Output object, Interval interval, Sample hold, Sample real, Rates rates,
+                                    bool hold_success, bool real_success)
+{
+    check_output_prediction_frame(object, interval, hold, real, rates, hold_success, real_success);
 }

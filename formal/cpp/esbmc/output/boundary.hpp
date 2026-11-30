@@ -15,6 +15,7 @@ using namespace output_frames;
 void restore_outer()
 {
     owner->m_parameters = parameter_snapshot;
+    owner->m_retention = retention_snapshot;
     owner->m_rebase.prepared = rebase_prepared;
     owner->m_rebase.current.time_us = rebase_integers[0];
     owner->m_rebase.current.start_time_us = rebase_integers[1];

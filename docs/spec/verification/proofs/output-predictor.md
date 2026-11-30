@@ -8,16 +8,45 @@ parameter and rebase-candidate preservation/cancellation frames in ordinary
 operations. Rebase prepare/commit remains separately covered by native tests;
 these source profiles do not prove that coordinated transaction or qualify other
 settings. Full acceptance still requires all listed producer/frame partitions.
-The migrated prediction-owner profiles require a completed solver rerun; a timeout
-is incomplete evidence. Source correspondence and native regression results do not
-discharge that obligation.
+A timeout or incomplete dependency remains an evidence gap. Source correspondence
+and native regression results do not discharge an owner proof obligation.
 
-`delayed-output` covers the fixed 64-slot output owner in binary32/binary64,
-with 64-bit words and the default deployment profile. It checks initialization,
+`delayed-output` allocates the fixed 64-slot output owner in binary32/binary64,
+with 64-bit words and the default deployment profile. Its obligations cover initialization,
 configuration, seed, propagation wiring, feedback, reset and complete storage
 frames. Numerical inputs and producer outcomes remain arbitrary, including
 failure and non-finite values. Prediction requires admitted 3.8--4.2 ms real
 intervals; matching main-state success remains a caller premise.
+
+`output-prediction` selects the current **non-integrated** prediction owner,
+startup/configuration, both scalar formats, every physical storage/frame position,
+IMU mean-rate/timing and the same-type nominal/rotation frame producers. It runs
+without the legacy feedback/reset extractor. Integrated prediction, feedback/reset
+migration, rebase and session/PX4 caller closure remain separate obligations.
+The selector does not establish arbitrary parameters, target backend accuracy or
+an end-to-end numerical refinement proof.
+
+The prediction owner checks the actual complete method with arbitrary numeric
+producer outcomes. Addition/subtraction of the published angular rate use
+same-type summaries with exact operand/order checks; `verify_output_rate_operations`
+checks their actual IEEE coefficient operations and input frames. Typed storage
+summaries retain their independently proved write footprint. No finite-input or
+successful-propagation assumption is introduced. Finite positive duration assertions
+make exact numeric equality sufficient for the duration representation contract;
+other IEEE frames retain signed zero and compare NaNs by classification.
+The in-place nominal transaction checks the complete state coefficient by
+coefficient under the same arbitrary-input domain. Pure rotation is summarized
+by an arbitrary vector, with its actual same-type input-frame producer registered
+separately. Quaternion leaf summaries retain
+normalization/Exp/composition dependencies. Aggregate flattening and IEEE
+bit-vector encoding affect solver representation; no numerical result or
+successful-input restriction is added.
+
+Use `./tests/tools/test_esbmc.sh --output-prediction` for matching success/failure
+witnesses and semantic mutations of epoch rejection, premature publication,
+rate subtraction and an unused workspace slot. Controls require the intended
+assertion failure; parse errors and timeouts are not accepted. The symbolic
+profiles, all physical positions and producer dependencies remain mandatory.
 
 | Obligation | Required evidence |
 |---|---|
@@ -56,10 +85,13 @@ at most once, so its per-slot candidate model permits independent producer outco
 
 Acceptance also requires the matching normalization/Hamilton/Exp chain,
 same-type in-place nominal transaction, IMU mean-rate/timing producers and output
-view contracts. Initialization uses the [qualified frontend](esbmc-models.md).
+view contracts. Initialization and parameter validation use the [qualified frontend](esbmc-models.md),
+including the template-local lambda identity controls. Nominal prediction does
+not select generated covariance kernels: the exact-attitude INS frame/transaction
+profiles use the same backend, storage and body with either `ESKF_CODEGEN` setting.
 The source-step correspondence and source-to-Lean relation remain reviewed
 boundaries, not automated refinement proofs. External-input frame checks concern
 independent input storage; private workspace is not a supported input alias.
-The [module caller obligations](px4-replay.md) checks live call order under these owner
-contracts. Deployed backend/libm accuracy, closed-loop stability, uniform
+The [module caller obligations](px4-replay.md) check live call order under these
+owner contracts. Deployed backend/libm accuracy, closed-loop stability, uniform
 floating-point error and target resource bounds remain separate.

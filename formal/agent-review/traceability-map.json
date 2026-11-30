@@ -2404,6 +2404,10 @@
           {
             "file": "formal/cpp/esbmc/step.cpp",
             "symbol": "void verify_nominal_prediction_transaction("
+          },
+          {
+            "file": "formal/cpp/esbmc/step.cpp",
+            "symbol": "void verify_nominal_rotation_frame("
           }
         ]
       }
@@ -7085,6 +7089,14 @@
           {
             "file": "formal/cpp/esbmc/step.cpp",
             "symbol": "void verify_nominal_prediction_transaction("
+          },
+          {
+            "file": "formal/cpp/esbmc/step.cpp",
+            "symbol": "void verify_nominal_rotation_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/rate.cpp",
+            "symbol": "void verify_output_rate_operations"
           }
         ]
       }

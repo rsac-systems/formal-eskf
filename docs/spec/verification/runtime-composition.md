@@ -111,7 +111,7 @@ Do not change production behavior or narrow harness domains during preparation.
 |---|---|---|
 | P01 | Inventory every registered profile and its historical/current evidence; classify identity differences and allocate session clauses/dependencies above. | Reuse decisions needing semantic proof remain open; no results promoted by inventory. |
 | P02 | Extract current session, PX4 and replay sources separately; retain every historical caller's destination; test changed/missing pins and output protection offline. | Source correspondence only. Legacy caller harnesses require migration before execution. |
-| P03 | Prepare the output-prediction owner obligations below. | Deferred: both scalar profiles and matching dependencies. |
+| P03 | Complete the output-prediction owner obligations below. | Accepted for the current non-integrated binary32/binary64 prediction scope and matching dependencies; integrated/session composition remains P07-P11. |
 | P04 | Prepare the height-process owner obligations below. | Deferred: both sources in both scalar formats and matching dependencies. |
 | P05 | Bootstrap collection/readiness, arguments, exact seed writes and partial failures. | Deferred. |
 | P06 | Session configuration, five-phase protocol, faults and common epoch. | Deferred; requires P05. |
@@ -126,7 +126,9 @@ Do not change production behavior or narrow harness domains during preparation.
 
 Target `verify_output_prediction` in `formal/cpp/esbmc/output/prediction.cpp`:
 `delayed-output-binary32-prediction` and
-`delayed-output-binary64-prediction`.
+`delayed-output-binary64-prediction`. The `output-prediction` selector includes
+these current non-integrated owners and their storage/startup/IMU/nominal
+frame dependencies without invoking stale feedback/reset extraction.
 
 1. Retain the current epoch/interval/period premises and their IMU producers.
    Check eligibility, mismatch/history-loss precedence and inclusive boundaries.
@@ -138,9 +140,9 @@ Target `verify_output_prediction` in `formal/cpp/esbmc/output/prediction.cpp`:
 4. Diagnose symbolic aggregate copies and equation/solver cost separately. Split
    control and frame checks only if they retain the same quantified domain and
    jointly cover the original obligation. Keep all physical-slot partitions.
-5. Accept only with actual advance/mean, typed storage, initialization and frame
-   producer evidence. Add semantic mutation controls; a parse error or timeout
-   is not an accepted control result.
+5. Accept only with actual advance/mean, output-rate arithmetic, typed storage,
+   initialization and frame producer evidence. Add semantic mutation controls;
+   a parse error or timeout is not an accepted control result.
 
 ### P04: Height source processing
 
