@@ -10,10 +10,11 @@ template <typename Linalg, typename Layout> void InsSession<Linalg, Layout>::Gra
 {
     sampler.reset();
     active = false;
+    clipping_available = true;
 }
 
 template <typename Linalg, typename Layout>
-void InsSession<Linalg, Layout>::fuse_gravity(ImuInput const & sample, imu_type const & imu)
+void InsSession<Linalg, Layout>::fuse_gravity(ImuInput const & sample, imu_type const & imu, std::uint8_t clipping_mask)
 {
     m_operation = InsOperation::gravity;
     // Only admitted, real IMU intervals reach this phase. Alignment uses the
@@ -35,15 +36,19 @@ void InsSession<Linalg, Layout>::fuse_gravity(ImuInput const & sample, imu_type 
     interval_imu.angular_rate_b =
         imu.angular_rate_b *
         static_cast<value_type>(static_cast<double>(sample.angular_period_us) / sample.acceleration_period_us);
-    auto const observation =
-        m_gravity.sampler.update(interval_imu, sample.acceleration_period_us, sample.accelerometer_clipping,
-                                 m_parameters.minimum_quaternion_norm);
+    bool const clipping_available = m_gravity.clipping_available && sample.accelerometer_clipping_available;
+    auto const observation = m_gravity.sampler.update(interval_imu, sample.acceleration_period_us, clipping_mask,
+                                                      m_parameters.minimum_quaternion_norm);
     if (!check(observation.status))
     {
         report(Group::gravity)
-            .evaluate(gravity_epoch(sample, 0), FusionDiagnostic::Outcome::failed, observation.status, false);
+            .evaluate(gravity_epoch(sample, 0, clipping_available), FusionDiagnostic::Outcome::failed,
+                      observation.status, false);
         return;
     }
+
+    // Match the sampler's commit: retain partial metadata or begin a fresh interval.
+    m_gravity.clipping_available = observation.ready || clipping_available;
 
     auto const & gnss = m_gnss.lifecycle.state();
     formal_eskf::runtime::AccelerometerFusionConditions const conditions{
@@ -75,7 +80,7 @@ void InsSession<Linalg, Layout>::fuse_gravity(ImuInput const & sample, imu_type 
                          : result.decision == FusionDecision::fused ? FusionDiagnostic::Outcome::corrected
                                                                     : FusionDiagnostic::Outcome::failed;
     report(Group::gravity)
-        .evaluate(gravity_epoch(sample, observation.interval_us), outcome, result.status,
+        .evaluate(gravity_epoch(sample, observation.interval_us, clipping_available), outcome, result.status,
                   result.conditions.sample_eligible);
     if (!check(result.status))
     {

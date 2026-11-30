@@ -268,7 +268,7 @@ public:
             auto const corrections = s.m_gravity.corrections;
             for (unsigned i = 0; i < 3; ++i)
             {
-                s.fuse_gravity(sample, sample.mean_rates());
+                s.fuse_gravity(sample, sample.mean_rates(), sample.accelerometer_clipping);
             }
             // At identity, h=(0,0,-g), H_theta=hat(h), P_theta=I,
             // V=g^2 I: K_px,x=.2/(2g), K_py,y=.3/(2g).

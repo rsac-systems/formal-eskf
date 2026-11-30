@@ -989,7 +989,7 @@ void InsSession<Linalg, Layout>::predict_and_fuse(typename imu_history_type::int
 
     if (!accumulated_imu || (!mixed && !held))
     {
-        fuse_gravity(sample, imu);
+        fuse_gravity(sample, imu, protection_sample.accelerometer_clipping);
     }
     if (!m_fault)
     {

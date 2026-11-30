@@ -24,7 +24,8 @@ EvaluationEpoch InsSession<Linalg, Layout>::evaluation_epoch(Observation const &
 }
 
 template <typename Linalg, typename Layout>
-EvaluationEpoch InsSession<Linalg, Layout>::gravity_epoch(ImuInput const & input, std::uint64_t interval_us)
+EvaluationEpoch InsSession<Linalg, Layout>::gravity_epoch(ImuInput const & input, std::uint64_t interval_us,
+                                                          bool clipping_available)
 {
     EvaluationEpoch epoch;
     epoch.session_id = m_session_id;
@@ -35,7 +36,7 @@ EvaluationEpoch InsSession<Linalg, Layout>::gravity_epoch(ImuInput const & input
     epoch.order = ++m_evaluation_order;
     epoch.interval_us = interval_us;
     m_gravity_source = input.source;
-    m_gravity_clipping_available = input.accelerometer_clipping_available;
+    m_gravity_clipping_available = clipping_available;
     epoch.device_id = input.source.accelerometer_id;
     epoch.calibration_count = input.source.accelerometer_calibration;
     return epoch;

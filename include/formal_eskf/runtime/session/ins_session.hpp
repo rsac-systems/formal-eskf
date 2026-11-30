@@ -199,6 +199,7 @@ public:
     {
         gravity_sampler_type sampler{};
         bool active{};
+        bool clipping_available = true; // All inputs in the pending observation have reports.
         std::uint64_t samples{};
         std::uint64_t corrections{};
         std::uint64_t interval_us{};
@@ -450,7 +451,7 @@ public:
         std::size_t imu_entries{}, imu_capacity{};
         std::array<std::size_t, 3> observation_entries{}, observation_capacity{};
         bool initialized{}, fault{}, output_ready{}, gravity_supported{}, gravity_enabled{}, barometer_supported{};
-        bool gravity_clipping_available{}; // Last evaluated delayed gravity input, not the latest arrival.
+        bool gravity_clipping_available{}; // All inputs in the last evaluated gravity observation have reports.
         Phase phase = Phase::idle;
         InsOperation failure_operation = InsOperation::none;
         status_type failure_status = status_type::success;
@@ -699,7 +700,7 @@ private:
                           std::uint64_t arrival_us, typename observation_history_type::PushResult const & result);
     void record_selection(std::size_t source, typename observation_history_type::PopResult const & result);
     template <typename Observation> EvaluationEpoch evaluation_epoch(Observation const & input);
-    EvaluationEpoch gravity_epoch(ImuInput const & input, std::uint64_t interval_us);
+    EvaluationEpoch gravity_epoch(ImuInput const & input, std::uint64_t interval_us, bool clipping_available);
 
     FusionDiagnostic & report(Group group) { return m_reports[static_cast<std::size_t>(group)]; }
 
@@ -729,7 +730,7 @@ private:
 
     void update_ground_effect();
     void fuse_height(ObservationReceipt const & barometer_receipt);
-    void fuse_gravity(ImuInput const & sample, imu_type const & imu);
+    void fuse_gravity(ImuInput const & sample, imu_type const & imu, std::uint8_t clipping_mask);
 
     magnetic_lifecycle_type::Conditions magnetic_conditions() const;
     MagneticSample consume_magnetic_sample();

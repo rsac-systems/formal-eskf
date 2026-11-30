@@ -12,9 +12,11 @@ physical error and target qualification remain in the
 selectors retain ownership; these requirement allocations do not add duplicate
 executions or imply a statement/branch coverage percentage.
 
-**Profiles:** Binary64 with enabled Eigen/PX4 matrix backends, explicit 250 Hz
-profile. Every timestamp, payload and queue result uses an exact integer/reference
-oracle. No physical timing tolerance or trajectory accuracy claim.
+**Profiles:** Timing and direct-IMU cases use binary64 at the explicit 250 Hz
+profile with enabled Eigen/PX4 matrix backends. Case 23 uses binary32/binary64 and
+the explicit synthetic accumulation profile linked below. Timestamp, metadata
+and queue expectations use exact integer/reference oracles. No physical timing
+tolerance or trajectory accuracy claim.
 
 ## Cases
 
@@ -29,6 +31,34 @@ oracle. No physical timing tolerance or trajectory accuracy claim.
 | TC-R-SENSOR-INPUT-14 | Preserve causal context when IMU pauses | [History behavior](../../../requirements/runtime/history/observation-history.md#required-behavior) | Pause real IMU while wall time advances; repeat/late/future context messages and a held-rate gap; resume. | Wall expiry continues, delayed epoch does not; no context backfill or renewed age from copies/holds; unknown/stale context gives no permission. Resume only through admissible chronology. | Delegated: TC-R-OBSERVATION-HISTORY-01 in [storage/alignment](storage-alignment.md). |
 | TC-R-SENSOR-INPUT-15 | Invalidate aiding generations before payload rejection | [Admission details](../../../requirements/runtime/history/observation-history.md#admission-and-context-details) | GNSS/mag/baro switch and switch-back at newer raw time but rejected age/rate/IMU freshness; stale old-source records pending. | Only affected pending generation cleared and reported even on rejection; rate watermark preserved; quality/offset/lifecycle cannot reuse old generation. Duplicate/backward raw time does not invent a change. | Delegated: TC-R-OBSERVATION-HISTORY-01 in [storage/alignment](storage-alignment.md). |
 | TC-R-SENSOR-INPUT-21 | Preserve optional clipping metadata through startup and delayed fusion | [Unavailable clipping](../../../requirements/runtime/sensor-input.md#unavailable-accelerometer-clipping) | Ordinary cold start with missing metadata; unknown/known/clipped transitions ahead of delayed horizon; nonfinite input; contradictory mask. | Ordinary startup and gravity refinement use admitted IMU values; known clipping still blocks the applicable use; clipping-dependent health is withdrawn when unknown; latest metadata cannot backfill delayed input. Exact flags, counters and epochs; no physical-health claim. | Native: [test_input_metadata.cpp](../../../../../tests/runtime/session/test_input_metadata.cpp). |
+| TC-R-SENSOR-INPUT-22 | Preserve clipping across direct gravity observations | [Unavailable clipping](../../../requirements/runtime/sensor-input.md#unavailable-accelerometer-clipping) | Binary64 direct IMU: unknown-only, clear, both mixed orders, each clipped axis, gap and calibration/device changes followed by clear inputs. | Independent raw-input ledger checks the complete emitted interval: contiguous real samples, one source, OR of known clipped bits, all-input availability, actual correction count/outcome and recovery. | Native: [test_input_metadata.cpp](../../../../../tests/runtime/session/test_input_metadata.cpp). |
+| TC-R-SENSOR-INPUT-23 | Preserve clipping through IMU accumulation and gravity sampling | [Unavailable clipping](../../../requirements/runtime/sensor-input.md#unavailable-accelerometer-clipping) | Binary32/binary64 accumulated IMU with the same sequences as case 22; reuse the [explicit synthetic profile](../../../../../tests/runtime/session/accumulation_fixture.hpp). | Check raw constituents through both accumulation stages against the ledger; unknown numeric fallback cannot erase a known clipped axis. Approximate-attitude builds check rejection of this unsupported aggregate configuration only. | Native: [test_input_metadata.cpp](../../../../../tests/runtime/session/test_input_metadata.cpp). |
+
+## Clipping composition coverage
+
+[FMEA-A01](../../../../analysis/fmea/actions.md#fmea-a01) is bound to
+TC-R-SENSOR-INPUT-21 for startup/delayed transitions and cases 22–23 for
+within-observation composition. `observation_clipping` uses a raw-input ledger
+without the production sampler to derive these expectations:
+
+- With all other gravity conditions satisfied, unknown-only and known-clear
+  observations may correct. Unknown metadata shall remain distinguishable from
+  confirmed clear metadata and shall not establish clipping-dependent health.
+- Insert one known clipped constituent among unknown inputs, in either order.
+  No gravity correction may occur for the containing observation, even when the
+  aggregate's numeric fallback is zero. Check the correction counter/outcome,
+  not only the active-mode flag.
+- Mix unknown and known-clear inputs, in either order. The complete observation
+  shall retain incomplete clipping availability; the final sample shall not
+  certify the earlier unknown interval.
+- Interrupt these sequences with a gap or source change. A new observation shall
+  contain only new admissible intervals, with neither stale clipping nor stale
+  availability carried over.
+
+Use an independent ledger of constituent intervals and metadata as the oracle.
+Known clipping is the OR of reported bits; metadata is complete only if every
+constituent supplies it. This allocation does not claim physical sensor health
+or change prediction/noise/bias policy.
 
 ## Procedure binding
 

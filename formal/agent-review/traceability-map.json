@@ -9609,6 +9609,14 @@
           {
             "file": "tests/runtime/session/test_input_metadata.cpp",
             "symbol": "void clipping_availability("
+          },
+          {
+            "file": "tests/runtime/session/test_input_metadata.cpp",
+            "symbol": "void observation_clipping("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_diagnostics.hpp",
+            "symbol": "InsSession<Linalg, Layout>::gravity_epoch("
           }
         ],
         "esbmc": []

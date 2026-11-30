@@ -2264,7 +2264,7 @@ public:
         input.time_us = m_filter.m_session.m_time_us;
         m_filter.m_session.m_context = {m_filter.land_state(), m_filter.vehicle_state()};
         m_filter.m_session.m_imu_context = m_filter.m_session.startup_context(m_filter.m_session.m_time_us, 2000000U);
-        m_filter.m_session.fuse_gravity(input, imu);
+        m_filter.m_session.fuse_gravity(input, imu, input.accelerometer_clipping);
         snapshot("gravity-phase");
     }
 
