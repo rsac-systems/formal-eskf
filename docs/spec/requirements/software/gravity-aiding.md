@@ -22,11 +22,16 @@ conditions permit it. Correction shall consume the emitted interval observation,
 not the filtered diagnostic vector. Caller-provided clipping, rest, alignment and
 horizontal-aiding facts shall correspond to that observation's fusion horizon.
 
-Partial samples, held predictions, unavailable clipping and failed magnitude
-evaluation shall not become successful gravity corrections. Gaps and source/frame
-changes shall reset the sampling history as specified by the children. Numerical
-publication remains limited to the successful correction transaction; a band check
-or eligible flag alone is not success.
+Partial samples, held predictions, reported clipping and failed magnitude
+evaluation shall not become successful gravity corrections. Missing clipping
+reports alone shall not prevent use after the other required checks pass, under
+[R-SENSOR-INPUT](../runtime/sensor-input.md#unavailable-accelerometer-clipping).
+Unknown shall remain distinguishable from confirmed unclipped data; any known
+clipped constituent shall veto the accumulated gravity observation.
+
+Gaps and source/frame changes shall reset the sampling history as specified by
+the children. Numerical publication remains limited to the successful correction
+transaction; a band check or eligible flag alone is not success.
 
 ## Decomposition
 
