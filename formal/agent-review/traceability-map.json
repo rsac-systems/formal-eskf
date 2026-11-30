@@ -8990,7 +8990,7 @@
     },
     {
       "id": "R-INS-SESSION",
-      "title": "Portable INS session phase composition: native regression and independent fixtures; full symbolic and target evidence remain open; IMU source continuation has native coverage; historical mismatch-rejection proofs require migration; diagnostic-reporting composition target pending; ground-effect event composition target pending; mixed-precision session target is Draft/Pending and is not covered by existing binary64 evidence; IMU accumulation and aggregate prediction are Draft targets with Pending tests, outside existing direct evidence; GNSS selection, independent startup, live controls and logical-stream composition are Draft targets with Pending tests; independent bias-stability monitors and PX4 consumer binding have native tests; formal/target qualification remains open; selectable default-ON ZUPT composition has software tests; physical/target and formal qualification remain open; corrected navigation-output composition and PX4 consumer acceptance remain Draft/Pending; T-02 accumulation is implemented with scoped native cases; aggregate proofs and deployment qualification pending",
+      "title": "Portable INS session composition: scoped native owner/adapter tests exist; current symbolic caller bindings, physical qualification and target acceptance remain open. Draft requirements and implemented alternatives do not inherit evidence from the default binary64/direct profile.",
       "references": {
         "spec": [
           {

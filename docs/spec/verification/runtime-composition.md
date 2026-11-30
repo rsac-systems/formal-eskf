@@ -24,6 +24,44 @@ not this specification. Classify evidence as accepted/reusable, rerun required,
 incomplete, stale binding or missing. These categories describe evidence, not
 estimator defects. Do not use invocation counts as a functionality percentage.
 
+## Inventory and reuse decisions
+
+The runner owns registration: `./scripts/verify_esbmc.sh all --list` enumerates
+unique `(harness file, profile, entry point)` keys without selecting a verifier.
+Keep this inventory separate from both theorem counts and requirement coverage.
+Retain command arguments, scalar/macro modes, bounds, runner/harness hashes,
+producer contracts, generated-source bindings and the qualified tool/model identity
+with each result. Resolve included sources and settings as well as the entry file.
+Literal include scanning is only a dependency candidate list; it cannot establish
+active preprocessor branches or semantic producer closure.
+
+| Evidence disposition | Required interpretation |
+|---|---|
+| Reusable | The complete checked program, profile, tool/models, result and required producer evidence still apply, or a reviewed dependency-specific reuse argument is retained. No filename-based or automatic hash-refresh acceptance. |
+| Rerun required | An applicable source/profile/dependency identity changed without an accepted reuse argument. Preserve the old result and its original identity. |
+| Incomplete | A known owner obligation, failed/unfinished run or missing acceptance dependency remains. Older successes cannot override it. A raw RESULT record is only a candidate. |
+| Stale binding | The harness/extractor still models a former owner or source shape. Repair correspondence before running; a successful extraction alone does not close the caller proof. |
+| Missing | No applicable retrievable result exists in the declared evidence corpus. This is an evidence gap, not evidence of a production defect. |
+
+The unresolved output prediction and barometer/GNSS height-process owners retain
+P03/P04. Legacy module-flow callers retain P05-P11 even when component results or
+native module tests succeed. Record failed, malformed, negative-control and
+historical-only results separately; never combine them into a current pass count.
+A matching exact Lean baseline is reusable only for its stated mathematical
+scope, not as a C++ result.
+
+Unregistered top-level IMU/observation/output harness drafts remain local research.
+Their successor boundaries are the registered `imu_*`, `observation_*` and
+`output/` harness families. Some symbol names overlap; others were split or
+renamed. Compare premises, properties and write footprints before reuse. Do not
+register these drafts merely to enlarge coverage, delete them as presumed
+redundant, or silently substitute them for the runner's selected files.
+
+Keep machine-generated inventories, identity comparisons and execution logs in
+retrievable local/release evidence. This plan owns disposition rules and closure
+work, not a second mutable list of profile hashes. T-28/T-29 own release evidence
+retention and enforcement; T-45 owns acceptance of the complete producer graph.
+
 ## Configuration boundary
 
 | Family | Initial acceptance domain | Required dependencies |
