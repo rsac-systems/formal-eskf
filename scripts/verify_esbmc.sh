@@ -2473,6 +2473,10 @@ main()
 {
     parse_arguments "$@"
     if ((!LIST_ONLY)); then
+        if [[ "${SUITE}" == all || "${SUITE}" == module-flow ]]; then
+            # Reject pending caller bindings before tool selection or qualification.
+            python3 "${PROOF_DIR}/module_source.py" "${REPO_DIR}/output/esbmc/module" --for-proof
+        fi
         select_esbmc
         check_esbmc_version
         if [[ "${SUITE}" == all || "${SUITE}" == delayed-views || "${SUITE}" == delayed-seed || "${SUITE}" == delayed-storage || "${SUITE}" == delayed-history || "${SUITE}" == delayed-observations || "${SUITE}" == delayed-output ]]; then
@@ -2495,9 +2499,6 @@ main()
             check_reference_support
             check_frame_support
             check_initialization_support
-        fi
-        if [[ "${SUITE}" == all || "${SUITE}" == module-flow ]]; then
-            python3 "${PROOF_DIR}/module_source.py" "${REPO_DIR}/output/esbmc/module"
         fi
         if [[ "${SUITE}" == all || "${SUITE}" == height ]]; then
             python3 "${PROOF_DIR}/height_source.py" "${REPO_DIR}/output/esbmc/height"

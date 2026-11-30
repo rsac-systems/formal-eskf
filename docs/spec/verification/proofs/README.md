@@ -30,10 +30,11 @@ they do not prove the new diagnostic fields. Runtime caller/source checks must
 be reconciled separately before extending historical evidence to these changes.
 
 - PX4/replay caller evidence remains tied to its checked source revision. The
-  module/replay extractor currently rejects stale source pins; the portable-runtime
-  extraction is not covered by those historical results. A-01.12 retains these
-  entries as historical/unreconciled; updated portable-session caller proofs remain
-  V-01 work. Opaque callee contracts, source-fragment frames and platform bindings
+  extractor provides current source groups for review, but the old caller harness
+  bindings are pending migration and rejected before solver execution. A-01.12
+  retains these entries as historical/unreconciled; updated portable-session
+  caller proofs remain [V-01 work](../runtime-composition.md).
+  Opaque callee contracts, source-fragment frames and platform bindings
   remain reviewed boundaries, not a complete deployed-module proof.
 - Deployed matrix/libm accuracy, numerical error budgets and repeated-step
   invariants are not implied by finite outputs or exact-real theorems.

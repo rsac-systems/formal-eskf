@@ -158,7 +158,7 @@ Implementations: [origin_rebase.hpp](../../include/formal_eskf/runtime/frames/or
 Contracts: [F-SCALAR](../spec/requirements/math/scalar/operations.md),
 [R-BAROMETRIC-ALTITUDE](../spec/requirements/runtime/barometric-altitude.md),
 [R-HEIGHT-DATUM](../spec/requirements/runtime/height-datum.md),
-[R-HEIGHT-FUSION](../spec/requirements/runtime/height-aiding.md),
+[R-HEIGHT-AIDING](../spec/requirements/runtime/height-aiding.md),
 [R-BARO-GROUND-EFFECT](../spec/requirements/runtime/barometer-ground-effect.md).
 Implementations: [barometric_altitude.hpp](../../include/formal_eskf/runtime/sensors/height/barometric_altitude.hpp),
 [height_datum.hpp](../../include/formal_eskf/runtime/frames/height_datum.hpp),

@@ -1263,6 +1263,15 @@ SPEC.loader.exec_module(MODULE)
 # Check extraction primitives independently of a live proof binding.
 BODY = 'void Example::step()\n{\n    if (ready) { update(); }\n} '
 assert MODULE.method(BODY, 'void Example::step()') == BODY.rstrip()
+QUOTED = 'void Example::step()\n{\n    log("} escaped \\" { "); /* } */\n    // }\n    done();\n}'
+assert MODULE.method(QUOTED, 'void Example::step()') == QUOTED
+for BAD in ('void Example::step() {', 'void Example::step() { auto x = R"(})"; }'):
+    try:
+        MODULE.method(BAD, 'void Example::step()')
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('unsupported/unterminated source accepted')
 for TEXT in ('', BODY + BODY):
     try:
         MODULE.method(TEXT, 'void Example::step()')
@@ -1288,20 +1297,46 @@ with tempfile.TemporaryDirectory(prefix='formal-eskf-module-source-') as TEMP:
     MANIFEST = json.loads((OUTPUT / 'manifest.json').read_text())
     assert MANIFEST['source_sha256'] == MODULE.PINS
     assert MANIFEST['generator_sha256'] == hashlib.sha256((FIXTURE / RELATIVE).read_bytes()).hexdigest()
+    assert MANIFEST['scope'] == 'review-only; caller proof bindings pending'
+    PLAN = subprocess.run([str(ROOT / 'scripts/verify_esbmc.sh'), 'module-flow', '--list'],
+                          check=True, capture_output=True, text=True).stdout
+    ENTRIES = {LINE.split('\t')[3] for LINE in PLAN.splitlines() if LINE.startswith('PLAN\t')}
+    assert len(ENTRIES) == 22 and ENTRIES == set(MANIFEST['bindings']) == set(MODULE.BINDINGS)
+    for BINDING in MANIFEST['bindings'].values():
+        assert BINDING['status'] == 'pending' and BINDING['work_items']
+        assert all(f'{GROUP}.inc' in MANIFEST['generated_sha256'] for GROUP in BINDING['groups'])
     for NAME, HASH in MANIFEST['generated_sha256'].items():
         assert hashlib.sha256((OUTPUT / NAME).read_bytes()).hexdigest() == HASH
     for GROUP, (FILE, SIGNATURES) in MODULE.GROUPS.items():
-        SOURCE = ORIGINALS['integrations/px4/module/' + FILE]
-        EXPECTED = '// Verification-only source extraction; do not edit.\n'
-        EXPECTED += '\n\n'.join(MODULE.method(SOURCE, SIGNATURE).replace('FormalEskf::', 'Flow::')
-                                  for SIGNATURE in SIGNATURES) + '\n'
-        assert (OUTPUT / f'module_{GROUP}.inc').read_text() == EXPECTED
-    assert len(MANIFEST['publication_prefixes']) == 7 and len(MANIFEST['reset_branches']) == 3
-    SOURCE = ORIGINALS['examples/replay/main.cpp']
-    MAG = MODULE.method(SOURCE, 'while (has_magnetometer && timestamp(magnetic_row[0U]) <= time)')
-    assert MANIFEST['source_steps']['replay_magnetic']['parent_sha256'] == hashlib.sha256(MAG.encode()).hexdigest()
-    assert 'if (has_magnetometer && timestamp(magnetic_row[0U]) <= time)' in (OUTPUT / 'replay_magnetic.inc').read_text()
-    assert (OUTPUT / 'replay_navigation_cursor.inc').read_text().count('continue;') == 1
+        SOURCE = ORIGINALS[FILE]
+        TEXT = (OUTPUT / f'{GROUP}.inc').read_text()
+        assert 'Flow::' not in TEXT
+        assert len(MANIFEST['groups'][GROUP]['methods']) == len(SIGNATURES)
+        assert MANIFEST['groups'][GROUP]['file'] == FILE
+        # Check copied spans against original line locations, without using the
+        # extractor to construct the expected result.
+        COPIES = []
+        for METHOD in MANIFEST['groups'][GROUP]['methods']:
+            COPY = '\n'.join(SOURCE.splitlines()[METHOD['line'] - 1:METHOD['end_line']])
+            assert hashlib.sha256(COPY.encode()).hexdigest() == METHOD['sha256']
+            assert METHOD['signature'] in COPY and COPY.endswith('}')
+            if GROUP.startswith('session_'):
+                assert COPY.startswith('template <typename Linalg, typename Layout>')
+            COPIES.append(COPY)
+        assert TEXT == '// Review-only source extraction; do not edit.\n' + '\n\n'.join(COPIES) + '\n'
+    assert len(MANIFEST['groups']['px4_messages']['methods']) == 7
+    # Whole methods retain later serialization and reset/failure behavior;
+    # the old first-three-lines/message-prefix projection is not reused.
+    assert 'm_attitude_pub.publish(attitude)' in (OUTPUT / 'px4_messages.inc').read_text()
+    assert 'NavigationReset::vertical_velocity' in (OUTPUT / 'session_velocity.inc').read_text()
+    REPLAY = (OUTPUT / 'replay_session.inc').read_text()
+    assert 'while (gps_index < gnss.size()' in REPLAY
+    assert 'while (magnetic_index < magnetic.size()' in REPLAY
+    assert 'session->complete_fusion(model)' in REPLAY
+    assert 'write_current(states, *session' in REPLAY
+    assert 'throw std::runtime_error' in REPLAY and 'ReplayFailure' not in REPLAY
+    assert 'Final availability:' in REPLAY
+    assert 'session->process_imu(sample, now, context)' in REPLAY
     SNAPSHOT = {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
     for NAME in MODULE.PINS:
         TARGET = FIXTURE / NAME
@@ -1310,11 +1345,63 @@ with tempfile.TemporaryDirectory(prefix='formal-eskf-module-source-') as TEMP:
         assert RESULT.returncode == 1 and 'requires review' in RESULT.stderr and NAME in RESULT.stderr
         assert SNAPSHOT == {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
         TARGET.write_text(ORIGINALS[NAME])
-    for NAME in ('include', 'integrations', 'formal', 'tests', 'scripts', 'configs'):
+        TARGET.unlink()
+        RESULT = subprocess.run([*COMMAND, str(OUTPUT)], capture_output=True, text=True)
+        assert RESULT.returncode == 1 and NAME in RESULT.stderr
+        assert SNAPSHOT == {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
+        TARGET.write_text(ORIGINALS[NAME])
+    for NAME in ('.', 'include', 'integrations', 'formal', 'tests', 'scripts', 'configs', 'docs', 'codegen', 'examples', '.agents', '.github', '.git'):
         RESULT = subprocess.run([*COMMAND, str(FIXTURE / NAME)], capture_output=True, text=True)
         assert RESULT.returncode == 1 and 'must not replace' in RESULT.stderr
+    RESULT = subprocess.run([*COMMAND, str(OUTPUT), '--for-proof'], capture_output=True, text=True)
+    assert RESULT.returncode == 1 and 'bindings are pending' in RESULT.stderr
+    assert SNAPSHOT == {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
+    # Obsolete files must not be mixed with a new manifest or removed silently.
+    OLD = OUTPUT / 'module_startup.inc'
+    OLD.write_text('legacy artifact')
+    RESULT = subprocess.run([*COMMAND, str(OUTPUT)], capture_output=True, text=True)
+    assert RESULT.returncode == 1 and 'obsolete artifacts' in RESULT.stderr
+    assert OLD.read_text() == 'legacy artifact'
+    OLD.unlink()
+    assert SNAPSHOT == {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
+
+    LINK = OUTPUT / 'px4_messages.inc'
+    for KIND in ('symlink', 'hardlink'):
+        LINK.unlink()
+        TARGET = FIXTURE / 'integrations/px4/module/FormalEskfOutput.cpp'
+        if KIND == 'symlink':
+            LINK.symlink_to(TARGET)
+        else:
+            LINK.hardlink_to(TARGET)
+        RESULT = subprocess.run([*COMMAND, str(OUTPUT)], capture_output=True, text=True)
+        assert RESULT.returncode == 1 and KIND in RESULT.stderr
+        LINK.unlink()
+        LINK.write_bytes(SNAPSHOT[LINK.name])
+    assert SNAPSHOT == {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
+
+    # Allocation errors cannot publish a partial replacement.
+    MODULE.REPO_DIR = FIXTURE
+    SAVED = MODULE.BINDINGS.copy()
+    MODULE.BINDINGS['verify_module_callback'] = (('unknown_owner',), ('P11',))
+    try:
+        MODULE.generate(OUTPUT)
+    except ValueError as ERROR:
+        assert 'allocation' in str(ERROR)
+    else:
+        raise AssertionError('unknown caller owner accepted')
+    MODULE.BINDINGS = SAVED
+    assert SNAPSHOT == {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
     assert all((FIXTURE / NAME).read_text() == TEXT for NAME, TEXT in ORIGINALS.items())
 PYTHON
+
+    # Test the actual runner path; no verifier selection/qualification is allowed
+    # before the pending-binding rejection, including an all-suite request.
+    local SUITE RESULT MESSAGE
+    for SUITE in module-flow all; do
+        RESULT=0
+        MESSAGE="$(FORMAL_ESKF_ESBMC=/nonexistent-binding-test-verifier "${RUNNER}" "${SUITE}" 2>&1)" || RESULT=$?
+        [[ "${RESULT}" == 1 && "${MESSAGE}" == *'bindings are pending'* ]] || fail 'pending module bindings reached tool selection'
+    done
 }
 
 check_height_source_boundary()

@@ -104,7 +104,7 @@ neither raw libm summaries nor finite-result checks establish numerical accuracy
 
 ## Ordered work and deferred proofs
 
-P01–P04 preparation is authorized; actual Lean/ESBMC execution is deferred.
+Source preparation and actual Lean/ESBMC execution are separate acceptance steps.
 Do not change production behavior or narrow harness domains during preparation.
 
 | Item | Preparation / acceptance obligation | Proof disposition |
@@ -164,11 +164,20 @@ barometer and source 1 is GNSS.
 
 ## Source extraction boundary
 
-`formal/cpp/esbmc/module_source.py` is the owner of review extraction. T-35 must
-bind current session, PX4 and replay definitions and allocate every historical
-entry point. Extracted definitions must retain their declarations and bodies;
-any projection needs explicit boundaries and parent hashes. A limited hash-pinned
-extractor is not an AST parser or a refinement proof.
+`formal/cpp/esbmc/module_source.py` extracts current session, PX4 and replay
+function definitions verbatim. The manifest records their file/line spans and
+hashes, pinned declarations/settings, and each historical entry's destination.
+Replay's former standalone prediction/loop obligations now include its session
+caller and the actual runtime owner. No loops, exceptions, publication suffixes
+or class names are rewritten into the old harness model. The hash-pinned lexical
+reader is not an AST parser, executable harness migration or a refinement proof.
+
+The manifest covers selected review definitions, not every function or active
+configuration. Transitive numerical/storage producers and resolved build settings
+remain separate acceptance dependencies. Missing/changed sources, unknown or
+unallocated groups, obsolete output files and linked/source output destinations
+must be rejected before replacement. Offline tests compare original source spans,
+all registered caller entry points and negative controls without executing a solver.
 
 The legacy `Flow` harnesses do not yet model the current session owner. The runner
 must reject `module-flow` execution before invoking the solver until bindings are

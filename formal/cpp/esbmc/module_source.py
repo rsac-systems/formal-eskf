@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Extract pinned module callers for source-compositional verification.
+"""Extract pinned session, PX4 and replay definitions for caller-binding review.
 
-Complete method bodies retain their statements, with the owning class renamed.
-Explicitly listed source steps retain selected statements at reviewed frames.
-Proof bindings replace callees at reviewed contracts; they do not model PX4
-scheduling, target ABI, host diagnostics, or opaque numerical payloads.
+Definitions retain their names, declarations and bodies. No statements, loops or
+exceptions are projected into a substitute model. These are review artifacts,
+not executable proof bindings or a refinement proof.
 """
 
 import argparse
@@ -16,197 +15,309 @@ import sys
 
 REPO_DIR = Path(__file__).resolve().parents[3]
 PINS = {
-    "integrations/px4/module/FormalEskf.cpp": "241f793ab63fcabb6542ae708540ff6940be6b551aa5974e52de53857b88a147",
-    "integrations/px4/module/FormalEskf.hpp": "ffe1420cb9a9f8e5ae2f440300342add58c40c96e51afcec204eb503fbf1b843",
-    "integrations/px4/module/FormalEskfOutput.cpp": "6f3d790874661887e1e388063c8fd8969a696f2b17afe1a5650d88fd020ac760",
-    "integrations/px4/module/DeploymentProfile.hpp": "d665bc65cf9c6e8f2c3d1af0642ef8852e5e0d39455b047ef4b2e2165c030664",
-    "integrations/px4/module/FormalEskfNavigation.cpp": "3c7479b6cf3f026a71f98eff34730278c8b61f097947f803428e83d69c27ba32",
-    "integrations/px4/module/FormalEskfAttitude.cpp": "f3df7057b135a74fe3a045577e35fb0faaf80453ca724989b0d5c032a315bba9",
-    "include/formal_eskf/runtime/history/imu_history.hpp": "4516f6d8d890625acbcdb58ed493b8c4064286212d0159d12b84241412c7bd93",
-    "integrations/px4/module/DeploymentConfig.hpp": "015b515863ec85cbc1ebd4994ea6c2b6a1a8191fea825a63f48fc7a72935a8dd",
-    "examples/replay/main.cpp": "52c8c3cfdaf2398729e150f68823ddd50358479382fed984d4b38823f0cbdd43",
+    "examples/common/profile.hpp": "d0e7449d4f7ba67852c830a71610c361d6603419123a8fcf6b1bf8d571787848",
+    "examples/replay/io.cpp": "a1da17197415fd3d7674b98bc69edf37286ffe5a2cc1ef331b6ff8a2a01bf886",
+    "examples/replay/io.hpp": "da3286b9942f1b4a9436936368ed68ff6172ec5bc345741dc4a1d29990874d8d",
+    "examples/replay/main.cpp": "83563576446a7fb6bbf414aa7eed7d34af1c6fdcb27458f2f7029b928114993a",
+    "examples/replay/session.cpp": "56cbbc3bfdf73189f1fe882189b42c4e272967852bc6b212f6db715d03be8a4c",
+    "examples/replay/session.hpp": "661f2d97183bfacf6954e0261d56a85e5511ee38cc04d535d081285c7bd05c23",
+    "examples/replay/session_profile.hpp": "644625006cc9b64fa7954f68e1135ba890370bf639ec0c4a0260bb662328de91",
+    "include/formal_eskf/runtime/history/imu_history.hpp": "424c632dec5fce051204a4bef26af0bca966b97a24ced8c9126f0eae5f4b64c9",
+    "include/formal_eskf/runtime/session/ins_capabilities.hpp": "a6bc9acf9260b968a1649a09d4bc3e17bd35253757939a72e0b3d1122af75868",
+    "include/formal_eskf/runtime/session/ins_continuity.hpp": "37d10bc10b514beb3bd6b7915d0988043a8aa1260d5fcf320caf2893cb2e0ef8",
+    "include/formal_eskf/runtime/session/ins_diagnostics.hpp": "a7b7b59f034f504949a1b5dcf9841e290dd60224017866d3120a29371a3d08f7",
+    "include/formal_eskf/runtime/session/ins_initialization.hpp": "2635228a20947bd3358fc99fe53e2e799db6936c22fa1187607a6aa544602206",
+    "include/formal_eskf/runtime/session/ins_session.hpp": "3d165c76915055155695812619029e5377642fe95fa320b685524876b54ad0a4",
+    "include/formal_eskf/runtime/session/ins_session_attitude.hpp": "70e38231fbbed1b518021866bf4fe35e27796cdeb981a21177bbe28bc4e3f152",
+    "include/formal_eskf/runtime/session/ins_session_capabilities.hpp": "528f9f42385917527e960bb15b0e7e3ed5ce9bb3594cd4d53bab54c455dae551",
+    "include/formal_eskf/runtime/session/ins_session_configuration.hpp": "89d73ffbadbb813dbc7d0c37a08e59a07b0989142db4ebcb03e961b5100db0e4",
+    "include/formal_eskf/runtime/session/ins_session_continuity.hpp": "fe47aafce5fe292784bf958679b03cc35a5de90bda1ca932d507aefde7693bc4",
+    "include/formal_eskf/runtime/session/ins_session_diagnostics.hpp": "8bef43a49bc5efd0ec0135e4a936b9eebb166c3a87f31d79749939f3f1167d81",
+    "include/formal_eskf/runtime/session/ins_session_frames.hpp": "4ae2f9728e00bb4f2a898e7bcda059fa28d5cccb6d9751c349b345355d4eadb6",
+    "include/formal_eskf/runtime/session/ins_session_navigation.hpp": "e504c988ef06d5fc52802fb83fe7acb5bb0f67729e35f9e10d9615717d78c4a9",
+    "include/formal_eskf/runtime/session/ins_session_steps.hpp": "e6eda7fb2aee71eb2e96f57277f1ee220347bdc4870627d04fde27a761614556",
+    "include/formal_eskf/runtime/session/ins_settings.hpp": "3e9ef7f9af1f8071908db881aeedf451bf72c54730d13a8c7d62483b1a8a83d2",
+    "include/formal_eskf/runtime/session/ins_startup.hpp": "26edce5c91a05fa41a8bf1d5a7b9fa3e4d92313c753a7a57b4cf7e7228f30aec",
+    "integrations/px4/module/DeploymentConfig.hpp": "4872f9c2b0b72811d16b21f3b48075e3a2e80cb8abfd030986c43fcab1693394",
+    "integrations/px4/module/DeploymentProfile.hpp": "61fa67602ec6352f763487905ee7f76b63befc718395a97370f9dba80ca8ed7a",
+    "integrations/px4/module/FormalEskf.cpp": "cb8532c63d07fc0332e24c11305e95cdf4ec8335a79e52f0c85d9ca83b6b029e",
+    "integrations/px4/module/FormalEskf.hpp": "5b1750c3b86b9ec14033701d065d7ec50b007861b8f571c65a8fa2c0af1fa282",
+    "integrations/px4/module/FormalEskfOutput.cpp": "fcc205f12888adbc9f45d0827430f3fdd09944590859ac5a74b6b5ae6a746c7b",
 }
-GROUPS = {
-    "callback": ("FormalEskf.cpp", ("void FormalEskf::Run()",)),
-    "feedback": ("FormalEskf.cpp", ("bool FormalEskf::check_timing(bool succeeded)",
-                                      "void FormalEskf::advance_fusion()")),
-    "prediction": ("FormalEskf.cpp", ("bool FormalEskf::check(status_type status)",
-                                        "bool FormalEskf::check_timing(bool succeeded)",
-                                        "void FormalEskf::predict_and_fuse(")),
-    "process": ("FormalEskf.cpp", ("bool FormalEskf::check_timing(bool succeeded)",
-                                     "bool FormalEskf::accept_imu(", "void FormalEskf::process_imu(")),
-    "initialization": ("FormalEskf.cpp", ("bool FormalEskf::check_timing(bool succeeded)",
-                                            "void FormalEskf::initialize(")),
-    "validity": ("FormalEskfOutput.cpp", ("FormalEskf::OutputValidity FormalEskf::output_validity(",)),
-    "selection": ("FormalEskf.cpp", ("void FormalEskf::select_observations()",)),
-    "context": ("FormalEskf.cpp", ("FormalEskf::observation_history_type::Context FormalEskf::startup_context(",)),
-    "status_check": ("FormalEskf.cpp", ("bool FormalEskf::check(status_type status)",)),
-    "publication": ("FormalEskfOutput.cpp", ("void FormalEskf::publish(imu_type const & imu)",)),
-    "reset": ("FormalEskf.cpp", ("bool FormalEskf::check_timing(bool succeeded)",
-                                   "bool FormalEskf::reset_output(")),
-    "recent": ("FormalEskf.cpp", ("bool FormalEskf::recent(",)),
-    "gnss": ("FormalEskfNavigation.cpp", ("void FormalEskf::Gnss::change_source(",
-                                           "void FormalEskf::update_gps_quality()")),
-    "magnetic_reset": ("FormalEskfAttitude.cpp", ("FormalEskf::status_type FormalEskf::reset_magnetic_heading(",)),
-    "height": ("FormalEskfNavigation.cpp", ("void FormalEskf::fuse_height()",)),
-    "startup": ("FormalEskf.cpp", ("bool FormalEskf::load_timing_parameters()",
-                                     "bool FormalEskf::load_startup_parameters()", "bool FormalEskf::init()")),
-}
-PUBLICATIONS = (
-    ("void FormalEskf::publish_attitude(", "attitude", "vehicle_attitude_s"),
-    ("vehicle_local_position_s FormalEskf::publish_local_position(", "local", "vehicle_local_position_s"),
-    ("void FormalEskf::publish_global_position(", "global", "vehicle_global_position_s"),
-    ("void FormalEskf::publish_odometry(", "odometry", "vehicle_odometry_s"),
-    ("estimator_status_s FormalEskf::publish_estimator_status(", "status", "estimator_status_s"),
-    ("estimator_status_flags_s FormalEskf::status_flags(", "flags", "estimator_status_flags_s"),
-    ("void FormalEskf::publish_sensor_bias(", "bias", "estimator_sensor_bias_s"),
-)
-RESET_BRANCHES = (
-    ("velocity", "bool FormalEskf::fuse_gps_velocity(",
-     "if (m_gnss.lifecycle.state().velocity.action == GnssFusion::Action::reset)",
-     "Vector const & velocity, Vector const & velocity_variances"),
-    ("vertical_velocity", "bool FormalEskf::fuse_gps_velocity(",
-     "if (m_height_aiding.reset_required(m_time_us, {health.last_update_time_us, health.last_good_time_us}))",
-     "Vector const & velocity, Vector const & velocity_variances"),
-    ("position", "bool FormalEskf::fuse_gps_position()",
-     "if (m_gnss.lifecycle.state().horizontal_position.action == GnssFusion::Action::reset)",
-     "Vector2 const & xy, double position_variance"),
-)
 
+# Each group has one owner/file. Keep caller allocation separate from extraction.
+GROUPS = {
+    "session_checks": ("include/formal_eskf/runtime/session/ins_session_steps.hpp", (
+        "InsSession<Linalg, Layout>::recent(",
+        "InsSession<Linalg, Layout>::check(",
+        "InsSession<Linalg, Layout>::check_timing(",
+    )),
+    "session_settings": ("include/formal_eskf/runtime/session/ins_session_configuration.hpp", (
+        "InsSession<Linalg, Layout>::parameter_error(",
+        "InsSession<Linalg, Layout>::configure_timing(",
+        "InsSession<Linalg, Layout>::configure_gravity(",
+        "InsSession<Linalg, Layout>::configure_magnetic(",
+        "InsSession<Linalg, Layout>::configure_sensor_positions(",
+        "InsSession<Linalg, Layout>::configure_gnss(",
+    )),
+    "session_initialization": ("include/formal_eskf/runtime/session/ins_session_steps.hpp", (
+        "InsSession<Linalg, Layout>::seed(",
+        "InsSession<Linalg, Layout>::initialize_attitude(",
+        "InsSession<Linalg, Layout>::initialize_navigation(",
+        "InsSession<Linalg, Layout>::initialize_prior(",
+    )),
+    "session_process": ("include/formal_eskf/runtime/session/ins_session_steps.hpp", (
+        "InsSession<Linalg, Layout>::accept_imu(",
+        "InsSession<Linalg, Layout>::process_imu(",
+        "InsSession<Linalg, Layout>::admit_imu(",
+    )),
+    "session_prediction": ("include/formal_eskf/runtime/session/ins_session_steps.hpp", (
+        "InsSession<Linalg, Layout>::update_imu_bias(",
+        "InsSession<Linalg, Layout>::update_imu_health(",
+        "InsSession<Linalg, Layout>::predict_and_fuse(",
+    )),
+    "session_feedback": ("include/formal_eskf/runtime/session/ins_session_steps.hpp", (
+        "InsSession<Linalg, Layout>::begin_fusion(",
+        "InsSession<Linalg, Layout>::complete_fusion(",
+    )),
+    "session_selection": ("include/formal_eskf/runtime/session/ins_session_steps.hpp", (
+        "InsSession<Linalg, Layout>::select_observations(",
+        "InsSession<Linalg, Layout>::receive_gnss(",
+        "InsSession<Linalg, Layout>::receive_magnetic(",
+        "InsSession<Linalg, Layout>::receive_barometer(",
+        "InsSession<Linalg, Layout>::record_admission(",
+    )),
+    "session_context": ("include/formal_eskf/runtime/session/ins_session_steps.hpp", (
+        "InsSession<Linalg, Layout>::startup_context(",
+    )),
+    "session_output": ("include/formal_eskf/runtime/session/ins_session_steps.hpp", (
+        "InsSession<Linalg, Layout>::prepare_output(",
+        "InsSession<Linalg, Layout>::take_innovations(",
+    )),
+    "session_reset": ("include/formal_eskf/runtime/session/ins_session_steps.hpp", (
+        "InsSession<Linalg, Layout>::reset_output(",
+        "InsSession<Linalg, Layout>::record_output_reset(",
+    )),
+    "session_gnss": ("include/formal_eskf/runtime/session/ins_session_navigation.hpp", (
+        "InsSession<Linalg, Layout>::Gnss::change_source(",
+        "InsSession<Linalg, Layout>::update_gps_quality(",
+        "InsSession<Linalg, Layout>::gnss_quality_sample(",
+        "InsSession<Linalg, Layout>::gnss_motion(",
+    )),
+    "session_velocity": ("include/formal_eskf/runtime/session/ins_session_navigation.hpp", (
+        "InsSession<Linalg, Layout>::fuse_gps_velocity(",
+        "InsSession<Linalg, Layout>::gnss_velocity_observation(",
+        "InsSession<Linalg, Layout>::check_gnss_velocity_observation(",
+    )),
+    "session_position": ("include/formal_eskf/runtime/session/ins_session_navigation.hpp", (
+        "InsSession<Linalg, Layout>::fuse_gps_position(",
+    )),
+    "session_height": ("include/formal_eskf/runtime/session/ins_session_navigation.hpp", (
+        "InsSession<Linalg, Layout>::update_ground_effect(",
+        "InsSession<Linalg, Layout>::fuse_height(",
+    )),
+    "session_reset_reports": ("include/formal_eskf/runtime/session/ins_session_navigation.hpp", (
+        "InsSession<Linalg, Layout>::ResetReport::record_attitude(",
+        "InsSession<Linalg, Layout>::ResetReport::record_position(",
+        "InsSession<Linalg, Layout>::ResetReport::record_velocity(",
+        "InsSession<Linalg, Layout>::ResetReport::record_height(",
+        "InsSession<Linalg, Layout>::ResetReport::record_vertical_velocity(",
+    )),
+    "session_magnetic": ("include/formal_eskf/runtime/session/ins_session_steps.hpp", (
+        "InsSession<Linalg, Layout>::begin_magnetic(",
+        "InsSession<Linalg, Layout>::complete_magnetic(",
+        "InsSession<Linalg, Layout>::prepare_magnetic_model(",
+        "InsSession<Linalg, Layout>::apply_magnetic_model(",
+    )),
+    "session_magnetic_reset": ("include/formal_eskf/runtime/session/ins_session_attitude.hpp", (
+        "InsSession<Linalg, Layout>::reset_magnetic_heading(",
+    )),
+    "session_validity": ("include/formal_eskf/runtime/session/ins_session_frames.hpp", (
+        "InsSession<Linalg, Layout>::output_healthy(",
+        "InsSession<Linalg, Layout>::output_validity(",
+    )),
+    "session_origin": ("include/formal_eskf/runtime/session/ins_session_frames.hpp", (
+        "InsSession<Linalg, Layout>::frame_admission(",
+        "InsSession<Linalg, Layout>::update_origin(",
+        "InsSession<Linalg, Layout>::rebase_navigation(",
+        "InsSession<Linalg, Layout>::attach_navigation(",
+    )),
+    "px4_startup": ("integrations/px4/module/FormalEskf.cpp", (
+        "bool FormalEskf::load_timing_parameters()",
+        "bool FormalEskf::load_startup_parameters()",
+        "bool FormalEskf::init()",
+    )),
+    "px4_callback": ("integrations/px4/module/FormalEskf.cpp", (
+        "void FormalEskf::Run()",
+    )),
+    "px4_process": ("integrations/px4/module/FormalEskf.cpp", (
+        "void FormalEskf::process_imu(",
+    )),
+    "px4_feedback": ("integrations/px4/module/FormalEskf.cpp", (
+        "void FormalEskf::advance_fusion()",
+    )),
+    "px4_publication": ("integrations/px4/module/FormalEskfOutput.cpp", (
+        "bool FormalEskf::prepare_publications()",
+        "void FormalEskf::record_publication(",
+        "void FormalEskf::publish(",
+    )),
+    "px4_messages": ("integrations/px4/module/FormalEskfOutput.cpp", (
+        "void FormalEskf::publish_attitude(",
+        "vehicle_local_position_s FormalEskf::publish_local_position(",
+        "void FormalEskf::publish_global_position(",
+        "void FormalEskf::publish_odometry(",
+        "estimator_status_s FormalEskf::publish_estimator_status(",
+        "estimator_status_flags_s FormalEskf::status_flags(",
+        "void FormalEskf::publish_sensor_bias(",
+    )),
+    "session_capabilities": ("include/formal_eskf/runtime/session/ins_session_capabilities.hpp", (
+        "InsSession<Linalg, Layout>::capabilities(",
+    )),
+    "session_continuity": ("include/formal_eskf/runtime/session/ins_session_continuity.hpp", (
+        "InsSession<Linalg, Layout>::maintain_continuity(",
+    )),
+    "session_diagnostics": ("include/formal_eskf/runtime/session/ins_session_diagnostics.hpp", (
+        "InsSession<Linalg, Layout>::diagnostics(",
+    )),
+    "replay_entry": ("examples/replay/main.cpp", (
+        "int main(",
+    )),
+    "replay_session": ("examples/replay/session.cpp", (
+        "void replay_session(",
+    )),
+    "replay_configuration": ("examples/replay/session.cpp", (
+        "Settings read_settings(",
+        "double take(",
+        "Configuration configuration(",
+    )),
+    "replay_imu": ("examples/replay/session.cpp", (
+        "std::vector<Session::ImuInput> read_imu(",
+        "std::vector<History::LandState> read_land(",
+    )),
+    "replay_navigation": ("examples/replay/session.cpp", (
+        "std::vector<History::GnssSample> read_gnss(",
+    )),
+    "replay_magnetic": ("examples/replay/session.cpp", (
+        "std::vector<History::MagneticSample> read_magnetic(",
+        "std::optional<Session::magnetic_model_type::sample_type> request_model(",
+    )),
+    "replay_output": ("examples/replay/session.cpp", (
+        "void write_status(",
+        "void write_fusion(",
+        "void write_current(",
+    )),
+}
+
+# Historical entries are obligations to migrate, not current passing proofs.
+BINDINGS = {
+    "verify_module_startup": (('px4_startup', 'session_settings'), ('P05', 'P06', 'P11')),
+    "verify_module_callback": (('px4_callback',), ('P11',)),
+    "verify_module_initialization": (('session_initialization', 'session_process'), ('P05', 'P06')),
+    "verify_module_process": (('px4_process', 'session_process'), ('P06', 'P07', 'P11')),
+    "verify_module_prediction": (('session_prediction', 'session_checks'), ('P07',)),
+    "verify_module_feedback": (('px4_feedback', 'session_feedback', 'session_origin', 'session_continuity'), ('P08', 'P10', 'P11')),
+    "verify_module_selection": (('session_selection',), ('P07',)),
+    "verify_module_startup_context": (('session_context',), ('P05', 'P07')),
+    "verify_module_gnss": (('session_gnss',), ('P07',)),
+    "verify_module_validity": (('session_validity', 'session_capabilities'), ('P08',)),
+    "verify_module_publication": (('px4_publication', 'session_output', 'session_diagnostics'), ('P08', 'P11')),
+    "verify_module_message_epochs": (('px4_messages',), ('P11',)),
+    "verify_module_reset": (('session_reset', 'session_reset_reports'), ('P08',)),
+    "verify_module_velocity_reset": (('session_velocity',), ('P08',)),
+    "verify_module_vertical_reset": (('session_velocity',), ('P08',)),
+    "verify_module_position_reset": (('session_position',), ('P08',)),
+    "verify_module_magnetic_reset": (('session_magnetic_reset', 'session_magnetic'), ('P07', 'P08')),
+    "verify_module_height": (('session_height',), ('P04', 'P07')),
+    "verify_replay_prediction": (('replay_entry', 'replay_session', 'replay_configuration', 'session_prediction', 'session_checks'), ('P07', 'P11')),
+    "verify_replay_imu": (('replay_session', 'replay_imu', 'session_process', 'session_initialization'), ('P05', 'P06', 'P11')),
+    "verify_replay_navigation": (('replay_session', 'replay_navigation', 'session_selection', 'session_gnss', 'session_velocity', 'session_position', 'session_height', 'replay_output'), ('P07', 'P08', 'P11')),
+    "verify_replay_magnetic": (('replay_session', 'replay_magnetic', 'session_magnetic'), ('P07', 'P11')),
+}
 
 def sha256(DATA):
     return hashlib.sha256(DATA).hexdigest()
 
 
 def method(TEXT, SIGNATURE):
-    # A deliberately limited extractor for these hash-pinned, brace-balanced
-    # methods. Unexpected source needs review; this is not a C++ parser.
-    if TEXT.count(SIGNATURE) != 1:
+    # Mask comments/literals without moving offsets. This deliberately supports
+    # only the reviewed source dialect; it is not a general C++ parser.
+    TOKENS = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|R"'
+                        r'|"(?:\\[\s\S]|[^"\\])*"|\'(?:\\[\s\S]|[^\'\\])*\'')
+
+    def mask(MATCH):
+        if MATCH.group() == 'R"':
+            raise ValueError("raw string requires extractor review")
+        return re.sub(r'[^\n]', ' ', MATCH.group())
+
+    CODE = TOKENS.sub(mask, TEXT)
+    if CODE.count(SIGNATURE) != 1:
         raise ValueError(f"ambiguous method: {SIGNATURE}")
-    START = TEXT.index(SIGNATURE)
-    END = TEXT.index("{", START) + 1
+    START = CODE.index(SIGNATURE)
+    END = CODE.index("{", START) + 1
     DEPTH = 1
-    while DEPTH:
-        DEPTH += (TEXT[END] == "{") - (TEXT[END] == "}")
+    while DEPTH and END < len(CODE):
+        DEPTH += (CODE[END] == "{") - (CODE[END] == "}")
         END += 1
+    if DEPTH:
+        raise ValueError(f"unterminated method: {SIGNATURE}")
     return TEXT[START:END]
 
 
-def branch_body(TEXT, CONDITION):
-    if TEXT.count(CONDITION) != 1:
-        raise ValueError(f"ambiguous reset branch: {CONDITION}")
-    START = TEXT.index("{", TEXT.index(CONDITION) + len(CONDITION)) + 1
-    END, DEPTH = START, 1
-    while DEPTH:
-        DEPTH += (TEXT[END] == "{") - (TEXT[END] == "}")
-        END += 1
-    return TEXT[START:END - 1]
+def definition(TEXT, SIGNATURE):
+    METHOD = method(TEXT, SIGNATURE)
+    if SIGNATURE.startswith("InsSession<"):
+        START = TEXT.index(METHOD)
+        TEMPLATE = TEXT.rfind("template <typename Linalg, typename Layout>", 0, START)
+        if TEMPLATE == -1 or "}" in TEXT[TEMPLATE:START] or ";" in TEXT[TEMPLATE:START]:
+            raise ValueError(f"template declaration requires review: {SIGNATURE}")
+        METHOD = TEXT[TEMPLATE:START] + METHOD
+    return METHOD
 
 
-def generate(OUTPUT_DIR):
-    for DIRECTORY in ("include", "integrations", "formal", "tests", "scripts", "configs"):
-        if OUTPUT_DIR.resolve().is_relative_to((REPO_DIR / DIRECTORY).resolve()):
+def generate(OUTPUT_DIR, FOR_PROOF=False):
+    OUTPUT_DIR = OUTPUT_DIR.resolve()
+    if OUTPUT_DIR == REPO_DIR.resolve():
+        raise ValueError("verification output must not replace source files")
+    for DIRECTORY in ("include", "integrations", "formal", "tests", "scripts", "configs",
+                      "docs", "codegen", "examples", ".agents", ".github", ".git"):
+        if OUTPUT_DIR.is_relative_to((REPO_DIR / DIRECTORY).resolve()):
             raise ValueError("verification output must not replace source files")
     SOURCES = {}
     for NAME, EXPECTED in PINS.items():
         DATA = (REPO_DIR / NAME).read_bytes()
         if sha256(DATA) != EXPECTED:
             raise ValueError(f"source correspondence requires review: {NAME}")
-        SOURCES[Path(NAME).name] = DATA.decode()
+        SOURCES[NAME] = DATA.decode()
+    if FOR_PROOF:
+        raise ValueError("module-flow caller bindings are pending migration (V-01 P05-P11); "
+                         "source extraction alone cannot authorize legacy Flow proofs")
+    ALLOCATED = {GROUP for GROUP_NAMES, _ in BINDINGS.values() for GROUP in GROUP_NAMES}
+    if (ALLOCATED != set(GROUPS) or any(not ITEMS for _, ITEMS in BINDINGS.values())
+            or any(FILE not in SOURCES or not SIGNATURES for FILE, SIGNATURES in GROUPS.values())):
+        raise ValueError("missing or unknown caller source allocation")
     OUTPUTS = {}
-    MANIFEST = {"source_sha256": PINS, "generator_sha256": sha256(Path(__file__).read_bytes()),
-                "transformation": "Complete methods rename FormalEskf to Flow. Selected source steps and host exception projections are listed separately.",
-                "methods": {}, "publication_prefixes": {}, "reset_branches": {}, "source_steps": {},
-                "generated_sha256": {}}
-    CONSTANTS = []
-    for NAME in ("backup_interval_us", "status_interval_us", "seconds_per_microsecond"):
-        MATCHES = re.findall(r"^inline constexpr [^\n]*\b" + NAME + r" = [^\n]*$",
-                             SOURCES["DeploymentProfile.hpp"], re.MULTILINE)
-        if len(MATCHES) != 1:
-            raise ValueError(f"ambiguous profile constant: {NAME}")
-        CONSTANTS.append(MATCHES[0])
-    TEXT = "namespace profile\n{\n" + "\n".join(CONSTANTS) + "\n}\n"
-    CONSTANT = re.findall(r"^inline constexpr [^\n]*\brest_maximum_age_us = [^\n]*$",
-                          SOURCES["DeploymentProfile.hpp"], re.MULTILINE)
-    if len(CONSTANT) != 1:
-        raise ValueError("ambiguous IMU context age")
-    FAULT = re.findall(r"^inline constexpr [^\n]*\bfaulty_specific_force_variance = [^\n]*$",
-                       SOURCES["DeploymentProfile.hpp"], re.MULTILINE)
-    if len(FAULT) != 1:
-        raise ValueError("ambiguous IMU fault variance")
-    TEXT += "namespace profile::imu\n{\n" + CONSTANT[0] + "\n" + FAULT[0] + "\n}\n"
-    for NAMESPACE, NAMES in {
-            "output": ("maximum_age_us", "navigation_interval_us", "dead_reckoning_age_us"),
-            "history": ("minimum_period_us", "maximum_period_us"),
-            "gnss": ("context_maximum_age_us", "maximum_sample_age_us"),
-            "magnetic": ("context_maximum_age_us",)}.items():
-        BLOCK = method(SOURCES["DeploymentProfile.hpp"], f"namespace {NAMESPACE}\n{{")
-        TEXT += f"namespace profile::{NAMESPACE}\n{{\n"
-        for NAME in NAMES:
-            MATCHES = re.findall(r"^inline constexpr [^\n]*\b" + NAME + r" = [^\n]*$", BLOCK, re.MULTILINE)
-            if len(MATCHES) != 1:
-                raise ValueError(f"ambiguous constant: {NAMESPACE}::{NAME}")
-            TEXT += MATCHES[0] + "\n"
-        TEXT += "}\n"
-    OUTPUTS["module_constants.inc"] = TEXT
-    TEXT = "namespace formal_eskf::runtime\n{\n" + method(
-        SOURCES["imu_history.hpp"], "inline bool imu_clipping_acceptable(") + "\n}\n"
-    OUTPUTS["module_clipping.inc"] = TEXT
+    MANIFEST = {"scope": "review-only; caller proof bindings pending",
+                "source_sha256": PINS, "generator_sha256": sha256(Path(__file__).read_bytes()),
+                "transformation": "Complete definitions copied verbatim; no source projections or class renaming.",
+                "groups": {}, "bindings": {}, "generated_sha256": {}}
     for GROUP, (FILE, SIGNATURES) in GROUPS.items():
-        METHODS = [method(SOURCES[FILE], SIGNATURE) for SIGNATURE in SIGNATURES]
-        for SIGNATURE, TEXT in zip(SIGNATURES, METHODS):
-            MANIFEST["methods"][SIGNATURE] = {"file": FILE, "sha256": sha256(TEXT.encode())}
-        TEXT = "// Verification-only source extraction; do not edit.\n"
-        TEXT += "\n\n".join(METHOD.replace("FormalEskf::", "Flow::") for METHOD in METHODS) + "\n"
-        NAME = f"module_{GROUP}.inc"
-        OUTPUTS[NAME] = TEXT
-    TEXT = "// Exact message-initialization prefixes; payload serialization is separate.\n"
-    for SIGNATURE, NAME, TYPE in PUBLICATIONS:
-        METHOD = method(SOURCES["FormalEskfOutput.cpp"], SIGNATURE)
-        BODY = METHOD[METHOD.index("{") + 1:-1]
-        LINES = BODY.splitlines()[1:4]
-        PREFIX = "\n".join(LINES)
-        if len(LINES) != 3 or LINES[0].strip() != f"{TYPE} {NAME}{{}};":
-            raise ValueError(f"unexpected message initialization: {NAME}")
-        # These reviewed methods neither alias nor subsequently assign either
-        # timestamp. The native fixture covers the full serializer/uORB binding.
-        for FIELD in ("timestamp", "timestamp_sample"):
-            if len(re.findall(r"\b" + NAME + r"\." + FIELD + r"\b", BODY)) != 1:
-                raise ValueError(f"timestamp use requires renewed frame review: {NAME}.{FIELD}")
-        MANIFEST["publication_prefixes"][NAME] = {
-            "method": SIGNATURE, "method_sha256": sha256(METHOD.encode()),
-            "prefix_sha256": sha256(PREFIX.encode()),
-            "boundary": "Original initialization statements; append a return for their values. Remaining payload writes and publish calls need the reviewed no-timestamp-write frame and native binding evidence.",
-        }
-        TEXT += f"Message Flow::{NAME}_epochs(std::uint64_t now) const\n{{\n{PREFIX}\n    return {NAME};\n}}\n"
-    OUTPUTS["module_epochs.inc"] = TEXT
-    TEXT = "// Exact selected reset branches; the wrapper supplies the enclosing locals.\n"
-    for NAME, SIGNATURE, CONDITION, PARAMETERS in RESET_BRANCHES:
-        METHOD = method(SOURCES["FormalEskfNavigation.cpp"], SIGNATURE)
-        BODY = branch_body(METHOD, CONDITION)
-        TEXT += f"bool Flow::{NAME}_reset_path({PARAMETERS})\n{{\n"
-        TEXT += "    using namespace formal_eskf::runtime;\n    using Group = gnss_lifecycle_type::Group;\n"
-        TEXT += BODY + "\n    return true;\n}\n"
-        MANIFEST["reset_branches"][NAME] = {
-            "method": SIGNATURE, "method_sha256": sha256(METHOD.encode()),
-            "condition": CONDITION, "body_sha256": sha256(BODY.encode()),
-            "boundary": "The original selected-branch statements and early returns; enclosing locals become typed arguments, and normal branch fallthrough returns true. Selection/preceding fusion correctness is a separate caller contract.",
-        }
-    OUTPUTS["module_reset_paths.inc"] = TEXT
-    METHOD = method(SOURCES["FormalEskfAttitude.cpp"], "void FormalEskf::fuse_mag()")
-    MARKER = "    bool reset = false;"
-    if METHOD.count(MARKER) != 1 or METHOD.count("reset_magnetic_heading(") != 1:
-        raise ValueError("magnetic reset suffix requires renewed decomposition review")
-    SUFFIX = METHOD[METHOD.index(MARKER):-1]
-    TEXT = "void Flow::finish_magnetic(bool fused, bool rejected, LifecycleState const & previous,\n"
-    TEXT += "                           Conditions const & conditions, Event const & event)\n{\n"
-    TEXT += "    auto const & lifecycle = m_magnetic.lifecycle.state();\n" + SUFFIX + "}\n"
-    OUTPUTS["module_magnetic_finish.inc"] = TEXT
-    MANIFEST["source_steps"]["magnetic_finish"] = {
-        "method_sha256": sha256(METHOD.encode()), "suffix_sha256": sha256(SUFFIX.encode()),
-        "boundary": "Exact reset/feedback/reporting suffix, entered after successful preceding observation work. Enclosing locals are explicit parameters; lifecycle remains a reference to the same mutable owner.",
-    }
-    replay_steps(SOURCES["replay_ins.cpp"], OUTPUTS, MANIFEST)
+        METHODS = [definition(SOURCES[FILE], SIGNATURE) for SIGNATURE in SIGNATURES]
+        MANIFEST["groups"][GROUP] = {"file": FILE, "methods": [
+            {"signature": SIGNATURE, "sha256": sha256(TEXT.encode()),
+             "line": SOURCES[FILE][:SOURCES[FILE].index(TEXT)].count("\n") + 1,
+             "end_line": SOURCES[FILE][:SOURCES[FILE].index(TEXT) + len(TEXT)].count("\n") + 1}
+            for SIGNATURE, TEXT in zip(SIGNATURES, METHODS)]}
+        OUTPUTS[f"{GROUP}.inc"] = "// Review-only source extraction; do not edit.\n" + "\n\n".join(METHODS) + "\n"
+    for ENTRY, (GROUP_NAMES, ITEMS) in BINDINGS.items():
+        MANIFEST["bindings"][ENTRY] = {"status": "pending", "groups": GROUP_NAMES, "work_items": ITEMS}
+    # Finish validation/extraction before replacing any existing artifact.
+    EXPECTED = {*OUTPUTS, "manifest.json"}
+    if OUTPUT_DIR.exists() and any(FILE.name not in EXPECTED for FILE in OUTPUT_DIR.iterdir()):
+        raise ValueError("output contains unrelated or obsolete artifacts; select an empty directory")
+    for NAME in (*OUTPUTS, "manifest.json"):
+        TARGET = OUTPUT_DIR / NAME
+        if TARGET.is_symlink() or (TARGET.exists() and (not TARGET.is_file() or TARGET.stat().st_nlink != 1)):
+            raise ValueError("verification output must not replace a symlink, hardlink or non-file target")
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     for NAME, TEXT in OUTPUTS.items():
         (OUTPUT_DIR / NAME).write_text(TEXT)
@@ -214,65 +325,14 @@ def generate(OUTPUT_DIR):
     (OUTPUT_DIR / "manifest.json").write_text(json.dumps(MANIFEST, indent=2) + "\n")
 
 
-def replay_steps(SOURCE, OUTPUTS, MANIFEST):
-    def between(TEXT, FIRST, LAST):
-        if TEXT.count(FIRST) != 1:
-            raise ValueError(f"ambiguous replay step: {FIRST}")
-        START = TEXT.index(FIRST)
-        return TEXT[START:TEXT.index(LAST, START)]
-
-    def save(NAME, TEXT, BOUNDARY):
-        # Preserve exception transfer and prior writes, excluding diagnostic
-        # string allocation/formatting from this source-control claim.
-        PROJECTED, COUNT = re.subn(r'throw std::runtime_error\("[^"\n]*"\);',
-                                  'throw ReplayFailure{};', TEXT)
-        OUTPUTS[f"replay_{NAME}.inc"] = PROJECTED
-        MANIFEST["source_steps"][f"replay_{NAME}"] = {
-            "file": "examples/replay/main.cpp", "source_sha256": sha256(TEXT.encode()),
-            "exception_diagnostics_projected": COUNT, "boundary": BOUNDARY,
-        }
-
-    IMU = between(SOURCE, "        auto const next_time = timestamp(imu_row[0U]);",
-                  "        check_state(state, covariance);")
-    save("imu", IMU, "Exact tick prefix through prediction count. Decoded timestamp/IMU ingress and numeric/policy callees have typed contracts; exceptions terminate this tick without rolling back earlier successful prediction.")
-    MAG = method(SOURCE, "while (has_magnetometer && timestamp(magnetic_row[0U]) <= time)")
-    save("magnetic", MAG.replace("while (", "if (", 1), "One arbitrary iteration with the original guard/body (while becomes if for the induction step). Stream advance, payload arithmetic and context parsing are callee contracts. The full parent loop contains no fusion call.")
-    MANIFEST["source_steps"]["replay_magnetic"]["parent_sha256"] = sha256(MAG.encode())
-    NAV = method(SOURCE, "while (has_navigation && timestamp(navigation_row[0U]) <= time)")
-    GUARD = between(NAV, "            auto const source_time = timestamp(navigation_row[0U]);",
-                    "            auto const model_sample =")
-    CURSOR = between(NAV, "            updates << source_time", "            ++navigation_attempts;")
-    ADVANCE = "            has_navigation = read_row(navigation, navigation_row, quality_parameters.has_value());\n"
-    if NAV.count(ADVANCE.strip()) != 1 or NAV.count("last_navigation_time =") != 1 or NAV.count("read_row(") != 2:
-        raise ValueError("replay navigation cursor frame requires renewed review")
-    save("navigation_guard", GUARD, "Entry assumes the original loop guard. Earlier quality/lifecycle work and later correction work have a no-cursor-write frame; exceptions abort the host replay.")
-    save("navigation_cursor", CURSOR, "Exact unconditional event accounting and rejection/continue branch. The successful correction suffix uses the separately copied final read. All numeric/status work is required before that suffix and is not assumed atomic.")
-    save("navigation_advance", ADVANCE, "Exact final input advance after successful correction and check_state. The parent loop has exactly two advances, one on rejection and one on fallthrough; neither is bypassed on normal continuation.")
-    MANIFEST["source_steps"]["replay_navigation_guard"]["parent_sha256"] = sha256(NAV.encode())
-    START = SOURCE.index("formal_eskf::configuration::Ins::ProcessNoise<Linalg>\npredict_interval(")
-    PREDICT = method(SOURCE[START:], "formal_eskf::configuration::Ins::ProcessNoise<Linalg>\npredict_interval(")
-    save("prediction", PREDICT, "Whole predict_interval; same typed settings/noise fields, state/P aliases and symbolic status boundaries. Numeric producers and host diagnostic strings remain separate.")
-    CONSTANTS = re.findall(r"^#define BAD_ACCEL_STD [^\n]+$", SOURCE, re.MULTILINE)
-    if len(CONSTANTS) != 1:
-        raise ValueError("ambiguous replay noise profile")
-    save("prediction_types", CONSTANTS[0] + "\n" + method(SOURCE, "struct PredictionStatistics\n{") + ";\n",
-         "Exact replay noise constant and accounting type; no duplicated profile values.")
-    STATUS = method(SOURCE, "void check_status(")
-    PROJECTED, COUNT = re.subn(r'throw std::runtime_error\([\s\S]*?\);', 'throw ReplayFailure{};', STATUS)
-    if COUNT != 1:
-        raise ValueError("unexpected replay status exception")
-    PROJECTED = PROJECTED.replace("std::string_view operation", "char const * operation")
-    save("status", PROJECTED, "Exact status predicate and exception transfer; diagnostic string formatting/allocation and exception RTTI are excluded.")
-    MANIFEST["source_steps"]["replay_status"]["source_sha256"] = sha256(STATUS.encode())
-    MANIFEST["source_steps"]["replay_status"]["exception_diagnostics_projected"] = 1
-
-
 def main():
     PARSER = argparse.ArgumentParser(description=__doc__)
     PARSER.add_argument("output_dir", type=Path)
+    PARSER.add_argument("--for-proof", action="store_true",
+                        help="require migrated proof bindings; rejects pending caller obligations")
     ARGS = PARSER.parse_args()
     try:
-        generate(ARGS.output_dir)
+        generate(ARGS.output_dir, ARGS.for_proof)
     except (OSError, ValueError, IndexError) as ERROR:
         print(f"error: {ERROR}", file=sys.stderr)
         return 1
