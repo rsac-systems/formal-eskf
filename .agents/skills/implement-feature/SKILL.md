@@ -1,6 +1,6 @@
 ---
 name: implement-feature
-description: Implement agreed formal-eskf features with requirement-based tests, scoped structural cleanup and self-review. Use for feature delivery; module-wide reviews or refactors start with refactor-module, and specification design belongs to specify-feature.
+description: Implement agreed formal-eskf features, fixes and proof/harness changes with contract-based validation, code inspection, necessary refactoring and self-review. Module-wide refactors start with refactor-module; specification design belongs to specify-feature.
 ---
 
 # Implement a Feature
@@ -8,6 +8,10 @@ description: Implement agreed formal-eskf features with requirement-based tests,
 Deliver the agreed scope with working production code, meaningful tests and any
 necessary structural cleanup. Follow [AGENTS.md](../../../AGENTS.md); this skill
 does not expand the task, authorize commits or require excluded proof runs.
+Code inspection, structural review and self-review are part of each delivery;
+the user need not request them again. For proof-only work, apply these steps to
+the harness, its production bindings, assumptions and producer/caller dependencies.
+Keep production behavior unchanged unless a separate correction is authorized.
 
 ## Establish the task boundary
 
