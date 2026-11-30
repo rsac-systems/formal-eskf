@@ -31,7 +31,8 @@ FMEA baseline. Later functional links are maintained in the
 retroactively treated as FMEA verification. These express lineage, not a claim
 that every linked requirement clause or final vehicle effect was verified.
 The [14 cross-case actions](actions.md) retain their IDs and owners;
-their backlinks identify all applicable detailed cases. All actions remain Open.
+their backlinks identify all applicable detailed cases. Current scoped resolutions
+and remaining obligations are recorded there; they do not imply risk acceptance.
 
 ## Boundary and operating assumptions
 
@@ -89,8 +90,9 @@ assertion inspection; their identities are in the manifest. That preserves
 ordering, not retroactive blindness. Local working snapshots are not release
 verification evidence.
 
-Existing assertions were inspected where identified; **no native test, Lean or
-ESBMC execution is credited by this assessment**. No historical PASS was matched
+At the original assessment baseline, assertions were inspected where identified;
+**no native test, Lean or ESBMC execution was credited**. Later scoped software
+resolutions and their verification are recorded in [actions](actions.md). No historical PASS was matched
 to this working tree. Some cases have source inspection only; their evidence
 limits are explicit. Test presence is not effective mitigation, and missing
 execution is not proof the implementation is defective. Structural checks of

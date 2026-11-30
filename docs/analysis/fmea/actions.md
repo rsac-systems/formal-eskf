@@ -1,8 +1,9 @@
 # FMEA follow-up and negative cases
 
-These actions belong to the [Draft assessment](README.md). All are **Open**;
-controls already implemented in the linked cases remain implemented, while the
-verification proposed here is **not executed or credited** by those descriptions.
+These actions belong to the [Draft assessment](README.md). Actions remain **Open**
+unless a scoped resolution is recorded below. Implemented controls and executed
+checks are distinct from proposed verification; a proposed check receives no
+execution credit.
 Requirements stay in their canonical files; this list does not approve new
 behavior, tuning, safety objectives or a development priority order.
 
@@ -19,16 +20,47 @@ was not found. Do not treat a test definition as a passing execution.
 
 **Owner:** Requirement owner. **Cases:** [FMEA-C043-01](cases/fmea-c043-01.md), [FMEA-C068-01](cases/fmea-c068-01.md), [FMEA-C072-02](cases/fmea-c072-02.md).
 
-Resolve the SW-GRAVITY / R-SENSOR-INPUT disagreement about unavailable clipping.
-Source inspection shows the session keeps availability separately and permits
-the numeric-zero path; neither that implementation nor the newest text decides
-which requirement should be authoritative. Review the intended behavior, update
-the parent/child contract and affected acceptance cases together, retaining IDs.
+**Resolved for the clipping contract and identified software defects.**
+The owner selected the optional-report policy: missing clipping reports alone do
+not prevent use after the other required checks pass. Known clipping still vetoes
+gravity-derived startup and any gravity observation containing that report.
+[SW-GRAVITY](../../spec/requirements/software/gravity-aiding.md) now agrees with
+[R-SENSOR-INPUT](../../spec/requirements/runtime/sensor-input.md#unavailable-accelerometer-clipping).
+Unknown metadata does not establish unclipped data or clipping-dependent health.
 
-Negative cases: unknown clipping; known clear; one known clipped constituent;
-mixed known/unknown intervals; gap/source reset. Observe actual correction and
-diagnostic provenance. The approved contract is the oracle; it is presently
-contradictory. Closure requires a reviewed resolution, not another PASS.
+PX4 v1.16.2 [accumulates reported clipping](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/ekf2/EKF/imu_down_sampler/imu_down_sampler.cpp)
+and [vetoes gravity correction](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/ekf2/EKF/aid_sources/gravity/gravity_fusion.cpp#L94).
+Its [IMU message](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/msg/VehicleImu.msg)
+has no separate unknown-clipping state. The optional-report policy is a project
+portability choice; the explicit known-clipping startup veto is an additional
+project guard, absent from PX4's [tilt initialization](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/ekf2/EKF/ekf.cpp#L180).
+
+The implemented resolution preserves two independent facts:
+
+- [Gravity fusion](../../../include/formal_eskf/runtime/session/ins_session_attitude.hpp)
+  receives the OR of known clipped axes retained by the IMU accumulator, even
+  when another constituent has no report. The raw input's unknown/zero convention
+  and the existing bias/noise protection remain unchanged.
+- The session accumulates report availability across the complete gravity
+  observation. [Diagnostics](../../../include/formal_eskf/runtime/session/ins_session_diagnostics.hpp)
+  publish that result; emission, gaps and source changes clear partial metadata
+  together with sampling history.
+
+The [sensor-input tests](../../spec/verification/tests/runtime/sensor-input.md#clipping-composition-coverage)
+retain startup/delayed checks in case 21 and add direct/accumulated observation
+checks in cases 22–23. The new cases reproduced the old defects and pass after
+repair: direct binary64 and accumulated binary32/binary64. Their independent
+raw-input ledger checks unknown-only, known-clear, both mixed orders, all three
+clipped axes, real interval duration, gap/source resets, correction outcomes and
+recovery. They do not reuse the sampler as the expected-value oracle.
+
+This is an informed follow-up, not blinded discovery. Original case findings and
+input fingerprints retain their historical baseline; references to the conflict
+there describe that baseline. The software resolution does not establish sensor
+health, physical gravity-model validity or risk acceptance. No Lean/ESBMC rerun is
+credited. Changed session composition requires fresh
+[caller evidence](../../spec/verification/proofs/px4-replay.md); existing sampler
+proofs are not proof of this caller repair.
 
 ### FMEA-A02
 
