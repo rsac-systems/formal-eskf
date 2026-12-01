@@ -64,10 +64,13 @@ combinations, equality/boundary/non-finite settings, rejected phases, fault
 propagation and defects in each preflight-to-commit implication. Compilation
 failure or timeout is not successful mutation detection.
 
-The full constructor/domain validator, navigation-prior startup, complete session
-frames and valid multi-stage phase/common-epoch composition remain open.
+Scoped [cold construction](ins-startup.md#cold-construction) establishes initial
+metadata under explicit validator/storage/libm boundaries. Full configuration-domain
+validation/copies, preservation of cold facts through timing configuration,
+navigation-prior startup, complete session frames and valid multi-stage
+phase/common-epoch composition remain open.
 [Startup proofs](ins-startup.md) cover conditional seed epochs and ordinary/external-attitude routing; they do not
-supply an unproved constructor invariant. Full callback transactions, accumulated
+establish the remaining configuration-preservation obligations. Full callback transactions, accumulated
 IMU mode, platform callers, synchronization, target resources and physical model
 validity are not established here. The [runtime allocation](../runtime-composition.md)
 retains those dependencies without treating a callback as atomic.

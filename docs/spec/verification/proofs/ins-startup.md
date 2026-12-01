@@ -36,6 +36,42 @@ configuration, collection, transport, seed and publication logic. A mutation
 must fail at its intended assertion. A parse error or timeout is not detection.
 These controls test oracle sensitivity and do not replace arbitrary-input proofs.
 
+## Cold construction
+
+`session-construction` checks the actual constructor under the same direct-input
+binary64 layout. Parameters and both atmospheric power returns are unrestricted.
+It establishes 16 typed startup facts: uninitialized/unconfigured flags, idle
+phase, zero estimator/seed/covariance epochs, admission count and context time, fresh 128-slot
+context-ring metadata, and unseeded IMU/observation/output/continuity participants.
+Invalid configuration may latch a fault; healthy construction is not asserted.
+
+The numerical component validators and barometric configuration execute their
+actual bodies. Three explicit boundaries keep encoding bounded:
+
+- The static parameter validator has an arbitrary acceptance/rejection result.
+  A matching actual-body query checks its accesses and the declared cold-field
+  frame on a separate unrestricted owner/profile. Read-only profile use is also
+  inspected in the source. This is not an independent proof of its domain predicate,
+  rejection text or complete parameter-input frame.
+- Four exact storage shapes use complete positive-zero effects: 1x1, 3x1, 3x3
+  and 15x15. Both actual and summarized operations are checked for every cell,
+  using an independent arbitrary cell index. No old coefficient is constrained.
+- The scalar power endpoint supplies two independent IEEE returns. The actual
+  `StandardMath` forwarding method preserves both argument pairs/results. Its
+  token rename follows the existing libm policy and makes no accuracy claim.
+
+The selector includes all matching dependencies. Native GCC/Clang controls
+exercise valid/invalid configuration, both validator decisions, library failures,
+every zero-storage coefficient and distinct power arguments/results. Mutations
+check premature readiness/timing, nonzero epochs, context capacity and swapped
+power operands. The constructor profile requires a 6 GiB verifier limit within
+the [OS aggregate/no-swap execution policy](../../../guides/verification.md#proof-execution-resources); measurements remain run
+evidence rather than a worst-case resource guarantee.
+
+These are initial facts. Their preservation through timing configuration belongs
+to the session configuration/frame obligations. Full numerical-domain validation,
+complete configuration copies and all other constructor fields remain separate.
+
 ## Common seed transaction
 
 The `session-seed` selector checks the private `InsSession::seed` transaction
@@ -208,12 +244,12 @@ finite checks, threshold strictness, latch loss and failure writes.
 ## Remaining composition
 
 P05/P06 in the [runtime composition allocation](../runtime-composition.md)
-retain the navigation-prior caller, constructor-established premises,
-configuration/freeze, and complete unrelated session frames. In particular,
-the startup routes are conditional on cold-start metadata; they do not prove
-that construction establishes that invariant. The private transaction does not
-qualify a supplied attitude/navigation prior. Constructor queries still encounter
-verifier encoding exhaustion; native controls do not close that symbolic gap.
+retain the navigation-prior caller, full configuration-domain validation/copies,
+cold-field preservation through configuration, and complete unrelated session
+frames. Startup routes remain conditional on cold metadata; use the scoped
+constructor and configuration dependencies rather than treating a native witness
+as their proof. The private transaction does not qualify the physical validity
+of a supplied attitude/navigation prior.
 
 The [exact mathematical proofs](math.md), physical gravity-dominance assumptions,
 floating-point covariance PSD/error bounds, deployment backends and target

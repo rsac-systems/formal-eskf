@@ -7,6 +7,57 @@ TEST_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${TEST_DIR}/../../scripts/verify_esbmc.sh"
 RUNNER="${REPO_DIR}/scripts/verify_esbmc.sh"
 
+check_session_construction_arguments()
+(
+    local COUNT=0
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    verify()
+    {
+        local ENTRY="$1" EXPECTED_SOURCE=construction_dependencies
+        shift
+        local PREFIX='--proof-unwind 230 --proof-timeout 240s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1'
+        case "${ENTRY}" in
+            verify_session_construction)
+                EXPECTED_SOURCE=construction
+                [[ "$*" == "--proof-memory 6g ${PREFIX} --cvc5" ]] || fail 'constructor budget/solver changed' ;;
+            verify_session_construction_parameters|verify_session_construction_power)
+                [[ "$*" == "${PREFIX} --z3 --fp2bv" ]] || fail 'constructor dependency domain/solver changed' ;;
+            verify_session_construction_zero)
+                [[ "$*" == "${PREFIX} --cvc5 --multi-property -D FORMAL_ESKF_PROOF_ROWS=${ROW_COUNT} -D FORMAL_ESKF_PROOF_COLUMNS=${COLUMN_COUNT} -D FORMAL_ESKF_PROOF_CONSTRUCTION_SUMMARIES=${MODEL}" ]] || fail 'zero effect shape/model domain changed' ;;
+            *) fail 'unknown constructor entry' ;;
+        esac
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${EXPECTED_SOURCE}.cpp" ]] || fail 'constructor source changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'constructor layout configuration changed'
+        COUNT=$((COUNT + 1))
+    }
+    run_session_construction_suite
+    [[ "${COUNT}" == 11 ]] || fail 'constructor/producer coverage incomplete'
+)
+
+check_session_construction_resources()
+(
+    local COUNT=0 PLANNED_CHECKS=0 LIST_ONLY=0 SHARD_INDEX=1 SHARD_COUNT=1
+    run_verifier()
+    {
+        local ARGUMENT PREVIOUS='' MEMORY=''
+        for ARGUMENT in "$@"; do
+            [[ "${ARGUMENT}" != --proof-* ]] || fail 'runner-only option leaked to ESBMC'
+            if [[ "${PREVIOUS}" == --memlimit ]]; then
+                MEMORY="${ARGUMENT}"
+            fi
+            PREVIOUS="${ARGUMENT}"
+        done
+        if ((COUNT == 0)); then
+            [[ "${MEMORY}" == 6g ]] || fail 'constructor memory override was not consumed'
+        else
+            [[ "${MEMORY}" == 4g ]] || fail 'constructor dependency memory default changed'
+        fi
+        COUNT=$((COUNT + 1))
+    }
+    run_session_construction_suite >/dev/null
+    [[ "${COUNT}" == 11 ]] || fail 'constructor resource routing incomplete'
+)
+
 check_session_control_arguments()
 (
     local COUNT=0
@@ -198,7 +249,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6580 '^PLAN'
+    check_count 6591 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -450,8 +501,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 450 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6580 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 454 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6591 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -469,6 +520,12 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-admission-binary64-/') <("${RUNNER}" session-admission --list)
     [[ "$("${RUNNER}" session-control --list | wc -l)" == 14 ]] || fail 'session control dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-control-binary64-/') <("${RUNNER}" session-control --list)
+    [[ "$("${RUNNER}" session-construction --list | wc -l)" == 11 ]] || fail 'constructor dependency inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-construction-binary64-/') <("${RUNNER}" session-construction --list)
+    for SIZE in 1x1 3x1 3x3 15x15; do
+        check_count 1 "session-construction-binary64-zero-${SIZE}-model0"
+        check_count 1 "session-construction-binary64-zero-${SIZE}-model1"
+    done
     [[ "$("${RUNNER}" session-startup --list | wc -l)" == 12 ]] || fail 'session startup dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-(admission|startup)-binary64-/') <("${RUNNER}" session-startup --list)
     local OUTPUT_PLAN
@@ -4302,6 +4359,11 @@ case "${1:-}" in
         python3 "${TEST_DIR}/session_control_proofs.py"
         exit 0
         ;;
+    --session-construction)
+        (($# == 1)) || fail '--session-construction takes no other arguments'
+        python3 "${TEST_DIR}/session_construction_proofs.py"
+        exit 0
+        ;;
     --session-startup)
         (($# == 1)) || fail '--session-startup takes no other arguments'
         python3 "${TEST_DIR}/session_startup_proofs.py"
@@ -4356,10 +4418,11 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--comparisons|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--comparisons|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--comparisons qualifies defaulted member equality with native, positive and negative controls.'
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
+        printf '%s\n' '--session-construction checks native cold-state/dependency witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-startup checks native caller/rate/model witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-admission checks native admission/reset witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-seed checks native seed witnesses and production semantic mutations; it does not run ESBMC.'
@@ -4375,6 +4438,8 @@ esac
 (($# == 0)) || fail 'too many arguments'
 check_property_results
 check_plan
+check_session_construction_arguments
+check_session_construction_resources
 check_session_control_arguments
 check_session_startup_arguments
 check_session_admission_arguments
@@ -4437,7 +4502,7 @@ check_comparison_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6580 profiles; 450 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6591 profiles; 454 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

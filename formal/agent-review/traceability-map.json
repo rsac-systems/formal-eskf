@@ -9473,6 +9473,22 @@
           {
             "file": "formal/cpp/esbmc/initialization/arithmetic.cpp",
             "symbol": "void verify_startup_product("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/construction.cpp",
+            "symbol": "void verify_session_construction("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",
+            "symbol": "void verify_session_construction_zero("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",
+            "symbol": "void verify_session_construction_parameters("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",
+            "symbol": "void verify_session_construction_power("
           }
         ]
       }
@@ -9666,6 +9682,22 @@
           {
             "file": "formal/cpp/esbmc/session/tilt.cpp",
             "symbol": "void verify_session_tilt("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/construction.cpp",
+            "symbol": "void verify_session_construction("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",
+            "symbol": "void verify_session_construction_zero("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",
+            "symbol": "void verify_session_construction_parameters("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",
+            "symbol": "void verify_session_construction_power("
           }
         ]
       }
