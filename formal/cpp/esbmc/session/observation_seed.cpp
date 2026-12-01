@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-#include "support.hpp"
+#include "context_seed_storage.hpp"
 
 using namespace session_proof;
-using Ring = formal_eskf::runtime::RingBuffer<Record, Layout::context_capacity>;
+using namespace context_seed_storage;
 
 namespace
 {
-Observations * expected_owner;
-Record expected_record;
-unsigned pushes;
-
 bool same_identity(Observations::Source const & a, Observations::Source const & b)
 {
     return a.device_id == b.device_id && a.calibration_count == b.calibration_count &&
@@ -36,31 +32,6 @@ void check_timeline(Observations::Timeline const & after, Observations::Timeline
 }
 } // namespace
 
-namespace formal_eskf::runtime
-{
-template <> void Ring::push(Record const & input)
-{
-    __ESBMC_assert(this == &expected_owner->m_context && pushes++ == 0 && same_record(input, expected_record) &&
-                       m_length == Layout::context_capacity && m_oldest == 0 && m_count == 0 && m_write == 0,
-                   "Observation seed passes the complete qualified context to its fresh typed history once");
-    // Qualified by verify_session_context_seed_push, including all other slots.
-    // Field writes avoid aggregate-pointer expansion in the enclosing owner.
-    auto & cell = m_samples[0];
-    cell.time_us = input.time_us;
-    cell.land_time_us = input.land_time_us;
-    cell.vehicle_time_us = input.vehicle_time_us;
-    cell.land_known = input.land_known;
-    cell.landed = input.landed;
-    cell.at_rest = input.at_rest;
-    cell.in_ground_effect = input.in_ground_effect;
-    cell.vehicle_known = input.vehicle_known;
-    cell.armed = input.armed;
-    cell.fixed_wing = input.fixed_wing;
-    m_write = 1;
-    m_count = 1;
-}
-} // namespace formal_eskf::runtime
-
 void check_session_observation_seed(Observations & owner, Observations::Seed initial)
 {
     __ESBMC_assume(owner.m_context.m_length == Layout::context_capacity && owner.m_context.m_count == 0 &&
@@ -83,7 +54,7 @@ void check_session_observation_seed(Observations & owner, Observations::Seed ini
                          (initial.magnetic.source.device_id == 0 || initial.magnetic.time_us != 0) &&
                          (initial.barometer.source.device_id == 0 || initial.barometer.time_us != 0);
     bool const accepted = owner.m_configured && seed_time == 0 && epoch != 0 && sources;
-    expected_owner = &owner;
+    expected_ring = &owner.m_context;
     pushes = 0;
     expected_record = {};
     expected_record.time_us = epoch;

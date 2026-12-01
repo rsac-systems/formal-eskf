@@ -9371,6 +9371,10 @@
             "symbol": "void verify_session_seed("
           },
           {
+            "file": "formal/cpp/esbmc/session/seed_geography.cpp",
+            "symbol": "void verify_session_seed_geography("
+          },
+          {
             "file": "formal/cpp/esbmc/session/vertical_reset.cpp",
             "symbol": "void verify_session_vertical_reset("
           },
@@ -9662,6 +9666,10 @@
           {
             "file": "formal/cpp/esbmc/session/seed.cpp",
             "symbol": "void verify_session_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/seed_geography.cpp",
+            "symbol": "void verify_session_seed_geography("
           },
           {
             "file": "formal/cpp/esbmc/session/vertical_reset.cpp",
@@ -10255,7 +10263,7 @@
     },
     {
       "id": "R-INS-INITIAL-NAVIGATION",
-      "title": "Explicit initial navigation prior; native coverage, formal proof pending",
+      "title": "Explicit initial navigation prior",
       "references": {
         "spec": [
           {
@@ -10294,6 +10302,10 @@
           {
             "file": "formal/cpp/esbmc/session/prior_height.cpp",
             "symbol": "void verify_session_prior_height("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/seed_geography.cpp",
+            "symbol": "void verify_session_seed_geography("
           }
         ]
       }

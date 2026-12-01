@@ -9,7 +9,7 @@ import tempfile
 REPO_DIR = Path(__file__).resolve().parents[2]
 SESSION = 'include/formal_eskf/runtime/session/'
 HISTORY = 'include/formal_eskf/runtime/history/'
-CASES = [('library', []), ('context', []), ('seed', []),
+CASES = [('library', []), ('context', []), ('seed_geography', []), ('seed', []),
          ('seed', ['-DFORMAL_ESKF_PROOF_PRIOR=1'])]
 CASES += [('participant', [f'-DFORMAL_ESKF_TEST_PARTICIPANT={MODE}']) for MODE in range(4)]
 CASES += [('participant', [f'-DFORMAL_ESKF_TEST_PARTICIPANT={MODE}', '-DFORMAL_ESKF_TEST_FRAME=1'])
@@ -76,6 +76,35 @@ MUTATIONS = [
      'Observation caller preserves every other physical context slot'),
 
 ]
+
+
+# Each mutation changes a different retained geographic owner during the real
+# seed transaction. Distinct pre-states prevent a zero/default fixture from
+# hiding a spurious reset. The checker includes actual child calls.
+for NAME, WRITE in (
+    ('geographic-scratch', 'm_navigation_frame.m_candidate.covariance(14, 14) = 0.;'),
+    ('geographic-reference', 'm_navigation_frame.m_reference.m_C_ne(2, 1) = 0.;'),
+    ('geographic-generation', '++m_navigation_frame.m_generation;'),
+    ('geographic-origin', 'm_origin.projection.m_time_us = 0;'),
+    ('geographic-datum', 'm_height_datum.m_separation = 0.;'),
+    ('geographic-control', 'm_origin_control.success_time_us = 0;'),
+    ('geographic-axes', 'm_origin_control.output_axes(2, 1) = 0.;'),
+    ('geographic-msl', 'm_msl_initialized = false;'),
+    ('geographic-velocity', 'm_velocity_seed_time_us = 0;'),
+):
+    MUTATIONS.append((
+        NAME, SESSION + 'ins_session_steps.hpp', 'seed_geography', [],
+        '    seed.context = m_imu_context;',
+        f'    {WRITE}\n    seed.context = m_imu_context;',
+        'Actual seed participants retain the complete unrelated geographic owner',
+    ))
+
+MUTATIONS.append((
+    'geographic-partial-failure', SESSION + 'ins_session_steps.hpp', 'seed_geography', [],
+    '                      m_output.seed(seed_state, m_time_us) && m_continuity.seed(m_time_us)))\n    {',
+    '                      m_output.seed(seed_state, m_time_us) && m_continuity.seed(m_time_us)))\n    {\n        m_origin.time_us = 0;',
+    'Actual seed participants retain the complete unrelated geographic owner',
+))
 
 
 def invoke(COMMAND, LOG, TIMEOUT):

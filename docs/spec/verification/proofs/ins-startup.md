@@ -88,6 +88,7 @@ IMU operation do not inherit these results.
 | Seed participants | Actual admission predicates and successful writes; failed seeds preserve their declared fields. Output seeding invalidates a pending rebase even on rejection. Continuity starts all three clocks together. |
 | Participant frames | Every IMU interval, output history/workspace sample and GNSS/magnetic/barometer slot is retained; configuration, cursors, feedback and staged-rebase payloads are checked separately from seed writes. |
 | Private transaction | Height, IMU, observation, output and continuity are ordered; all independently possible child outcomes are retained. Main state/P/readiness and common seed epochs publish only after complete success. Earlier child writes survive later failure, which latches provenance once. |
+| Geographic frame | The actual seed and all participants retain the navigation frame, fixed projection/origin, height datum, origin-control fields, MSL readiness and velocity-seed epoch on success and rejection. Only the first typed context push uses its separately checked storage contract; no participant is replaced by a success/failure summary. |
 | Height and bias qualification | Ordinary relative-height initialization executes its actual implementation; supplied prepared height is copied completely. Complete seeding alone resets bias qualification and binds the matching IMU identities. |
 
 The private transaction assumes a healthy owner, matching input/context/session
@@ -100,6 +101,15 @@ assume successful initialization. Numeric admission checks execute the actual
 predicates; their independent mathematical correctness belongs to the existing
 IMU and output producer boundaries.
 
+The separate geographic-frame query assumes only fresh context-ring metadata.
+It leaves all owner payloads, settings, source clocks and both height routes
+arbitrary, including invalid settings and partial child commits. The context push
+uses the same complete field/index contract as the observation-seed query, with
+its actual typed-storage producer required for acceptance. All 317 navigation-frame scalar
+fields, its flags/generation and every field of the other listed geographic owners
+are compared. This is retention, not geographic numerical correctness or a complete
+unrelated-session frame. Source arguments are separate from the owner.
+
 The shared library models retain the existing height two-source representation,
 finite predicate and `any_of` qualification. New bounded `all_of` and homogeneous
 array-deduction checks retain ordering, short-circuit behavior and all values.
@@ -109,7 +119,8 @@ zero and NaN classification, not NaN payloads.
 
 `./tests/tools/test_esbmc.sh --session-seed` runs native GCC/Clang witnesses at
 unoptimized and optimized settings, then semantic mutations of production
-publication, ordering, context storage, seed copies and history preservation.
+publication, ordering, context storage, seed copies, history preservation and
+geographic retention on successful and rejected transactions.
 It does not run ESBMC. An intended assertion failure is required for each
 mutation; compiler failures are not detection. These controls test reachability
 and oracle sensitivity, not the arbitrary-input property itself.
@@ -278,9 +289,9 @@ independent proof of the full configuration-domain predicate.
 
 The terminal seed summary checks arguments/order and returns either outcome; its
 participant effects remain the common seed transaction's obligation. Its
-post-handoff geographic checks require that transaction to retain the geographic
-owners; this full unrelated-owner frame is still open. A no-write terminal
-summary does not establish that callee frame. In particular, prepared-prior
+post-handoff geographic checks require the actual seed geographic-frame query
+above, in addition to the transaction/participant results. The no-write terminal
+summary alone does not establish that callee frame. In particular, prepared-prior
 position/bias zeros and cross-block zeros follow from the separately checked
 startup producer, not from restricting the caller's arbitrary candidate.
 Complete unrelated session frames remain open. Native controls cover all 225

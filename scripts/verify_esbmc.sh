@@ -2675,6 +2675,10 @@ run_session_seed_suite()
         verify verify_session_seed "${ARGUMENTS[@]}" --z3 --fp2bv --multi-property \
             -D "FORMAL_ESKF_PROOF_PRIOR=${PRIOR}"
     done
+    SOURCE_FILE="${PROOF_DIR}/session/seed_geography.cpp"
+    PROFILE=session-seed-binary64-geographic-frame
+    verify verify_session_seed_geography --proof-unwind 320 --proof-timeout 240s --64 --tuple-node-flattener \
+        -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property
 }
 
 run_session_admission_suite()

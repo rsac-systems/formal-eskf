@@ -155,7 +155,7 @@ check_session_seed_arguments()
     local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
     verify()
     {
-        local FUNCTION="$1" EXPECTED_SOURCE EXTRA=' --z3 --fp2bv'
+        local FUNCTION="$1" EXPECTED_SOURCE UNWIND=230 EXTRA=' --z3 --fp2bv'
         shift
         case "${FUNCTION}" in
             verify_session_array_models|verify_session_all_of) EXPECTED_SOURCE=library ;;
@@ -166,15 +166,16 @@ check_session_seed_arguments()
             verify_session_observation_seed) EXPECTED_SOURCE=observation_seed ;;
             verify_session_observation_seed_frame) EXPECTED_SOURCE=observation_frame; EXTRA+=' --multi-property' ;;
             verify_session_seed) EXPECTED_SOURCE=seed; EXTRA+=" --multi-property -D FORMAL_ESKF_PROOF_PRIOR=${PRIOR}" ;;
+            verify_session_seed_geography) EXPECTED_SOURCE=seed_geography; UNWIND=320; EXTRA+=' --multi-property' ;;
             *) fail 'unknown session seed entry' ;;
         esac
         [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${EXPECTED_SOURCE}.cpp" ]] || fail 'session seed source changed'
-        [[ "$*" == "--proof-unwind 230 --proof-timeout 240s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1${EXTRA}" ]] || fail 'session seed solver/domain changed'
+        [[ "$*" == "--proof-unwind ${UNWIND} --proof-timeout 240s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1${EXTRA}" ]] || fail 'session seed solver/domain changed'
         [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'session seed configuration changed'
         COUNT=$((COUNT + 1))
     }
     run_session_seed_suite
-    [[ "${COUNT}" == 15 ]] || fail 'session seed producer/transaction coverage incomplete'
+    [[ "${COUNT}" == 16 ]] || fail 'session seed producer/transaction coverage incomplete'
 )
 
 check_startup_arguments()
@@ -259,7 +260,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6596 '^PLAN'
+    check_count 6597 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -511,8 +512,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 459 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6596 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 460 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6597 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -524,7 +525,7 @@ check_plan()
     [[ "$("${RUNNER}" prediction64 --list | wc -l)" == 82 ]] || fail 'binary64 selection changed'
     [[ "$("${RUNNER}" startup --list | wc -l)" == 16 ]] || fail 'startup owner/producer inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^startup-binary64-/') <("${RUNNER}" startup --list)
-    [[ "$("${RUNNER}" session-seed --list | wc -l)" == 15 ]] || fail 'session seed inventory changed'
+    [[ "$("${RUNNER}" session-seed --list | wc -l)" == 16 ]] || fail 'session seed inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-seed-binary64-/') <("${RUNNER}" session-seed --list)
     [[ "$("${RUNNER}" session-admission --list | wc -l)" == 3 ]] || fail 'session admission inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-admission-binary64-/') <("${RUNNER}" session-admission --list)
@@ -4513,7 +4514,7 @@ check_comparison_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6596 profiles; 459 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6597 profiles; 460 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions
