@@ -260,6 +260,26 @@ for NAME, BEFORE, AFTER, PROPERTY in (
     MUTATIONS.append((NAME, 'output_predictor.hpp', 'output_configuration', [], BEFORE, AFTER, PROPERTY))
 
 
+for NAME, WRITE in (
+    ('imu-frame-input', 'm_previous.delta_velocity_b(2) = 0.;'),
+    ('imu-frame-source', 'm_previous.source.accelerometer_calibration = 0;'),
+    ('imu-frame-clipping', 'm_previous.accelerometer_clipping_available = true;'),
+    ('imu-frame-fusion', 'm_fusion_time_us = 0;'),
+):
+    MUTATIONS.append((NAME, 'history/imu_history.hpp', 'imu_configuration',
+                      ['-DFORMAL_ESKF_PROOF_CONFIGURATION_FRAME=1'], IMU_PUBLISH,
+                      IMU_PUBLISH + '\n    ' + WRITE, 'IMU configuration retains the complete'))
+MUTATIONS.append(('imu-frame-fault', 'history/imu_history.hpp', 'imu_configuration',
+                  ['-DFORMAL_ESKF_PROOF_CONFIGURATION_FRAME=1'], IMU_GUARD,
+                  '    m_fault = Fault::none;\n' + IMU_GUARD, 'IMU configuration retains the complete'))
+for MODE, CONDITION in (('changed', ' == 0'), ('unchanged', ' != 0')):
+    MUTATIONS.append(('imu-frame-' + MODE, 'history/imu_history.hpp', 'imu_configuration',
+                      ['-DFORMAL_ESKF_PROOF_CONFIGURATION_FRAME=1'], IMU_PUBLISH,
+                      IMU_PUBLISH.replace('    m_configuration = candidate;',
+                                          '    if (m_samples.m_count' + CONDITION + ') { ++m_samples.m_write; }\n    m_configuration = candidate;'),
+                      ('Changed ' if MODE == 'changed' else 'Rejected or unchanged ') + 'IMU allocation'))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
@@ -269,7 +289,8 @@ def main():
                  ('height_timing', []), ('observation_timing', []),
                  ('observation_configuration', ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=0']),
                  ('observation_configuration', ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=1']),
-                 ('imu_configuration', []), ('output_configuration', [])]
+                 ('imu_configuration', []), ('output_configuration', []),
+                 ('imu_configuration', ['-DFORMAL_ESKF_PROOF_CONFIGURATION_FRAME=1'])]
         for COMPILER in ('g++-11', 'clang++-18'):
             for OPTIMIZATION in ('-O0', '-O2'):
                 for INDEX, (KIND, DEFINES) in enumerate(CASES):

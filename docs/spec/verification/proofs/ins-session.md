@@ -96,11 +96,26 @@ Native controls include changed/unchanged length, started and faulted owners,
 invalid requests/profiles and capacity rejection. Distinct old settings and
 mutations test admission, complete copying, length publication and failure retention.
 
-This query does not establish the reset payloads, unchanged-length history
-preservation, other ring cursors or the complete unrelated-owner frame. Those
-remain separate obligations; actual execution of reset alone does not prove its
-full data postcondition. The scope is the binary64 session type and its fixed
-capacity, with value-separated requests and timing inputs.
+A companion query executes the same complete configure/allocate/reset path with
+arbitrary pre-state and requests. It retains every field of the previous IMU
+input, including source/calibration identity, clipping availability, both durations
+and all IEEE delta coefficients; the fusion epoch and fault are also retained.
+A successful length change clears count, oldest and write cursors. Every rejected
+or unchanged-length call preserves them, even when old metadata is inconsistent.
+No empty/valid-history premise is imposed. Signed zero and NaN classification are
+retained, not NaN payloads or padding. Bounds, pointer, division and unsigned-overflow
+checks remain enabled. The result and frame queries together account for every
+owner field outside the backing sample array.
+
+Native frame controls include nonzero metadata, both length-change paths, failure
+paths and retained nonfinite data. Mutations target the prior input, source,
+clipping availability, fusion epoch, fault and both cursor branches. This is the
+configuration transaction, not the public full-session restart operation.
+
+Reset payloads and unchanged-length backing-history preservation remain open.
+Executing reset alone does not prove its full data postcondition. The scope is
+the binary64 session type and its fixed capacity, with value-separated requests
+and timing inputs. These checks do not close unrelated whole-session owner frames.
 
 ## Output parameter domain and configuration
 

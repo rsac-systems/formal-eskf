@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "../../formal/cpp/esbmc/session/imu_configuration.cpp"
+#if FORMAL_ESKF_PROOF_CONFIGURATION_FRAME
+#include "../../formal/cpp/esbmc/session/imu_configuration_frame.cpp"
+#endif
 #include <cstdio>
 #include <cstdlib>
 
@@ -42,6 +45,20 @@ int main()
         owner.m_samples.m_write = 8;
         owner.m_configuration = {11, 13, 17, 19, 23};
         owner.m_timing = {101, 103, 107, 109, 113, 127, 131, 137, 139, 149};
+        owner.m_previous.source = {101, 103, 107, 109};
+        owner.m_previous.angular_period_us = 113;
+        owner.m_previous.acceleration_period_us = 127;
+        owner.m_previous.accelerometer_clipping = 3;
+        owner.m_previous.gyroscope_clipping = 5;
+        owner.m_previous.accelerometer_clipping_available = false;
+        owner.m_fusion_time_us = 73;
+        for (unsigned axis = 0; axis < 3; ++axis)
+        {
+            owner.m_previous.delta_angle_b(axis) = 11. + axis;
+            owner.m_previous.delta_velocity_b(axis) = 19. + axis;
+        }
+        owner.m_previous.delta_angle_b(0) = std::numeric_limits<double>::quiet_NaN();
+        owner.m_previous.delta_velocity_b(1) = -0.;
         auto request = profile::history::parameters;
         auto timing = profile::history::timing;
         auto const selected = static_cast<ConfigurationCase>(index);
@@ -76,7 +93,11 @@ int main()
 
         bool const expected =
             selected == ConfigurationCase::length_change || selected == ConfigurationCase::same_length;
+#if FORMAL_ESKF_PROOF_CONFIGURATION_FRAME
+        bool const accepted = configuration_frame_proof::check_imu(owner, request, timing);
+#else
         bool const accepted = imu_configuration_proof::check_configuration(owner, request, timing);
+#endif
         __ESBMC_assert(accepted == expected, "IMU configure witnesses reach changed/same length and rejection");
     }
     std::puts("IMU configuration result controls: pass");
