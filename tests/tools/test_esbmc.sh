@@ -3945,6 +3945,46 @@ CHECK
     printf 'ESBMC initialization checks: pass (23 positive; 22 negative controls; native C/C++ comparison)\n'
 )
 
+check_comparison_regressions()
+(
+    select_esbmc
+    check_esbmc_version
+    local ENTRY RESULT LOG COMPILER OPTIMIZATION
+    local WORK_DIR GCC_DIR
+    local -a COMPILER_FLAGS
+    WORK_DIR="$(mktemp -d)"
+    trap 'rm -rf -- "${WORK_DIR}"' EXIT
+    LOG="${WORK_DIR}/negative.log"
+    SOURCE_FILE="${REPO_DIR}/tests/esbmc/comparison_checks.cpp"
+    GCC_DIR="$(dirname -- "$(g++-11 -print-file-name=libstdc++.a)")"
+    for COMPILER in g++-11 clang++-18; do
+        COMPILER_FLAGS=()
+        if [[ "${COMPILER}" == clang++-18 ]]; then
+            COMPILER_FLAGS=("--gcc-install-dir=${GCC_DIR}")
+        fi
+        for OPTIMIZATION in -O0 -O2; do
+            "${COMPILER}" "${COMPILER_FLAGS[@]}" -std=c++20 "${OPTIMIZATION}" -Wall -Wextra -Werror -DFORMAL_ESKF_NATIVE \
+                "${SOURCE_FILE}" -o "${WORK_DIR}/native"
+            "${WORK_DIR}/native"
+        done
+    done
+    for ENTRY in flags nested temporary instances named; do
+        PROFILE="comparison-${ENTRY}"
+        verify "verify_comparison_${ENTRY}" --proof-unwind 10 --proof-timeout 30s --proof-memory 1g --z3
+    done
+    ((FAILED_CHECKS == 0)) || fail 'defaulted equality is unsupported; see the model qualification guide'
+    for ENTRY in flags nested temporary; do
+        RESULT=0
+        "${ESBMC_COMMAND}" "${SOURCE_FILE}" "${ESBMC_ARGUMENTS[@]}" --unwind 10 --timeout 30s --memlimit 1g \
+            --function "verify_negative_comparison_${ENTRY}" --z3 >"${LOG}" 2>&1 || RESULT=$?
+        if ((RESULT != 1)) || ! grep -q 'Violated property:' "${LOG}" || ! grep -q "negative comparison ${ENTRY}" "${LOG}"; then
+            cat "${LOG}"
+            fail "comparison negative control ${ENTRY} did not fail at its intended assertion"
+        fi
+    done
+    printf 'ESBMC comparison checks: pass (5 positive; 3 negative; 4 native compiler/profile runs)\n'
+)
+
 check_reference_regressions()
 (
     select_esbmc
@@ -4235,14 +4275,20 @@ case "${1:-}" in
         check_lambda_regressions
         exit 0
         ;;
+    --comparisons)
+        (($# == 1)) || fail '--comparisons takes no other arguments'
+        check_comparison_regressions
+        exit 0
+        ;;
     --references)
         (($# == 1)) || fail '--references takes no other arguments'
         check_reference_regressions
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--comparisons|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
+        printf '%s\n' '--comparisons qualifies defaulted member equality with native, positive and negative controls.'
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
         printf '%s\n' '--session-startup checks native caller/rate/model witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-admission checks native admission/reset witnesses and semantic mutations; it does not run ESBMC.'

@@ -22,6 +22,7 @@ git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/ieee-frame.patc
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/array-filler.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/conditional-reference.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/lambda-identity.patch"
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/defaulted-equality.patch"
 cmake -S tools/bootstrap/esbmc-reference -B tools/bootstrap/esbmc-reference/build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
     -DLLVM_DIR=/usr/lib/llvm-18/lib/cmake/llvm -DClang_DIR=/usr/lib/llvm-18/lib/cmake/clang \
@@ -36,6 +37,8 @@ FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
     ./tests/tools/test_esbmc.sh --initialization
 FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
     ./tests/tools/test_esbmc.sh --lambdas
+FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
+    ./tests/tools/test_esbmc.sh --comparisons
 FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
     ./scripts/verify_esbmc.sh delayed-views
 ```
@@ -80,6 +83,23 @@ negative assertions are required. The fixture also supports native compilation
 with `FORMAL_ESKF_NATIVE`. The output selectors check the identity preflight;
 full qualification and affected producer reruns remain mandatory. These cases
 do not qualify arbitrary nested/generic closures, lifetime rules or all C++.
+
+## Defaulted member equality
+
+[defaulted-equality.patch](../../../../configs/esbmc/defaulted-equality.patch)
+names the single unnamed parameter of a defaulted member `operator==`, using
+the enclosing method identity. The pinned frontend otherwise leaves the RHS
+reference unbound in the synthesized comparison body. Named parameters and
+production comparison declarations remain unchanged.
+
+`./tests/tools/test_esbmc.sh --comparisons` checks simple/nested objects,
+rewritten inequality, temporary operands with one evaluation, signed/unsigned
+template instances and named parameters. Require all positive properties,
+intentional failures at their named assertions and GCC/Clang native witnesses.
+This qualification is not a proof of arbitrary comparison operators, free/friend
+comparisons, C++23 explicit object parameters or the entire verifier. Retain the
+prior tool binary and rerun affected source proofs with the qualified identity;
+missing or failed comparisons must not become a fieldwise estimator rewrite.
 
 ## IEEE frame tool qualification
 

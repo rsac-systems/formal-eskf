@@ -1,0 +1,12 @@
+--- a/src/clang-cpp-frontend/clang_cpp_convert.cpp
++++ b/src/clang-cpp-frontend/clang_cpp_convert.cpp
+@@ -2168,5 +2168,8 @@
+     if (
+       (is_CopyOrMoveOperator(*md) && md->isImplicit()) ||
+-      (is_ConstructorOrDestructor(*md) && is_defaulted_ctor(*md)))
++      (is_ConstructorOrDestructor(*md) && is_defaulted_ctor(*md)) ||
++      (md->isDefaulted() && md->getNumParams() == 1 &&
++       md->isOverloadedOperator() &&
++       md->getOverloadedOperator() == clang::OO_EqualEqual))
+     {
+       get_decl_name(*md, name, id);
