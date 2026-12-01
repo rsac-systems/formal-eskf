@@ -81,7 +81,7 @@ parse_arguments()
                 printf 'startup selects actual binary64 InsStartup collection/readiness, seed publication and matching arithmetic producers. Session/caller closure and libm accuracy remain separate.\n'
                 printf 'session-startup selects ordinary startup routing, mean-rate/admission producers and model checks. Matching startup and session-seed evidence remains required; navigation-prior and constructor checks are separate.\n'
                 printf 'session-construction checks cold metadata with matching validator/storage/power boundaries; domain correctness and full configuration frames remain separate. The owner profile needs the documented 6 GiB aggregate execution budget.\n'
-                printf 'session-control selects scoped configuration/fault/phase guards and timing coordinator/producer checks; it does not prove the full session.\n'
+                printf 'session-control selects scoped configuration/fault/phase guards, timing coordinator/producers and actual cold-frame retention. The cold-frame query needs the documented 6 GiB aggregate budget; this is not full-session proof.\n'
                 printf 'session-admission selects binary64 startup admission, reset producer and caller frame checks. Ordinary/prior callers remain separate.\n'
                 printf 'session-seed selects binary64 seed participants, context storage and the private seed transaction. Constructor, ordinary startup and prior-caller closure remain separate.\n'
                 printf 'height-process selects the current flat process owners and their scoped producer dependencies; historical public-update/selection bindings remain fail-closed.\n'
@@ -2742,6 +2742,10 @@ run_session_control_suite()
         PROFILE="session-control-binary64-${ENTRY//_/-}"
         verify "verify_session_${ENTRY}" "${ARGUMENTS[@]}" "${SOLVER_ARGUMENTS[@]}"
     done
+    SOURCE_FILE="${PROOF_DIR}/session/timing_frame.cpp"
+    PROFILE=session-control-binary64-timing-cold-frame
+    verify verify_session_timing_cold_frame --proof-memory 6g --proof-unwind 230 --proof-timeout 240s \
+        --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --cvc5
 }
 
 run_session_construction_suite()

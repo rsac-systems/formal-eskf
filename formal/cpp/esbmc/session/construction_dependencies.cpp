@@ -38,13 +38,13 @@ void verify_session_construction_zero(Storage storage, unsigned cell)
 
 void check_session_construction_parameters(Session & owner, Session::Parameters parameters)
 {
-    std::uint64_t before[16], after[16];
-    construction_proof::cold_fields(owner, before);
+    std::uint64_t before[cold_field_count], after[cold_field_count];
+    cold_fields(owner, before);
     // Actual static validator and unrestricted separate profile/owner values.
     // Its return predicate and complete input frame are separate obligations.
     (void)Session::parameter_error(parameters);
-    construction_proof::cold_fields(owner, after);
-    for (unsigned field = 0; field < 16; ++field)
+    cold_fields(owner, after);
+    for (unsigned field = 0; field < cold_field_count; ++field)
     {
         __ESBMC_assert(after[field] == before[field],
                        "Actual parameter validation preserves the complete declared cold-field frame");

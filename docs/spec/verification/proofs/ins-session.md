@@ -53,6 +53,30 @@ Independent correctness of all capacity/timing formulas and complete participant
 frames remain separate obligations. The selector includes all four producer
 queries; a coordinator result without those matching results is incomplete.
 
+## Cold-frame composition
+
+A separate query executes the complete actual `configure_timing` call chain,
+including all participant preflights, configuration methods and storage resets.
+It replaces none of these calls with summaries. The owner and request are
+unrestricted; constructor validity and successful configuration are not premises.
+
+The [cold constructor projection](ins-startup.md#cold-construction) is shared
+with this query. Timing may change the configured flag, and successful return
+requires that flag to be set. Every other projected fact is preserved on both
+success and rejection: initialization/phase, estimator/seed/covariance epochs,
+admissions, context time and all context-ring metadata, and each seed participant's
+epoch. This discharges preservation of the declared constructor premises through
+timing configuration; it does not assert that IMU/output backing storage is
+unchanged when a length change legitimately resets it.
+
+Native controls include fresh/repeated acceptance, invalid timing/profile, frozen
+and faulted owners, and each already-started participant. Nonzero pre-states and
+mutations of the session epoch, IMU/output epochs and context count test frame
+sensitivity. The query uses the same
+[6 GiB aggregate/no-swap resource policy](../../../guides/verification.md#proof-execution-resources)
+as cold construction. Full configuration copies/history effects and numerical
+correctness of all capacity formulas remain distinct obligations.
+
 ## Acceptance and remaining scope
 
 `./scripts/verify_esbmc.sh session-control` runs the scoped symbolic profiles.
@@ -66,11 +90,10 @@ failure or timeout is not successful mutation detection.
 
 Scoped [cold construction](ins-startup.md#cold-construction) establishes initial
 metadata under explicit validator/storage/libm boundaries. Full configuration-domain
-validation/copies, preservation of cold facts through timing configuration,
-navigation-prior startup, complete session frames and valid multi-stage
+validation/copies, navigation-prior startup, complete session frames and valid multi-stage
 phase/common-epoch composition remain open.
 [Startup proofs](ins-startup.md) cover conditional seed epochs and ordinary/external-attitude routing; they do not
-establish the remaining configuration-preservation obligations. Full callback transactions, accumulated
+establish complete configuration/history frames. Full callback transactions, accumulated
 IMU mode, platform callers, synchronization, target resources and physical model
 validity are not established here. The [runtime allocation](../runtime-composition.md)
 retains those dependencies without treating a callback as atomic.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-#if FORMAL_ESKF_TEST_TIMING_PRODUCER
+#if FORMAL_ESKF_TEST_TIMING_PRODUCER == 2
+#include "../../formal/cpp/esbmc/session/timing_frame.cpp"
+#elif FORMAL_ESKF_TEST_TIMING_PRODUCER == 1
 #include "../../formal/cpp/esbmc/session/timing_dependencies.cpp"
 #else
 #include "../../formal/cpp/esbmc/session/timing_configuration.cpp"
@@ -23,7 +25,85 @@ float nondet_float() { std::abort(); }
 
 using session_proof::Session;
 
-#if FORMAL_ESKF_TEST_TIMING_PRODUCER
+#if FORMAL_ESKF_TEST_TIMING_PRODUCER == 2
+enum class ConfigurationCase
+{
+    accepted,
+    repeated,
+    invalid_timing,
+    frozen,
+    fault,
+    invalid_profile,
+    started_imu,
+    started_observations,
+    started_output,
+    started_height,
+    count
+};
+
+void cold_frame_cases()
+{
+    for (unsigned value = 0; value < static_cast<unsigned>(ConfigurationCase::count); ++value)
+    {
+        Session owner{session_proof::profile::session_parameters<Session>()};
+        auto timing = session_proof::profile::history::parameters;
+        auto const selected = static_cast<ConfigurationCase>(value);
+
+        // Nonzero pre-state also tests preservation beyond reachable cold owners.
+        if (selected != ConfigurationCase::accepted)
+        {
+            owner.m_observations.m_context.m_count = 3;
+            owner.m_observations.m_context.m_oldest = 7;
+            owner.m_observations.m_context.m_write = 10;
+            owner.m_initialized = true;
+            owner.m_seed_time_us = 11;
+            owner.m_covariance_time_us = 13;
+            owner.m_imu_admissions = 2;
+            owner.m_imu_context.time_us = 17;
+            owner.m_continuity.m_state.epoch_us = 19;
+        }
+
+        switch (selected)
+        {
+        case ConfigurationCase::accepted:
+            break;
+        case ConfigurationCase::repeated:
+            __ESBMC_assert(check_session_timing_cold_frame(owner, timing), "First timing configuration succeeds");
+            break;
+        case ConfigurationCase::invalid_timing:
+            timing.filter_interval_us = 0;
+            break;
+        case ConfigurationCase::frozen:
+            owner.m_time_us = 23;
+            break;
+        case ConfigurationCase::fault:
+            owner.m_fault = true;
+            break;
+        case ConfigurationCase::invalid_profile:
+            owner.m_parameters_valid = false;
+            break;
+        case ConfigurationCase::started_imu:
+            owner.m_imu_history.m_previous.time_us = 29;
+            break;
+        case ConfigurationCase::started_observations:
+            owner.m_observations.m_seed_time_us = 31;
+            break;
+        case ConfigurationCase::started_output:
+            owner.m_output.m_current.time_us = 37;
+            break;
+        case ConfigurationCase::started_height:
+            owner.m_height_aiding.m_started = 41;
+            break;
+        case ConfigurationCase::count:
+            __ESBMC_assert(false, "Invalid timing frame witness");
+            break;
+        }
+        bool const accepted = check_session_timing_cold_frame(owner, timing);
+        __ESBMC_assert(accepted == (selected == ConfigurationCase::accepted || selected == ConfigurationCase::repeated),
+                       "Timing frame witnesses reach accepted and rejected actual configure chains");
+    }
+}
+#elif FORMAL_ESKF_TEST_TIMING_PRODUCER == 1
 enum class TimingCase
 {
     accepted,
@@ -117,7 +197,9 @@ void coordinator_cases()
 
 int main()
 {
-#if FORMAL_ESKF_TEST_TIMING_PRODUCER
+#if FORMAL_ESKF_TEST_TIMING_PRODUCER == 2
+    cold_frame_cases();
+#elif FORMAL_ESKF_TEST_TIMING_PRODUCER == 1
     producer_cases();
 #else
     coordinator_cases();

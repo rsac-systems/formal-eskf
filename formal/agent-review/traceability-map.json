@@ -9489,6 +9489,10 @@
           {
             "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",
             "symbol": "void verify_session_construction_power("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_frame.cpp",
+            "symbol": "void verify_session_timing_cold_frame("
           }
         ]
       }
@@ -9698,6 +9702,10 @@
           {
             "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",
             "symbol": "void verify_session_construction_power("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_frame.cpp",
+            "symbol": "void verify_session_timing_cold_frame("
           }
         ]
       }
@@ -10672,6 +10680,10 @@
           {
             "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
             "symbol": "void verify_session_height_preflight("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_frame.cpp",
+            "symbol": "void verify_session_timing_cold_frame("
           }
         ]
       }

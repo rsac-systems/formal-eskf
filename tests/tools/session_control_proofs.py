@@ -73,6 +73,22 @@ MUTATIONS = [
     ('height-commit', 'sensors/height/height_aiding.hpp', 'timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1'],
      '    m_parameters.barometer_warmup_samples = count;\n    return true;',
      '    m_parameters.barometer_warmup_samples = count;\n    return false;', 'Successful height preflight guarantees'),
+    ('cold-epoch', 'ins_session_configuration.hpp', 'timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2'],
+     '    // Preflight every owner before replacing any configuration.',
+     '    m_seed_time_us = 0;\n    // Preflight every owner before replacing any configuration.',
+     'Actual timing configuration preserves every declared startup premise'),
+    ('cold-context', 'history/observation_history.hpp', 'timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2'],
+     '    m_configuration = candidate;\n    m_configured = true;',
+     '    m_configuration = candidate;\n    m_configured = true;\n    m_context.m_count = 0;',
+     'Actual timing configuration preserves every declared startup premise'),
+    ('cold-imu', 'history/imu_history.hpp', 'timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2'],
+     '    m_configuration = candidate;\n    m_timing = timing;',
+     '    m_configuration = candidate;\n    m_timing = timing;\n    m_previous.time_us = 1;',
+     'Actual timing configuration preserves every declared startup premise'),
+    ('cold-output', 'session/output_predictor.hpp', 'timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2'],
+     '    m_configuration = candidate;\n    return true;',
+     '    m_configuration = candidate;\n    m_current.time_us = 1;\n    return true;',
+     'Actual timing configuration preserves every declared startup premise'),
 ]
 
 
@@ -80,7 +96,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
         CASES = [('control', []), ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=0']),
-                 ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1'])]
+                 ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1']),
+                 ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2'])]
         for COMPILER in ('g++-11', 'clang++-18'):
             for OPTIMIZATION in ('-O0', '-O2'):
                 for INDEX, (KIND, DEFINES) in enumerate(CASES):
@@ -89,7 +106,7 @@ def main():
                     CODE, TEXT = invoke([str(BINARY)], WORK / f'{NAME}.run.log', 15)
                     if CODE:
                         raise RuntimeError(f'native control failed: {NAME}\n{TEXT}')
-        print('Session control native witnesses: pass (12 compiler/profile runs)', flush=True)
+        print('Session control native witnesses: pass (16 compiler/profile runs)', flush=True)
 
         for NAME, HEADER, KIND, DEFINES, BEFORE, AFTER, PROPERTY in MUTATIONS:
             HEADER = ('include/formal_eskf/runtime/' + HEADER) if '/' in HEADER else PREFIX + HEADER

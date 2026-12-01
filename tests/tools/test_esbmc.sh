@@ -34,7 +34,7 @@ check_session_construction_arguments()
     [[ "${COUNT}" == 11 ]] || fail 'constructor/producer coverage incomplete'
 )
 
-check_session_construction_resources()
+check_session_resource_arguments()
 (
     local COUNT=0 PLANNED_CHECKS=0 LIST_ONLY=0 SHARD_INDEX=1 SHARD_COUNT=1
     run_verifier()
@@ -47,15 +47,16 @@ check_session_construction_resources()
             fi
             PREVIOUS="${ARGUMENT}"
         done
-        if ((COUNT == 0)); then
-            [[ "${MEMORY}" == 6g ]] || fail 'constructor memory override was not consumed'
-        else
-            [[ "${MEMORY}" == 4g ]] || fail 'constructor dependency memory default changed'
-        fi
+        case "${PROFILE}" in
+            session-construction-binary64-owner|session-control-binary64-timing-cold-frame)
+                [[ "${MEMORY}" == 6g ]] || fail 'session memory override was not consumed' ;;
+            *) [[ "${MEMORY}" == 4g ]] || fail 'session dependency memory default changed' ;;
+        esac
         COUNT=$((COUNT + 1))
     }
     run_session_construction_suite >/dev/null
-    [[ "${COUNT}" == 11 ]] || fail 'constructor resource routing incomplete'
+    run_session_control_suite >/dev/null
+    [[ "${COUNT}" == 26 ]] || fail 'session resource routing incomplete'
 )
 
 check_session_control_arguments()
@@ -65,6 +66,7 @@ check_session_control_arguments()
     verify()
     {
         local ENTRY="${1#verify_session_}" EXPECTED_SOURCE EXTRA='--z3 --fp2bv'
+        local PREFIX='--proof-unwind 230 --proof-timeout 120s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --multi-property'
         shift
         case "${ENTRY}" in
             status|timing_status|recent) EXPECTED_SOURCE=control ;;
@@ -72,17 +74,20 @@ check_session_control_arguments()
                 EXPECTED_SOURCE=configuration ;;
             phase_guard) EXPECTED_SOURCE=phase_guards ;;
             timing_configuration) EXPECTED_SOURCE=timing_configuration ;;
+            timing_cold_frame)
+                EXPECTED_SOURCE=timing_frame; EXTRA='--cvc5'
+                PREFIX='--proof-memory 6g --proof-unwind 230 --proof-timeout 240s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1' ;;
             imu_preflight|observation_preflight|output_preflight|height_preflight)
                 EXPECTED_SOURCE=timing_dependencies; EXTRA='--cvc5' ;;
             *) fail 'unknown session control entry' ;;
         esac
         [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${EXPECTED_SOURCE}.cpp" ]] || fail 'session control source changed'
-        [[ "$*" == "--proof-unwind 230 --proof-timeout 120s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --multi-property ${EXTRA}" ]] || fail 'session control solver/domain changed'
+        [[ "$*" == "${PREFIX} ${EXTRA}" ]] || fail 'session control solver/domain changed'
         [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'session control configuration changed'
         COUNT=$((COUNT + 1))
     }
     run_session_control_suite
-    [[ "${COUNT}" == 14 ]] || fail 'session control coordinator/producer coverage incomplete'
+    [[ "${COUNT}" == 15 ]] || fail 'session control coordinator/producer coverage incomplete'
 )
 
 check_session_startup_arguments()
@@ -249,7 +254,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6591 '^PLAN'
+    check_count 6592 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -501,8 +506,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 454 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6591 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 455 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6592 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -518,7 +523,7 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-seed-binary64-/') <("${RUNNER}" session-seed --list)
     [[ "$("${RUNNER}" session-admission --list | wc -l)" == 3 ]] || fail 'session admission inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-admission-binary64-/') <("${RUNNER}" session-admission --list)
-    [[ "$("${RUNNER}" session-control --list | wc -l)" == 14 ]] || fail 'session control dependency inventory changed'
+    [[ "$("${RUNNER}" session-control --list | wc -l)" == 15 ]] || fail 'session control dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-control-binary64-/') <("${RUNNER}" session-control --list)
     [[ "$("${RUNNER}" session-construction --list | wc -l)" == 11 ]] || fail 'constructor dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-construction-binary64-/') <("${RUNNER}" session-construction --list)
@@ -4439,7 +4444,7 @@ esac
 check_property_results
 check_plan
 check_session_construction_arguments
-check_session_construction_resources
+check_session_resource_arguments
 check_session_control_arguments
 check_session_startup_arguments
 check_session_admission_arguments
@@ -4502,7 +4507,7 @@ check_comparison_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6591 profiles; 454 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6592 profiles; 455 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

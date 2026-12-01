@@ -68,8 +68,8 @@ power operands. The constructor profile requires a 6 GiB verifier limit within
 the [OS aggregate/no-swap execution policy](../../../guides/verification.md#proof-execution-resources); measurements remain run
 evidence rather than a worst-case resource guarantee.
 
-These are initial facts. Their preservation through timing configuration belongs
-to the session configuration/frame obligations. Full numerical-domain validation,
+These are initial facts. The actual-chain [timing frame check](ins-session.md#cold-frame-composition)
+preserves them through timing configuration, except for the intended configured-flag update. Full numerical-domain validation,
 complete configuration copies and all other constructor fields remain separate.
 
 ## Common seed transaction
@@ -245,8 +245,7 @@ finite checks, threshold strictness, latch loss and failure writes.
 
 P05/P06 in the [runtime composition allocation](../runtime-composition.md)
 retain the navigation-prior caller, full configuration-domain validation/copies,
-cold-field preservation through configuration, and complete unrelated session
-frames. Startup routes remain conditional on cold metadata; use the scoped
+and complete unrelated session frames. Startup routes remain conditional on cold metadata; use the scoped
 constructor and configuration dependencies rather than treating a native witness
 as their proof. The private transaction does not qualify the physical validity
 of a supplied attitude/navigation prior.

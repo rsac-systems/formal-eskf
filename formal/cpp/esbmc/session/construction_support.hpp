@@ -44,7 +44,7 @@ inline double formal_eskf_construction_pow(double base, double exponent)
 // the positive_pow forwarding call use this token in the production headers.
 // The existing sqrt alpha-renaming remains owned by session/support.hpp.
 #define pow formal_eskf_construction_pow
-#include "support.hpp"
+#include "cold_state.hpp"
 #undef pow
 
 namespace construction_proof
@@ -54,27 +54,6 @@ inline bool parameters_accepted;
 inline Session::Parameters const * requested_parameters;
 inline unsigned parameter_calls, scalar_zeros, vector_zeros, rotation_zeros, covariance_zeros;
 
-// Typed startup facts only: no padding bytes, configuration-domain claim or
-// unrelated-owner frame. These are the premises consumed by seed/startup.
-inline void cold_fields(Session const & owner, std::uint64_t (&fields)[16])
-{
-    fields[0] = owner.m_initialized;
-    fields[1] = owner.m_configured;
-    fields[2] = owner.m_time_us;
-    fields[3] = owner.m_seed_time_us;
-    fields[4] = owner.m_covariance_time_us;
-    fields[5] = static_cast<unsigned>(owner.m_phase);
-    fields[6] = owner.m_imu_admissions;
-    fields[7] = owner.m_imu_context.time_us;
-    fields[8] = owner.m_observations.m_context.m_length;
-    fields[9] = owner.m_observations.m_context.m_count;
-    fields[10] = owner.m_observations.m_context.m_oldest;
-    fields[11] = owner.m_observations.m_context.m_write;
-    fields[12] = owner.m_imu_history.m_previous.time_us;
-    fields[13] = owner.m_observations.m_seed_time_us;
-    fields[14] = owner.m_output.m_current.time_us;
-    fields[15] = owner.m_continuity.m_state.epoch_us;
-}
 } // namespace construction_proof
 
 #if FORMAL_ESKF_PROOF_CONSTRUCTION_SUMMARIES
