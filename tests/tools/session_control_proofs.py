@@ -200,6 +200,28 @@ for NAME, BEFORE, AFTER, PROPERTY in (
     MUTATIONS.append((NAME, 'history/observation_history.hpp', 'observation_configuration', DEFINES, BEFORE, AFTER, PROPERTY))
 
 
+IMU_PUBLISH = '    m_configuration = candidate;\n    m_timing = timing;'
+IMU_GUARD = '    if (m_previous.time_us != 0 || m_fault != Fault::none ||\n        !configure_timing'
+for NAME, BEFORE, AFTER, PROPERTY in (
+    ('imu-configure-fault', IMU_GUARD,
+     '    if (m_previous.time_us != 0 ||\n        !configure_timing', 'IMU configure admits exactly'),
+    ('imu-configure-started', IMU_GUARD,
+     '    if (m_fault != Fault::none ||\n        !configure_timing', 'IMU configure admits exactly'),
+    ('imu-configure-copy', IMU_PUBLISH,
+     '    m_timing = timing;', 'IMU configure publishes all timing fields'),
+    ('imu-configure-timing', IMU_PUBLISH,
+     IMU_PUBLISH + '\n    m_timing.maximum_age_us = timing.minimum_period_us;',
+     'IMU configure publishes all timing fields'),
+    ('imu-configure-rejection', IMU_GUARD,
+     '    m_timing.maximum_age_us = 0;\n' + IMU_GUARD, 'Rejected IMU configure preserves'),
+    ('imu-configure-length', IMU_PUBLISH,
+     IMU_PUBLISH + '\n    ++m_samples.m_length;', 'IMU configure publishes all timing fields'),
+    ('imu-configure-field', IMU_PUBLISH,
+     IMU_PUBLISH + '\n    m_configuration.minimum_lag_us = 0;', 'IMU configure publishes all timing fields'),
+):
+    MUTATIONS.append((NAME, 'history/imu_history.hpp', 'imu_configuration', [], BEFORE, AFTER, PROPERTY))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
@@ -208,7 +230,8 @@ def main():
                  ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2']), ('timing_formulas', []),
                  ('height_timing', []), ('observation_timing', []),
                  ('observation_configuration', ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=0']),
-                 ('observation_configuration', ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=1'])]
+                 ('observation_configuration', ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=1']),
+                 ('imu_configuration', [])]
         for COMPILER in ('g++-11', 'clang++-18'):
             for OPTIMIZATION in ('-O0', '-O2'):
                 for INDEX, (KIND, DEFINES) in enumerate(CASES):
@@ -217,7 +240,7 @@ def main():
                     CODE, TEXT = invoke([str(BINARY)], WORK / f'{NAME}.run.log', 15)
                     if CODE:
                         raise RuntimeError(f'native control failed: {NAME}\n{TEXT}')
-        print('Session control native witnesses: pass (36 compiler/profile runs)', flush=True)
+        print(f'Session control native witnesses: pass ({4 * len(CASES)} compiler/profile runs)', flush=True)
 
         for NAME, HEADER, KIND, DEFINES, BEFORE, AFTER, PROPERTY in MUTATIONS:
             HEADER = ('include/formal_eskf/runtime/' + HEADER) if '/' in HEADER else PREFIX + HEADER

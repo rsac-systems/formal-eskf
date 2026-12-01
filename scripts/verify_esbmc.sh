@@ -2791,6 +2791,10 @@ run_session_control_suite()
     PROFILE=session-control-binary64-observation-timing
     verify verify_session_observation_timing --proof-unwind 230 --proof-timeout 120s \
         --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --cvc5 --unsigned-overflow-check
+    SOURCE_FILE="${PROOF_DIR}/session/imu_configuration.cpp"
+    PROFILE=session-control-binary64-imu-configuration
+    verify verify_session_imu_configuration --proof-unwind 230 --proof-timeout 180s \
+        --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --cvc5 --unsigned-overflow-check
     SOURCE_FILE="${PROOF_DIR}/session/observation_configuration.cpp"
     for FRAME in 0 1; do
         SOLVER_ARGUMENTS=(--cvc5 --unsigned-overflow-check)

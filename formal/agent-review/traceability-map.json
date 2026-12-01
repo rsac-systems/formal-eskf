@@ -6691,6 +6691,10 @@
           {
             "file": "formal/cpp/esbmc/imu_timeline.cpp",
             "symbol": "void verify_imu_temporal_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/imu_configuration.cpp",
+            "symbol": "void verify_session_imu_configuration("
           }
         ]
       }
@@ -9622,6 +9626,10 @@
           {
             "file": "formal/cpp/esbmc/session/observation_configuration.cpp",
             "symbol": "void verify_session_observation_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/imu_configuration.cpp",
+            "symbol": "void verify_session_imu_configuration("
           }
         ]
       }
@@ -10932,6 +10940,10 @@
           {
             "file": "formal/cpp/esbmc/session/observation_configuration.cpp",
             "symbol": "void verify_session_observation_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/imu_configuration.cpp",
+            "symbol": "void verify_session_imu_configuration("
           }
         ]
       }

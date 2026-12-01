@@ -79,6 +79,29 @@ This establishes the shared arithmetic helper, not the full effects of IMU,
 observation, output or height configuration. Complete IMU/observation/output
 owner/history frames and 32-bit `size_t` targets remain outside this profile.
 
+## IMU configuration admission and publication
+
+The actual session IMU owner is checked with arbitrary pre-state, signed requests
+and a separate arbitrary input timing profile. The query executes the shared
+`configure_timing` producer and the actual owner `configure`, including allocation
+and reset. Neither is replaced with a successful summary. The independently
+proved timing helper supplies the numerical domain and expected candidate.
+
+Admission requires an unstarted, fault-free owner and an admitted timing request.
+Success publishes all five derived configuration fields, the complete input timing
+profile and the active ring length in [2, 64]. Rejection preserves those fields
+and the previous length. No valid-history or accepted-profile premise is imposed.
+Unsigned-overflow, pointer, bounds and division checks remain enabled for the call.
+Native controls include changed/unchanged length, started and faulted owners,
+invalid requests/profiles and capacity rejection. Distinct old settings and
+mutations test admission, complete copying, length publication and failure retention.
+
+This query does not establish the reset payloads, unchanged-length history
+preservation, other ring cursors or the complete unrelated-owner frame. Those
+remain separate obligations; actual execution of reset alone does not prove its
+full data postcondition. The scope is the binary64 session type and its fixed
+capacity, with value-separated requests and timing inputs.
+
 ## Height timing configuration
 
 The actual session height type has unrestricted signed effective timing requests
