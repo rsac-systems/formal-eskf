@@ -9252,6 +9252,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-startup.md",
             "symbol": "## Common seed transaction"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Checked boundaries"
           }
         ],
         "lean": [],
@@ -9275,6 +9279,26 @@
           {
             "file": "tests/runtime/session/test_session.cpp",
             "symbol": "void stationary("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_configuration.hpp",
+            "symbol": "InsSession<Linalg, Layout>::configure_timing("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_configuration.hpp",
+            "symbol": "InsSession<Linalg, Layout>::configure_gravity("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_configuration.hpp",
+            "symbol": "InsSession<Linalg, Layout>::configure_magnetic("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_configuration.hpp",
+            "symbol": "InsSession<Linalg, Layout>::configure_sensor_positions("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_configuration.hpp",
+            "symbol": "InsSession<Linalg, Layout>::configure_gnss("
           }
         ],
         "esbmc": [
@@ -9361,6 +9385,62 @@
           {
             "file": "formal/cpp/esbmc/session/startup_route.cpp",
             "symbol": "void verify_session_startup_route("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/control.cpp",
+            "symbol": "void verify_session_status("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/control.cpp",
+            "symbol": "void verify_session_timing_status("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/control.cpp",
+            "symbol": "void verify_session_recent("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration.cpp",
+            "symbol": "void verify_session_gravity_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration.cpp",
+            "symbol": "void verify_session_magnetic_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration.cpp",
+            "symbol": "void verify_session_position_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration.cpp",
+            "symbol": "void verify_session_gnss_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration.cpp",
+            "symbol": "void verify_session_configuration_view("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/phase_guards.cpp",
+            "symbol": "void verify_session_phase_guard("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_configuration.cpp",
+            "symbol": "void verify_session_timing_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
+            "symbol": "void verify_session_imu_preflight("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
+            "symbol": "void verify_session_observation_preflight("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
+            "symbol": "void verify_session_output_preflight("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
+            "symbol": "void verify_session_height_preflight("
           }
         ]
       }
@@ -10239,7 +10319,7 @@
     },
     {
       "id": "R-GNSS-CONTROL",
-      "title": "Independent GNSS controls, direction-only startup and selected-stream composition; native runtime/PX4 tests, new formal caller proofs pending",
+      "title": "Independent GNSS controls; scoped live-mask proofs, navigation/stream composition and platform caller proofs pending",
       "references": {
         "spec": [
           {
@@ -10249,6 +10329,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/gnss-controls.md",
             "symbol": "# GNSS Control Acceptance Design"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Checked boundaries"
           }
         ],
         "lean": [],
@@ -10282,7 +10366,12 @@
             "symbol": "void FormalEskf::refresh_gnss_controls()"
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/configuration.cpp",
+            "symbol": "void verify_session_gnss_configuration("
+          }
+        ]
       }
     },
     {
@@ -10440,7 +10529,7 @@
     },
     {
       "id": "R-NAV-CONFIG",
-      "title": "Configuration validation, frozen startup and accepted live-control identity; native/adapter tests, formal evidence deferred",
+      "title": "Configuration/freeze and live-control identity; scoped owner and timing-coordinator proofs, full profile/frame acceptance pending",
       "references": {
         "spec": [
           {
@@ -10450,6 +10539,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/navigation-configuration.md",
             "symbol": "## Cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Checked boundaries"
           }
         ],
         "lean": [],
@@ -10463,7 +10556,48 @@
             "symbol": "InsSession<Linalg, Layout>::configure_gnss("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/configuration.cpp",
+            "symbol": "void verify_session_gravity_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration.cpp",
+            "symbol": "void verify_session_magnetic_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration.cpp",
+            "symbol": "void verify_session_position_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration.cpp",
+            "symbol": "void verify_session_gnss_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration.cpp",
+            "symbol": "void verify_session_configuration_view("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_configuration.cpp",
+            "symbol": "void verify_session_timing_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
+            "symbol": "void verify_session_imu_preflight("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
+            "symbol": "void verify_session_observation_preflight("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
+            "symbol": "void verify_session_output_preflight("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
+            "symbol": "void verify_session_height_preflight("
+          }
+        ]
       }
     },
     {

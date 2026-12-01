@@ -10,6 +10,7 @@ source/model/harness references, and identified execution reports own results.
 | [Mathematics](math.md) | Scalar, Cholesky, bias reset, rebasing, lever arms and geodesy |
 | [Generated kernels](codegen.md) | Covariance, reset, correction and transactions |
 | [INS startup](ins-startup.md) | Collection, readiness, numerical producers and conditional common-epoch seed transaction |
+| [INS session control](ins-session.md) | Configuration/freeze, latched faults, refused phases and timing preflight composition |
 | [Height aiding](height-aiding.md) | Pressure/datum helpers and owner composition |
 | [IMU history](imu-history.md) | Admission, storage and prediction inputs |
 | [Output predictor](output-predictor.md) | Seed, prediction, feedback and resets |

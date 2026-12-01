@@ -7,6 +7,33 @@ TEST_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${TEST_DIR}/../../scripts/verify_esbmc.sh"
 RUNNER="${REPO_DIR}/scripts/verify_esbmc.sh"
 
+check_session_control_arguments()
+(
+    local COUNT=0
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    verify()
+    {
+        local ENTRY="${1#verify_session_}" EXPECTED_SOURCE EXTRA='--z3 --fp2bv'
+        shift
+        case "${ENTRY}" in
+            status|timing_status|recent) EXPECTED_SOURCE=control ;;
+            gravity_configuration|magnetic_configuration|position_configuration|gnss_configuration|configuration_view)
+                EXPECTED_SOURCE=configuration ;;
+            phase_guard) EXPECTED_SOURCE=phase_guards ;;
+            timing_configuration) EXPECTED_SOURCE=timing_configuration ;;
+            imu_preflight|observation_preflight|output_preflight|height_preflight)
+                EXPECTED_SOURCE=timing_dependencies; EXTRA='--cvc5' ;;
+            *) fail 'unknown session control entry' ;;
+        esac
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${EXPECTED_SOURCE}.cpp" ]] || fail 'session control source changed'
+        [[ "$*" == "--proof-unwind 230 --proof-timeout 120s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --multi-property ${EXTRA}" ]] || fail 'session control solver/domain changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'session control configuration changed'
+        COUNT=$((COUNT + 1))
+    }
+    run_session_control_suite
+    [[ "${COUNT}" == 14 ]] || fail 'session control coordinator/producer coverage incomplete'
+)
+
 check_session_startup_arguments()
 (
     local COUNT=0
@@ -162,7 +189,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6561 '^PLAN'
+    check_count 6575 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -180,7 +207,8 @@ check_plan()
     check_count 2 'codegen-binary(32|64)-memory'
     check_count 32 'codegen-ins_.*-binary(32|64)-memory'
     check_count 160 'magnetic-runtime-'
-    check_count 80 'height-'
+    check_count 74 '[[:space:]]height-'
+    check_count 6 'navigation-recovery-binary(32|64)-frame-height-'
     check_count 22 'module-flow-binary64-'
     check_count 3 'delayed-input-'
     check_count 4 'delayed-views-'
@@ -413,8 +441,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 433 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6561 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 447 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6575 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -430,6 +458,8 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-seed-binary64-/') <("${RUNNER}" session-seed --list)
     [[ "$("${RUNNER}" session-admission --list | wc -l)" == 3 ]] || fail 'session admission inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-admission-binary64-/') <("${RUNNER}" session-admission --list)
+    [[ "$("${RUNNER}" session-control --list | wc -l)" == 14 ]] || fail 'session control dependency inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-control-binary64-/') <("${RUNNER}" session-control --list)
     [[ "$("${RUNNER}" session-startup --list | wc -l)" == 7 ]] || fail 'session startup dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-(admission|startup)-binary64-/') <("${RUNNER}" session-startup --list)
     local OUTPUT_PLAN
@@ -3793,6 +3823,30 @@ check_reference_preflight()
     unset -f reference_probe
 }
 
+check_comparison_preflight()
+{
+    local PROBE_RESULT=0 PROBE_OUTPUT='VERIFICATION SUCCESSFUL' ESBMC_COMMAND=comparison_probe
+    # Invoked indirectly through ESBMC_COMMAND by the preflight helper.
+    # shellcheck disable=SC2317
+    comparison_probe()
+    {
+        [[ "$1" == "${REPO_DIR}/tests/esbmc/comparison_checks.cpp" && "$*" == *'--function verify_comparison_'*' --z3' ]] || return 2
+        printf '%s\n' "${PROBE_OUTPUT}"
+        return "${PROBE_RESULT}"
+    }
+    check_comparison_support
+    PROBE_RESULT=1
+    if (check_comparison_support) >/dev/null 2>&1; then
+        fail 'unsupported defaulted comparisons passed the preflight'
+    fi
+    PROBE_RESULT=0
+    PROBE_OUTPUT='incomplete result'
+    if (check_comparison_support) >/dev/null 2>&1; then
+        fail 'incomplete defaulted comparisons passed the preflight'
+    fi
+    unset -f comparison_probe
+}
+
 check_frame_preflight()
 {
     local PROBE_RESULT=0 ESBMC_COMMAND=frame_probe
@@ -4234,6 +4288,11 @@ case "${1:-}" in
         check_initialization_regressions
         exit 0
         ;;
+    --session-control)
+        (($# == 1)) || fail '--session-control takes no other arguments'
+        python3 "${TEST_DIR}/session_control_proofs.py"
+        exit 0
+        ;;
     --session-startup)
         (($# == 1)) || fail '--session-startup takes no other arguments'
         python3 "${TEST_DIR}/session_startup_proofs.py"
@@ -4286,7 +4345,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--comparisons|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--comparisons|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--comparisons qualifies defaulted member equality with native, positive and negative controls.'
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
@@ -4305,6 +4364,7 @@ esac
 (($# == 0)) || fail 'too many arguments'
 check_property_results
 check_plan
+check_session_control_arguments
 check_session_startup_arguments
 check_session_admission_arguments
 check_session_seed_arguments
@@ -4362,10 +4422,11 @@ check_scalar_arguments
 check_observations_arguments
 check_solver_argument_guard
 check_reference_preflight
+check_comparison_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6561 profiles; 433 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6575 profiles; 447 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

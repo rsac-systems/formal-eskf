@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -80,6 +80,7 @@ parse_arguments()
                 printf 'module-flow selects source-composed PX4 startup/callback/timeline/reset/publication and replay temporal callers for the pinned default binary64 profile. Numeric producers, source frames, native bindings and external scheduler/STL contracts remain required.\n'
                 printf 'startup selects actual binary64 InsStartup collection/readiness, seed publication and matching arithmetic producers. Session/caller closure and libm accuracy remain separate.\n'
                 printf 'session-startup selects ordinary startup routing, mean-rate/admission producers and model checks. Matching startup and session-seed evidence remains required; constructor/prior callers are separate.\n'
+                printf 'session-control selects scoped configuration/fault/phase guards and timing coordinator/producer checks; it does not prove the full session.\n'
                 printf 'session-admission selects binary64 startup admission, reset producer and caller frame checks. Ordinary/prior callers remain separate.\n'
                 printf 'session-seed selects binary64 seed participants, context storage and the private seed transaction. Constructor, ordinary startup and prior-caller closure remain separate.\n'
                 printf 'height-process selects the current flat process owners and their scoped producer dependencies; historical public-update/selection bindings remain fail-closed.\n'
@@ -161,6 +162,20 @@ check_lambda_support()
         printf '%s\n' "${DETAILS}" >&2
         fail 'template-local lambda tool preflight failed; see docs/spec/verification/proofs/esbmc-models.md'
     fi
+}
+
+check_comparison_support()
+{
+    local DETAILS ENTRY
+    for ENTRY in flags nested temporary; do
+        if ! DETAILS="$("${ESBMC_COMMAND}" "${REPO_DIR}/tests/esbmc/comparison_checks.cpp" \
+            --std c++20 --64 --assign-param-nondet --quiet --unwind 5 --timeout 15s --memlimit 1g \
+            --function "verify_comparison_${ENTRY}" --z3 2>&1)"; then
+            printf '%s\n' "${DETAILS}" >&2
+            fail 'defaulted member comparison tool preflight failed; see docs/spec/verification/proofs/esbmc-models.md'
+        fi
+        [[ "${DETAILS}" == *'VERIFICATION SUCCESSFUL'* ]] || fail 'comparison preflight lacks a complete success result'
+    done
 }
 
 check_initialization_support()
@@ -2695,6 +2710,31 @@ run_session_startup_suite()
     done
 }
 
+run_session_control_suite()
+{
+    local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    local ARGUMENTS=(--proof-unwind 230 --proof-timeout 120s --64 --tuple-node-flattener
+                     -D FORMAL_ESKF_PROOF_BINARY64=1 --multi-property)
+    local ENTRY FILE
+    local -a SOLVER_ARGUMENTS
+    for ENTRY in status timing_status recent gravity_configuration magnetic_configuration position_configuration \
+        gnss_configuration configuration_view phase_guard timing_configuration imu_preflight observation_preflight \
+        output_preflight height_preflight; do
+        SOLVER_ARGUMENTS=(--z3 --fp2bv)
+        case "${ENTRY}" in
+            status|timing_status|recent) FILE=control ;;
+            gravity_configuration|magnetic_configuration|position_configuration|gnss_configuration|configuration_view)
+                FILE=configuration ;;
+            phase_guard) FILE=phase_guards ;;
+            timing_configuration) FILE=timing_configuration ;;
+            *_preflight) FILE=timing_dependencies; SOLVER_ARGUMENTS=(--cvc5) ;;
+        esac
+        SOURCE_FILE="${PROOF_DIR}/session/${FILE}.cpp"
+        PROFILE="session-control-binary64-${ENTRY//_/-}"
+        verify "verify_session_${ENTRY}" "${ARGUMENTS[@]}" "${SOLVER_ARGUMENTS[@]}"
+    done
+}
+
 main()
 {
     parse_arguments "$@"
@@ -2728,11 +2768,14 @@ main()
             check_lambda_support
             python3 "${PROOF_DIR}/height_source.py" "${REPO_DIR}/output/esbmc/height-producers" --library-only
         fi
-        if [[ "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup ]]; then
+        if [[ "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control ]]; then
             check_reference_support
             check_frame_support
             check_initialization_support
             check_lambda_support
+        fi
+        if [[ "${SUITE}" == all || "${SUITE}" == session-control ]]; then
+            check_comparison_support
         fi
         if [[ "${SUITE}" == module-flow ]]; then
             check_reference_support
@@ -2919,6 +2962,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-startup ]]; then
         run_session_startup_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == session-control ]]; then
+        run_session_control_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == module-flow ]]; then
         run_module_flow_suite

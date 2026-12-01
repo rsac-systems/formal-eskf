@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Native and semantic controls for session faults and configuration boundaries."""
+
+from pathlib import Path
+import tempfile
+
+from session_seed_proofs import compile_witness, invoke, REPO_DIR
+
+PREFIX = 'include/formal_eskf/runtime/session/'
+MUTATIONS = [
+    ('fault-count', 'ins_session_steps.hpp', 'control', [],
+     '        ++m_statistics.errors;\n        ++m_fault_count;\n        m_failure_operation = m_operation;',
+     '        ++m_statistics.errors;\n        m_failure_operation = m_operation;', 'A second status latches only a new failure'),
+    ('fault-latch', 'ins_session_steps.hpp', 'control', [],
+     '    if (!m_fault)\n    {\n        ++m_statistics.errors;',
+     '    if (true)\n    {\n        ++m_statistics.errors;', 'A second status latches only a new failure'),
+    ('fault-provenance', 'ins_session_steps.hpp', 'control', [],
+     '        m_failure_status = status;', '        m_failure_status = status_type::success;',
+     'A second status latches only a new failure'),
+    ('timing-status', 'ins_session_steps.hpp', 'control', [],
+     '        m_failure_status = status_type::out_of_range;', '        m_failure_status = status_type::domain_error;',
+     'A first timing fault records'),
+    ('freshness-boundary', 'ins_session_steps.hpp', 'control', [],
+     'sample <= m_time_us && m_time_us - sample <= max_age',
+     'sample <= m_time_us && m_time_us - sample < max_age', 'Freshness excludes zero/future'),
+    ('gravity-freeze', 'ins_session_configuration.hpp', 'control', [],
+     '    if (m_time_us != 0 || m_fault)\n    {\n        return reject_configuration("gravity setting',
+     '    if (m_fault)\n    {\n        return reject_configuration("gravity setting',
+     'Gravity configuration is copied only'),
+    ('gravity-copy', 'ins_session_configuration.hpp', 'control', [],
+     '    m_gravity_enabled = enabled;', '    m_gravity_enabled = !enabled;',
+     'Gravity configuration is copied only'),
+    ('declination-bound', 'ins_session_configuration.hpp', 'control', [],
+     'std::abs(settings.saved_declination) > math_type::pi()',
+     'std::abs(settings.saved_declination) >= math_type::pi()', 'Magnetic configuration requires finite inclusive'),
+    ('position-copy', 'ins_session_configuration.hpp', 'control', [],
+     '    m_sensor_positions = positions;', '    m_sensor_positions = positions;\n    m_sensor_positions.gnss_b(2) = 0;',
+     'Installation configuration copies all six'),
+    ('gnss-change', 'ins_session_configuration.hpp', 'control', [],
+     '    if (controls == gnss_controls())', '    if (false)',
+     'Configuration records only accepted changes'),
+    ('gnss-epoch', 'ins_session_configuration.hpp', 'control', [],
+     '    m_configuration.controls_after_fusion_us = m_completed_fusion_us;',
+     '    m_configuration.controls_after_fusion_us = m_time_us;',
+     'Configuration records only accepted changes'),
+    ('gnss-checks', 'ins_session_configuration.hpp', 'control', [],
+     '    m_gnss.quality_parameters.enabled_checks = controls.checks;',
+     '    (void)controls.checks;', 'Live GNSS controls copy every fusion/check bit'),
+    ('gnss-phase', 'ins_session.hpp', 'control', [],
+     'return m_parameters_valid && !m_fault && m_phase == Phase::idle;',
+     'return m_parameters_valid && !m_fault;', 'GNSS control readiness uses'),
+    ('timing-preflight', 'ins_session_configuration.hpp', 'timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=0'],
+     '    if (!m_output.can_configure(timing))', '    if (false)',
+     'Timing preflight visits each actual participant'),
+    ('fusion-begin-guard', 'ins_session_steps.hpp', 'control', [],
+     '    if (m_fault || !check_timing(m_phase == Phase::idle))', '    if (m_fault)',
+     'Rejected fusion begin cannot inquire delayed IMU history'),
+    ('fusion-completion-guard', 'ins_session_steps.hpp', 'control', [],
+     '    if (!check_timing(m_phase == Phase::magnetic_model || m_phase == Phase::fusion_completion))',
+     '    if (false)', 'Rejected fusion completion cannot enter magnetic processing'),
+
+    ('imu-commit', 'history/imu_history.hpp', 'timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1'],
+     '    m_configuration = candidate;\n    m_timing = timing;',
+     '    return false;\n    m_configuration = candidate;\n    m_timing = timing;',
+     'Successful IMU preflight guarantees'),
+    ('observation-commit', 'history/observation_history.hpp', 'timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1'],
+     '    m_configuration = candidate;\n    m_configured = true;',
+     '    return false;\n    m_configuration = candidate;\n    m_configured = true;',
+     'Successful observation preflight guarantees'),
+    ('output-commit', 'session/output_predictor.hpp', 'timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1'],
+     '    m_configuration = candidate;\n    return true;',
+     '    m_configuration = candidate;\n    return false;', 'Successful output preflight guarantees'),
+    ('height-commit', 'sensors/height/height_aiding.hpp', 'timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1'],
+     '    m_parameters.barometer_warmup_samples = count;\n    return true;',
+     '    m_parameters.barometer_warmup_samples = count;\n    return false;', 'Successful height preflight guarantees'),
+]
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
+        WORK = Path(DIRECTORY)
+        CASES = [('control', []), ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=0']),
+                 ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1'])]
+        for COMPILER in ('g++-11', 'clang++-18'):
+            for OPTIMIZATION in ('-O0', '-O2'):
+                for INDEX, (KIND, DEFINES) in enumerate(CASES):
+                    NAME = f'{COMPILER}-{OPTIMIZATION[1:]}-{INDEX}'
+                    BINARY = compile_witness(COMPILER, OPTIMIZATION, KIND, DEFINES, WORK, NAME)
+                    CODE, TEXT = invoke([str(BINARY)], WORK / f'{NAME}.run.log', 15)
+                    if CODE:
+                        raise RuntimeError(f'native control failed: {NAME}\n{TEXT}')
+        print('Session control native witnesses: pass (12 compiler/profile runs)', flush=True)
+
+        for NAME, HEADER, KIND, DEFINES, BEFORE, AFTER, PROPERTY in MUTATIONS:
+            HEADER = ('include/formal_eskf/runtime/' + HEADER) if '/' in HEADER else PREFIX + HEADER
+            ORIGINAL = (REPO_DIR / HEADER).read_text()
+            if ORIGINAL.count(BEFORE) != 1:
+                raise RuntimeError(f'mutation no longer uniquely binds production: {NAME}')
+            OVERLAY = WORK / NAME
+            TARGET = OVERLAY / HEADER
+            TARGET.parent.mkdir(parents=True)
+            TARGET.write_text(ORIGINAL.replace(BEFORE, AFTER))
+            BINARY = compile_witness('g++-11', '-O2', KIND, DEFINES, WORK, NAME, OVERLAY)
+            CODE, TEXT = invoke([str(BINARY)], WORK / f'{NAME}.run.log', 15)
+            if CODE == 0 or PROPERTY not in TEXT:
+                raise RuntimeError(f'mutation did not fail its intended assertion: {NAME}\n{TEXT}')
+            print(f'Session control semantic mutation: detected {NAME}', flush=True)
+        print(f'Session control semantic controls: pass ({len(MUTATIONS)} mutations)', flush=True)
+
+
+if __name__ == '__main__':
+    main()
