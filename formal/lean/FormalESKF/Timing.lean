@@ -69,4 +69,33 @@ theorem duration_fits_uint64 (lag period maximumPeriod : ℕ) (hp : 0 < period)
       Nat.mul_le_mul (le_trans hc hl) hm
     _ < 2 ^ 64 := by norm_num
 
+/-- Adding period minus one before division implements the same ceiling. -/
+theorem intervalCount_eq_shifted_div (lag period : ℕ) (hp : 0 < period) :
+    intervalCount lag period = (lag + period - 1) / period := by
+  apply Nat.le_antisymm
+  · apply (intervalCount_le_iff lag period _ hp).mpr
+    exact (Nat.le_mul_iff_le_left hp).mpr (le_refl _)
+  · exact (Nat.le_mul_iff_le_left hp).mp (intervalCount_covers lag period hp)
+
+/-- Effective observation count: round 3/2 of lag/period, with half ties upward. -/
+def observationCount (lag period : ℕ) : ℕ := (3 * lag + period) / (2 * period)
+
+/-- The exact integer brackets specify nearest rounding and its tie direction. -/
+theorem observationCount_rounding (lag period : ℕ) (hp : 0 < period) :
+    2 * observationCount lag period * period ≤ 3 * lag + period ∧
+    3 * lag + period < 2 * (observationCount lag period + 1) * period := by
+  have hpos : 0 < 2 * period := by omega
+  constructor
+  · simpa [observationCount, Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm] using
+      Nat.div_mul_le_self (3 * lag + period) (2 * period)
+  · have h := (Nat.div_lt_iff_lt_mul hpos).mp
+      (Nat.lt_succ_self ((3 * lag + period) / (2 * period)))
+    simpa [observationCount, Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm] using h
+
+/-- An exact half step rounds to the next observation count. -/
+theorem observationCount_half_up (lag period count : ℕ) (hp : 0 < period)
+    (ht : 3 * lag = (2 * count + 1) * period) : observationCount lag period = count + 1 := by
+  unfold observationCount
+  apply Nat.div_eq_of_lt_le <;> nlinarith
+
 end FormalESKF.Runtime.Timing

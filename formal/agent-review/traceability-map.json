@@ -6185,6 +6185,18 @@
           {
             "file": "formal/lean/FormalESKF/HeightReference.lean",
             "symbol": "theorem transportHeightOffset_datum"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_eq_shifted_div"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem observationCount_rounding"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem observationCount_half_up"
           }
         ],
         "cpp": [
@@ -6409,6 +6421,14 @@
           {
             "file": "formal/cpp/esbmc/correction_generated.cpp",
             "symbol": "void verify_generated_reset_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_timing.cpp",
+            "symbol": "void verify_session_height_warmup("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_timing.cpp",
+            "symbol": "void verify_session_height_timing_frame("
           }
         ]
       }
@@ -9290,6 +9310,18 @@
           {
             "file": "formal/lean/FormalESKF/Timing.lean",
             "symbol": "theorem duration_fits_uint64"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_eq_shifted_div"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem observationCount_rounding"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem observationCount_half_up"
           }
         ],
         "cpp": [
@@ -9542,6 +9574,14 @@
           {
             "file": "formal/cpp/esbmc/session/timing_formulas.cpp",
             "symbol": "void verify_session_timing_formulas("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_timing.cpp",
+            "symbol": "void verify_session_height_warmup("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_timing.cpp",
+            "symbol": "void verify_session_height_timing_frame("
           }
         ]
       }
@@ -10748,6 +10788,18 @@
           {
             "file": "formal/lean/FormalESKF/Timing.lean",
             "symbol": "theorem duration_fits_uint64"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_eq_shifted_div"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem observationCount_rounding"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem observationCount_half_up"
           }
         ],
         "cpp": [
@@ -10812,6 +10864,14 @@
           {
             "file": "formal/cpp/esbmc/session/timing_formulas.cpp",
             "symbol": "void verify_session_timing_formulas("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_timing.cpp",
+            "symbol": "void verify_session_height_warmup("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_timing.cpp",
+            "symbol": "void verify_session_height_timing_frame("
           }
         ]
       }

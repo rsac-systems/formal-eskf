@@ -76,9 +76,36 @@ helper. The C++ observer uses explicit success/failure branches, without
 conditional aggregate-reference expressions.
 
 This establishes the shared arithmetic helper, not the full effects of IMU,
-observation, output or height configuration. Height warmup/retention formulas,
-complete owner/history frames and 32-bit `size_t` targets remain outside this
+observation, output or height configuration. Observation retention formulas,
+complete IMU/observation/output owner/history frames and 32-bit `size_t` targets remain outside this
 profile.
+
+## Height timing configuration
+
+The actual session height type has unrestricted signed effective timing requests
+and arbitrary pre-state, including invalid parameters, both source sessions and
+all IEEE values. Its warmup producer computes the minimum of a two-or-more IMU
+interval count and a 1.5-times-lag observation count rounded half upward. Exact
+Lean theorems justify the shifted ceiling and rounding brackets, including ties.
+ESBMC checks the positive time domain, widened arithmetic, reserved unsigned
+counts, complete result and unchanged output on rejection. Source delay fields
+are irrelevant to this narrow sizing helper; the shared validator still checks
+them for complete session timing.
+
+The actual height setter requires an unstarted owner and an admitted count. Only
+`barometer_warmup_samples` may change on success; rejection preserves the complete
+owner. The frame covers every parameter, both source sessions/biases/diagnostics,
+source identity, selected reference, altitude/filter state, precision, counters
+and epochs. Comparisons retain signed zero and NaN classification, not payloads.
+The existing two-slot value-storage model is reused; there is no deployed
+standard-library layout claim. Other height parameter validity remains an
+additional coordinator preflight obligation, not a new setter premise.
+
+Native controls include the rounding tie, a final count below the IMU-only
+minimum, zero, reserved unsigned limits, widened conversion, already-started
+owners and nonfinite retained fields. Mutations target these formulas, admission
+and full-frame preservation. This does not prove the public height update or
+geographic processing transaction.
 
 ## Cold-frame composition
 

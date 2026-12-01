@@ -116,12 +116,34 @@ for NAME, BEFORE, AFTER, PROPERTY in (
     MUTATIONS.append((NAME, 'history/timing.hpp', 'timing_formulas', [], BEFORE, AFTER, PROPERTY))
 
 
+for NAME, BEFORE, AFTER, PROPERTY in (
+    ('warmup-rounding', '(3 * delay + period) / (2 * period)',
+     '(3 * delay + period - 1) / (2 * period)', 'Height warmup computes'),
+    ('warmup-minimum', 'std::max<std::uint64_t>(2, (delay + period - 1) / period)',
+     'std::max<std::uint64_t>(1, (delay + period - 1) / period)', 'Height warmup computes'),
+    ('warmup-cap', 'std::min(imu_count, observation_count)', 'std::max(imu_count, observation_count)',
+     'Height warmup computes'),
+    ('warmup-reserved-count', 'count >= std::numeric_limits<unsigned>::max() - 1U',
+     'count > std::numeric_limits<unsigned>::max() - 1U', 'Height warmup computes'),
+    ('warmup-zero', 'count == 0 || count >=', 'count >=', 'Height warmup computes'),
+    ('height-timing-started', '    if (m_started != 0 || !warmup_count(timing, count))',
+     '    if (!warmup_count(timing, count))', 'Height timing accepts exactly'),
+    ('height-timing-failure', '    if (m_started != 0 || !warmup_count(timing, count))',
+     '    m_parameters.barometer_warmup_samples = 0;\n    if (m_started != 0 || !warmup_count(timing, count))',
+     'Height timing changes only'),
+    ('height-timing-bias-frame', '    m_parameters.barometer_warmup_samples = count;',
+     '    m_parameters.barometer_warmup_samples = count;\n    m_sessions[1].bias.variance = 0;',
+     'Height timing changes only'),
+):
+    MUTATIONS.append((NAME, 'sensors/height/height_aiding.hpp', 'height_timing', [], BEFORE, AFTER, PROPERTY))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
         CASES = [('control', []), ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=0']),
                  ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1']),
-                 ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2']), ('timing_formulas', [])]
+                 ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2']), ('timing_formulas', []), ('height_timing', [])]
         for COMPILER in ('g++-11', 'clang++-18'):
             for OPTIMIZATION in ('-O0', '-O2'):
                 for INDEX, (KIND, DEFINES) in enumerate(CASES):
@@ -130,7 +152,7 @@ def main():
                     CODE, TEXT = invoke([str(BINARY)], WORK / f'{NAME}.run.log', 15)
                     if CODE:
                         raise RuntimeError(f'native control failed: {NAME}\n{TEXT}')
-        print('Session control native witnesses: pass (20 compiler/profile runs)', flush=True)
+        print('Session control native witnesses: pass (24 compiler/profile runs)', flush=True)
 
         for NAME, HEADER, KIND, DEFINES, BEFORE, AFTER, PROPERTY in MUTATIONS:
             HEADER = ('include/formal_eskf/runtime/' + HEADER) if '/' in HEADER else PREFIX + HEADER

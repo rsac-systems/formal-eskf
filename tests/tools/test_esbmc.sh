@@ -57,7 +57,7 @@ check_session_resource_arguments()
     run_session_construction_suite >/dev/null
     run_session_control_suite >/dev/null
     run_session_startup_suite >/dev/null
-    [[ "${COUNT}" == 40 ]] || fail 'session resource routing incomplete'
+    [[ "${COUNT}" == 42 ]] || fail 'session resource routing incomplete'
 )
 
 check_session_control_arguments()
@@ -75,6 +75,9 @@ check_session_control_arguments()
                 EXPECTED_SOURCE=configuration ;;
             phase_guard) EXPECTED_SOURCE=phase_guards ;;
             timing_configuration) EXPECTED_SOURCE=timing_configuration ;;
+            height_warmup|height_timing_frame)
+                EXPECTED_SOURCE=height_timing; EXTRA='--cvc5 --unsigned-overflow-check'
+                PREFIX='--proof-unwind 230 --proof-timeout 120s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1' ;;
             timing_formulas)
                 EXPECTED_SOURCE=timing_formulas; EXTRA='--cvc5 --unsigned-overflow-check'
                 PREFIX='--proof-unwind 5 --proof-timeout 120s --64 --tuple-node-flattener' ;;
@@ -91,7 +94,7 @@ check_session_control_arguments()
         COUNT=$((COUNT + 1))
     }
     run_session_control_suite
-    [[ "${COUNT}" == 16 ]] || fail 'session control coordinator/producer coverage incomplete'
+    [[ "${COUNT}" == 18 ]] || fail 'session control coordinator/producer coverage incomplete'
 )
 
 check_session_startup_arguments()
@@ -263,7 +266,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6598 '^PLAN'
+    check_count 6600 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -515,8 +518,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 461 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6598 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 463 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6600 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -532,7 +535,7 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-seed-binary64-/') <("${RUNNER}" session-seed --list)
     [[ "$("${RUNNER}" session-admission --list | wc -l)" == 3 ]] || fail 'session admission inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-admission-binary64-/') <("${RUNNER}" session-admission --list)
-    [[ "$("${RUNNER}" session-control --list | wc -l)" == 16 ]] || fail 'session control dependency inventory changed'
+    [[ "$("${RUNNER}" session-control --list | wc -l)" == 18 ]] || fail 'session control dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-control-binary64-/') <("${RUNNER}" session-control --list)
     [[ "$("${RUNNER}" session-construction --list | wc -l)" == 11 ]] || fail 'constructor dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-construction-binary64-/') <("${RUNNER}" session-construction --list)
@@ -4598,7 +4601,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6598 profiles; 461 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6600 profiles; 463 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

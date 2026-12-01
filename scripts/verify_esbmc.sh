@@ -2781,6 +2781,12 @@ run_session_control_suite()
     PROFILE=session-control-binary64-timing-formulas
     verify verify_session_timing_formulas --proof-unwind 5 --proof-timeout 120s \
         --64 --tuple-node-flattener --cvc5 --unsigned-overflow-check
+    SOURCE_FILE="${PROOF_DIR}/session/height_timing.cpp"
+    for ENTRY in height_warmup height_timing_frame; do
+        PROFILE="session-control-binary64-${ENTRY//_/-}"
+        verify "verify_session_${ENTRY}" --proof-unwind 230 --proof-timeout 120s \
+            --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --cvc5 --unsigned-overflow-check
+    done
 }
 
 run_session_construction_suite()
