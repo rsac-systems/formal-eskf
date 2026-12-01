@@ -12,7 +12,8 @@ A timeout or incomplete dependency remains an evidence gap. Source correspondenc
 and native regression results do not discharge an owner proof obligation.
 
 The [session configuration boundary](ins-session.md#output-parameter-domain-and-configuration)
-adds arbitrary-parameter admission and timing publication checks for the exact
+adds arbitrary-parameter admission, timing publication and non-history owner/workspace
+preservation checks for the exact
 non-integrated binary64 session type. It does not generalize the deployed-value
 operational profiles below or close their complete history/reset obligations.
 

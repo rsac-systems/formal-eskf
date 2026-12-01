@@ -280,6 +280,31 @@ for MODE, CONDITION in (('changed', ' == 0'), ('unchanged', ' != 0')):
                       ('Changed ' if MODE == 'changed' else 'Rejected or unchanged ') + 'IMU allocation'))
 
 
+
+for NAME, WRITE in (
+    ('output-frame-parameters', 'm_parameters.gravity_m_s2 = 0.;'),
+    ('output-frame-retention', 'm_retention.maximum_age_us = 0;'),
+    ('output-frame-current', 'm_current.p_n(2) = 0.;'),
+    ('output-frame-attitude', 'm_current.q_nb = quaternion_type::identity();'),
+    ('output-frame-bias', 'm_gyro_bias(1) = 0.;'),
+    ('output-frame-tracking', 'm_velocity_error_sum(2) = 0.;'),
+    ('output-frame-error', 'm_error.attitude_b(1) = 0.;'),
+    ('output-frame-rebase', 'm_rebase.current.time_us = 0;'),
+    ('output-frame-fusion', 'm_fusion_time_us = 0;'),
+    ('output-frame-workspace', 'm_staged[63].p_n(2) = 0.;'),
+):
+    PROPERTY = 'Output configuration retains every physical' if NAME.endswith('workspace') else 'Output configuration retains parameters, output'
+    MUTATIONS.append((NAME, 'output_predictor.hpp', 'output_configuration',
+                      ['-DFORMAL_ESKF_PROOF_CONFIGURATION_FRAME=1'], OUTPUT_PUBLISH,
+                      OUTPUT_PUBLISH.replace('    return true;', '    ' + WRITE + '\n    return true;'), PROPERTY))
+for MODE, CONDITION in (('changed', ' == 0'), ('unchanged', ' != 0')):
+    MUTATIONS.append(('output-frame-' + MODE, 'output_predictor.hpp', 'output_configuration',
+                      ['-DFORMAL_ESKF_PROOF_CONFIGURATION_FRAME=1'], OUTPUT_PUBLISH,
+                      OUTPUT_PUBLISH.replace('    m_configuration = candidate;',
+                                          '    if (m_history.m_count' + CONDITION + ') { ++m_history.m_write; }\n    m_configuration = candidate;'),
+                      ('Changed ' if MODE == 'changed' else 'Rejected or unchanged ') + 'output allocation'))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
@@ -290,7 +315,8 @@ def main():
                  ('observation_configuration', ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=0']),
                  ('observation_configuration', ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=1']),
                  ('imu_configuration', []), ('output_configuration', []),
-                 ('imu_configuration', ['-DFORMAL_ESKF_PROOF_CONFIGURATION_FRAME=1'])]
+                 ('imu_configuration', ['-DFORMAL_ESKF_PROOF_CONFIGURATION_FRAME=1']),
+                 ('output_configuration', ['-DFORMAL_ESKF_PROOF_CONFIGURATION_FRAME=1'])]
         for COMPILER in ('g++-11', 'clang++-18'):
             for OPTIMIZATION in ('-O0', '-O2'):
                 for INDEX, (KIND, DEFINES) in enumerate(CASES):

@@ -142,9 +142,28 @@ Native controls cover finite extremes, signed zero, NaN/infinities, denormals,
 period equality/order, weight endpoints/sum, independently invalid retention,
 changed/unchanged length and started/faulted owners. Semantic mutations exercise
 the numerical guards, caller admission, rebase cancellation, copying and rejected
-configuration retention. Complete history/reset/cursor and unrelated-owner frames,
-binary32 narrowing, integrated prediction and other layouts remain separate
-obligations. This does not establish the complete session configuration transaction.
+configuration retention.
+
+A companion frame query executes the actual configure and its numerical, allocation
+and reset callees, without summaries or input restrictions. It retains both complete
+parameter profiles, current output, all bias/rate/tracking terms, interval/fusion
+state, fault and every rebase payload field. Only the prepared flag is cancelled.
+All 64 physical workspace samples are retained, including inactive slots, their
+epochs and every quaternion/velocity/position coefficient. Fixed loops compare
+all cells as one conjunction; quaternion components are read directly without
+constructing temporary matrices. A successful length change clears all three ring
+cursors; otherwise they are retained. Both queries retain arithmetic, memory and
+bounds checks. The functional profile supplies the configuration/length result;
+both profiles are required. These checks together account for
+every owner field outside the backing history sample array.
+
+Native frame controls use distinct current/staged states, nonzero tracking and
+metadata, retained NaNs and signed zero. Mutations cover parameters, retention,
+attitude/translation, biases, tracking, rebase payloads, epochs, the last workspace
+cell and both cursor branches. Backing-history reset and unchanged-length payload
+preservation, binary32 narrowing, integrated prediction and other layouts remain
+separate obligations. This does not establish the complete session configuration
+transaction.
 
 ## Height timing configuration
 

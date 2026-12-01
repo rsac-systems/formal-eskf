@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "../../formal/cpp/esbmc/session/output_configuration.cpp"
+#if FORMAL_ESKF_PROOF_CONFIGURATION_FRAME
+#include "../../formal/cpp/esbmc/session/output_configuration_frame.cpp"
+#endif
 #include <cstdio>
 #include <cstdlib>
 
@@ -109,6 +112,22 @@ enum class ConfigurationCase
     count
 };
 
+void populate_payload(Owner::Sample & sample, unsigned index)
+{
+    sample.time_us = 101 + index;
+    sample.start_time_us = 103 + index;
+    sample.angular_period_us = 107 + index;
+    startup_proof::Math::sqrt = {1., 0., 0., 0., 0};
+    __ESBMC_assert(Owner::quaternion_type::from_coefficients(.5, .5, .5, .5, 1e-6, sample.q_nb) ==
+                       formal_eskf::Status::success,
+                   "Workspace fixture quaternion is constructible");
+    for (unsigned axis = 0; axis < 3; ++axis)
+    {
+        sample.v_n(axis) = 19. + index + axis;
+        sample.p_n(axis) = 29. + index + axis;
+    }
+}
+
 void configuration_cases()
 {
     for (unsigned index = 0; index < static_cast<unsigned>(ConfigurationCase::count); ++index)
@@ -119,6 +138,30 @@ void configuration_cases()
         owner.m_history.m_oldest = 5;
         owner.m_history.m_write = 8;
         owner.m_configuration = {11, 13, 17, 19, 23};
+        populate_payload(owner.m_current, 1);
+        owner.m_current.time_us = 0;
+        populate_payload(owner.m_rebase.current, 2);
+        for (unsigned slot = 0; slot < session_proof::Layout::imu_capacity; ++slot)
+        {
+            populate_payload(owner.m_staged[slot], 3 + slot);
+        }
+        owner.m_staged[63].v_n(0) = std::numeric_limits<double>::quiet_NaN();
+        owner.m_staged[63].p_n(1) = -0.;
+        for (auto * vector :
+             {&owner.m_accel_bias, &owner.m_gyro_bias, &owner.m_angular_rate_correction, &owner.m_output_angular_rate_b,
+              &owner.m_velocity_error_sum, &owner.m_position_error_sum, &owner.m_error.attitude_b,
+              &owner.m_error.velocity_n, &owner.m_error.position_n, &owner.m_rebase.error.attitude_b,
+              &owner.m_rebase.error.velocity_n, &owner.m_rebase.error.position_n, &owner.m_rebase.velocity_sum,
+              &owner.m_rebase.position_sum})
+        {
+            for (unsigned axis = 0; axis < 3; ++axis)
+            {
+                (*vector)(axis) = 41. + axis;
+            }
+        }
+        owner.m_filter_interval_s = -0.;
+        owner.m_fusion_time_us = 73;
+        owner.m_tracking = true;
         owner.m_rebase.prepared = true;
         auto request = profile::history::parameters;
         auto const selected = static_cast<ConfigurationCase>(index);
@@ -156,8 +199,12 @@ void configuration_cases()
 
         bool const expected =
             selected == ConfigurationCase::length_change || selected == ConfigurationCase::same_length;
-        __ESBMC_assert(output_configuration_proof::check_configuration(owner, request) == expected,
-                       "Output configure witnesses reach changed/same length and rejection");
+#if FORMAL_ESKF_PROOF_CONFIGURATION_FRAME
+        bool const accepted = configuration_frame_proof::check_output(owner, request);
+#else
+        bool const accepted = output_configuration_proof::check_configuration(owner, request);
+#endif
+        __ESBMC_assert(accepted == expected, "Output configure witnesses reach changed/same length and rejection");
     }
 }
 
