@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#pragma once
+
+#include "support.hpp"
+#include "../height_state_support.hpp"
+
+namespace session_proof
+{
+using Height = Session::height_type;
+static_assert(std::is_same_v<Height::Parameters, height_proof::Manager::Parameters>);
+
+inline bool same_height_aid(Height::Session const & a, Height::Session const & b)
+{
+    auto const & x = a.fusion;
+    auto const & y = b.fusion;
+    return height_proof::same_bias(a.bias, b.bias) && x.status == y.status && x.decision == y.decision &&
+           x.diagnostics_valid == y.diagnostics_valid && same(x.innovation(0), y.innovation(0)) &&
+           same(x.innovation_variance(0), y.innovation_variance(0)) && same(x.test_ratio(0), y.test_ratio(0)) &&
+           same(a.fusion_innovation, b.fusion_innovation) && a.innovation_limited == b.innovation_limited &&
+           a.sample_time == b.sample_time && a.data_time == b.data_time && a.progress_time == b.progress_time &&
+           a.fused_time == b.fused_time && a.reset_time == b.reset_time && a.logical_stream_id == b.logical_stream_id &&
+           a.device_id == b.device_id && a.calibration_count == b.calibration_count && a.generation == b.generation &&
+           a.active == b.active && a.fusion_reset == b.fusion_reset && a.fault == b.fault &&
+           a.stop_reason == b.stop_reason;
+}
+
+inline bool same_height(Height const & a, Height const & b)
+{
+    return height_proof::same_parameters(a.m_parameters, b.m_parameters) &&
+           same_height_aid(a.m_sessions[0], b.m_sessions[0]) && same_height_aid(a.m_sessions[1], b.m_sessions[1]) &&
+           a.m_reference == b.m_reference && same(a.m_origin_altitude, b.m_origin_altitude) &&
+           same(a.m_barometer_lpf, b.m_barometer_lpf) && a.m_barometer_samples == b.m_barometer_samples &&
+           a.m_started == b.m_started && a.m_tick == b.m_tick && a.m_last_height_progress == b.m_last_height_progress &&
+           a.m_gnss_reference_initialized == b.m_gnss_reference_initialized &&
+           height_proof::same_precision(a.m_precision, b.m_precision);
+}
+
+inline void check_empty_height(Height const & height, Height const & before, std::uint64_t epoch)
+{
+    __ESBMC_assert(height_proof::same_parameters(height.m_parameters, before.m_parameters) &&
+                       height_proof::same_precision(height.m_precision, before.m_precision) &&
+                       height.m_reference == Height::Source::none && same(height.m_origin_altitude, Scalar{0}) &&
+                       same(height.m_barometer_lpf, Scalar{0}) && height.m_barometer_samples == 0 &&
+                       height.m_started == epoch && height.m_tick == 0 && height.m_last_height_progress == 0 &&
+                       !height.m_gnss_reference_initialized,
+                   "Ordinary startup resets height history to a relative zero origin without fabricating MSL progress");
+    for (unsigned source = 0; source < 2; ++source)
+    {
+        auto const & aid = height.m_sessions[source];
+        auto const & bias = aid.bias;
+        __ESBMC_assert(
+            same(bias.value, Scalar{0}) && same(bias.variance, Scalar{0}) &&
+                same(bias.maximum_variance, before.m_parameters.bias.initial_maximum_variance) &&
+                same(bias.dt, before.m_parameters.bias.initial_interval_s) && same(bias.signed_ratio, Scalar{0}) &&
+                same(bias.positive_time, Scalar{0}) && same(bias.negative_time, Scalar{0}) &&
+                aid.fusion.status == Status::success &&
+                aid.fusion.decision == formal_eskf::runtime::FusionDecision::failed && !aid.fusion.diagnostics_valid &&
+                same(aid.fusion.innovation(0), Scalar{0}) && same(aid.fusion.innovation_variance(0), Scalar{0}) &&
+                same(aid.fusion.test_ratio(0), Scalar{0}) && same(aid.fusion_innovation, Scalar{0}) &&
+                !aid.innovation_limited && aid.sample_time == 0 && aid.data_time == 0 && aid.progress_time == 0 &&
+                aid.fused_time == 0 && aid.reset_time == 0 && aid.logical_stream_id == 0 && aid.device_id == 0 &&
+                aid.calibration_count == 0 && aid.generation == 0 && !aid.active && !aid.fusion_reset && !aid.fault &&
+                aid.stop_reason == Height::StopReason::none,
+            "Ordinary startup clears both source histories and uses the configured initial bias values");
+    }
+}
+} // namespace session_proof

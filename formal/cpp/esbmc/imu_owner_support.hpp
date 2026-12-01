@@ -46,7 +46,8 @@ inline bool same(Scalar a, Scalar b)
 #else
     using Bits = std::uint32_t;
 #endif
-    return (__builtin_bit_cast(Bits, a) == __builtin_bit_cast(Bits, b)) | (std::isnan(a) & std::isnan(b));
+    return static_cast<unsigned>(__builtin_bit_cast(Bits, a) == __builtin_bit_cast(Bits, b)) |
+           (static_cast<unsigned>(std::isnan(a)) & static_cast<unsigned>(std::isnan(b)));
 }
 
 inline bool same_source(formal_eskf::runtime::ImuSource const & a, formal_eskf::runtime::ImuSource const & b)
@@ -65,8 +66,8 @@ inline bool same_input(Input const & a, Input const & b)
         a.accelerometer_clipping_available == b.accelerometer_clipping_available && same_source(a.source, b.source);
     for (std::size_t axis = 0; axis < 3; ++axis)
     {
-        result = same(a.delta_angle_b(axis), b.delta_angle_b(axis)) &
-                 same(a.delta_velocity_b(axis), b.delta_velocity_b(axis)) & result;
+        result = static_cast<unsigned>(same(a.delta_angle_b(axis), b.delta_angle_b(axis))) &
+                 static_cast<unsigned>(same(a.delta_velocity_b(axis), b.delta_velocity_b(axis))) & result;
     }
     return result;
 }

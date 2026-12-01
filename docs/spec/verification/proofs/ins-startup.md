@@ -36,13 +36,58 @@ configuration, collection, transport, seed and publication logic. A mutation
 must fail at its intended assertion. A parse error or timeout is not detection.
 These controls test oracle sensitivity and do not replace arbitrary-input proofs.
 
+## Common seed transaction
+
+The `session-seed` selector checks the private `InsSession::seed` transaction
+and its IMU, observation, output and continuity participants. The scoped profile
+is binary64, fixed-array arithmetic, generated core, exact attitude/reset and
+heading-projected magnetic updates. The deployment layout is pinned by compile-time
+assertions: 64 IMU/output slots, 16 GNSS, 64 magnetic, 128 context and 128 barometer
+slots, direct IMU input and a 10 ms gravity sampler. Other layouts and accumulated
+IMU operation do not inherit these results.
+
+| Boundary | Properties and dependencies |
+|---|---|
+| Context | All fields survive packing/unpacking; independent source clocks select only newer, non-future records; startup age uses the actual strict boundary. The actual first typed ring push preserves the other 127 physical slots. |
+| Seed participants | Actual admission predicates and successful writes; failed seeds preserve their declared fields. Output seeding invalidates a pending rebase even on rejection. Continuity starts all three clocks together. |
+| Participant frames | Every IMU interval, output history/workspace sample and GNSS/magnetic/barometer slot is retained; configuration, cursors, feedback and staged-rebase payloads are checked separately from seed writes. |
+| Private transaction | Height, IMU, observation, output and continuity are ordered; all independently possible child outcomes are retained. Main state/P/readiness and common seed epochs publish only after complete success. Earlier child writes survive later failure, which latches provenance once. |
+| Height and bias qualification | Ordinary relative-height initialization executes its actual implementation; supplied prepared height is copied completely. Complete seeding alone resets bias qualification and binds the matching IMU identities. |
+
+The private transaction assumes a healthy owner, matching input/context/session
+epochs and fresh context-ring metadata. Its state/P/input arguments are separate
+from the owner; covariance equality quantifies an independent index over all 225
+coefficients. Participant summaries assert owner identity, every argument and call
+order, then apply the footprint checked by the corresponding producer and frame
+harnesses. Arbitrary child failure outcomes overapproximate admission; they do not
+assume successful initialization. Numeric admission checks execute the actual
+predicates; their independent mathematical correctness belongs to the existing
+IMU and output producer boundaries.
+
+The shared library models retain the existing height two-source representation,
+finite predicate and `any_of` qualification. New bounded `all_of` and homogeneous
+array-deduction checks retain ordering, short-circuit behavior and all values.
+The gravity-constructor round model accepts only the exact argument two; it does
+not model general `round` or sampler updates. IEEE comparisons preserve signed
+zero and NaN classification, not NaN payloads.
+
+`./tests/tools/test_esbmc.sh --session-seed` runs native GCC/Clang witnesses at
+unoptimized and optimized settings, then semantic mutations of production
+publication, ordering, context storage, seed copies and history preservation.
+It does not run ESBMC. An intended assertion failure is required for each
+mutation; compiler failures are not detection. These controls test reachability
+and oracle sensitivity, not the arbitrary-input property itself.
+
 ## Remaining composition
 
 P05/P06 in the [runtime composition allocation](../runtime-composition.md)
-retain common-epoch history/predictor seeding, all partial participant failures,
-configuration/freeze and the actual ordinary/initial-prior callers. In particular,
-component success cannot establish that a supplied attitude is normalized,
-that all histories are seeded, or that no usable partial estimate escapes.
+retain the actual ordinary and approved-prior callers, constructor-established
+premises, configuration/freeze, and complete unrelated session frames. In
+particular, the private transaction does not prove that callers qualify a supplied
+attitude/navigation prior, establish fresh histories or prevent publication after
+a latched partial-seed failure. Complete constructed-owner witness queries and
+the composed startup-rejection path still encounter verifier encoding exhaustion;
+native controls do not close these symbolic gaps.
 
 The [exact mathematical proofs](math.md), physical gravity-dominance assumptions,
 floating-point covariance PSD/error bounds, deployment backends and target

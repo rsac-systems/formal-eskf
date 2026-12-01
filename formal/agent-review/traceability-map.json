@@ -9050,7 +9050,7 @@
     },
     {
       "id": "R-INS-SESSION",
-      "title": "Portable INS session composition: scoped native owner/adapter tests exist; current symbolic caller bindings, physical qualification and target acceptance remain open. Draft requirements and implemented alternatives do not inherit evidence from the default binary64/direct profile.",
+      "title": "Portable INS session composition: conditional binary64 seed transaction and participant/source frames are checked; actual startup/prior callers, full session composition, physical qualification and target acceptance remain open. Alternatives do not inherit default-profile evidence.",
       "references": {
         "spec": [
           {
@@ -9248,6 +9248,10 @@
           {
             "file": "docs/spec/profiles/sensor-input.md",
             "symbol": "## Rate and storage qualification"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-startup.md",
+            "symbol": "## Common seed transaction"
           }
         ],
         "lean": [],
@@ -9273,7 +9277,64 @@
             "symbol": "void stationary("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/library.cpp",
+            "symbol": "void verify_session_array_models("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/library.cpp",
+            "symbol": "void verify_session_all_of("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/context.cpp",
+            "symbol": "void verify_session_context_record("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/context.cpp",
+            "symbol": "void verify_session_context_snapshot("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/context.cpp",
+            "symbol": "void verify_session_context_seed_push("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/context.cpp",
+            "symbol": "void verify_session_startup_context("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/participants.cpp",
+            "symbol": "void verify_session_continuity_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/participants.cpp",
+            "symbol": "void verify_session_imu_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/participants.cpp",
+            "symbol": "void verify_session_output_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/participant_frames.cpp",
+            "symbol": "void verify_session_imu_seed_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/participant_frames.cpp",
+            "symbol": "void verify_session_output_seed_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_seed.cpp",
+            "symbol": "void verify_session_observation_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_frame.cpp",
+            "symbol": "void verify_session_observation_seed_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/seed.cpp",
+            "symbol": "void verify_session_seed("
+          }
+        ]
       }
     },
     {
@@ -9330,7 +9391,7 @@
     },
     {
       "id": "R-INS-STARTUP",
-      "title": "IMU-only startup and complete priors: binary64 component collection/seed source checks; session/history/prior-caller composition and physical/numerical qualification remain open",
+      "title": "IMU-only startup and complete priors: binary64 component collection/seed and conditional common-epoch transaction source checks; constructor premises, actual ordinary/prior callers, full session frames and physical/numerical qualification remain open",
       "references": {
         "spec": [
           {
@@ -9421,6 +9482,10 @@
           {
             "file": "formal/cpp/esbmc/initialization/seed.cpp",
             "symbol": "void verify_startup_attitude_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/seed.cpp",
+            "symbol": "void verify_session_seed("
           }
         ]
       }
