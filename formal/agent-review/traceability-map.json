@@ -9333,6 +9333,18 @@
           {
             "file": "formal/cpp/esbmc/session/seed.cpp",
             "symbol": "void verify_session_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/vertical_reset.cpp",
+            "symbol": "void verify_session_vertical_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/admission.cpp",
+            "symbol": "void verify_session_startup_admission("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/admission_frame.cpp",
+            "symbol": "void verify_session_admission_frame("
           }
         ]
       }
@@ -9486,6 +9498,18 @@
           {
             "file": "formal/cpp/esbmc/session/seed.cpp",
             "symbol": "void verify_session_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/vertical_reset.cpp",
+            "symbol": "void verify_session_vertical_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/admission.cpp",
+            "symbol": "void verify_session_startup_admission("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/admission_frame.cpp",
+            "symbol": "void verify_session_admission_frame("
           }
         ]
       }

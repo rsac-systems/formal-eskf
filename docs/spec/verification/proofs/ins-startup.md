@@ -78,6 +78,34 @@ It does not run ESBMC. An intended assertion failure is required for each
 mutation; compiler failures are not detection. These controls test reachability
 and oracle sensitivity, not the arbitrary-input property itself.
 
+## Startup IMU admission
+
+The `session-admission` selector checks the actual `accept_imu` method under the
+same binary64 direct-input layout. Owner fields, input payloads, periods and
+clocks are arbitrary; valid settings and already accepted input are not premises.
+The independent oracle requires increasing, non-future input time, inclusive age
+and separate period bounds, and zero reported clipping masks. An unavailable
+clipping report with a clear mask is accepted when the other conditions hold.
+
+Rejection increments its counter and discards bias-learning permission/motion
+evidence, vertical-health qualifications and pending gravity samples. The checks
+include every affected axis, sampler defaults, retained counters, and unchanged
+epoch, fault, phase, timing and supplied input. A separate frame check covers all
+main state/P coefficients, startup settings/filter/readiness, source/context data,
+caller diagnostic clocks/counters and context-ring metadata. It is not a claim
+about every unrelated session field or the full `process_imu` caller.
+
+The vertical-health reset uses a complete fieldwise contract whose actual producer
+is checked separately. This avoids aggregate-encoding exhaustion when composed
+with bias-result reset; it changes neither the production implementation nor the
+input domain. All other admission/reset calls execute their actual bodies.
+
+`./tests/tools/test_esbmc.sh --session-admission` runs GCC/Clang native boundary
+witnesses and semantic mutations for age equality, reset omissions and frame
+violations. The reset witness executes the actual producer. Compilation failures
+and timeouts do not count as mutation detection; these native controls do not
+replace the arbitrary-input ESBMC checks.
+
 ## Remaining composition
 
 P05/P06 in the [runtime composition allocation](../runtime-composition.md)
@@ -85,9 +113,8 @@ retain the actual ordinary and approved-prior callers, constructor-established
 premises, configuration/freeze, and complete unrelated session frames. In
 particular, the private transaction does not prove that callers qualify a supplied
 attitude/navigation prior, establish fresh histories or prevent publication after
-a latched partial-seed failure. Complete constructed-owner witness queries and
-the composed startup-rejection path still encounter verifier encoding exhaustion;
-native controls do not close these symbolic gaps.
+a latched partial-seed failure. Complete constructor and ordinary startup caller queries still encounter verifier
+encoding exhaustion; native controls do not close these symbolic gaps.
 
 The [exact mathematical proofs](math.md), physical gravity-dominance assumptions,
 floating-point covariance PSD/error bounds, deployment backends and target

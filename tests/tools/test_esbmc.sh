@@ -7,6 +7,28 @@ TEST_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${TEST_DIR}/../../scripts/verify_esbmc.sh"
 RUNNER="${REPO_DIR}/scripts/verify_esbmc.sh"
 
+check_session_admission_arguments()
+(
+    local COUNT=0
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    verify()
+    {
+        local ENTRY="${1#verify_session_}" EXPECTED_SOURCE
+        shift
+        case "${ENTRY}" in
+            vertical_reset|admission_frame) EXPECTED_SOURCE="${ENTRY}" ;;
+            startup_admission) EXPECTED_SOURCE=admission ;;
+            *) fail 'unknown session admission entry' ;;
+        esac
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${EXPECTED_SOURCE}.cpp" ]] || fail 'session admission source changed'
+        [[ "$*" == '--proof-unwind 230 --proof-timeout 180s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property' ]] || fail 'session admission solver/domain changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'session admission configuration changed'
+        COUNT=$((COUNT + 1))
+    }
+    run_session_admission_suite
+    [[ "${COUNT}" == 3 ]] || fail 'session admission producer/frame coverage incomplete'
+)
+
 check_session_seed_arguments()
 (
     local COUNT=0
@@ -117,7 +139,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6554 '^PLAN'
+    check_count 6557 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -368,8 +390,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 426 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6554 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 429 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6557 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -383,6 +405,8 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^startup-binary64-/') <("${RUNNER}" startup --list)
     [[ "$("${RUNNER}" session-seed --list | wc -l)" == 15 ]] || fail 'session seed inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-seed-binary64-/') <("${RUNNER}" session-seed --list)
+    [[ "$("${RUNNER}" session-admission --list | wc -l)" == 3 ]] || fail 'session admission inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-admission-binary64-/') <("${RUNNER}" session-admission --list)
     local OUTPUT_PLAN
     OUTPUT_PLAN="$("${RUNNER}" output-prediction --list)"
     [[ "$(printf '%s\n' "${OUTPUT_PLAN}" | wc -l)" == 312 ]] || fail 'output prediction dependency/partition coverage changed'
@@ -4145,6 +4169,11 @@ case "${1:-}" in
         check_initialization_regressions
         exit 0
         ;;
+    --session-admission)
+        (($# == 1)) || fail '--session-admission takes no other arguments'
+        python3 "${TEST_DIR}/session_admission_proofs.py"
+        exit 0
+        ;;
     --session-seed)
         (($# == 1)) || fail '--session-seed takes no other arguments'
         python3 "${TEST_DIR}/session_seed_proofs.py"
@@ -4182,9 +4211,10 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
+        printf '%s\n' '--session-admission checks native admission/reset witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-seed checks native seed witnesses and production semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--startup checks native/solver witnesses and semantic mutations of startup owners.'
         printf '%s\n' '--output-prediction checks positive witnesses and production semantic mutations.'
@@ -4198,6 +4228,7 @@ esac
 (($# == 0)) || fail 'too many arguments'
 check_property_results
 check_plan
+check_session_admission_arguments
 check_session_seed_arguments
 check_startup_arguments
 check_bias_reset_arguments
@@ -4256,7 +4287,7 @@ check_reference_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6554 profiles; 426 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6557 profiles; 429 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions
