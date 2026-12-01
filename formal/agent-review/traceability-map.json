@@ -7570,6 +7570,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-session.md",
             "symbol": "## Observation timing admission"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Observation configuration frame"
           }
         ],
         "lean": [
@@ -7972,6 +7976,10 @@
           {
             "file": "formal/cpp/esbmc/session/observation_timing.cpp",
             "symbol": "void verify_session_observation_timing("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_configuration.cpp",
+            "symbol": "void verify_session_observation_configuration("
           }
         ]
       }
@@ -9304,6 +9312,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-session.md",
             "symbol": "## Observation timing admission"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Observation configuration frame"
           }
         ],
         "lean": [
@@ -9606,6 +9618,10 @@
           {
             "file": "formal/cpp/esbmc/session/observation_timing.cpp",
             "symbol": "void verify_session_observation_timing("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_configuration.cpp",
+            "symbol": "void verify_session_observation_configuration("
           }
         ]
       }
@@ -10794,6 +10810,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-session.md",
             "symbol": "## Observation timing admission"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Observation configuration frame"
           }
         ],
         "lean": [
@@ -10908,6 +10928,10 @@
           {
             "file": "formal/cpp/esbmc/session/observation_timing.cpp",
             "symbol": "void verify_session_observation_timing("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_configuration.cpp",
+            "symbol": "void verify_session_observation_configuration("
           }
         ]
       }

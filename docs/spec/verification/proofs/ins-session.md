@@ -128,7 +128,35 @@ the division-versus-duration identity.
 Native controls use exact duration boundaries and mutations of reserved slots,
 equality, source spacing, filter/input selection, weight admission and widening.
 The profile uses the session's fixed capacities. It does not establish arbitrary
-capacity templates, complete owner retention or configure/history effects.
+capacity templates, complete owner retention or configure/history effects on its own.
+
+## Observation configuration frame
+
+The actual session observation `configure` executes `valid_timing` and the shared
+`configure_timing` sizing helper; neither is replaced by a successful summary. The
+functional query reuses those actual, independently checked producers to establish
+admission and the complete candidate delivered to the owner. A separate frame
+query executes the same actual configure body over the same arbitrary inputs.
+The functional profile includes unsigned-overflow checks for the full production
+call; the frame profile retains memory/bounds checks without duplicating those
+arithmetic queries. Its observer loops have fixed bounds at most 128. Both
+profiles and their timing producer evidence are required. An unseeded owner with
+admitted timing publishes all five derived fields and the configured flag. Every rejected call preserves the previous fields and
+flag, including an already-configured owner. Requests are separate values.
+
+Success and failure retain both timing profiles, all three source timelines
+(including logical stream identity), receipt/seed/fusion/advance clocks and the
+IEEE averaging value. Every ring's active length, entry count, oldest index and
+write index are retained. Bounded loops compare every physical GNSS, magnetic, barometer and
+context slot, including inactive cells. Every typed payload field is compared;
+signed zero and NaN classification are preserved, not NaN payloads or padding. No valid-history/empty-buffer or accepted-profile premise is imposed.
+
+Native witnesses include first/repeated success, already-seeded rejection,
+invalid requests/profiles, nonzero metadata and retained nonfinite payloads.
+Mutations target publication, failure retention, logical identity, every history
+kind and cursor preservation. This closes this observation configure frame for
+the declared session type; it is not the complete session coordinator frame or
+IMU/output configuration/storage proof.
 
 ## Cold-frame composition
 

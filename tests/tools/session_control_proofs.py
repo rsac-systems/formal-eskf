@@ -163,13 +163,52 @@ for NAME, BEFORE, AFTER in (
                       'Observation timing accepts exactly'))
 
 
+for NAME, BEFORE, AFTER, PROPERTY in (
+    ('observation-configure-seed', 'if (m_seed_time_us != 0 || !valid_timing() ||',
+     'if (!valid_timing() ||', 'Observation configure admits exactly'),
+    ('observation-configure-filter',
+     '!configure_timing(parameters, m_filter_timing, imu_capacity, candidate)',
+     '!configure_timing(parameters, m_timing.imu, imu_capacity, candidate)',
+     'Observation configure admits exactly'),
+    ('observation-configure-copy', '    m_configuration = candidate;\n    m_configured = true;',
+     '    m_configured = true;', 'Observation configure publishes the complete'),
+    ('observation-configure-flag', '    m_configuration = candidate;\n    m_configured = true;',
+     '    m_configuration = candidate;', 'Observation configure publishes the complete'),
+    ('observation-configure-rejection', '    if (m_seed_time_us != 0 || !valid_timing() ||',
+     '    m_configured = false;\n    if (m_seed_time_us != 0 || !valid_timing() ||',
+     'Rejected observation configure preserves'),
+    ('observation-configure-identity', '    m_configuration = candidate;\n    m_configured = true;',
+     '    m_configuration = candidate;\n    m_configured = true;\n    m_gnss_time.source.logical_stream_id = 0;',
+     'Observation configure retains all profiles'),
+    ('observation-configure-gnss', '    m_configuration = candidate;\n    m_configured = true;',
+     '    m_configuration = candidate;\n    m_configured = true;\n    m_gnss.m_samples[GnssCapacity - 1].sample.velocity_n(2) = 0.;',
+     'Observation configure retains every typed field'),
+    ('observation-configure-magnetic', '    m_configuration = candidate;\n    m_configured = true;',
+     '    m_configuration = candidate;\n    m_configured = true;\n    m_magnetic.m_samples[MagneticCapacity - 1].sample.field_b(1) = 0.;',
+     'Observation configure retains every typed field'),
+    ('observation-configure-barometer', '    m_configuration = candidate;\n    m_configured = true;',
+     '    m_configuration = candidate;\n    m_configured = true;\n    m_barometer.m_samples[BarometerCapacity - 1].sample.altitude_m = 0.;',
+     'Observation configure retains every typed field'),
+    ('observation-configure-context', '    m_configuration = candidate;\n    m_configured = true;',
+     '    m_configuration = candidate;\n    m_configured = true;\n    m_context.m_samples[ContextCapacity - 1].fixed_wing = false;',
+     'Observation configure retains every typed field'),
+    ('observation-configure-cursor', '    m_configuration = candidate;\n    m_configured = true;',
+     '    m_configuration = candidate;\n    m_configured = true;\n    m_context.m_count = 0;',
+     'Observation configure retains every ring cursor'),
+):
+    DEFINES = ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=1'] if PROPERTY.startswith('Observation configure retains') else ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=0']
+    MUTATIONS.append((NAME, 'history/observation_history.hpp', 'observation_configuration', DEFINES, BEFORE, AFTER, PROPERTY))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
         CASES = [('control', []), ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=0']),
                  ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1']),
                  ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2']), ('timing_formulas', []),
-                 ('height_timing', []), ('observation_timing', [])]
+                 ('height_timing', []), ('observation_timing', []),
+                 ('observation_configuration', ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=0']),
+                 ('observation_configuration', ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=1'])]
         for COMPILER in ('g++-11', 'clang++-18'):
             for OPTIMIZATION in ('-O0', '-O2'):
                 for INDEX, (KIND, DEFINES) in enumerate(CASES):
@@ -178,7 +217,7 @@ def main():
                     CODE, TEXT = invoke([str(BINARY)], WORK / f'{NAME}.run.log', 15)
                     if CODE:
                         raise RuntimeError(f'native control failed: {NAME}\n{TEXT}')
-        print('Session control native witnesses: pass (28 compiler/profile runs)', flush=True)
+        print('Session control native witnesses: pass (36 compiler/profile runs)', flush=True)
 
         for NAME, HEADER, KIND, DEFINES, BEFORE, AFTER, PROPERTY in MUTATIONS:
             HEADER = ('include/formal_eskf/runtime/' + HEADER) if '/' in HEADER else PREFIX + HEADER

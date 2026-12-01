@@ -2755,7 +2755,7 @@ run_session_control_suite()
     local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
     local ARGUMENTS=(--proof-unwind 230 --proof-timeout 120s --64 --tuple-node-flattener
                      -D FORMAL_ESKF_PROOF_BINARY64=1 --multi-property)
-    local ENTRY FILE
+    local ENTRY FILE FRAME
     local -a SOLVER_ARGUMENTS
     for ENTRY in status timing_status recent gravity_configuration magnetic_configuration position_configuration \
         gnss_configuration configuration_view phase_guard timing_configuration imu_preflight observation_preflight \
@@ -2791,6 +2791,17 @@ run_session_control_suite()
     PROFILE=session-control-binary64-observation-timing
     verify verify_session_observation_timing --proof-unwind 230 --proof-timeout 120s \
         --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --cvc5 --unsigned-overflow-check
+    SOURCE_FILE="${PROOF_DIR}/session/observation_configuration.cpp"
+    for FRAME in 0 1; do
+        SOLVER_ARGUMENTS=(--cvc5 --unsigned-overflow-check)
+        if ((FRAME)); then
+            SOLVER_ARGUMENTS=(--z3 --fp2bv --multi-property)
+        fi
+        PROFILE="session-control-binary64-observation-configuration-frame${FRAME}"
+        verify verify_session_observation_configuration --proof-unwind 230 --proof-timeout 180s \
+            --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 "${SOLVER_ARGUMENTS[@]}" \
+            -D FORMAL_ESKF_PROOF_OBSERVATION_FRAME="${FRAME}"
+    done
 }
 
 run_session_construction_suite()
