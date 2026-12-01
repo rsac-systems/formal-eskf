@@ -80,7 +80,7 @@ parse_arguments()
                 printf 'module-flow selects source-composed PX4 startup/callback/timeline/reset/publication and replay temporal callers for the pinned default binary64 profile. Numeric producers, source frames, native bindings and external scheduler/STL contracts remain required.\n'
                 printf 'startup selects actual binary64 InsStartup collection/readiness, seed publication and matching arithmetic producers. Session/caller closure and libm accuracy remain separate.\n'
                 printf 'session-startup selects ordinary and external-prior startup routing, matching producers and model checks. Matching startup, session-seed and construction evidence remains required.\n'
-                printf 'session-construction checks cold metadata with matching validator/storage/power boundaries; domain correctness and full configuration frames remain separate. The owner profile needs the documented 6 GiB aggregate execution budget.\n'
+                printf 'session-construction checks cold metadata, static parameter domain/first diagnostics and matching dependencies; full constructor copies/frames remain separate. The owner profile needs the documented 6 GiB aggregate execution budget.\n'
                 printf 'session-control selects scoped configuration/fault/phase guards, timing coordinator/producers and actual cold-frame retention. The cold-frame query needs the documented 6 GiB aggregate budget; this is not full-session proof.\n'
                 printf 'session-admission selects binary64 startup admission, reset producer and caller frame checks. Ordinary/prior callers remain separate.\n'
                 printf 'session-seed selects binary64 seed participants, context storage and the private seed transaction. Constructor, ordinary startup and prior-caller closure remain separate.\n'
@@ -2849,6 +2849,19 @@ run_session_construction_suite()
         PROFILE="session-construction-binary64-${ENTRY}"
         verify "verify_session_construction_${ENTRY}" "${ARGUMENTS[@]}" --z3 --fp2bv
     done
+    SOURCE_FILE="${PROOF_DIR}/session/parameter_domain.cpp"
+    PROFILE=session-construction-binary64-parameter-domain
+    verify verify_session_parameter_domain --proof-unwind 22 --proof-timeout 180s \
+        --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 \
+        -D FORMAL_ESKF_PROOF_PARAMETER_DOMAIN_CALLER=1 --z3
+    PROFILE=session-construction-binary64-parameter-gnss
+    verify verify_session_parameter_gnss --proof-unwind 22 --proof-timeout 120s \
+        --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv
+    SOURCE_FILE="${PROOF_DIR}/session/parameter_dependencies.cpp"
+    PROFILE=session-construction-binary64-parameter-algorithms
+    verify verify_session_parameter_algorithms --proof-unwind 22 --proof-timeout 120s \
+        --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3
+    SOURCE_FILE="${PROOF_DIR}/session/construction_dependencies.cpp"
     for SHAPE in 1:1 3:1 3:3 15:15; do
         IFS=: read -r ROW_COUNT COLUMN_COUNT <<<"${SHAPE}"
         for MODEL in 0 1; do

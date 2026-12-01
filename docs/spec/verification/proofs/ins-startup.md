@@ -55,6 +55,7 @@ actual bodies. Three explicit boundaries keep encoding bounded:
   engaged optional noise value, including settings inactive in the direct-input
   layout. Comparisons preserve signed zero and NaN classification, not padding
   or NaN payloads. This does not establish its domain predicate or rejection text.
+  The separate domain/first-error composition is described below.
 - Four exact storage shapes use complete positive-zero effects: 1x1, 3x1, 3x3
   and 15x15. Both actual and summarized operations are checked for every cell,
   using an independent arbitrary cell index. No old coefficient is constrained.
@@ -72,8 +73,59 @@ the [OS aggregate/no-swap execution policy](../../../guides/verification.md#proo
 evidence rather than a worst-case resource guarantee.
 
 These are initial facts. The actual-chain [timing frame check](ins-session.md#cold-frame-composition)
-preserves them through timing configuration, except for the intended configured-flag update. Full numerical-domain validation,
-complete configuration copies and all other constructor fields remain separate.
+preserves them through timing configuration, except for the intended
+configured-flag update. Complete configuration copies and all other constructor
+fields remain separate;
+static cross-owner admission is checked below, while each component retains its
+own numerical-domain obligations.
+
+## Static parameter domain
+
+The `parameter-domain` construction profile executes the actual
+`InsSession::parameter_error` on unrestricted binary64 parameters. Ordered
+acceptance clauses specify the first rejected setting/relation, including timing
+and gravity agreement, admitted dt bounds, quaternion limits, legal zero process
+noise, positive observation scales and their finite nonzero squares, required
+ages, overflow bounds and geographic/field limits. Timing equality is checked
+field by field rather than using the production defaulted comparison as the
+oracle. The all-accepted case is included. Diagnostic equality quantifies an
+arbitrary character through the terminating NUL. Identical storage implies
+identical content; otherwise every character is checked, without assuming string
+pooling or a matching message.
+
+Three explicit producer boundaries keep the query bounded:
+
+| Boundary | Caller obligation | Required producer |
+|---|---|---|
+| GNSS-quality validator | Original complete profile, exactly one call after the preceding clauses pass. | `parameter-gnss` executes the actual validator and checks its complete finite/normal, overflow, underflow and nonzero-age domain. |
+| Squared observation deviations | All seven original fields, exact range and call count; the actual callback accepts precisely a positive finite rounded square on an independent arbitrary IEEE probe. | `parameter-algorithms` checks the existing standard-library `all_of` model against conjunction over all seven arbitrary values. |
+| Required durations | All nineteen original fields, exact range and call count; the actual callback accepts precisely a nonzero arbitrary unsigned probe. | The same algorithm profile checks conjunction over all nineteen arbitrary durations and preserves all supplied values. |
+
+Each caller result is an unrestricted boolean; acceptance is never assumed.
+Reaching a boundary first asserts that its preceding admission clauses hold;
+only then is that assertion reused as a proof cut. All three matching profiles
+and the actual-validator input frame are required for composition. The callback
+checks rely on the inspected pure production predicates; they are not a generic
+contract for stateful callbacks or a proof of vendor standard-library internals.
+Standard finite classification has an independent full-IEEE range check, and
+integer minimum has a full-domain order-statistic check before reuse in time
+conversion. Neither restricts configuration values. The bounded profiles retain
+unwinding assertions, including the complete positive-setting traversal.
+
+This is the direct-input, barometer-enabled, ground-effect-disabled layout above.
+It does not replace local startup, continuity, height, output or barometric
+validators, nor history-capacity validation. In particular, the static startup
+interval and height-cap relations do not themselves establish the component's
+complete numerical domain. Constructor error/fault precedence and full parameter
+copy/preservation remain separate obligations. No physical tuning is established.
+
+Native controls include non-finite/subnormal/extreme scalars, zero noise, duration
+limits, coupled settings, equality boundaries and multiple simultaneous faults.
+Both the actual-body and summarized-caller native witnesses are exercised.
+Mutations test omitted predicates, lost zero/equality acceptance, unchecked
+squared scales, wrong source fields, overflow, error precedence and incorrect
+diagnostic labels. A verifier-level positive/negative control must also show that
+a failed prefix assertion is not hidden by its following proof cut.
 
 ## Common seed transaction
 
@@ -305,8 +357,9 @@ and publication epochs.
 ## Remaining composition
 
 P05/P06 in the [runtime composition allocation](../runtime-composition.md)
-retain full configuration-domain validation/copies and complete unrelated session
-frames. The [closure groups](../runtime-composition.md#p05p06-closure-obligations)
+retain complete constructor/configuration copies and unrelated session frames.
+Static cross-owner domain/first-error checks do not establish those owner effects.
+The [closure groups](../runtime-composition.md#p05p06-closure-obligations)
 define the remaining acceptance boundary. Startup routes remain conditional on cold metadata; use the scoped
 constructor and configuration dependencies rather than treating a native witness
 as their proof. The private transaction does not qualify the physical validity

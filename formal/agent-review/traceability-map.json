@@ -9616,6 +9616,18 @@
             "symbol": "void verify_session_construction_parameters("
           },
           {
+            "file": "formal/cpp/esbmc/session/parameter_domain.cpp",
+            "symbol": "void verify_session_parameter_domain("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/parameter_domain.cpp",
+            "symbol": "void verify_session_parameter_gnss("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/parameter_dependencies.cpp",
+            "symbol": "void verify_session_parameter_algorithms("
+          },
+          {
             "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",
             "symbol": "void verify_session_construction_power("
           },
@@ -9903,6 +9915,18 @@
           {
             "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",
             "symbol": "void verify_session_construction_parameters("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/parameter_domain.cpp",
+            "symbol": "void verify_session_parameter_domain("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/parameter_domain.cpp",
+            "symbol": "void verify_session_parameter_gnss("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/parameter_dependencies.cpp",
+            "symbol": "void verify_session_parameter_algorithms("
           },
           {
             "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",
@@ -10880,6 +10904,10 @@
             "symbol": "## Checked boundaries"
           },
           {
+            "file": "docs/spec/verification/proofs/ins-startup.md",
+            "symbol": "## Static parameter domain"
+          },
+          {
             "file": "docs/spec/verification/proofs/ins-session.md",
             "symbol": "## Observation timing admission"
           },
@@ -10941,6 +10969,18 @@
           }
         ],
         "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/parameter_domain.cpp",
+            "symbol": "void verify_session_parameter_domain("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/parameter_domain.cpp",
+            "symbol": "void verify_session_parameter_gnss("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/parameter_dependencies.cpp",
+            "symbol": "void verify_session_parameter_algorithms("
+          },
           {
             "file": "formal/cpp/esbmc/session/configuration.cpp",
             "symbol": "void verify_session_gravity_configuration("
