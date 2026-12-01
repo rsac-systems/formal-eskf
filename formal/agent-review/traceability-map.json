@@ -7566,6 +7566,10 @@
           {
             "file": "docs/spec/verification/sensor-input-tests.md",
             "symbol": "## Input and history cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Observation timing admission"
           }
         ],
         "lean": [
@@ -7780,6 +7784,10 @@
           {
             "file": "formal/lean/FormalESKF/RingBuffer.lean",
             "symbol": "theorem push_nonempty"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem reserved_slots_fit"
           }
         ],
         "cpp": [
@@ -7960,6 +7968,10 @@
           {
             "file": "formal/cpp/esbmc/observation_storage.cpp",
             "symbol": "void verify_observation_typed_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_timing.cpp",
+            "symbol": "void verify_session_observation_timing("
           }
         ]
       }
@@ -9288,6 +9300,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-session.md",
             "symbol": "## Checked boundaries"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Observation timing admission"
           }
         ],
         "lean": [
@@ -9322,6 +9338,10 @@
           {
             "file": "formal/lean/FormalESKF/Timing.lean",
             "symbol": "theorem observationCount_half_up"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem reserved_slots_fit"
           }
         ],
         "cpp": [
@@ -9582,6 +9602,10 @@
           {
             "file": "formal/cpp/esbmc/session/height_timing.cpp",
             "symbol": "void verify_session_height_timing_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_timing.cpp",
+            "symbol": "void verify_session_observation_timing("
           }
         ]
       }
@@ -10766,6 +10790,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-session.md",
             "symbol": "## Checked boundaries"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Observation timing admission"
           }
         ],
         "lean": [
@@ -10800,6 +10828,10 @@
           {
             "file": "formal/lean/FormalESKF/Timing.lean",
             "symbol": "theorem observationCount_half_up"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem reserved_slots_fit"
           }
         ],
         "cpp": [
@@ -10872,6 +10904,10 @@
           {
             "file": "formal/cpp/esbmc/session/height_timing.cpp",
             "symbol": "void verify_session_height_timing_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_timing.cpp",
+            "symbol": "void verify_session_observation_timing("
           }
         ]
       }

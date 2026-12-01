@@ -98,4 +98,11 @@ theorem observationCount_half_up (lag period count : ℕ) (hp : 0 < period)
   unfold observationCount
   apply Nat.div_eq_of_lt_le <;> nlinarith
 
+/-- Reserved slots reduce the capacity available to cover the retention duration. -/
+theorem reserved_slots_fit (lag period capacity reserved : ℕ) (hp : 0 < period)
+    (hr : reserved ≤ capacity) :
+    intervalCount lag period + reserved ≤ capacity ↔ lag ≤ (capacity - reserved) * period := by
+  rw [← intervalCount_le_iff lag period (capacity - reserved) hp]
+  omega
+
 end FormalESKF.Runtime.Timing

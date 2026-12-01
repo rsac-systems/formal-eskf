@@ -76,9 +76,8 @@ helper. The C++ observer uses explicit success/failure branches, without
 conditional aggregate-reference expressions.
 
 This establishes the shared arithmetic helper, not the full effects of IMU,
-observation, output or height configuration. Observation retention formulas,
-complete IMU/observation/output owner/history frames and 32-bit `size_t` targets remain outside this
-profile.
+observation, output or height configuration. Complete IMU/observation/output
+owner/history frames and 32-bit `size_t` targets remain outside this profile.
 
 ## Height timing configuration
 
@@ -106,6 +105,30 @@ minimum, zero, reserved unsigned limits, widened conversion, already-started
 owners and nonfinite retained fields. Mutations target these formulas, admission
 and full-frame preservation. This does not prove the public height update or
 geographic processing transaction.
+
+## Observation timing admission
+
+The actual session observation owner's `valid_timing` runs with arbitrary input
+and filter timing profiles, sensor spacing, age limits and binary64 averaging
+weights. The two timing profiles are not assumed equal. Admission requires their
+ordered domains, positive ages/spacings, weights in [0, 1] with an IEEE sum of
+one, and enough storage for each source and the context history.
+
+The mathematical requirement is duration coverage after reserving two slots per
+sensor ring and one endpoint in the context ring. Source retention includes the
+filter's maximum lag, observation age and input IMU age; context retention uses
+input IMU maximum interval instead of age. Lean `reserved_slots_fit` and
+`intervalCount_eq_shifted_div` establish equivalence to the ceiling-count formula.
+The C++ observer uses that justified formula. ESBMC checks the actual field
+bindings, guards, widened arithmetic and admission against it, including unsigned
+overflow and division checks. This is reviewed Lean/C++ correspondence, not a
+machine-checked refinement or an independently discharged bit-vector proof of
+the division-versus-duration identity.
+
+Native controls use exact duration boundaries and mutations of reserved slots,
+equality, source spacing, filter/input selection, weight admission and widening.
+The profile uses the session's fixed capacities. It does not establish arbitrary
+capacity templates, complete owner retention or configure/history effects.
 
 ## Cold-frame composition
 

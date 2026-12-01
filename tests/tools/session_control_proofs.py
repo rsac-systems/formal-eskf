@@ -138,12 +138,38 @@ for NAME, BEFORE, AFTER, PROPERTY in (
     MUTATIONS.append((NAME, 'sensors/height/height_aiding.hpp', 'height_timing', [], BEFORE, AFTER, PROPERTY))
 
 
+for NAME, BEFORE, AFTER in (
+    ('observation-source-reserved',
+     'GnssCapacity >= (retention_us + m_timing.gnss_spacing_us - 1) / m_timing.gnss_spacing_us + 2',
+     'GnssCapacity >= (retention_us + m_timing.gnss_spacing_us - 1) / m_timing.gnss_spacing_us + 1'),
+    ('observation-source-equality', 'return GnssCapacity >=', 'return GnssCapacity >'),
+    ('observation-context-reserved', 'ContextCapacity - 1 >=', 'ContextCapacity >='),
+    ('observation-context-period',
+     '(context_retention_us + m_timing.imu.minimum_period_us - 1) / m_timing.imu.minimum_period_us',
+     '(context_retention_us + m_filter_timing.minimum_period_us - 1) / m_filter_timing.minimum_period_us'),
+    ('observation-weights',
+     'm_timing.interval_history_weight + m_timing.interval_sample_weight != 1.', 'false'),
+    ('observation-retention-widening',
+     'std::uint64_t const retention_us = static_cast<std::uint64_t>(m_filter_timing.maximum_lag_us) +',
+     'std::uint64_t const retention_us = m_filter_timing.maximum_lag_us +'),
+    ('observation-filter-lag',
+     'std::uint64_t const retention_us = static_cast<std::uint64_t>(m_filter_timing.maximum_lag_us) +',
+     'std::uint64_t const retention_us = static_cast<std::uint64_t>(m_timing.imu.maximum_lag_us) +'),
+    ('observation-source-spacing',
+     'GnssCapacity >= (retention_us + m_timing.gnss_spacing_us - 1) / m_timing.gnss_spacing_us + 2',
+     'GnssCapacity >= (retention_us + m_timing.magnetic_spacing_us - 1) / m_timing.magnetic_spacing_us + 2'),
+):
+    MUTATIONS.append((NAME, 'history/observation_history.hpp', 'observation_timing', [], BEFORE, AFTER,
+                      'Observation timing accepts exactly'))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
         CASES = [('control', []), ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=0']),
                  ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1']),
-                 ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2']), ('timing_formulas', []), ('height_timing', [])]
+                 ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2']), ('timing_formulas', []),
+                 ('height_timing', []), ('observation_timing', [])]
         for COMPILER in ('g++-11', 'clang++-18'):
             for OPTIMIZATION in ('-O0', '-O2'):
                 for INDEX, (KIND, DEFINES) in enumerate(CASES):
@@ -152,7 +178,7 @@ def main():
                     CODE, TEXT = invoke([str(BINARY)], WORK / f'{NAME}.run.log', 15)
                     if CODE:
                         raise RuntimeError(f'native control failed: {NAME}\n{TEXT}')
-        print('Session control native witnesses: pass (24 compiler/profile runs)', flush=True)
+        print('Session control native witnesses: pass (28 compiler/profile runs)', flush=True)
 
         for NAME, HEADER, KIND, DEFINES, BEFORE, AFTER, PROPERTY in MUTATIONS:
             HEADER = ('include/formal_eskf/runtime/' + HEADER) if '/' in HEADER else PREFIX + HEADER

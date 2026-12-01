@@ -2787,6 +2787,10 @@ run_session_control_suite()
         verify "verify_session_${ENTRY}" --proof-unwind 230 --proof-timeout 120s \
             --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --cvc5 --unsigned-overflow-check
     done
+    SOURCE_FILE="${PROOF_DIR}/session/observation_timing.cpp"
+    PROFILE=session-control-binary64-observation-timing
+    verify verify_session_observation_timing --proof-unwind 230 --proof-timeout 120s \
+        --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --cvc5 --unsigned-overflow-check
 }
 
 run_session_construction_suite()
