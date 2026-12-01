@@ -20,10 +20,29 @@ struct Math : formal_eskf::scalar::StandardMath<Scalar>
     {
         Scalar first, second, argument0, argument1;
         unsigned calls;
+#if FORMAL_ESKF_PROOF_GEOGRAPHIC_FRAME
+        Scalar third, fourth, argument2, argument3;
+#endif
 
         Scalar operator()(Scalar value)
         {
+#if FORMAL_ESKF_PROOF_GEOGRAPHIC_FRAME
+            __ESBMC_assert(calls < 4, "Geographic origin uses at most four calls per scalar primitive");
+            if (calls == 2)
+            {
+                ++calls;
+                argument2 = value;
+                return third;
+            }
+            if (calls == 3)
+            {
+                ++calls;
+                argument3 = value;
+                return fourth;
+            }
+#else
             __ESBMC_assert(calls < 2, "Startup scalar primitive is called at most twice");
+#endif
             if (calls++ == 0)
             {
                 argument0 = value;

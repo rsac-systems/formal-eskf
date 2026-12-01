@@ -115,7 +115,7 @@ Do not change production behavior or narrow harness domains during preparation.
 | P02 | Extract current session, PX4 and replay sources separately; retain every historical caller's destination; test changed/missing pins and output protection offline. | Source correspondence only. Legacy caller harnesses require migration before execution. |
 | P03 | Complete the output-prediction owner obligations below. | Accepted for the current non-integrated binary32/binary64 prediction scope and matching dependencies; integrated/session composition remains P07-P11. |
 | P04 | Complete the height-process owner obligations below. | Accepted for current flat barometer/GNSS processing in both scalar formats and matching dependencies; public-update, geographic and session composition remain P07-P11. See the [claim boundary](proofs/height-aiding.md#flat-source-processing-boundary). |
-| P05 | Bootstrap collection/readiness, arguments, exact seed writes and partial failures. | Component startup, IMU admission/reset frames, scoped cold construction, conditional ordinary/external-attitude routing, matching tilt producers and common-epoch seed/participant checks are allocated in the [startup boundary](proofs/ins-startup.md); the cold-frame timing dependency is checked, while full configuration-domain/copy frames and the navigation-prior caller remain open. |
+| P05 | Bootstrap collection/readiness, arguments, exact seed writes and partial failures. | Component startup, IMU admission/reset frames, scoped cold construction, conditional ordinary/external-attitude routing, matching tilt producers and common-epoch seed/participant checks are allocated in the [startup boundary](proofs/ins-startup.md); the cold-frame timing dependency is checked, while full configuration-domain/copy frames remain open; the navigation-prior caller has the scoped boundary described there. |
 | P06 | Session configuration, call-phase protocol, faults and common epoch. | Scoped configuration/fault/refused-phase and timing preflight/coordinator checks are allocated in the [session boundary](proofs/ins-session.md). The actual timing call chain preserves P05 cold facts. Complete configuration/history frames and valid phase/common-epoch composition remain open. |
 | P07 | Prediction, observation/context and magnetic-provider composition. | Deferred; requires P03–P06 and actual producer evidence. |
 | P08 | Feedback, real reset deltas/counters, validity and reporting frames. | Deferred; requires P06–P07. |
@@ -165,6 +165,27 @@ barometer and source 1 is GNSS.
 5. Accept all four profiles with their actual admission/filter/bias,
    reset/recovery, correction/bias-limit, reporting and storage dependencies.
    Retain matching positive baselines and semantic negative controls.
+
+## P05/P06 closure obligations
+
+These property groups fix the remaining T-38/T-39 scope. A new profile or a
+successful local query does not close the whole group. Preserve these obligations
+when splitting queries; record commands and results in evidence, not as a percentage
+of requirement coverage.
+
+| Group | Required acceptance | Allocation |
+|---|---|---|
+| Navigation-prior startup | Actual caller admission/order; exactly six position/velocity diagonal replacements; unchanged remaining seed; prepared frame/datum/height at the endpoint; no geographic publication on rejection. Matching seed and geographic producer contracts remain required. | T-38; geographic numerical claims stay in T-42 rather than being inferred from caller routing. |
+| Configuration domain and copies | Independently specify/check every static parameter predicate and precedence; complete profile input frames and constructor/configuration copies, including rejected profiles and component-configuration failures. Cold metadata alone is insufficient. | T-38 construction; T-39 setters/configuration. |
+| Complete owner and history frames | Enumerate each affected owner's write set; check retained configuration, unrelated state, diagnostics and all physical history slots. Include partial child commits before a later failure; do not assume callback-wide rollback. | T-38 startup transactions; T-39 configuration/phase callers. |
+| Timing and capacity formulas | Independent acceptance predicates for IMU, observation, output and height timing; integer bounds/overflow, equality cases, derived capacities and complete configure effects. Preflight-to-commit implication alone is insufficient. | T-39. |
+| Valid phase and common epochs | Actual successful and failing phase transitions across begin-fusion, completion and feedback; exact producer arguments and once-only phase/epoch publication. Retain required prediction, aiding, feedback and reporting producer evidence. | T-39 caller protocol; T-40/T-41 producer bodies; T-45 final graph acceptance. |
+
+For the last group, local caller queries may use explicit contracts with arbitrary
+producer failure. T-40/T-41 use those protocol premises rather than assuming that
+the entire T-39 composition has already passed. Final composition accepts neither
+side until both the actual callers and matching producer obligations are checked.
+This separates the verification order without deleting the end-to-end obligation.
 
 ## Source extraction boundary
 

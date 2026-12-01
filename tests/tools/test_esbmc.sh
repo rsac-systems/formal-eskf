@@ -56,7 +56,8 @@ check_session_resource_arguments()
     }
     run_session_construction_suite >/dev/null
     run_session_control_suite >/dev/null
-    [[ "${COUNT}" == 26 ]] || fail 'session resource routing incomplete'
+    run_session_startup_suite >/dev/null
+    [[ "${COUNT}" == 39 ]] || fail 'session resource routing incomplete'
 )
 
 check_session_control_arguments()
@@ -96,13 +97,17 @@ check_session_startup_arguments()
     local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
     verify()
     {
-        local ENTRY="${1#verify_session_}" EXPECTED_SOURCE EXTRA='--multi-property --z3 --fp2bv'
+        local ENTRY="${1#verify_session_}" EXPECTED_SOURCE EXTRA='--multi-property --z3 --fp2bv' UNWIND=230 TIMEOUT=240s
         shift
         case "${ENTRY}" in
             admission_model|admission_frame_model) EXPECTED_SOURCE=admission_model ;;
             mean_rates) EXPECTED_SOURCE=input_rates; EXTRA='--multi-property --cvc5' ;;
             startup_route) EXPECTED_SOURCE=startup_route ;;
             prior_norm) EXPECTED_SOURCE=prior_norm; EXTRA='--multi-property --cvc5' ;;
+            prior_navigation) EXPECTED_SOURCE=prior_navigation; UNWIND=320; TIMEOUT=420s;
+                EXTRA='--z3 --fp2bv --multi-property' ;;
+            prior_origin_frame|geographic_model) EXPECTED_SOURCE=prior_origin_frame; EXTRA='--cvc5' ;;
+            prior_height) EXPECTED_SOURCE=prior_height; EXTRA='--z3 --fp2bv' ;;
             prior_attitude) EXPECTED_SOURCE=prior_attitude; EXTRA='--z3 --fp2bv' ;;
             tilt) EXPECTED_SOURCE=tilt; EXTRA='--z3 --fp2bv' ;;
             verify_startup_rotation|verify_startup_product)
@@ -114,12 +119,12 @@ check_session_startup_arguments()
         else
             [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${EXPECTED_SOURCE}.cpp" ]] || fail 'session startup source changed'
         fi
-        [[ "$*" == "--proof-unwind 230 --proof-timeout 240s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 ${EXTRA}" ]] || fail 'session startup solver/domain changed'
+        [[ "$*" == "--proof-unwind ${UNWIND} --proof-timeout ${TIMEOUT} --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 ${EXTRA}" ]] || fail 'session startup solver/domain changed'
         [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'session startup configuration changed'
         COUNT=$((COUNT + 1))
     }
     run_session_startup_suite
-    [[ "${COUNT}" == 9 ]] || fail 'session startup producer/model/caller coverage incomplete'
+    [[ "${COUNT}" == 13 ]] || fail 'session startup producer/model/caller coverage incomplete'
 )
 
 check_session_admission_arguments()
@@ -254,7 +259,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6592 '^PLAN'
+    check_count 6596 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -506,8 +511,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 455 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6592 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 459 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6596 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -531,7 +536,7 @@ check_plan()
         check_count 1 "session-construction-binary64-zero-${SIZE}-model0"
         check_count 1 "session-construction-binary64-zero-${SIZE}-model1"
     done
-    [[ "$("${RUNNER}" session-startup --list | wc -l)" == 12 ]] || fail 'session startup dependency inventory changed'
+    [[ "$("${RUNNER}" session-startup --list | wc -l)" == 16 ]] || fail 'session startup dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-(admission|startup)-binary64-/') <("${RUNNER}" session-startup --list)
     local OUTPUT_PLAN
     OUTPUT_PLAN="$("${RUNNER}" output-prediction --list)"
@@ -4373,6 +4378,7 @@ case "${1:-}" in
         (($# == 1)) || fail '--session-startup takes no other arguments'
         python3 "${TEST_DIR}/session_startup_proofs.py"
         python3 "${TEST_DIR}/session_prior_proofs.py"
+        python3 "${TEST_DIR}/session_navigation_proofs.py"
         python3 "${TEST_DIR}/session_tilt_proofs.py"
         exit 0
         ;;
@@ -4507,7 +4513,7 @@ check_comparison_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6592 profiles; 455 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6596 profiles; 459 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

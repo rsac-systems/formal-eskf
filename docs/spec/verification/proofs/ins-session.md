@@ -90,10 +90,14 @@ failure or timeout is not successful mutation detection.
 
 Scoped [cold construction](ins-startup.md#cold-construction) establishes initial
 metadata under explicit validator/storage/libm boundaries. Full configuration-domain
-validation/copies, navigation-prior startup, complete session frames and valid multi-stage
+validation/copies, complete session frames and valid multi-stage
 phase/common-epoch composition remain open.
 [Startup proofs](ins-startup.md) cover conditional seed epochs and ordinary/external-attitude routing; they do not
 establish complete configuration/history frames. Full callback transactions, accumulated
 IMU mode, platform callers, synchronization, target resources and physical model
 validity are not established here. The [runtime allocation](../runtime-composition.md)
 retains those dependencies without treating a callback as atomic.
+
+The [P05/P06 closure groups](../runtime-composition.md#p05p06-closure-obligations)
+fix the remaining property obligations and separate local phase checks from
+final acceptance of the T-40/T-41 producer composition.

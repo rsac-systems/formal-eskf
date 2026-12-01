@@ -104,8 +104,8 @@ int main()
     auto run = [&](Session & owner, Session::InitialAttitude attitude, Input sample, startup_proof::Imu mean,
                    Status build = Status::success, Status alignment = Status::success, bool seeded = true)
     {
-        check_session_prior_attitude(owner, attitude, sample, sample.time_us + 1, context, mean, state, covariance,
-                                     tilt, build, alignment, seeded, 224, norm_squared(attitude.q_nb));
+        check_session_prior(owner, attitude, sample, sample.time_us + 1, context, mean, state, covariance, tilt, build,
+                            alignment, seeded, 224, norm_squared(attitude.q_nb));
     };
 
     for (auto build : {Status::success, Status::non_finite_result})
@@ -174,8 +174,8 @@ int main()
     {
         Session owner{session_proof::profile::session_parameters<Session>()};
         prepare(owner);
-        check_session_prior_attitude(owner, prior, input, input.time_us + 1, context, rates, state, covariance, tilt,
-                                     Status::success, Status::success, true, cell, norm_squared(prior.q_nb));
+        check_session_prior(owner, prior, input, input.time_us + 1, context, rates, state, covariance, tilt,
+                            Status::success, Status::success, true, cell, norm_squared(prior.q_nb));
     }
     std::puts("Session attitude-prior native witnesses: pass");
 }

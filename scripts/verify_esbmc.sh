@@ -79,7 +79,7 @@ parse_arguments()
                 printf 'output-prediction selects the current non-integrated predictor, both scalar formats, all storage/frame positions and its startup/IMU producers. It does not require feedback/reset source-step extraction or claim integrated-mode coverage.\n'
                 printf 'module-flow selects source-composed PX4 startup/callback/timeline/reset/publication and replay temporal callers for the pinned default binary64 profile. Numeric producers, source frames, native bindings and external scheduler/STL contracts remain required.\n'
                 printf 'startup selects actual binary64 InsStartup collection/readiness, seed publication and matching arithmetic producers. Session/caller closure and libm accuracy remain separate.\n'
-                printf 'session-startup selects ordinary startup routing, mean-rate/admission producers and model checks. Matching startup and session-seed evidence remains required; navigation-prior and constructor checks are separate.\n'
+                printf 'session-startup selects ordinary and external-prior startup routing, matching producers and model checks. Matching startup, session-seed and construction evidence remains required.\n'
                 printf 'session-construction checks cold metadata with matching validator/storage/power boundaries; domain correctness and full configuration frames remain separate. The owner profile needs the documented 6 GiB aggregate execution budget.\n'
                 printf 'session-control selects scoped configuration/fault/phase guards, timing coordinator/producers and actual cold-frame retention. The cold-frame query needs the documented 6 GiB aggregate budget; this is not full-session proof.\n'
                 printf 'session-admission selects binary64 startup admission, reset producer and caller frame checks. Ordinary/prior callers remain separate.\n'
@@ -2712,6 +2712,21 @@ run_session_startup_suite()
         PROFILE="session-startup-binary64-${ENTRY//_/-}"
         verify "verify_session_${ENTRY}" "${ARGUMENTS[@]}" "${SOLVER_ARGUMENTS[@]}"
     done
+    SOURCE_FILE="${PROOF_DIR}/session/prior_origin_frame.cpp"
+    for ENTRY in prior_origin_frame geographic_model; do
+        PROFILE="session-startup-binary64-${ENTRY//_/-}"
+        verify "verify_session_${ENTRY}" "${ARGUMENTS[@]}" --cvc5
+    done
+
+    SOURCE_FILE="${PROOF_DIR}/session/prior_height.cpp"
+    PROFILE=session-startup-binary64-prior-height
+    verify verify_session_prior_height "${ARGUMENTS[@]}" --z3 --fp2bv
+
+    SOURCE_FILE="${PROOF_DIR}/session/prior_navigation.cpp"
+    PROFILE=session-startup-binary64-prior-navigation
+    verify verify_session_prior_navigation --proof-unwind 320 --proof-timeout 420s --64 --tuple-node-flattener \
+        -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property
+
     SOURCE_FILE="${PROOF_DIR}/initialization/arithmetic.cpp"
     for ENTRY in rotation product; do
         PROFILE="session-startup-binary64-tilt-${ENTRY}"

@@ -35,15 +35,15 @@ inline bool same_height(Height const & a, Height const & b)
            height_proof::same_precision(a.m_precision, b.m_precision);
 }
 
-inline void check_empty_height(Height const & height, Height const & before, std::uint64_t epoch)
+inline void check_empty_height(Height const & height, Height const & before, std::uint64_t epoch, Scalar origin = 0)
 {
     __ESBMC_assert(height_proof::same_parameters(height.m_parameters, before.m_parameters) &&
                        height_proof::same_precision(height.m_precision, before.m_precision) &&
-                       height.m_reference == Height::Source::none && same(height.m_origin_altitude, Scalar{0}) &&
+                       height.m_reference == Height::Source::none && same(height.m_origin_altitude, origin) &&
                        same(height.m_barometer_lpf, Scalar{0}) && height.m_barometer_samples == 0 &&
                        height.m_started == epoch && height.m_tick == 0 && height.m_last_height_progress == 0 &&
                        !height.m_gnss_reference_initialized,
-                   "Ordinary startup resets height history to a relative zero origin without fabricating MSL progress");
+                   "Prepared startup height uses its supplied origin without fabricating aiding progress");
     for (unsigned source = 0; source < 2; ++source)
     {
         auto const & aid = height.m_sessions[source];
@@ -61,7 +61,7 @@ inline void check_empty_height(Height const & height, Height const & before, std
                 aid.fused_time == 0 && aid.reset_time == 0 && aid.logical_stream_id == 0 && aid.device_id == 0 &&
                 aid.calibration_count == 0 && aid.generation == 0 && !aid.active && !aid.fusion_reset && !aid.fault &&
                 aid.stop_reason == Height::StopReason::none,
-            "Ordinary startup clears both source histories and uses the configured initial bias values");
+            "Prepared startup height clears both source histories and uses the configured initial bias values");
     }
 }
 } // namespace session_proof

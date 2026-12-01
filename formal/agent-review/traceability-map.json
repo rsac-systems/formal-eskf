@@ -9493,6 +9493,22 @@
           {
             "file": "formal/cpp/esbmc/session/timing_frame.cpp",
             "symbol": "void verify_session_timing_cold_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_navigation.cpp",
+            "symbol": "void verify_session_prior_navigation("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_origin_frame.cpp",
+            "symbol": "void verify_session_prior_origin_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_origin_frame.cpp",
+            "symbol": "void verify_session_geographic_model("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_height.cpp",
+            "symbol": "void verify_session_prior_height("
           }
         ]
       }
@@ -9706,6 +9722,22 @@
           {
             "file": "formal/cpp/esbmc/session/timing_frame.cpp",
             "symbol": "void verify_session_timing_cold_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_navigation.cpp",
+            "symbol": "void verify_session_prior_navigation("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_origin_frame.cpp",
+            "symbol": "void verify_session_prior_origin_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_origin_frame.cpp",
+            "symbol": "void verify_session_geographic_model("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_height.cpp",
+            "symbol": "void verify_session_prior_height("
           }
         ]
       }
@@ -10181,7 +10213,16 @@
             "symbol": "InsSession<Linalg, Layout>::attach_navigation()"
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/prior_attitude.cpp",
+            "symbol": "void verify_session_prior_attitude("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_norm.cpp",
+            "symbol": "void verify_session_prior_norm("
+          }
+        ]
       }
     },
     {
@@ -10237,7 +10278,24 @@
             "symbol": "InsSession<Linalg, Layout>::initialize_prior("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/prior_navigation.cpp",
+            "symbol": "void verify_session_prior_navigation("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_origin_frame.cpp",
+            "symbol": "void verify_session_prior_origin_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_origin_frame.cpp",
+            "symbol": "void verify_session_geographic_model("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_height.cpp",
+            "symbol": "void verify_session_prior_height("
+          }
+        ]
       }
     },
     {

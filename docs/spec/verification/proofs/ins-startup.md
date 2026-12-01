@@ -241,11 +241,59 @@ overflow and non-finite values in every input/output coefficient. Production
 mutations exercise product order, transpose, Down-variance contamination, omitted
 finite checks, threshold strictness, latch loss and failure writes.
 
+## Supplied navigation
+
+The navigation-prior profile retains the complete input domain, including failed
+preparation. It reuses the attitude-prior admission, tilt and common seed
+checks, and executes the actual navigation caller, `NavigationFrame`
+initialization wrapper, datum update and fixed-map setup. Height preparation
+uses a complete typed-result summary with a matching actual initializer check.
+The caller proves its complete route before using that assertion as a cut for
+later publication checks; a failing route obligation rejects the query.
+
+The checks cover all six supplied variance diagonals, every retained covariance
+coefficient, velocity replacement with other nominal fields retained, prepared
+height, and endpoint-consistent frame/datum/origin publication only after a
+successful seed. All 317 real-valued frame fields, including inactive rebase
+scratch, are compared with concrete oracle indices; flags and generation are
+checked explicitly. The success oracle specifies identity transforms/quaternions
+and zero inactive scratch without reusing the production defaults. Rejection
+retains the geographic owners; successful initialization creates no rebase
+attempt or output-axis change. Inputs and unrelated origin-control fields are
+retained.
+
+`LocalNed::set_origin` is a separate producer boundary with arbitrary status and
+complete typed output, including failure writes to temporary scratch. A matching
+exact-type query executes its full actual chain and checks the supplied-position
+frame. It assumes no successful conversion, finite basis or geographic accuracy.
+Its four-call scalar model is checked independently; every return is an
+independent IEEE value. Geographic equations, numerical accuracy and
+successful-domain claims remain F-GEO-NED/T-42 obligations. The caller cannot
+establish them from this frame query. The actual height initializer is checked
+over arbitrary pre-state, configuration, epoch and altitude: accepted
+initialization clears both source histories, retains settings/precision and
+binds the supplied MSL origin and epoch; rejection preserves all fields. This
+checks use of its actual admission predicates and complete effects, not an
+independent proof of the full configuration-domain predicate.
+
+The terminal seed summary checks arguments/order and returns either outcome; its
+participant effects remain the common seed transaction's obligation. Its
+post-handoff geographic checks require that transaction to retain the geographic
+owners; this full unrelated-owner frame is still open. A no-write terminal
+summary does not establish that callee frame. In particular, prepared-prior
+position/bias zeros and cross-block zeros follow from the separately checked
+startup producer, not from restricting the caller's arbitrary candidate.
+Complete unrelated session frames remain open. Native controls cover all 225
+covariance cells and all frame fields, producer rejection, invalid/boundary
+priors, and mutations of velocity, variance, frame, datum, height, projection
+and publication epochs.
+
 ## Remaining composition
 
 P05/P06 in the [runtime composition allocation](../runtime-composition.md)
-retain the navigation-prior caller, full configuration-domain validation/copies,
-and complete unrelated session frames. Startup routes remain conditional on cold metadata; use the scoped
+retain full configuration-domain validation/copies and complete unrelated session
+frames. The [closure groups](../runtime-composition.md#p05p06-closure-obligations)
+define the remaining acceptance boundary. Startup routes remain conditional on cold metadata; use the scoped
 constructor and configuration dependencies rather than treating a native witness
 as their proof. The private transaction does not qualify the physical validity
 of a supplied attitude/navigation prior.

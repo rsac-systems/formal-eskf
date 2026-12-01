@@ -52,7 +52,7 @@ namespace construction_proof
 using session_proof::Session;
 inline bool parameters_accepted;
 inline Session::Parameters const * requested_parameters;
-inline unsigned parameter_calls, scalar_zeros, vector_zeros, rotation_zeros, covariance_zeros;
+inline unsigned parameter_calls;
 
 } // namespace construction_proof
 
@@ -70,44 +70,13 @@ template <> char const * session_proof::Session::parameter_error(Parameters cons
 }
 } // namespace formal_eskf::runtime
 
-namespace formal_eskf::verification
-{
-// Complete storage effects, not skipped initialization. Both actual and summary
-// versions are checked for every coefficient of each of these four exact types.
-template <>
-template <>
-inline void
-FixedArrayLinalg<double, NoNormObserver<double>, startup_proof::Math>::set_zero<1, 1>(storage_type<1, 1> & matrix)
-{
-    matrix.values = {};
-    ++construction_proof::scalar_zeros;
-}
+#include "storage_zero.hpp"
 
-template <>
-template <>
-inline void
-FixedArrayLinalg<double, NoNormObserver<double>, startup_proof::Math>::set_zero<3, 1>(storage_type<3, 1> & matrix)
+namespace construction_proof
 {
-    matrix.values = {};
-    ++construction_proof::vector_zeros;
-}
-
-template <>
-template <>
-inline void
-FixedArrayLinalg<double, NoNormObserver<double>, startup_proof::Math>::set_zero<3, 3>(storage_type<3, 3> & matrix)
-{
-    matrix.values = {};
-    ++construction_proof::rotation_zeros;
-}
-
-template <>
-template <>
-inline void
-FixedArrayLinalg<double, NoNormObserver<double>, startup_proof::Math>::set_zero<15, 15>(storage_type<15, 15> & matrix)
-{
-    matrix.values = {};
-    ++construction_proof::covariance_zeros;
-}
-} // namespace formal_eskf::verification
+using storage_zero_proof::covariance_zeros;
+using storage_zero_proof::rotation_zeros;
+using storage_zero_proof::scalar_zeros;
+using storage_zero_proof::vector_zeros;
+} // namespace construction_proof
 #endif
