@@ -9387,6 +9387,14 @@
             "symbol": "void verify_session_startup_route("
           },
           {
+            "file": "formal/cpp/esbmc/session/prior_norm.cpp",
+            "symbol": "void verify_session_prior_norm("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_attitude.cpp",
+            "symbol": "void verify_session_prior_attitude("
+          },
+          {
             "file": "formal/cpp/esbmc/session/control.cpp",
             "symbol": "void verify_session_status("
           },
@@ -9622,6 +9630,14 @@
           {
             "file": "formal/cpp/esbmc/session/startup_route.cpp",
             "symbol": "void verify_session_startup_route("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_norm.cpp",
+            "symbol": "void verify_session_prior_norm("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/prior_attitude.cpp",
+            "symbol": "void verify_session_prior_attitude("
           }
         ]
       }

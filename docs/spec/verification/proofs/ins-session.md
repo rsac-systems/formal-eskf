@@ -64,9 +64,9 @@ combinations, equality/boundary/non-finite settings, rejected phases, fault
 propagation and defects in each preflight-to-commit implication. Compilation
 failure or timeout is not successful mutation detection.
 
-The full constructor/domain validator, approved-prior startup, complete session
+The full constructor/domain validator, navigation-prior startup, complete session
 frames and valid multi-stage phase/common-epoch composition remain open.
-[Startup proofs](ins-startup.md) establish a conditional seed epoch; they do not
+[Startup proofs](ins-startup.md) cover conditional seed epochs and ordinary/external-attitude routing; they do not
 supply an unproved constructor invariant. Full callback transactions, accumulated
 IMU mode, platform callers, synchronization, target resources and physical model
 validity are not established here. The [runtime allocation](../runtime-composition.md)

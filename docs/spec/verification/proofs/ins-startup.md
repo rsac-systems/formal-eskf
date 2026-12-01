@@ -143,12 +143,52 @@ rate producer. Semantic mutations check branch routing, source reset, independen
 periods, publication order, handoff, failure propagation, context and rate axes.
 An intended assertion failure is required; parse failures/timeouts are not detection.
 
+## External attitude routing
+
+`session-startup` also checks actual `initialize_attitude` / `initialize_prior`
+with no navigation prior. The context ring is assumed fresh, as in the ordinary
+route. Owner flags, settings, prior coefficients/variances, input and producer
+outcomes remain arbitrary. Input objects are separate values; borrowed-owner
+aliases are not included. No successful numerical result is assumed.
+
+- The entry guard requires a healthy configured, parameter-valid, uninitialized
+  idle owner, no prior IMU admissions, and both source identities.
+- The caller requests the original four-coefficient squared norm once, applies
+  its finite/residual gate, then requests numerical seeding. An exact-type norm
+  producer separately checks all IEEE inputs and the backend evaluation order.
+- Successful numerical seeding precedes IMU admission and mean-rate conversion.
+  Both finite vectors are required before tilt preparation. Tilt receives the
+  prepared quaternion and every entry of the body-error attitude covariance block.
+- Only successful tilt preparation reaches the common seed transaction, with
+  unchanged state/P, input, arrival, age-qualified context and a null prepared
+  height reference. Main state/P, readiness and seed epochs remain unpublished
+  before that handoff. Rejection before handoff retains the estimator epoch,
+  operation and heading/tilt qualification.
+- The caller propagates the seed result. Success publishes the prepared tilt
+  value and external true-North heading flags. This does not assert that the
+  prepared tilt is aligned or that a supplied prior is physically accurate.
+
+Norm, numerical seed, rate conversion and tilt results are overapproximated by
+independent arbitrary values/statuses. The scope is caller gating, data routing
+and publication order; tilt arithmetic and a full unrelated-owner frame do not
+follow from these abstractions. After the common seed call, only its returned
+decision and the caller's unconditional heading/tilt writes are checked. Child
+effects, partial failures and main-estimate publication remain with the separate
+seed transaction proof. The norm and rate producer queries are selected together
+with the caller; matching startup/seed evidence is still required for composition.
+
+The native `--session-startup` controls include this caller and its actual norm
+producer in GCC/Clang debug/optimized builds. Mutations exercise entry/source/norm
+guards, covariance-block routing, height-reference absence, arrival time, seed
+failure, early readiness and heading/tilt publication. A mutation must fail its
+intended assertion rather than compilation or timeout.
+
 ## Remaining composition
 
 P05/P06 in the [runtime composition allocation](../runtime-composition.md)
-retain the approved-prior caller, constructor-established premises,
+retain the navigation-prior caller, exact-type tilt arithmetic, constructor-established premises,
 configuration/freeze, and complete unrelated session frames. In particular,
-the ordinary route is conditional on its cold-start metadata; it does not prove
+the startup routes are conditional on cold-start metadata; they do not prove
 that construction establishes that invariant. The private transaction does not
 qualify a supplied attitude/navigation prior. Constructor queries still encounter
 verifier encoding exhaustion; native controls do not close that symbolic gap.

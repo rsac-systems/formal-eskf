@@ -2694,15 +2694,17 @@ run_session_startup_suite()
 {
     local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
     local ARGUMENTS=(--proof-unwind 230 --proof-timeout 240s --64 --tuple-node-flattener
-                     -D FORMAL_ESKF_PROOF_BINARY64=1 --multi-property)
+                     -D FORMAL_ESKF_PROOF_BINARY64=1)
     local ENTRY FILE
     local -a SOLVER_ARGUMENTS
-    for ENTRY in admission_model admission_frame_model mean_rates startup_route; do
-        SOLVER_ARGUMENTS=(--z3 --fp2bv)
+    for ENTRY in admission_model admission_frame_model mean_rates startup_route prior_norm prior_attitude; do
+        SOLVER_ARGUMENTS=(--multi-property --z3 --fp2bv)
         case "${ENTRY}" in
             admission_model|admission_frame_model) FILE=admission_model ;;
-            mean_rates) FILE=input_rates; SOLVER_ARGUMENTS=(--cvc5) ;;
+            mean_rates) FILE=input_rates; SOLVER_ARGUMENTS=(--multi-property --cvc5) ;;
             startup_route) FILE=startup_route ;;
+            prior_norm) FILE=prior_norm; SOLVER_ARGUMENTS=(--multi-property --cvc5) ;;
+            prior_attitude) FILE=prior_attitude; SOLVER_ARGUMENTS=(--z3 --fp2bv) ;;
         esac
         SOURCE_FILE="${PROOF_DIR}/session/${FILE}.cpp"
         PROFILE="session-startup-binary64-${ENTRY//_/-}"
