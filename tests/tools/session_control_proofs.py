@@ -338,10 +338,39 @@ for NAME, BEFORE, AFTER in (
                       'Typed reset initializes every field'))
 
 
+# The clear-only array boundary rejects individual access rather than pretending
+# to model it. The other mutations discriminate wrong whole-array effects.
+for KIND in ('imu_configuration', 'output_configuration'):
+    OWNER = 'IMU' if KIND.startswith('imu') else 'Output'
+    for NAME, BEFORE, AFTER, PROPERTY in (
+        ('missing-fill', RESET_FILL, '    (void)m_samples;', OWNER + ' configuration fills'),
+        ('repeated-fill', RESET_FILL, RESET_FILL + '\n' + RESET_FILL, OWNER + ' configuration fills'),
+        ('wrong-fill', RESET_FILL,
+         '    Sample value{}; value.time_us = 1; m_samples.fill(value);', OWNER + ' whole-array fill'),
+        ('same-length-fill', '    if (length != m_length)', '    if (true)', OWNER + ' configuration fills'),
+        ('individual-write', RESET_FILL, RESET_FILL + '\n    m_samples[Capacity - 1].time_us = 1;',
+         'Configuration must not inspect or mutate individual payload cells'),
+        ('individual-read', RESET_FILL,
+         RESET_FILL + '\n    (void)static_cast<decltype(m_samples) const &>(m_samples)[0].time_us;',
+         'Configuration must not inspect or mutate individual payload cells'),
+    ):
+        MUTATIONS.append((KIND + '-' + NAME, 'history/ring_buffer.hpp', KIND,
+                          ['-DFORMAL_ESKF_PROOF_HISTORY_FRAME=1'], BEFORE, AFTER, PROPERTY))
+for KIND, HEADER, GUARD, RING in (
+    ('imu_configuration', 'history/imu_history.hpp', IMU_GUARD, 'm_samples'),
+    ('output_configuration', 'output_predictor.hpp', OUTPUT_GUARD, 'm_history'),
+):
+    MUTATIONS.append((KIND + '-premature-clear', HEADER, KIND, ['-DFORMAL_ESKF_PROOF_HISTORY_FRAME=1'],
+                      GUARD, '    ' + RING + '.reset();\n' + GUARD,
+                      ('IMU' if KIND.startswith('imu') else 'Output') + ' configuration fills'))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
-        CASES = [('control', []), ('configuration_storage', []), ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=0']),
+        CASES = [('control', []), ('configuration_storage', []),
+                 ('imu_configuration', ['-DFORMAL_ESKF_PROOF_HISTORY_FRAME=1']),
+                 ('output_configuration', ['-DFORMAL_ESKF_PROOF_HISTORY_FRAME=1']), ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=0']),
                  ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1']),
                  ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2']), ('timing_formulas', []),
                  ('height_timing', []), ('observation_timing', []),

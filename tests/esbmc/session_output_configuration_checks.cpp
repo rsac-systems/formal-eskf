@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+#if FORMAL_ESKF_PROOF_HISTORY_FRAME
+#include "../../formal/cpp/esbmc/session/configuration_history.cpp"
+#endif
 #include "../../formal/cpp/esbmc/session/output_configuration.cpp"
 #if FORMAL_ESKF_PROOF_CONFIGURATION_FRAME
 #include "../../formal/cpp/esbmc/session/output_configuration_frame.cpp"
@@ -199,7 +202,9 @@ void configuration_cases()
 
         bool const expected =
             selected == ConfigurationCase::length_change || selected == ConfigurationCase::same_length;
-#if FORMAL_ESKF_PROOF_CONFIGURATION_FRAME
+#if FORMAL_ESKF_PROOF_HISTORY_FRAME
+        bool const accepted = configuration_history_proof::check_output(owner, request);
+#elif FORMAL_ESKF_PROOF_CONFIGURATION_FRAME
         bool const accepted = configuration_frame_proof::check_output(owner, request);
 #else
         bool const accepted = output_configuration_proof::check_configuration(owner, request);

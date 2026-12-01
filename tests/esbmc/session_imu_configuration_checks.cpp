@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+#if FORMAL_ESKF_PROOF_HISTORY_FRAME
+#include "../../formal/cpp/esbmc/session/configuration_history.cpp"
+#endif
 #include "../../formal/cpp/esbmc/session/imu_configuration.cpp"
 #if FORMAL_ESKF_PROOF_CONFIGURATION_FRAME
 #include "../../formal/cpp/esbmc/session/imu_configuration_frame.cpp"
@@ -93,7 +96,9 @@ int main()
 
         bool const expected =
             selected == ConfigurationCase::length_change || selected == ConfigurationCase::same_length;
-#if FORMAL_ESKF_PROOF_CONFIGURATION_FRAME
+#if FORMAL_ESKF_PROOF_HISTORY_FRAME
+        bool const accepted = configuration_history_proof::check_imu(owner, request, timing);
+#elif FORMAL_ESKF_PROOF_CONFIGURATION_FRAME
         bool const accepted = configuration_frame_proof::check_imu(owner, request, timing);
 #else
         bool const accepted = imu_configuration_proof::check_configuration(owner, request, timing);

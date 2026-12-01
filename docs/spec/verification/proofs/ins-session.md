@@ -112,10 +112,10 @@ paths and retained nonfinite data. Mutations target the prior input, source,
 clipping availability, fusion epoch, fault and both cursor branches. This is the
 configuration transaction, not the public full-session restart operation.
 
-The typed-reset producer below establishes every backing-slot default. Its
-composition with configure and unchanged-length backing-history preservation
-remain open. The scope is the binary64 session type and its fixed capacity,
-with value-separated requests and timing inputs. These checks do not close unrelated whole-session owner frames.
+The typed-reset and history-effect queries below complete the backing-history
+frame under the explicit array-operation boundary. The scope is the binary64
+session type and its fixed capacity, with value-separated requests and timing
+inputs. These checks do not close unrelated whole-session owner frames.
 
 ## Output parameter domain and configuration
 
@@ -160,9 +160,10 @@ every owner field outside the backing history sample array.
 Native frame controls use distinct current/staged states, nonzero tracking and
 metadata, retained NaNs and signed zero. Mutations cover parameters, retention,
 attitude/translation, biases, tracking, rebase payloads, epochs, the last workspace
-cell and both cursor branches. Backing-history reset and unchanged-length payload
-preservation, binary32 narrowing, integrated prediction and other layouts remain
-separate obligations. This does not establish the complete session configuration
+cell and both cursor branches. The typed-reset and history-effect queries below
+complete the backing-history frame under the explicit array-operation boundary.
+Binary32 narrowing, integrated prediction and other layouts remain separate
+obligations. This does not establish the complete session configuration
 transaction.
 
 ## Typed history reset producers
@@ -183,8 +184,45 @@ integer-overflow and unwinding checks retained. Native controls cover distinct p
 slots, nonfinite inputs, inactive/invalid lengths and repeated reset. Semantic
 mutations target omitted/partial clearing, availability/source defaults, signed
 zero, output epochs, length changes and each cursor. These results establish the
-reset operation itself; the configuration caller must still establish dispatch
-and data preservation before this closes either complete history-frame claim.
+reset operation itself; the following caller result is also required to close
+either complete configuration-history frame.
+
+## Configuration history effects
+
+`configuration_history.cpp` executes both actual configure methods, parameter/
+timing validation, allocation and reset. Only the ring's `std::array` is replaced
+by `configuration_array.hpp`: an operation observer that records fill count and
+the complete last fill value. It is not a storage implementation. Indexed reads
+or writes assert failure, copying is deleted, and other array APIs are absent.
+The queries require exactly one whole-array default fill on accepted length
+change, and no fills otherwise. All non-payload inputs and metadata remain
+arbitrary, including failures and invalid prior lengths.
+
+The composition argument relates arbitrary concrete payloads to the observer
+with the same owner metadata and an initially empty operation trace. The reviewed
+configure call chains neither inspect payloads nor depend on storage layout or
+byte access; all data changes use the observed fill operation. Zero fill events
+therefore retain every physical slot. One fill with the checked complete default
+value has the all-slot effect established by the actual typed-reset producer.
+No equality, finite-value or initialized-history premise is imposed on retained
+data. Sample constructors and assignment, timing, allocation and reset bodies
+remain actual; admission/publication and non-history frame queries are separate
+required dependencies. This is source-level composition under that array contract,
+not a machine-checked container-refinement or target-layout theorem.
+
+The abstraction applies only to these configuration paths. It must not replace
+constructor, push/selection, prediction or general container evidence. A changed
+caller that reads payloads, copies arrays, introduces byte/layout access or uses
+another container operation requires a new correspondence review; do not silence
+the access assertion. Native controls run the ordinary owner checks and both
+observer callers across changed/same length, started/faulted and invalid settings.
+Negative controls reject missing/repeated/wrong fills, premature clearing and
+same-length clearing. Separate boundary controls ensure individual reads and
+writes are rejected. The actual typed-reset controls remain mandatory.
+
+Together with the functional and non-history frame profiles, this closes both
+scoped owner configuration transactions. It does not close whole-session startup/
+configuration frames or the later valid-phase/common-epoch composition.
 
 ## Height timing configuration
 
