@@ -92,12 +92,36 @@ MUTATIONS = [
 ]
 
 
+# Independent timing-domain and complete-output checks bind the actual helper.
+for NAME, BEFORE, AFTER, PROPERTY in (
+    ('timing-endpoint', 'static_cast<std::size_t>(intervals) + 1',
+     'static_cast<std::size_t>(intervals)', 'Timing configuration publishes every derived field'),
+    ('timing-capacity-equality', 'intervals >= capacity', 'intervals > capacity',
+     'Timing configuration admits exactly'),
+    ('timing-ceiling', '(candidate.minimum_lag_us % timing.minimum_period_us != 0)', '0',
+     'Timing configuration admits exactly'),
+    ('timing-half-period', 'latest_arrival + timing.maximum_period_us / 2', 'latest_arrival',
+     'Timing configuration admits exactly'),
+    ('timing-arrival-equality', 'candidate.minimum_lag_us < latest_arrival',
+     'candidate.minimum_lag_us <= latest_arrival', 'Timing configuration admits exactly'),
+    ('timing-retention', 'intervals * timing.maximum_period_us > timing.maximum_lag_us', 'false',
+     'Timing configuration admits exactly'),
+    ('timing-unit', 'static_cast<std::uint64_t>(parameters.gnss_delay_ms) * 1000',
+     'static_cast<std::uint64_t>(parameters.gnss_delay_ms) * 100',
+     'Timing configuration publishes every derived field'),
+    ('timing-failure-frame', '    if (!valid_imu_timing(timing) || capacity < 2 ||',
+     '    output.imu_length = 0;\n    if (!valid_imu_timing(timing) || capacity < 2 ||',
+     'Rejected timing configuration preserves the complete output'),
+):
+    MUTATIONS.append((NAME, 'history/timing.hpp', 'timing_formulas', [], BEFORE, AFTER, PROPERTY))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
         CASES = [('control', []), ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=0']),
                  ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1']),
-                 ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2'])]
+                 ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2']), ('timing_formulas', [])]
         for COMPILER in ('g++-11', 'clang++-18'):
             for OPTIMIZATION in ('-O0', '-O2'):
                 for INDEX, (KIND, DEFINES) in enumerate(CASES):
@@ -106,7 +130,7 @@ def main():
                     CODE, TEXT = invoke([str(BINARY)], WORK / f'{NAME}.run.log', 15)
                     if CODE:
                         raise RuntimeError(f'native control failed: {NAME}\n{TEXT}')
-        print('Session control native witnesses: pass (16 compiler/profile runs)', flush=True)
+        print('Session control native witnesses: pass (20 compiler/profile runs)', flush=True)
 
         for NAME, HEADER, KIND, DEFINES, BEFORE, AFTER, PROPERTY in MUTATIONS:
             HEADER = ('include/formal_eskf/runtime/' + HEADER) if '/' in HEADER else PREFIX + HEADER

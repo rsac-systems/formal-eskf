@@ -2777,6 +2777,10 @@ run_session_control_suite()
     PROFILE=session-control-binary64-timing-cold-frame
     verify verify_session_timing_cold_frame --proof-memory 6g --proof-unwind 230 --proof-timeout 240s \
         --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --cvc5
+    SOURCE_FILE="${PROOF_DIR}/session/timing_formulas.cpp"
+    PROFILE=session-control-binary64-timing-formulas
+    verify verify_session_timing_formulas --proof-unwind 5 --proof-timeout 120s \
+        --64 --tuple-node-flattener --cvc5 --unsigned-overflow-check
 }
 
 run_session_construction_suite()

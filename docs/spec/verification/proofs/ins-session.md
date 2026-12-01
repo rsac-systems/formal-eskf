@@ -49,9 +49,36 @@ preserve each participant between preflight and commit; this allocation is also
 checked against the actual coordinator source. The summary does not model or
 prove internal participant configuration/storage writes. In particular, it must
 not be used to claim whole-owner rollback or a successful full-session invariant.
-Independent correctness of all capacity/timing formulas and complete participant
-frames remain separate obligations. The selector includes all four producer
+The independent helper formula boundary below does not establish complete participant
+configuration/history effects. The selector includes all four producer
 queries; a coordinator result without those matching results is incomplete.
+
+## Independent timing arithmetic
+
+The actual `valid_imu_timing` and `configure_timing` helpers are checked with
+arbitrary signed requests, every uint32 timing field, a 64-bit capacity and all
+five arbitrary output fields. There is no accepted-profile premise or helper
+summary. The oracle admits each sensor's arrival age, configured delay and half
+maximum period separately, rather than repeating the production maximum reduction.
+It checks the ordered profile domain, signed-unit conversion, lag bounds,
+capacity equality, worst-period retention and the complete derived configuration.
+Every rejected request preserves all five old output fields. Bounds, pointer,
+division-by-zero and unsigned-overflow checks remain enabled.
+
+[Exact arithmetic](../../../../formal/lean/FormalESKF/Timing.lean) proves that
+Euclidean quotient plus a nonzero-remainder indicator is the smallest interval
+count covering the lag. One additional sample retains both endpoints. A uint32
+lag and maximum period make the widened duration product fit uint64. The C++
+oracle uses this formula; the Lean/C++ correspondence is reviewed, not an
+automatic refinement proof. Native controls also use the alternate ceiling
+`(lag - 1) / period + 1`, boundary witnesses and semantic mutations of the actual
+helper. The C++ observer uses explicit success/failure branches, without
+conditional aggregate-reference expressions.
+
+This establishes the shared arithmetic helper, not the full effects of IMU,
+observation, output or height configuration. Height warmup/retention formulas,
+complete owner/history frames and 32-bit `size_t` targets remain outside this
+profile.
 
 ## Cold-frame composition
 
@@ -74,8 +101,8 @@ and faulted owners, and each already-started participant. Nonzero pre-states and
 mutations of the session epoch, IMU/output epochs and context count test frame
 sensitivity. The query uses the same
 [6 GiB aggregate/no-swap resource policy](../../../guides/verification.md#proof-execution-resources)
-as cold construction. Full configuration copies/history effects and numerical
-correctness of all capacity formulas remain distinct obligations.
+as cold construction. Full configuration copies/history effects and the other participant capacity
+formulas remain distinct obligations.
 
 ## Acceptance and remaining scope
 

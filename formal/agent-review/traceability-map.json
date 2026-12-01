@@ -9270,7 +9270,28 @@
             "symbol": "## Checked boundaries"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_le_iff"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_covers"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_minimal"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem endpoints_fit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem duration_fits_uint64"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_session.hpp",
@@ -9311,6 +9332,10 @@
           {
             "file": "include/formal_eskf/runtime/session/ins_session_configuration.hpp",
             "symbol": "InsSession<Linalg, Layout>::configure_gnss("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/timing.hpp",
+            "symbol": "inline bool configure_timing("
           }
         ],
         "esbmc": [
@@ -9513,6 +9538,10 @@
           {
             "file": "formal/cpp/esbmc/session/prior_height.cpp",
             "symbol": "void verify_session_prior_height("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_formulas.cpp",
+            "symbol": "void verify_session_timing_formulas("
           }
         ]
       }
@@ -10699,7 +10728,28 @@
             "symbol": "## Checked boundaries"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_le_iff"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_covers"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_minimal"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem endpoints_fit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem duration_fits_uint64"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_session_configuration.hpp",
@@ -10708,6 +10758,10 @@
           {
             "file": "include/formal_eskf/runtime/session/ins_session_configuration.hpp",
             "symbol": "InsSession<Linalg, Layout>::configure_gnss("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/timing.hpp",
+            "symbol": "inline bool configure_timing("
           }
         ],
         "esbmc": [
@@ -10754,6 +10808,10 @@
           {
             "file": "formal/cpp/esbmc/session/timing_frame.cpp",
             "symbol": "void verify_session_timing_cold_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_formulas.cpp",
+            "symbol": "void verify_session_timing_formulas("
           }
         ]
       }
