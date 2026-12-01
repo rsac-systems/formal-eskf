@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "construction_support.hpp"
+#include "parameter_frame.hpp"
 
 #ifndef FORMAL_ESKF_PROOF_ROWS
 #define FORMAL_ESKF_PROOF_ROWS 1
@@ -40,9 +41,12 @@ void check_session_construction_parameters(Session & owner, Session::Parameters 
 {
     std::uint64_t before[cold_field_count], after[cold_field_count];
     cold_fields(owner, before);
+    Session::Parameters const input = parameters;
     // Actual static validator and unrestricted separate profile/owner values.
-    // Its return predicate and complete input frame are separate obligations.
+    // Acceptance and first-diagnostic precedence are separate obligations.
     (void)Session::parameter_error(parameters);
+    __ESBMC_assert(construction_proof::same_profile(parameters, input),
+                   "Actual static validation preserves the complete caller profile");
     cold_fields(owner, after);
     for (unsigned field = 0; field < cold_field_count; ++field)
     {

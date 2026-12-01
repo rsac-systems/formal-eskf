@@ -36,6 +36,25 @@ MUTATIONS = [
 ]
 
 
+# A const reference does not establish implementation non-interference.
+# Distinct controls exercise identities, coefficients, inactive optional settings,
+# signed zero, flags and atmosphere inputs; each must fail the same full frame.
+for NAME, WRITE in (
+    ('identity', '++const_cast<Parameters &>(p).session_id;'),
+    ('noise', 'const_cast<Parameters &>(p).estimator.process_noise.angular_rate_variance(2) = -1.;'),
+    ('optional', 'const_cast<Parameters &>(p).accumulation.effective_noise.reset();'),
+    ('signed-zero', 'const_cast<Parameters &>(p).accumulation.limits.raw_angle_rad = 0.;'),
+    ('flag', 'const_cast<Parameters &>(p).gnss_quality.enabled_checks.spoofed = !p.gnss_quality.enabled_checks.spoofed;'),
+    ('atmosphere', 'const_cast<Parameters &>(p).barometer_sensor.minimum_altitude_m = 1.;'),
+):
+    BEFORE = '    auto const & e = p.estimator;'
+    MUTATIONS.append((
+        f'validator-input-{NAME}', SESSION + 'ins_session_configuration.hpp', 1,
+        BEFORE, f'    {WRITE}\n{BEFORE}',
+        'Actual static validation preserves the complete caller profile',
+    ))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-construction-') as DIRECTORY:
         WORK = Path(DIRECTORY)

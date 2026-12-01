@@ -50,9 +50,11 @@ actual bodies. Three explicit boundaries keep encoding bounded:
 
 - The static parameter validator has an arbitrary acceptance/rejection result.
   A matching actual-body query checks its accesses and the declared cold-field
-  frame on a separate unrestricted owner/profile. Read-only profile use is also
-  inspected in the source. This is not an independent proof of its domain predicate,
-  rejection text or complete parameter-input frame.
+  frame and complete typed input profile on a separate unrestricted owner/profile.
+  The input frame covers every setting, identity, scalar/vector coefficient and
+  engaged optional noise value, including settings inactive in the direct-input
+  layout. Comparisons preserve signed zero and NaN classification, not padding
+  or NaN payloads. This does not establish its domain predicate or rejection text.
 - Four exact storage shapes use complete positive-zero effects: 1x1, 3x1, 3x3
   and 15x15. Both actual and summarized operations are checked for every cell,
   using an independent arbitrary cell index. No old coefficient is constrained.
@@ -64,7 +66,8 @@ The selector includes all matching dependencies. Native GCC/Clang controls
 exercise valid/invalid configuration, both validator decisions, library failures,
 every zero-storage coefficient and distinct power arguments/results. Mutations
 check premature readiness/timing, nonzero epochs, context capacity and swapped
-power operands. The constructor profile requires a 6 GiB verifier limit within
+power operands. An illicit write through the validator's const profile reference
+must fail the input-frame control. The constructor profile requires a 6 GiB verifier limit within
 the [OS aggregate/no-swap execution policy](../../../guides/verification.md#proof-execution-resources); measurements remain run
 evidence rather than a worst-case resource guarantee.
 

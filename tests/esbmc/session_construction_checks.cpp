@@ -66,6 +66,8 @@ int main()
     owner.m_observations.m_seed_time_us = 22;
     owner.m_output.m_current.time_us = 23;
     owner.m_continuity.m_state.epoch_us = 24;
+    parameters.accumulation.effective_noise = parameters.estimator.process_noise;
+    parameters.accumulation.limits.raw_angle_rad = -0.;
     check_session_construction_parameters(owner, parameters);
     parameters.estimator.dt_min = std::numeric_limits<double>::quiet_NaN();
     check_session_construction_parameters(owner, parameters);
