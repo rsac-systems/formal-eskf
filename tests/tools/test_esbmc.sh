@@ -3924,6 +3924,80 @@ check_comparison_preflight()
     unset -f comparison_probe
 }
 
+check_temporary_preflight()
+{
+    local PROBE_RESULT=0 PROBE_OUTPUT='VERIFICATION SUCCESSFUL' ESBMC_COMMAND=temporary_probe
+    # Invoked indirectly by check_temporary_support.
+    # shellcheck disable=SC2317
+    temporary_probe()
+    {
+        [[ "$*" == "${REPO_DIR}/tests/esbmc/temporary_checks.cpp --std c++20 --64 --assign-param-nondet --quiet --unwind 25 --timeout 15s --memlimit 1g --function verify_temporary_pairs --z3" ]] || return 2
+        printf '%s\n' "${PROBE_OUTPUT}"
+        return "${PROBE_RESULT}"
+    }
+    check_temporary_support
+    PROBE_RESULT=1
+    if (check_temporary_support) >/dev/null 2>&1; then
+        fail 'unsupported pointer temporaries passed the preflight'
+    fi
+    PROBE_RESULT=0
+    PROBE_OUTPUT='incomplete result'
+    if (check_temporary_support) >/dev/null 2>&1; then
+        fail 'incomplete pointer temporaries passed the preflight'
+    fi
+    unset -f temporary_probe
+}
+
+check_temporary_regressions()
+(
+    select_esbmc
+    check_esbmc_version
+    local WORK_DIR ENTRY RESULT LOG COMPILER OPTIMIZATION GCC_DIR
+    local -a COMPILER_FLAGS
+    WORK_DIR="$(mktemp -d)"
+    trap 'rm -rf -- "${WORK_DIR}"' EXIT
+    LOG="${WORK_DIR}/negative.log"
+    SOURCE_FILE="${REPO_DIR}/tests/esbmc/temporary_checks.cpp"
+    GCC_DIR="$(dirname -- "$(g++-11 -print-file-name=libstdc++.a)")"
+    for COMPILER in g++-11 clang++-18; do
+        COMPILER_FLAGS=()
+        if [[ "${COMPILER}" == clang++-18 ]]; then
+            COMPILER_FLAGS=("--gcc-install-dir=${GCC_DIR}")
+        fi
+        for OPTIMIZATION in -O0 -O2; do
+            "${COMPILER}" "${COMPILER_FLAGS[@]}" -std=c++20 "${OPTIMIZATION}" -Wall -Wextra -Werror -DFORMAL_ESKF_NATIVE \
+                "${SOURCE_FILE}" -o "${WORK_DIR}/native"
+            "${WORK_DIR}/native"
+        done
+    done
+    for ENTRY in literal array function pairs scalar; do
+        PROFILE="temporary-${ENTRY}"
+        verify "verify_temporary_${ENTRY}" --proof-unwind 25 --proof-timeout 30s --proof-memory 1g --64 --z3
+    done
+    ((FAILED_CHECKS == 0)) || fail 'materialized pointer semantics are unsupported'
+    for ENTRY in literal array; do
+        RESULT=0
+        "${ESBMC_COMMAND}" "${SOURCE_FILE}" "${ESBMC_ARGUMENTS[@]}" --64 --unwind 25 --timeout 30s --memlimit 1g \
+            --function "reject_temporary_${ENTRY}" --z3 >"${LOG}" 2>&1 || RESULT=$?
+        if ! python3 - "${LOG}" "${ENTRY}" "${RESULT}" <<'CHECK'
+from pathlib import Path
+import re
+import sys
+TEXT = Path(sys.argv[1]).read_text()
+PROPERTIES = re.findall(r"Violated property:\s*\n(.*?)(?:\n\s*\n|\Z)", TEXT, re.S)
+VALID = (sys.argv[3] == "1" and "VERIFICATION FAILED" in TEXT
+         and any("negative temporary " + sys.argv[2] in PROPERTY for PROPERTY in PROPERTIES))
+raise SystemExit(0 if VALID else 1)
+CHECK
+        then
+            cat "${LOG}"
+            fail "temporary negative control ${ENTRY} did not fail at its intended assertion"
+        fi
+    done
+    check_temporary_support
+    printf 'ESBMC temporary checks: pass (5 positive; 2 negative; 4 native compiler/profile runs)\n'
+)
+
 check_frame_preflight()
 {
     local PROBE_RESULT=0 ESBMC_COMMAND=frame_probe
@@ -4419,6 +4493,11 @@ case "${1:-}" in
         check_lambda_regressions
         exit 0
         ;;
+    --temporaries)
+        (($# == 1)) || fail '--temporaries takes no other arguments'
+        check_temporary_regressions
+        exit 0
+        ;;
     --comparisons)
         (($# == 1)) || fail '--comparisons takes no other arguments'
         check_comparison_regressions
@@ -4430,8 +4509,9 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--comparisons|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
+        printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--comparisons qualifies defaulted member equality with native, positive and negative controls.'
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
         printf '%s\n' '--session-construction checks native cold-state/dependency witnesses and semantic mutations; it does not run ESBMC.'
@@ -4511,6 +4591,7 @@ check_observations_arguments
 check_solver_argument_guard
 check_reference_preflight
 check_comparison_preflight
+check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight

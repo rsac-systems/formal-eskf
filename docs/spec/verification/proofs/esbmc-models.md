@@ -23,6 +23,7 @@ git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/array-filler.pa
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/conditional-reference.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/lambda-identity.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/defaulted-equality.patch"
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/temporary-decay.patch"
 cmake -S tools/bootstrap/esbmc-reference -B tools/bootstrap/esbmc-reference/build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
     -DLLVM_DIR=/usr/lib/llvm-18/lib/cmake/llvm -DClang_DIR=/usr/lib/llvm-18/lib/cmake/clang \
@@ -39,6 +40,8 @@ FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
     ./tests/tools/test_esbmc.sh --lambdas
 FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
     ./tests/tools/test_esbmc.sh --comparisons
+FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
+    ./tests/tools/test_esbmc.sh --temporaries
 FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
     ./scripts/verify_esbmc.sh delayed-views
 ```
@@ -152,3 +155,22 @@ seed/history case separately; both cases and all physical slots are mandatory.
 The production conditional is unchanged. Proof oracles avoid that unsupported
 aggregate-copy construct. This does not establish general conditional-copy or
 constant-evaluation support for unrelated source.
+
+## Materialized pointer qualification
+
+[temporary-decay.patch](../../../../configs/esbmc/temporary-decay.patch) applies
+with the preceding patches to the same pinned frontend. It converts a
+materialized temporary to the type assigned by Clang before creating its storage.
+Array/function decay is otherwise deferred; a pointer temporary could incorrectly
+copy a string literal into a local array, producing an invalid returned diagnostic
+pointer. This is a verifier correction; production parameter validation is unchanged.
+
+`./tests/tools/test_esbmc.sh --temporaries` requires five positive properties,
+two failures at their named assertions and four GCC/Clang Debug/optimized native
+runs. Cases cover returned string literals, mutable/const array identity and
+writes, single evaluation, function-pointer calls, scalar conversions and all
+21 entries of a temporary pair-list selection. `session-construction` and `all`
+run the pair-list preflight; a failed or incomplete result stops execution.
+These checks do not qualify every C++ temporary, destructor or lifetime rule.
+Retain the prior tool binary, qualify the new identity and rerun affected proofs;
+earlier evidence is not transferred automatically.

@@ -179,6 +179,18 @@ check_comparison_support()
     done
 }
 
+check_temporary_support()
+{
+    local DETAILS
+    if ! DETAILS="$("${ESBMC_COMMAND}" "${REPO_DIR}/tests/esbmc/temporary_checks.cpp" \
+        --std c++20 --64 --assign-param-nondet --quiet --unwind 25 --timeout 15s --memlimit 1g \
+        --function verify_temporary_pairs --z3 2>&1)"; then
+        printf '%s\n' "${DETAILS}" >&2
+        fail 'materialized pointer tool preflight failed; see docs/spec/verification/proofs/esbmc-models.md'
+    fi
+    [[ "${DETAILS}" == *'VERIFICATION SUCCESSFUL'* ]] || fail 'temporary preflight lacks a complete success result'
+}
+
 check_initialization_support()
 {
     local DETAILS BINARY64
@@ -2834,6 +2846,9 @@ main()
         fi
         if [[ "${SUITE}" == all || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
             check_comparison_support
+        fi
+        if [[ "${SUITE}" == all || "${SUITE}" == session-construction ]]; then
+            check_temporary_support
         fi
         if [[ "${SUITE}" == module-flow ]]; then
             check_reference_support

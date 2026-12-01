@@ -1,0 +1,21 @@
+diff --git a/src/clang-cpp-frontend/clang_cpp_convert.cpp b/src/clang-cpp-frontend/clang_cpp_convert.cpp
+--- a/src/clang-cpp-frontend/clang_cpp_convert.cpp
++++ b/src/clang-cpp-frontend/clang_cpp_convert.cpp
+@@ -805,8 +805,16 @@
+     if (get_expr(*mtemp.getSubExpr(), tmp))
+       return true;
+
++    // Array/function decay is otherwise deferred by the C converter. A
++    // materialized pointer must store the converted pointer value, not a copy
++    // of its source array/function with a different type and lifetime.
++    typet materialized_type;
++    if (get_type(mtemp.getType(), materialized_type))
++      return true;
++    gen_typecast(ns, tmp, materialized_type);
++
+     side_effect_exprt temporary("temporary_object");
+-    temporary.type() = tmp.type();
++    temporary.type() = materialized_type;
+     temporary.copy_to_operands(tmp);
+
+     address_of_exprt addr(temporary);
