@@ -9345,6 +9345,22 @@
           {
             "file": "formal/cpp/esbmc/session/admission_frame.cpp",
             "symbol": "void verify_session_admission_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/admission_model.cpp",
+            "symbol": "void verify_session_admission_model("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/admission_model.cpp",
+            "symbol": "void verify_session_admission_frame_model("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/input_rates.cpp",
+            "symbol": "void verify_session_mean_rates("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/startup_route.cpp",
+            "symbol": "void verify_session_startup_route("
           }
         ]
       }
@@ -9510,6 +9526,22 @@
           {
             "file": "formal/cpp/esbmc/session/admission_frame.cpp",
             "symbol": "void verify_session_admission_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/admission_model.cpp",
+            "symbol": "void verify_session_admission_model("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/admission_model.cpp",
+            "symbol": "void verify_session_admission_frame_model("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/input_rates.cpp",
+            "symbol": "void verify_session_mean_rates("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/startup_route.cpp",
+            "symbol": "void verify_session_startup_route("
           }
         ]
       }

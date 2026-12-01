@@ -106,15 +106,52 @@ violations. The reset witness executes the actual producer. Compilation failures
 and timeouts do not count as mutation detection; these native controls do not
 replace the arbitrary-input ESBMC checks.
 
+## Ordinary startup routing
+
+The `session-startup` selector adds the actual uninitialized `process_imu` route,
+its matching mean-rate producer, and admission-model checks using the same
+independent admission/frame oracles as the actual producer. It also selects the
+actual admission and reset dependencies above. Matching `startup` and
+`session-seed` evidence remains required for component and terminal handoff claims.
+
+The caller starts uninitialized with fresh context-ring metadata. It retains
+arbitrary input, settings, source identities, clocks, state/P, readiness and
+numerical outcomes. An assertion forbids reaching running-session admission;
+no successful collection or seed outcome is assumed.
+
+- Rejected protocol, timestamp/period/clipping, missing identity and non-finite
+  rate paths retain distinct admission results and diagnostic provenance.
+- Source changes execute the actual startup reset. Collection receives all six
+  rate coefficients, both independently converted periods and age-qualified
+  context. The rate-call count applies before the private seed transaction;
+  that transaction may convert the input again during its own admission.
+- A ready collection constructs the seed before handing its complete state/P,
+  input, arrival time and common epoch to the private transaction. Before that
+  handoff, main state/P, readiness and seed epochs remain unpublished. First
+  protocol or numerical failures latch once; rejected input is not a fault.
+
+Collection and numerical seed summaries retain arbitrary outcomes. They do not
+claim the component's internal post-filter writes; those belong to its separate
+proof. The private seed is a terminal handoff with no post-handoff owner frame
+claim here. Its actual partial writes and publication/failure behavior belong
+to the common-seed transaction proof above. Covariance equalities use an
+independent arbitrary index over all 225 coefficients.
+
+`./tests/tools/test_esbmc.sh --session-startup` runs native GCC/Clang controls at
+unoptimized and optimized settings for the caller, admission models and actual
+rate producer. Semantic mutations check branch routing, source reset, independent
+periods, publication order, handoff, failure propagation, context and rate axes.
+An intended assertion failure is required; parse failures/timeouts are not detection.
+
 ## Remaining composition
 
 P05/P06 in the [runtime composition allocation](../runtime-composition.md)
-retain the actual ordinary and approved-prior callers, constructor-established
-premises, configuration/freeze, and complete unrelated session frames. In
-particular, the private transaction does not prove that callers qualify a supplied
-attitude/navigation prior, establish fresh histories or prevent publication after
-a latched partial-seed failure. Complete constructor and ordinary startup caller queries still encounter verifier
-encoding exhaustion; native controls do not close these symbolic gaps.
+retain the approved-prior caller, constructor-established premises,
+configuration/freeze, and complete unrelated session frames. In particular,
+the ordinary route is conditional on its cold-start metadata; it does not prove
+that construction establishes that invariant. The private transaction does not
+qualify a supplied attitude/navigation prior. Constructor queries still encounter
+verifier encoding exhaustion; native controls do not close that symbolic gap.
 
 The [exact mathematical proofs](math.md), physical gravity-dominance assumptions,
 floating-point covariance PSD/error bounds, deployment backends and target
