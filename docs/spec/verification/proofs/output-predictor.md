@@ -11,6 +11,11 @@ settings. Full acceptance still requires all listed producer/frame partitions.
 A timeout or incomplete dependency remains an evidence gap. Source correspondence
 and native regression results do not discharge an owner proof obligation.
 
+The [session configuration boundary](ins-session.md#output-parameter-domain-and-configuration)
+adds arbitrary-parameter admission and timing publication checks for the exact
+non-integrated binary64 session type. It does not generalize the deployed-value
+operational profiles below or close their complete history/reset obligations.
+
 `delayed-output` allocates the fixed 64-slot output owner in binary32/binary64,
 with 64-bit words and the default deployment profile. Its obligations cover initialization,
 configuration, seed, propagation wiring, feedback, reset and complete storage

@@ -102,6 +102,35 @@ remain separate obligations; actual execution of reset alone does not prove its
 full data postcondition. The scope is the binary64 session type and its fixed
 capacity, with value-separated requests and timing inputs.
 
+## Output parameter domain and configuration
+
+The exact non-integrated binary64 session output type is checked with arbitrary
+parameters, separate retention timing and owner pre-state. Its parameter oracle
+uses finite positive/nonnegative sets and an ordered interval chain; it checks
+all numerical fields, the IEEE weight sum and the independently proved timing
+domain. Both complete parameter profiles are retained by validation, including
+ignored aggregate limits and retention fields. Comparisons preserve signed zero
+and NaN classification, not NaN payloads or object padding. This is parameter
+admission, not a guarantee that arbitrary admitted tuning can propagate safely.
+
+The configure query executes the actual parameter validator, shared timing
+producer, ring allocation/reset and owner body. Admission requires an unstarted,
+fault-free owner and accepted numerical/retention settings. Success publishes all
+five derived timing fields and the active length in [2, 64]; rejection retains
+those fields and length. Every attempt cancels prepared rebase, including rejected
+requests, as required by the mutating-operation contract. No successful producer
+summary, accepted-profile or valid-history premise is introduced. The separately
+checked numerical and timing producers are dependencies of the caller result.
+Unsigned-overflow, bounds, pointer and division checks remain enabled.
+
+Native controls cover finite extremes, signed zero, NaN/infinities, denormals,
+period equality/order, weight endpoints/sum, independently invalid retention,
+changed/unchanged length and started/faulted owners. Semantic mutations exercise
+the numerical guards, caller admission, rebase cancellation, copying and rejected
+configuration retention. Complete history/reset/cursor and unrelated-owner frames,
+binary32 narrowing, integrated prediction and other layouts remain separate
+obligations. This does not establish the complete session configuration transaction.
+
 ## Height timing configuration
 
 The actual session height type has unrestricted signed effective timing requests

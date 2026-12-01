@@ -222,6 +222,44 @@ for NAME, BEFORE, AFTER, PROPERTY in (
     MUTATIONS.append((NAME, 'history/imu_history.hpp', 'imu_configuration', [], BEFORE, AFTER, PROPERTY))
 
 
+OUTPUT_CONFIGURATION = 'bool OutputPredictor<Linalg, Capacity, Integrated>::configure(TimingParameters const & parameters)\n{'
+OUTPUT_GUARD = '    if (m_current.time_us != 0 || m_fault != Fault::none || !valid_parameters() ||'
+OUTPUT_PUBLISH = '    m_configuration = candidate;\n    return true;'
+for NAME, BEFORE, AFTER, PROPERTY in (
+    ('output-parameter-positive', 'return value > 0. && value <= std::numeric_limits<value_type>::max() &&\n               static_cast<value_type>(value) > value_type{0};',
+     'return value >= 0. && value <= std::numeric_limits<value_type>::max();',
+     'Output parameters admit exactly'),
+    ('output-parameter-finite', 'value <= std::numeric_limits<value_type>::max()', 'true',
+     'Output parameters admit exactly'),
+    ('output-parameter-gain', 'nonnegative(m_parameters.attitude_tracking_gain)', 'true',
+     'Output parameters admit exactly'),
+    ('output-parameter-period', 'm_parameters.minimum_interval_s <= m_parameters.nominal_interval_s', 'true',
+     'Output parameters admit exactly'),
+    ('output-parameter-weight', 'm_parameters.interval_history_weight + m_parameters.interval_sample_weight == 1.', 'true',
+     'Output parameters admit exactly'),
+    ('output-parameter-timing', 'valid_imu_timing(m_parameters.timing) &&', 'true &&',
+     'Output parameters admit exactly'),
+    ('output-configure-cancel', OUTPUT_CONFIGURATION + '\n    m_rebase.prepared = false;',
+     OUTPUT_CONFIGURATION, 'Every output configure attempt cancels'),
+    ('output-configure-started', OUTPUT_GUARD,
+     '    if (m_fault != Fault::none || !valid_parameters() ||', 'Output configure admits exactly'),
+    ('output-configure-fault', OUTPUT_GUARD,
+     '    if (m_current.time_us != 0 || !valid_parameters() ||', 'Output configure admits exactly'),
+    ('output-configure-validation', OUTPUT_GUARD,
+     '    if (m_current.time_us != 0 || m_fault != Fault::none ||', 'Output configure admits exactly'),
+    ('output-configure-retention',
+     '!configure_timing(parameters, m_retention, Capacity, candidate) || !m_history.allocate',
+     '!configure_timing(parameters, m_parameters.timing, Capacity, candidate) || !m_history.allocate',
+     'Output configure admits exactly'),
+    ('output-configure-copy', OUTPUT_PUBLISH, '    return true;', 'Output configure publishes every'),
+    ('output-configure-rejection', OUTPUT_GUARD, '    m_configuration.gnss_delay_us = 0;\n' + OUTPUT_GUARD,
+     'Rejected output configure retains'),
+    ('output-configure-length', OUTPUT_PUBLISH,
+     '    ++m_history.m_length;\n' + OUTPUT_PUBLISH, 'Output configure publishes every'),
+):
+    MUTATIONS.append((NAME, 'output_predictor.hpp', 'output_configuration', [], BEFORE, AFTER, PROPERTY))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
@@ -231,7 +269,7 @@ def main():
                  ('height_timing', []), ('observation_timing', []),
                  ('observation_configuration', ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=0']),
                  ('observation_configuration', ['-DFORMAL_ESKF_PROOF_OBSERVATION_FRAME=1']),
-                 ('imu_configuration', [])]
+                 ('imu_configuration', []), ('output_configuration', [])]
         for COMPILER in ('g++-11', 'clang++-18'):
             for OPTIMIZATION in ('-O0', '-O2'):
                 for INDEX, (KIND, DEFINES) in enumerate(CASES):

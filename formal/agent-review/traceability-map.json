@@ -7181,6 +7181,14 @@
           {
             "file": "formal/cpp/esbmc/output/rate.cpp",
             "symbol": "void verify_output_rate_operations"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/output_configuration.cpp",
+            "symbol": "void verify_session_output_parameters("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/output_configuration.cpp",
+            "symbol": "void verify_session_output_configuration("
           }
         ]
       }
@@ -9630,6 +9638,14 @@
           {
             "file": "formal/cpp/esbmc/session/imu_configuration.cpp",
             "symbol": "void verify_session_imu_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/output_configuration.cpp",
+            "symbol": "void verify_session_output_parameters("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/output_configuration.cpp",
+            "symbol": "void verify_session_output_configuration("
           }
         ]
       }
@@ -10944,6 +10960,14 @@
           {
             "file": "formal/cpp/esbmc/session/imu_configuration.cpp",
             "symbol": "void verify_session_imu_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/output_configuration.cpp",
+            "symbol": "void verify_session_output_parameters("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/output_configuration.cpp",
+            "symbol": "void verify_session_output_configuration("
           }
         ]
       }
