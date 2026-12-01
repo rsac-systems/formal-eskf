@@ -7,6 +7,33 @@ TEST_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${TEST_DIR}/../../scripts/verify_esbmc.sh"
 RUNNER="${REPO_DIR}/scripts/verify_esbmc.sh"
 
+check_startup_arguments()
+(
+    local COUNT=0
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    verify()
+    {
+        local ENTRY="$1" EXPECTED_SOURCE EXTRA=''
+        shift
+        case "${ENTRY}" in
+            verify_startup_configuration|verify_startup_reset|verify_startup_constructor) EXPECTED_SOURCE=configuration ;;
+            verify_startup_scale|verify_startup_add|verify_startup_norm|verify_startup_product|verify_startup_rotation) EXPECTED_SOURCE=arithmetic ;;
+            verify_startup_normalization) EXPECTED_SOURCE=normalization ;;
+            verify_startup_imu_seed) EXPECTED_SOURCE=seed; EXTRA=' --fp2bv -D FORMAL_ESKF_PROOF_ALIAS=0' ;;
+            verify_startup_attitude_seed) EXPECTED_SOURCE=seed; EXTRA=" --fp2bv -D FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" ;;
+            verify_startup_collection) EXPECTED_SOURCE=collection; EXTRA=" -D FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" ;;
+            verify_startup_covariance) EXPECTED_SOURCE=covariance; EXTRA=" -D FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" ;;
+            *) fail 'unknown startup entry' ;;
+        esac
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/initialization/${EXPECTED_SOURCE}.cpp" ]] || fail 'startup source changed'
+        [[ "$*" == "--proof-unwind 230 --proof-timeout 180s --64 --z3 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1${EXTRA}" ]] || fail 'startup solver/domain changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'startup configuration changed'
+        COUNT=$((COUNT + 1))
+    }
+    run_startup_suite
+    [[ "${COUNT}" == 16 ]] || fail 'startup producer/alias coverage incomplete'
+)
+
 check_count()
 {
     local EXPECTED="$1" PATTERN="$2" ACTUAL
@@ -62,7 +89,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6523 '^PLAN'
+    check_count 6539 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -313,8 +340,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 399 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6523 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 412 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6539 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -324,6 +351,8 @@ check_plan()
     [[ "$("${RUNNER}" prediction --list | wc -l)" == 164 ]] || fail 'prediction selection changed'
     [[ "$("${RUNNER}" prediction32 --list | wc -l)" == 82 ]] || fail 'binary32 selection changed'
     [[ "$("${RUNNER}" prediction64 --list | wc -l)" == 82 ]] || fail 'binary64 selection changed'
+    [[ "$("${RUNNER}" startup --list | wc -l)" == 16 ]] || fail 'startup owner/producer inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^startup-binary64-/') <("${RUNNER}" startup --list)
     local OUTPUT_PLAN
     OUTPUT_PLAN="$("${RUNNER}" output-prediction --list)"
     [[ "$(printf '%s\n' "${OUTPUT_PLAN}" | wc -l)" == 312 ]] || fail 'output prediction dependency/partition coverage changed'
@@ -4086,6 +4115,17 @@ case "${1:-}" in
         check_initialization_regressions
         exit 0
         ;;
+    --startup)
+        (($# == 1)) || fail '--startup takes no other arguments'
+        select_esbmc
+        check_esbmc_version
+        check_reference_support
+        check_frame_support
+        check_initialization_support
+        check_lambda_support
+        FORMAL_ESKF_ESBMC="${ESBMC_COMMAND}" python3 "${TEST_DIR}/startup_proofs.py"
+        exit 0
+        ;;
     --output-prediction)
         (($# == 1)) || fail '--output-prediction takes no other arguments'
         check_output_prediction_regressions
@@ -4107,9 +4147,10 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--frames|--initialization|--lambdas|--output-prediction|--height-process]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
+        printf '%s\n' '--startup checks native/solver witnesses and semantic mutations of startup owners.'
         printf '%s\n' '--output-prediction checks positive witnesses and production semantic mutations.'
         printf '%s\n' '--lambdas checks template-local closure identity with positive and negative controls.'
         printf '%s\n' '--references runs only the reference-address tool qualification cases.'
@@ -4121,6 +4162,7 @@ esac
 (($# == 0)) || fail 'too many arguments'
 check_property_results
 check_plan
+check_startup_arguments
 check_bias_reset_arguments
 check_geodesy_arguments
 check_codegen_arguments
@@ -4177,7 +4219,7 @@ check_reference_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6523 profiles; 399 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6539 profiles; 412 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

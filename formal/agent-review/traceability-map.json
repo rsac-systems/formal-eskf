@@ -9330,7 +9330,7 @@
     },
     {
       "id": "R-INS-STARTUP",
-      "title": "IMU-only startup, complete priors, required-history failure boundaries and real pre-alignment gravity; finite native truth fixtures, broader physical and formal qualification deferred",
+      "title": "IMU-only startup and complete priors: binary64 component collection/seed source checks; session/history/prior-caller composition and physical/numerical qualification remain open",
       "references": {
         "spec": [
           {
@@ -9352,6 +9352,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/ins-staged.md",
             "symbol": "## Cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-startup.md",
+            "symbol": "# INS startup"
           }
         ],
         "lean": [],
@@ -9365,7 +9369,60 @@
             "symbol": "InsSession<Linalg, Layout>::process_imu("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/initialization/configuration.cpp",
+            "symbol": "void verify_startup_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/configuration.cpp",
+            "symbol": "void verify_startup_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/configuration.cpp",
+            "symbol": "void verify_startup_constructor("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/arithmetic.cpp",
+            "symbol": "void verify_startup_scale("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/arithmetic.cpp",
+            "symbol": "void verify_startup_add("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/arithmetic.cpp",
+            "symbol": "void verify_startup_norm("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/arithmetic.cpp",
+            "symbol": "void verify_startup_product("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/arithmetic.cpp",
+            "symbol": "void verify_startup_rotation("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/normalization.cpp",
+            "symbol": "void verify_startup_normalization("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/collection.cpp",
+            "symbol": "void verify_startup_collection("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/covariance.cpp",
+            "symbol": "void verify_startup_covariance("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/seed.cpp",
+            "symbol": "void verify_startup_imu_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/seed.cpp",
+            "symbol": "void verify_startup_attitude_seed("
+          }
+        ]
       }
     },
     {

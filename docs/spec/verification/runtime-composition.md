@@ -43,10 +43,12 @@ active preprocessor branches or semantic producer closure.
 | Stale binding | The harness/extractor still models a former owner or source shape. Repair correspondence before running; a successful extraction alone does not close the caller proof. |
 | Missing | No applicable retrievable result exists in the declared evidence corpus. This is an evidence gap, not evidence of a production defect. |
 
-The unresolved output prediction and barometer/GNSS height-process owners retain
-P03/P04. Legacy module-flow callers retain P05-P11 even when component results or
-native module tests succeed. Record failed, malformed, negative-control and
-historical-only results separately; never combine them into a current pass count.
+Current non-integrated output prediction and flat height processing have the
+scoped P03/P04 acceptance below. Remaining integrated/public owner paths and
+session composition retain their separate obligations. Legacy module-flow
+callers retain P05-P11 even when component results or native module tests succeed.
+Record failed, malformed, negative-control and historical-only results separately;
+never combine them into a current pass count.
 A matching exact Lean baseline is reusable only for its stated mathematical
 scope, not as a C++ result.
 
@@ -87,9 +89,9 @@ V-01 work items, not new requirement IDs or counts of proved features.
 
 | Contract clause | Actual owner/source | Closure item |
 |---|---|---|
-| Valid settings, copied configuration, freeze and partial configuration commits | `InsSession` configuration and `InsInitialization`; adapter validation | P05, P06, P11 |
+| Valid settings, copied configuration, freeze and partial configuration commits | `InsSession` configuration and `InsStartup`; adapter validation | P05, P06, P11 |
 | Single writer, borrowed views, calibrated inputs and common monotonic clock | Session ownership, history APIs and caller | P06, P07, P11; concurrency/platform premises remain external |
-| Startup collection, readiness, attitude/navigation and common seed epoch | `InsInitialization` and session startup methods | P05, P06 |
+| Startup collection, readiness, attitude/navigation and common seed epoch | `InsStartup` and session startup methods | P05, P06 |
 | Current-before-delayed prediction, held-before-real interval, selection/context | Session steps, IMU/observation histories and output predictor | P03, P07 |
 | Magnetic consumption, captured conditions and optional provider result | Session magnetic steps and reference/lifecycle owners | P07, P11 |
 | Feedback before interval completion, resets, validity and publication epochs | Output predictor, session output/reporting and adapter | P03, P08, P11 |
@@ -113,8 +115,8 @@ Do not change production behavior or narrow harness domains during preparation.
 | P02 | Extract current session, PX4 and replay sources separately; retain every historical caller's destination; test changed/missing pins and output protection offline. | Source correspondence only. Legacy caller harnesses require migration before execution. |
 | P03 | Complete the output-prediction owner obligations below. | Accepted for the current non-integrated binary32/binary64 prediction scope and matching dependencies; integrated/session composition remains P07-P11. |
 | P04 | Complete the height-process owner obligations below. | Accepted for current flat barometer/GNSS processing in both scalar formats and matching dependencies; public-update, geographic and session composition remain P07-P11. See the [claim boundary](proofs/height-aiding.md#flat-source-processing-boundary). |
-| P05 | Bootstrap collection/readiness, arguments, exact seed writes and partial failures. | Deferred. |
-| P06 | Session configuration, five-phase protocol, faults and common epoch. | Deferred; requires P05. |
+| P05 | Bootstrap collection/readiness, arguments, exact seed writes and partial failures. | Component startup checks are allocated in the [startup boundary](proofs/ins-startup.md); session seeding and approved prior callers remain open. |
+| P06 | Session configuration, call-phase protocol, faults and common epoch. | Deferred; requires P05. |
 | P07 | Prediction, observation/context and magnetic-provider composition. | Deferred; requires P03–P06 and actual producer evidence. |
 | P08 | Feedback, real reset deltas/counters, validity and reporting frames. | Deferred; requires P06–P07. |
 | P09 | Geographic, datum and output-history rebase producer contracts. | Deferred; includes pre-existing numerical/source boundaries. |

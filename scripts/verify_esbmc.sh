@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -78,6 +78,7 @@ parse_arguments()
                 printf 'delayed-output selects typed output storage, owner/caller contracts and source steps; every frame/position profile, Lean induction and producer dependency is required.\n'
                 printf 'output-prediction selects the current non-integrated predictor, both scalar formats, all storage/frame positions and its startup/IMU producers. It does not require feedback/reset source-step extraction or claim integrated-mode coverage.\n'
                 printf 'module-flow selects source-composed PX4 startup/callback/timeline/reset/publication and replay temporal callers for the pinned default binary64 profile. Numeric producers, source frames, native bindings and external scheduler/STL contracts remain required.\n'
+                printf 'startup selects actual binary64 InsStartup collection/readiness, seed publication and matching arithmetic producers. Session/caller closure and libm accuracy remain separate.\n'
                 printf 'height-process selects the current flat process owners and their scoped producer dependencies; historical public-update/selection bindings remain fail-closed.\n'
                 printf 'height selects scalar producers and complete height-owner transactions/invariants in both formats; numerical producer dependencies and live module publication require separate evidence.\n'
                 printf 'navigation-recovery selects actual gate diagnostic contracts, vertical limiter and both public recovery callers with every state/P alias. Same-type correction frames are reused; root accuracy and caller health/permission remain separate.\n'
@@ -2592,6 +2593,40 @@ run_geodesy_suite()
     done
 }
 
+run_startup_suite()
+{
+    local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    local ARGUMENTS=(--proof-unwind 230 --proof-timeout 180s --64 --z3 --tuple-node-flattener
+                     -D FORMAL_ESKF_PROOF_BINARY64=1)
+    local KIND ALIAS
+    SOURCE_FILE="${PROOF_DIR}/initialization/configuration.cpp"
+    for KIND in configuration reset constructor; do
+        PROFILE="startup-binary64-${KIND}"
+        verify "verify_startup_${KIND}" "${ARGUMENTS[@]}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/initialization/arithmetic.cpp"
+    for KIND in scale add norm product rotation; do
+        PROFILE="startup-binary64-${KIND}"
+        verify "verify_startup_${KIND}" "${ARGUMENTS[@]}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/initialization/normalization.cpp"
+    PROFILE=startup-binary64-normalization
+    verify verify_startup_normalization "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/initialization/seed.cpp"
+    PROFILE=startup-binary64-imu-seed
+    verify verify_startup_imu_seed "${ARGUMENTS[@]}" --fp2bv -D FORMAL_ESKF_PROOF_ALIAS=0
+    for ALIAS in 0 1; do
+        SOURCE_FILE="${PROOF_DIR}/initialization/seed.cpp"
+        PROFILE="startup-binary64-attitude-seed-alias${ALIAS}"
+        verify verify_startup_attitude_seed "${ARGUMENTS[@]}" --fp2bv -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}"
+        for KIND in collection covariance; do
+            SOURCE_FILE="${PROOF_DIR}/initialization/${KIND}.cpp"
+            PROFILE="startup-binary64-${KIND}-alias${ALIAS}"
+            verify "verify_startup_${KIND}" "${ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}"
+        done
+    done
+}
+
 main()
 {
     parse_arguments "$@"
@@ -2624,6 +2659,12 @@ main()
             check_initialization_support
             check_lambda_support
             python3 "${PROOF_DIR}/height_source.py" "${REPO_DIR}/output/esbmc/height-producers" --library-only
+        fi
+        if [[ "${SUITE}" == startup ]]; then
+            check_reference_support
+            check_frame_support
+            check_initialization_support
+            check_lambda_support
         fi
         if [[ "${SUITE}" == module-flow ]]; then
             check_reference_support
@@ -2798,6 +2839,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == delayed-output || "${SUITE}" == output-prediction ]]; then
         run_delayed_output_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == startup ]]; then
+        run_startup_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == module-flow ]]; then
         run_module_flow_suite
