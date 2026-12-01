@@ -305,10 +305,43 @@ for MODE, CONDITION in (('changed', ' == 0'), ('unchanged', ' != 0')):
                       ('Changed ' if MODE == 'changed' else 'Rejected or unchanged ') + 'output allocation'))
 
 
+RESET_FILL = '    m_samples.fill(Sample{});'
+RESET_METADATA = RESET_FILL + '\n    m_oldest = 0;\n    m_write = 0;\n    m_count = 0;'
+for NAME, BEFORE, AFTER, PROPERTY in (
+    ('reset-storage', RESET_FILL, '    (void)m_samples;', 'Typed reset initializes every field'),
+    ('reset-last-slot', RESET_FILL,
+     '    for (std::size_t slot = 0; slot + 1 < Capacity; ++slot) { m_samples[slot] = Sample{}; }',
+     'Typed reset initializes every field'),
+    ('reset-length', RESET_METADATA, RESET_METADATA + '\n    m_length = 0;',
+     'Typed reset retains length'),
+    ('reset-oldest', RESET_METADATA, RESET_METADATA.replace('m_oldest = 0', 'm_oldest = 1'),
+     'Typed reset retains length'),
+    ('reset-write', RESET_METADATA, RESET_METADATA.replace('m_write = 0', 'm_write = 1'),
+     'Typed reset retains length'),
+    ('reset-count', RESET_METADATA, RESET_METADATA.replace('m_count = 0', 'm_count = 1'),
+     'Typed reset retains length'),
+    ('reset-output-epoch', RESET_FILL,
+     RESET_FILL + '\n    if constexpr (requires { m_samples[0].angular_period_us; }) { m_samples[Capacity - 1].angular_period_us = 1; }',
+     'Typed reset initializes every field'),
+    ('reset-signed-zero', RESET_FILL,
+     RESET_FILL + '\n    if constexpr (requires { m_samples[0].held_rate; }) { m_samples[Capacity - 1].held_rate.angular_rate_b(2) = -0.; }',
+     'Typed reset initializes every field'),
+):
+    MUTATIONS.append((NAME, 'history/ring_buffer.hpp', 'configuration_storage', [], BEFORE, AFTER, PROPERTY))
+for NAME, BEFORE, AFTER in (
+    ('reset-imu-clipping', 'bool accelerometer_clipping_available = true;',
+     'bool accelerometer_clipping_available = false;'),
+    ('reset-imu-source', 'std::uint8_t gyroscope_calibration{};',
+     'std::uint8_t gyroscope_calibration{1};'),
+):
+    MUTATIONS.append((NAME, 'history/imu_input.hpp', 'configuration_storage', [], BEFORE, AFTER,
+                      'Typed reset initializes every field'))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
-        CASES = [('control', []), ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=0']),
+        CASES = [('control', []), ('configuration_storage', []), ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=0']),
                  ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1']),
                  ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=2']), ('timing_formulas', []),
                  ('height_timing', []), ('observation_timing', []),

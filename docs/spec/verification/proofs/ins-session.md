@@ -112,10 +112,10 @@ paths and retained nonfinite data. Mutations target the prior input, source,
 clipping availability, fusion epoch, fault and both cursor branches. This is the
 configuration transaction, not the public full-session restart operation.
 
-Reset payloads and unchanged-length backing-history preservation remain open.
-Executing reset alone does not prove its full data postcondition. The scope is
-the binary64 session type and its fixed capacity, with value-separated requests
-and timing inputs. These checks do not close unrelated whole-session owner frames.
+The typed-reset producer below establishes every backing-slot default. Its
+composition with configure and unchanged-length backing-history preservation
+remain open. The scope is the binary64 session type and its fixed capacity,
+with value-separated requests and timing inputs. These checks do not close unrelated whole-session owner frames.
 
 ## Output parameter domain and configuration
 
@@ -164,6 +164,27 @@ cell and both cursor branches. Backing-history reset and unchanged-length payloa
 preservation, binary32 narrowing, integrated prediction and other layouts remain
 separate obligations. This does not establish the complete session configuration
 transaction.
+
+## Typed history reset producers
+
+`configuration_storage.cpp` executes the actual `RingBuffer::reset()` for the
+exact binary64 session IMU-interval and non-integrated output-sample types, each
+with 64 physical slots. Arbitrary input payloads and metadata are permitted;
+there is no valid-ring or finite-input premise and no reset summary. Every
+physical slot is checked, including inactive storage. IMU epochs, durations,
+source/calibration, clipping masks and all twelve vector coefficients obtain
+their specified defaults; clipping availability becomes true. Output epochs and
+all ten quaternion/velocity/position coefficients obtain zero/identity defaults.
+Length is retained and all three cursors become zero. Floating zeros include
+the sign; NaN payloads and object padding are outside the value contract.
+
+These producer queries use native Z3 tuple encoding with memory, bounds,
+integer-overflow and unwinding checks retained. Native controls cover distinct populated
+slots, nonfinite inputs, inactive/invalid lengths and repeated reset. Semantic
+mutations target omitted/partial clearing, availability/source defaults, signed
+zero, output epochs, length changes and each cursor. These results establish the
+reset operation itself; the configuration caller must still establish dispatch
+and data preservation before this closes either complete history-frame claim.
 
 ## Height timing configuration
 

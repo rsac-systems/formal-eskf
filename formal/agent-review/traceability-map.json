@@ -6699,6 +6699,10 @@
           {
             "file": "formal/cpp/esbmc/session/imu_configuration_frame.cpp",
             "symbol": "void verify_session_imu_configuration_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration_storage.cpp",
+            "symbol": "void verify_session_imu_history_reset("
           }
         ]
       }
@@ -7197,6 +7201,10 @@
           {
             "file": "formal/cpp/esbmc/session/output_configuration_frame.cpp",
             "symbol": "void verify_session_output_configuration_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration_storage.cpp",
+            "symbol": "void verify_session_output_history_reset("
           }
         ]
       }
@@ -9662,6 +9670,14 @@
           {
             "file": "formal/cpp/esbmc/session/output_configuration_frame.cpp",
             "symbol": "void verify_session_output_configuration_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration_storage.cpp",
+            "symbol": "void verify_session_imu_history_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration_storage.cpp",
+            "symbol": "void verify_session_output_history_reset("
           }
         ]
       }
@@ -10992,6 +11008,14 @@
           {
             "file": "formal/cpp/esbmc/session/output_configuration_frame.cpp",
             "symbol": "void verify_session_output_configuration_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration_storage.cpp",
+            "symbol": "void verify_session_imu_history_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/configuration_storage.cpp",
+            "symbol": "void verify_session_output_history_reset("
           }
         ]
       }
