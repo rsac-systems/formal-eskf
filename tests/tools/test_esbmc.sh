@@ -48,15 +48,22 @@ check_session_startup_arguments()
             startup_route) EXPECTED_SOURCE=startup_route ;;
             prior_norm) EXPECTED_SOURCE=prior_norm; EXTRA='--multi-property --cvc5' ;;
             prior_attitude) EXPECTED_SOURCE=prior_attitude; EXTRA='--z3 --fp2bv' ;;
+            tilt) EXPECTED_SOURCE=tilt; EXTRA='--z3 --fp2bv' ;;
+            verify_startup_rotation|verify_startup_product)
+                EXPECTED_SOURCE=arithmetic; EXTRA='--multi-property --cvc5' ;;
             *) fail 'unknown session startup entry' ;;
         esac
-        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${EXPECTED_SOURCE}.cpp" ]] || fail 'session startup source changed'
+        if [[ "${EXPECTED_SOURCE}" == arithmetic ]]; then
+            [[ "${SOURCE_FILE}" == "${PROOF_DIR}/initialization/arithmetic.cpp" ]] || fail 'session tilt producer changed'
+        else
+            [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${EXPECTED_SOURCE}.cpp" ]] || fail 'session startup source changed'
+        fi
         [[ "$*" == "--proof-unwind 230 --proof-timeout 240s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 ${EXTRA}" ]] || fail 'session startup solver/domain changed'
         [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'session startup configuration changed'
         COUNT=$((COUNT + 1))
     }
     run_session_startup_suite
-    [[ "${COUNT}" == 6 ]] || fail 'session startup producer/model/caller coverage incomplete'
+    [[ "${COUNT}" == 9 ]] || fail 'session startup producer/model/caller coverage incomplete'
 )
 
 check_session_admission_arguments()
@@ -191,7 +198,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6577 '^PLAN'
+    check_count 6580 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -443,8 +450,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 449 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6577 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 450 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6580 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -462,7 +469,7 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-admission-binary64-/') <("${RUNNER}" session-admission --list)
     [[ "$("${RUNNER}" session-control --list | wc -l)" == 14 ]] || fail 'session control dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-control-binary64-/') <("${RUNNER}" session-control --list)
-    [[ "$("${RUNNER}" session-startup --list | wc -l)" == 9 ]] || fail 'session startup dependency inventory changed'
+    [[ "$("${RUNNER}" session-startup --list | wc -l)" == 12 ]] || fail 'session startup dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-(admission|startup)-binary64-/') <("${RUNNER}" session-startup --list)
     local OUTPUT_PLAN
     OUTPUT_PLAN="$("${RUNNER}" output-prediction --list)"
@@ -4299,6 +4306,7 @@ case "${1:-}" in
         (($# == 1)) || fail '--session-startup takes no other arguments'
         python3 "${TEST_DIR}/session_startup_proofs.py"
         python3 "${TEST_DIR}/session_prior_proofs.py"
+        python3 "${TEST_DIR}/session_tilt_proofs.py"
         exit 0
         ;;
     --session-admission)
@@ -4429,7 +4437,7 @@ check_comparison_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6577 profiles; 449 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6580 profiles; 450 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

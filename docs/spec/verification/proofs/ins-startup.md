@@ -170,8 +170,8 @@ aliases are not included. No successful numerical result is assumed.
 
 Norm, numerical seed, rate conversion and tilt results are overapproximated by
 independent arbitrary values/statuses. The scope is caller gating, data routing
-and publication order; tilt arithmetic and a full unrelated-owner frame do not
-follow from these abstractions. After the common seed call, only its returned
+and publication order; a full unrelated-owner frame does not follow from these
+abstractions. After the common seed call, only its returned
 decision and the caller's unconditional heading/tilt writes are checked. Child
 effects, partial failures and main-estimate publication remain with the separate
 seed transaction proof. The norm and rate producer queries are selected together
@@ -183,10 +183,32 @@ guards, covariance-block routing, height-reference absence, arrival time, seed
 failure, early readiness and heading/tilt publication. A mutation must fail its
 intended assertion rather than compilation or timeout.
 
+### Matching tilt producer
+
+The selector also executes `TiltAlignment::update` with the session's exact
+backend/scalar type and its matching startup rotation/product producers. It
+reuses the existing tilt oracle rather than maintaining a second set of rules.
+Independent arbitrary rotation and intermediate/final covariance matrices keep
+all numerical failure paths reachable; they do not assume successful transport.
+
+The checks cover finite-input admission, ordered `R P R^T` operands, every entry
+of the transpose, all-entry finite-result rejection, sum overflow, negative N/E
+diagonal rejection, and strict three-degree variance qualification. Alignment is
+latched: later variance growth or a rejected update cannot clear it. Every failure
+preserves both owner fields; inputs are retained. The exact-type arithmetic
+queries establish coefficient order and input frames, not rounded PSD or a
+physical tilt-accuracy bound. A unit quaternion and symmetric PSD body covariance
+remain the production caller's mathematical premises.
+
+GCC/Clang witnesses cover both prior latch states, threshold equality, signed zero,
+overflow and non-finite values in every input/output coefficient. Production
+mutations exercise product order, transpose, Down-variance contamination, omitted
+finite checks, threshold strictness, latch loss and failure writes.
+
 ## Remaining composition
 
 P05/P06 in the [runtime composition allocation](../runtime-composition.md)
-retain the navigation-prior caller, exact-type tilt arithmetic, constructor-established premises,
+retain the navigation-prior caller, constructor-established premises,
 configuration/freeze, and complete unrelated session frames. In particular,
 the startup routes are conditional on cold-start metadata; they do not prove
 that construction establishes that invariant. The private transaction does not

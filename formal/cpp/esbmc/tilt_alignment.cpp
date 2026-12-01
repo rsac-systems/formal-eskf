@@ -5,7 +5,11 @@
  *
  * SPDX-License-Identifier: BSD-3-Clause
  */
+#if FORMAL_ESKF_PROOF_SESSION_TILT
+#include "initialization/support.hpp"
+#else
 #include "correction_support.hpp"
+#endif
 #include <formal_eskf/so3/operations.hpp>
 #define private public
 #include <formal_eskf/runtime/session/tilt_alignment.hpp>
@@ -13,12 +17,20 @@
 
 namespace tilt_proof
 {
+#if FORMAL_ESKF_PROOF_SESSION_TILT
+using covariance_oracle::finite_matrix;
+using covariance_oracle::same_matrix;
+using startup_proof::Backend;
+using startup_proof::same;
+using startup_proof::Scalar;
+#else
 using correction_proof::finite_matrix;
 using correction_proof::same;
 using correction_proof::same_matrix;
 using correction_proof::Scalar;
-using formal_eskf::Status;
 using solve_proof::Backend;
+#endif
+using formal_eskf::Status;
 using Matrix = formal_eskf::linalg::Matrix<Backend, 3U, 3U>;
 using Quaternion = formal_eskf::so3::UnitQuaternion<Backend>;
 using Alignment = formal_eskf::runtime::TiltAlignment<Backend>;
@@ -31,7 +43,8 @@ struct Calls
 };
 } // namespace tilt_proof
 
-// Reuse the exact-type E-OBS rotation and E-CORRECT 3x3 product producers.
+// The legacy profile uses E-OBS/E-CORRECT producers; the session profile uses
+// initialization/arithmetic.cpp with its matching rotation and 3x3 product types.
 // Arbitrary IEEE output matrices overapproximate their numeric results;
 // exact operand/order/purity checks compose their proved value frames.
 namespace formal_eskf::so3
@@ -83,8 +96,8 @@ void verify_tilt_initialization()
                    "R-ACCELEROMETER-CONDITIONS: alignment starts unlatched with zero variance");
 }
 
-void verify_tilt_alignment(tilt_proof::Alignment alignment, tilt_proof::Quaternion q, tilt_proof::Matrix P,
-                           tilt_proof::Matrix rotation, tilt_proof::Matrix middle, tilt_proof::Matrix world)
+void check_tilt_alignment(tilt_proof::Alignment & alignment, tilt_proof::Quaternion q, tilt_proof::Matrix P,
+                          tilt_proof::Matrix rotation, tilt_proof::Matrix middle, tilt_proof::Matrix world)
 {
     using namespace tilt_proof;
     auto const before = alignment;
@@ -130,4 +143,8 @@ void verify_tilt_alignment(tilt_proof::Alignment alignment, tilt_proof::Quaterni
                    "R-ACCELEROMETER-CONDITIONS: alignment preserves the borrowed attitude and covariance");
 }
 
-int main() { return 0; }
+void verify_tilt_alignment(tilt_proof::Alignment alignment, tilt_proof::Quaternion q, tilt_proof::Matrix P,
+                           tilt_proof::Matrix rotation, tilt_proof::Matrix middle, tilt_proof::Matrix world)
+{
+    check_tilt_alignment(alignment, q, P, rotation, middle, world);
+}

@@ -2697,7 +2697,7 @@ run_session_startup_suite()
                      -D FORMAL_ESKF_PROOF_BINARY64=1)
     local ENTRY FILE
     local -a SOLVER_ARGUMENTS
-    for ENTRY in admission_model admission_frame_model mean_rates startup_route prior_norm prior_attitude; do
+    for ENTRY in admission_model admission_frame_model mean_rates startup_route prior_norm prior_attitude tilt; do
         SOLVER_ARGUMENTS=(--multi-property --z3 --fp2bv)
         case "${ENTRY}" in
             admission_model|admission_frame_model) FILE=admission_model ;;
@@ -2705,10 +2705,16 @@ run_session_startup_suite()
             startup_route) FILE=startup_route ;;
             prior_norm) FILE=prior_norm; SOLVER_ARGUMENTS=(--multi-property --cvc5) ;;
             prior_attitude) FILE=prior_attitude; SOLVER_ARGUMENTS=(--z3 --fp2bv) ;;
+            tilt) FILE=tilt; SOLVER_ARGUMENTS=(--z3 --fp2bv) ;;
         esac
         SOURCE_FILE="${PROOF_DIR}/session/${FILE}.cpp"
         PROFILE="session-startup-binary64-${ENTRY//_/-}"
         verify "verify_session_${ENTRY}" "${ARGUMENTS[@]}" "${SOLVER_ARGUMENTS[@]}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/initialization/arithmetic.cpp"
+    for ENTRY in rotation product; do
+        PROFILE="session-startup-binary64-tilt-${ENTRY}"
+        verify "verify_startup_${ENTRY}" "${ARGUMENTS[@]}" --multi-property --cvc5
     done
 }
 
