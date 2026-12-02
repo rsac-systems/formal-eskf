@@ -92,6 +92,43 @@ MUTATIONS = [
 ]
 
 
+# Each real setter is observed on accepted and rejected paths. The writes below
+# deliberately violate a retained field, independently of the requested setting.
+for NAME, GUARD, WRITE, PROPERTY in (
+    ('configuration-position-frame', '    m_gravity_enabled = enabled;',
+     'm_state.p_n(0) = 0.;', 'Session configuration preserves every nominal-state'),
+    ('configuration-zero-frame', '    m_gravity_enabled = enabled;',
+     'm_state.v_n(2) = 0.;', 'Session configuration preserves every nominal-state'),
+    ('configuration-nan-frame', '    m_gravity_enabled = enabled;',
+     'm_covariance(0, 14) = 0.;', 'Session configuration preserves every nominal-state'),
+    ('configuration-covariance-frame', '    m_sensor_positions = positions;',
+     'm_covariance(14, 14) = 0.;', 'Session configuration preserves every nominal-state'),
+    ('configuration-rejected-frame', '    if (m_time_us != 0 || m_fault)\n    {\n        return reject_configuration("gravity setting',
+     'if (m_time_us != 0 || m_fault) { m_state.b_g(2) = 0.; }',
+     'Session configuration preserves every nominal-state'),
+    ('configuration-estimator-frame', '    m_magnetic_settings = settings;',
+     'm_parameters.gravity_n(1) = 0.;', 'Session configuration preserves estimator, deployment'),
+    ('configuration-settings-frame', '    m_magnetic_settings = settings;',
+     'm_settings.origin.maximum_speed_m_s = 0.;', 'Session configuration preserves estimator, deployment'),
+    ('configuration-timing-frame', '    m_sensor_positions = positions;',
+     'm_imu_timing.maximum_lag_us = 0;', 'Session configuration preserves estimator, deployment'),
+    ('configuration-quality-limit', '    m_gnss.quality_parameters.enabled_checks = controls.checks;',
+     'm_gnss.quality_parameters.maximum_pdop = 0.;', 'Session configuration preserves all GNSS quality limits'),
+    ('configuration-quality-time', '    m_gnss.quality_parameters.enabled_checks = controls.checks;',
+     'm_gnss.quality_parameters.minimum_health_time_us = 0;', 'Session configuration preserves all GNSS quality limits'),
+    ('configuration-heading-frame', '    m_gravity_enabled = enabled;',
+     'm_heading_aligned = false;', 'Session configuration preserves all scalar protocol fields'),
+    ('configuration-phase-epoch', '    m_gnss.quality_parameters.enabled_checks = controls.checks;',
+     'm_frame_epoch = 0;', 'Session configuration preserves all scalar protocol fields'),
+    ('configuration-failure-status', '    m_magnetic_settings = settings;',
+     'm_failure_status = status_type::success;', 'Session configuration preserves all scalar protocol fields'),
+    ('configuration-statistics-frame', '    m_sensor_positions = positions;',
+     'm_statistics.retired_observations = 0;', 'Session configuration preserves all scalar protocol fields'),
+):
+    MUTATIONS.append((NAME, 'ins_session_configuration.hpp', 'control', [], GUARD,
+                      '    ' + WRITE + '\n' + GUARD, PROPERTY))
+
+
 # Independent timing-domain and complete-output checks bind the actual helper.
 for NAME, BEFORE, AFTER, PROPERTY in (
     ('timing-endpoint', 'static_cast<std::size_t>(intervals) + 1',

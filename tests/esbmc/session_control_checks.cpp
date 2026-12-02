@@ -26,6 +26,55 @@ void configuration_cases()
     auto const nan = std::numeric_limits<double>::quiet_NaN();
     auto const inf = std::numeric_limits<double>::infinity();
     auto const max = std::numeric_limits<double>::max();
+
+    // Retained data deliberately includes distinct coefficients, signed zero
+    // and NaNs. Configuration is a copying/control contract, not a numerical
+    // validity check on unrelated estimator data.
+    startup_proof::Math::sqrt = {1., 0., 0., 0., 0};
+    __ESBMC_assert(Session::quaternion_type::from_coefficients(.5, .5, .5, .5, 1e-6, owner.m_state.q_nb) ==
+                       Status::success,
+                   "Configuration witness starts with a nonidentity attitude");
+    for (unsigned axis = 0; axis < 3; ++axis)
+    {
+        owner.m_state.p_n(axis) = 1. + axis;
+        owner.m_state.v_n(axis) = 4. + axis;
+        owner.m_state.b_a(axis) = 7. + axis;
+        owner.m_state.b_g(axis) = 10. + axis;
+    }
+    for (unsigned row = 0; row < 15; ++row)
+    {
+        for (unsigned column = 0; column < 15; ++column)
+        {
+            owner.m_covariance(row, column) = 1. + 15 * row + column;
+        }
+    }
+    owner.m_state.p_n(1) = nan;
+    owner.m_state.v_n(2) = -0.;
+    owner.m_covariance(0, 14) = nan;
+    owner.m_covariance(14, 0) = -0.;
+    owner.m_parameters.gravity_n(1) = nan;
+    owner.m_parameters.process_noise.angular_rate_variance(2) = -0.;
+    owner.m_settings.origin.maximum_speed_m_s = nan;
+    owner.m_settings.output.velocity_reset_resolution_m_s = -0.;
+    owner.m_aggregate_limits.raw_angle_rad = nan;
+    owner.m_aggregate_limits.corrected_angle_rad = -0.;
+    owner.m_geographic_precision.position_m = nan;
+    owner.m_average_imu_interval = -0.;
+    owner.m_gnss.quality_parameters.maximum_pdop = nan;
+    owner.m_gnss.quality_parameters.velocity_limit = -0.;
+    owner.m_heading_aligned = true;
+    owner.m_gnss_quality_evaluated = true;
+    owner.m_pending_origin_updated = true;
+    owner.m_frame_epoch = 37;
+    owner.m_output_prediction_attempts = 41;
+    owner.m_statistics.rate_rejections = 43;
+    owner.m_statistics.retired_observations = 47;
+    owner.m_failure_operation = session_proof::Operation::bias_reset;
+    owner.m_failure_status = Status::out_of_range;
+    owner.m_configuration.revision = std::numeric_limits<std::uint64_t>::max();
+    owner.m_configuration.rejections = std::numeric_limits<std::uint64_t>::max();
+    owner.m_configuration.controls_revision = std::numeric_limits<std::uint64_t>::max();
+
     for (bool valid : {false, true})
     {
         for (bool fault : {false, true})

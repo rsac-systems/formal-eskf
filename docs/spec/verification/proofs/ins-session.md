@@ -27,8 +27,18 @@ payloads. Results do not transfer to other layouts or target math libraries.
 | Refused fusion phases | Under a fault or invalid-phase premise, actual `begin_fusion`/`complete_fusion` refuse processing, latch protocol failure once and retain main state/P, phase, epochs and the pending magnetic-model request. Covariance retention quantifies all 225 coefficients. |
 | Timing coordination | Check exact participant identity, arguments, capacity and ordering. Rejected preflights short-circuit before any configure call. Successful configuration increments one revision and clears its error; rejection retains previous session configuration metadata. |
 
-Configuration harnesses check their declared configuration/protocol fields;
-they do not claim a complete unrelated-state/history frame. Refused-phase
+The four setting queries and read-only view also retain every nominal-state and
+covariance coefficient, the complete estimator/deployment settings, precision,
+aggregate limits, IMU timing and average interval. GNSS quality thresholds and
+health duration are retained independently of the permitted check-mask change.
+All top-level scalar protocol fields and every statistic are retained, including
+failure provenance, pending flags, source-evaluation flags and epoch/counter data.
+No finite-state or valid-constructor premise is imposed. Native controls retain
+NaNs and signed zero; semantic mutations target rejected-call writes, state/P,
+profiles, numerical quality limits, health duration, flags, epochs and statistics.
+
+These typed snapshots do not yet cover all nested component state, diagnostics
+and histories. They do not establish a complete unrelated-owner frame. Refused-phase
 harnesses replace downstream numerical/history operations with failing assertions.
 Those calls must be unreachable, rather than assumed to succeed. This does not
 prove valid fusion sequencing or output feedback.
