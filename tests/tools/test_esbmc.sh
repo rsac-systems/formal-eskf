@@ -4163,7 +4163,8 @@ check_initialization_regressions()
     local ENTRY RESULT BINARY64 EXPECTED WORK_DIR COMPILER OPTIMIZATION GCC_DIR
     local COMPILER_FLAGS=()
     local -a ENTRIES=(default partial nested effects partial_effects constructor_effects empty builtin
-                     explicit_order scalar_order nested_partial direct_object copy_object local_lifetime)
+                     explicit_order scalar_order nested_partial direct_object copy_object local_lifetime
+                     constant_initialization dynamic_initialization)
     local -a ASSERTIONS=('Array filler default member values'
         'Array filler preserves explicit prefix and initializes suffix'
         'Nested array filler initializes every record'
@@ -4177,7 +4178,9 @@ check_initialization_regressions()
         'Nested partial scalar arrays preserve all values'
         'Direct construction preserves member identity and effects'
         'Copy construction invokes one constructor on the destination'
-        'Local construction has one object lifetime')
+        'Local construction has one object lifetime'
+        'Constant initialization precedes template uses'
+        'Nonconstant initializers retain their order and side effects')
     WORK_DIR="$(mktemp -d)"
     trap 'rm -rf -- "${WORK_DIR}"' EXIT
     ulimit -c 0
@@ -4233,7 +4236,8 @@ CHECK
     ((RESULT == 0)) || fail 'C array initialization regression failed'
     ((FAILED_CHECKS == 0)) || fail 'aggregate initialization semantics are unsupported; see the verification guide tool patch'
     check_initialization_support
-    printf 'ESBMC initialization checks: pass (29 positive; 28 negative controls; native C/C++ comparison)\n'
+    printf 'ESBMC initialization checks: pass (%d positive; %d negative controls; native C/C++ comparison)\n' \
+        "$((2 * ${#ENTRIES[@]} + 1))" "$((2 * ${#ENTRIES[@]}))"
 )
 
 check_comparison_regressions()

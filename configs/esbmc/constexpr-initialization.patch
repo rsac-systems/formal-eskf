@@ -1,0 +1,21 @@
+--- a/src/clang-c-frontend/clang_c_convert.cpp
++++ b/src/clang-c-frontend/clang_c_convert.cpp
+@@ -601,7 +601,17 @@
+     const clang::Stmt *stmt = vd.getInit();
+
+     exprt val;
+-    bool r = get_expr(*stmt, val);
++    // C++ constexpr scalars are constant-initialized, before dynamic
++    // initialization. Template conversion can discover a member before the
++    // namespace constant used by its initializer. Preserve Clang's evaluated
++    // value instead of introducing an order-dependent runtime symbol read.
++    clang::Expr::EvalResult constant;
++    bool constant_integral =
++      vd.isConstexpr() && vd.getType()->isIntegralOrEnumerationType() &&
++      vd.getInit()->EvaluateAsInt(constant, *ASTContext) &&
++      constant.Val.getInt().getBitWidth() <= 64;
++    bool r = constant_integral ? get_APValue_expr(constant.Val, val)
++                               : get_expr(*stmt, val);
+     current_block = orig;
+     if (r)
+       return true;

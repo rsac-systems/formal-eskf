@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #ifdef NATIVE
 #include <cassert>
 #define ASSERT(CONDITION, MESSAGE) assert(CONDITION)
@@ -17,6 +18,54 @@ using Scalar = double;
 #else
 using Scalar = float;
 #endif
+// This template is defined before its layout constants. The frontend visits
+// its specialization early; constant initialization must not become an ordered
+// read of a namespace variable that still has its zero-initialized value.
+template <typename Layout> void constant_layout()
+{
+    CHECK(Layout::enabled && !Layout::disabled && Layout::interval == 4000 && Layout::negative == -17 &&
+              Layout::mask == UINT64_MAX && Layout::kind == Layout::Mode::selected,
+          "Constant initialization precedes template uses");
+    CHECK(*&Layout::enabled && *&Layout::interval == 4000, "Addressed constexpr members retain their constant values");
+}
+
+namespace constant_configuration
+{
+inline constexpr bool enabled = true;
+inline constexpr unsigned interval = 2000;
+inline constexpr std::uint64_t mask = UINT64_MAX;
+
+struct Layout
+{
+    enum class Mode : unsigned
+    {
+        selected = 3
+    };
+    static constexpr bool enabled = constant_configuration::enabled;
+    static constexpr bool disabled = !constant_configuration::enabled;
+    static constexpr unsigned interval = constant_configuration::interval * 2;
+    static constexpr int negative = -17;
+    static constexpr std::uint64_t mask = constant_configuration::mask;
+    static constexpr Mode kind = Mode::selected;
+};
+
+unsigned calls{};
+
+unsigned next() { return ++calls; }
+
+unsigned first = next();
+unsigned second = next();
+} // namespace constant_configuration
+
+void verify_constant_initialization() { constant_layout<constant_configuration::Layout>(); }
+
+void verify_dynamic_initialization()
+{
+    CHECK(constant_configuration::calls == 2 && constant_configuration::first == 1 &&
+              constant_configuration::second == 2,
+          "Nonconstant initializers retain their order and side effects");
+}
+
 struct Rotation
 {
     constexpr Rotation() = default;
@@ -248,6 +297,8 @@ void verify_bound_temporary()
 
 void verify_initialization()
 {
+    verify_constant_initialization();
+    verify_dynamic_initialization();
     verify_default();
     verify_partial();
     verify_nested();

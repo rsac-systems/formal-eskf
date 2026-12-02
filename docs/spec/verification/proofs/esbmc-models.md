@@ -25,6 +25,7 @@ git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/conditional-ref
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/lambda-identity.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/defaulted-equality.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/temporary-decay.patch"
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/constexpr-initialization.patch"
 cmake -S tools/bootstrap/esbmc-reference -B tools/bootstrap/esbmc-reference/build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
     -DLLVM_DIR=/usr/lib/llvm-18/lib/cmake/llvm -DClang_DIR=/usr/lib/llvm-18/lib/cmake/clang \
@@ -204,3 +205,27 @@ run the pair-list preflight; a failed or incomplete result stops execution.
 These checks do not qualify every C++ temporary, destructor or lifetime rule.
 Retain the prior tool binary, qualify the new identity and rerun affected proofs;
 earlier evidence is not transferred automatically.
+
+## Integral constant initialization
+
+[constexpr-initialization.patch](../../../../configs/esbmc/constexpr-initialization.patch)
+materializes Clang's evaluated value for static-storage C++ `constexpr` integral
+and enumeration objects up to 64 bits. Early template conversion can otherwise
+insert a layout member before the namespace constant used by its initializer;
+the modeled runtime reads zero instead of the language-defined constant. This
+can select a disabled feature path even when `static_assert` accepts the enabled
+profile. Production configuration and runtime code are unchanged.
+
+The existing initialization qualification and preflight include a template
+defined before its layout, true/false flags, chained arithmetic, signed values,
+a full-width unsigned mask, an enum and addressed constants. Native GCC/Clang
+debug/optimized witnesses and named negative controls accompany the symbolic
+checks. A nonconstant initializer case checks that ordered side effects remain
+unchanged. This scope excludes wider integers, constexpr floating-point values,
+pointers and class objects; their conversion is unchanged by this patch.
+
+A successful old query is not evidence that its runtime feature flags matched
+the intended profile. Recheck affected template/profile bindings and rerun
+dependent claims with the qualified binary; preserve failed attempts and the
+source, patch and tool identities. This is scoped model qualification, not
+certification of the verifier.
