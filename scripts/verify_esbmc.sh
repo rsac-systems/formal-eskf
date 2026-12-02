@@ -2787,6 +2787,12 @@ run_session_control_suite()
             --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SETTINGS_ARRAY=1 \
             "${SOLVER_ARGUMENTS[@]}"
     done
+    SOURCE_FILE="${PROOF_DIR}/session/settings_owners.cpp"
+    for ENTRY in navigation inertial aiding diagnostics; do
+        PROFILE="session-control-binary64-settings-${ENTRY}-owners"
+        verify "verify_session_settings_${ENTRY}_owners" --proof-memory 6g --proof-unwind 460 --proof-timeout 180s \
+            --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property
+    done
     SOURCE_FILE="${PROOF_DIR}/session/timing_frame.cpp"
     PROFILE=session-control-binary64-timing-cold-frame
     verify verify_session_timing_cold_frame --proof-memory 6g --proof-unwind 230 --proof-timeout 240s \

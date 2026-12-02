@@ -462,10 +462,63 @@ for NAME, READ in (
                       GUARD + '\n    ' + READ, 'Configuration must not inspect or mutate individual payload cells'))
 
 
+# Perturb each nested owner independently; use the corresponding full-frame oracle.
+for NAME, GROUP, WRITE in (
+    ('settings-owner-startup', 'navigation', 'm_startup.m_ready = false;'),
+    ('settings-owner-continuity', 'navigation', 'm_continuity.m_state.velocity_limits = 0;'),
+    ('settings-owner-origin', 'navigation', 'm_origin.height_ellipsoid_m = 0.;'),
+    ('settings-owner-navigation-frame', 'navigation', 'm_navigation_frame.m_candidate.covariance(14, 14) = 0.;'),
+    ('settings-owner-height-datum', 'navigation', 'm_height_datum.m_time_us = 0;'),
+    ('settings-owner-origin-control', 'navigation', 'm_origin_control.output_axes(2, 1) = 0.;'),
+    ('settings-owner-tilt-alignment', 'inertial', 'm_tilt_alignment.m_variance = 0.;'),
+    ('settings-owner-gravity', 'inertial', 'm_gravity.sampler.m_delta_velocity(2) = 0.;'),
+    ('settings-owner-bias-learning', 'inertial', 'm_bias_learning.m_angular_rate_peak = 0.;'),
+    ('settings-owner-accelerometer-stability', 'inertial', 'm_accelerometer_stability.m_state.anchor(2) = 0.;'),
+    ('settings-owner-gyroscope-stability', 'inertial', 'm_gyroscope_stability.m_state.anchor(2) = 0.;'),
+    ('settings-owner-zero-velocity', 'inertial', 'm_zero_velocity.m_previous_rest = false;'),
+    ('settings-owner-bias-learning-result', 'inertial', 'm_bias_learning_result.bias_update.gyroscope[2] = false;'),
+    ('settings-owner-vertical-health', 'inertial', 'm_vertical_health.m_state.last_update_time_us = 0;'),
+    ('settings-owner-imu-context', 'aiding', 'm_imu_context.time_us = 0;'),
+    ('settings-owner-barometer', 'aiding', 'm_barometer.sample.altitude_m = 0.;'),
+    ('settings-owner-height-aiding', 'aiding', 'm_height_aiding.m_sessions[1].bias.value = 0.;'),
+    ('settings-owner-barometric', 'aiding', 'm_barometric.m_maximum_altitude_m = 0.;'),
+    ('settings-owner-ground-effect', 'aiding', 'm_ground_effect.m_history.m_samples[0].time_us = 0;'),
+    ('settings-owner-magnetic', 'aiding', 'm_magnetic.corrections = 0;'),
+    ('settings-owner-magnetic-model', 'aiding', 'm_magnetic_model.m_lookup_count = 0;'),
+    ('settings-owner-gnss', 'aiding', 'm_gnss.velocity_test_ratios(2) = 0.;'),
+    ('settings-owner-resets', 'diagnostics', 'm_resets.odometry_count = 0;'),
+    ('settings-owner-innovations', 'diagnostics', 'm_innovations.clear_height = false;'),
+    ('settings-owner-context', 'diagnostics', 'm_context.land.time_us = 0;'),
+    ('settings-owner-model-request', 'diagnostics', 'm_model_request.origin_longitude_deg = 0.;'),
+    ('settings-owner-diagnostic-imu-source', 'diagnostics', 'm_diagnostic_imu_source.gyroscope_calibration = 0;'),
+    ('settings-owner-gravity-source', 'diagnostics', 'm_gravity_source.gyroscope_calibration = 0;'),
+    ('settings-owner-reports-tail', 'diagnostics', 'm_reports[5].counts.reset_failures = 0;'),
+    ('settings-owner-admissions-tail', 'diagnostics', 'm_admissions[2].overflow = false;'),
+    ('settings-owner-gnss-quality-epoch', 'diagnostics', 'm_gnss_quality_epoch.calibration_count = 0;'),
+    ('settings-owner-magnetic-quality-epoch', 'diagnostics', 'm_magnetic_quality_epoch.calibration_count = 0;'),
+    ('settings-owner-diagnostic-magnetic-quality', 'diagnostics', 'm_diagnostic_magnetic_quality.heading_error = 0.;'),
+    ('settings-owner-diagnostic-gnss-quality', 'diagnostics', 'm_diagnostic_gnss_quality.last_pass_us = 0;'),
+    ('settings-owner-gnss-quality-motion', 'diagnostics', 'm_gnss_quality_motion.in_air = false;'),
+    ('settings-owner-gravity-conditions', 'diagnostics', 'm_gravity_conditions.sample_eligible = false;'),
+    ('settings-owner-filtered-imu-source', 'diagnostics', 'm_filtered_imu_source.gyroscope_calibration = 0;'),
+    ('settings-owner-imu-source-changes', 'diagnostics', 'm_imu_source_changes.gyroscope_time_us = 0;'),
+    ('settings-owner-pending-magnetic', 'diagnostics', 'm_pending_magnetic.field_b(2) = 0.;'),
+    ('settings-owner-pending-conditions', 'diagnostics', 'm_pending_conditions.heading_aligned = false;'),
+    ('settings-owner-datum-signed-zero', 'navigation', 'm_height_datum.m_separation = 0.;'),
+    ('settings-owner-bias-nan', 'inertial', 'm_bias_learning.m_specific_force_peak = 0.;'),
+    ('settings-owner-gnss-signed-zero', 'aiding', 'm_gnss.input.sample.velocity_n(2) = 0.;'),
+    ('settings-owner-report-nan', 'diagnostics', 'm_reports[5].test_ratio[2] = 0.;'),
+):
+    GUARD = '    m_gravity_enabled = enabled;'
+    MUTATIONS.append((NAME, 'ins_session_configuration.hpp', 'settings_owners', [], GUARD,
+                      '    ' + WRITE + '\n' + GUARD,
+                      f'Session settings preserve complete {GROUP} owners'))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
-        CASES = [('control', []), ('configuration_storage', []),
+        CASES = [('settings_owners', []), ('control', []), ('configuration_storage', []),
                  ('settings_history', ['-DFORMAL_ESKF_PROOF_SETTINGS_ARRAY=0']),
                  ('settings_history', ['-DFORMAL_ESKF_PROOF_SETTINGS_ARRAY=1']),
                  ('imu_configuration', ['-DFORMAL_ESKF_PROOF_HISTORY_FRAME=1']),

@@ -37,9 +37,8 @@ No finite-state or valid-constructor premise is imposed. Native controls retain
 NaNs and signed zero; semantic mutations target rejected-call writes, state/P,
 profiles, numerical quality limits, health duration, flags, epochs and statistics.
 
-These typed snapshots, together with the history frames below, do not yet cover
-all other nested component state and diagnostics. They do not establish a complete
-unrelated-owner frame. Refused-phase harnesses replace downstream numerical/history operations with failing assertions.
+The history and nested-owner frames below complete this setting-API allocation.
+Refused-phase harnesses replace downstream numerical/history operations with failing assertions.
 Those calls must be unreachable, rather than assumed to succeed. This does not
 prove valid fusion sequencing or output feedback.
 
@@ -75,6 +74,42 @@ tracking, rebase preparation and workspace data.
 These queries extend only the four setting APIs and read-only view. The separate
 timing coordinator may intentionally configure/reset child owners; its whole-session
 frame and startup/valid-phase frames still require their own allocation.
+
+## Settings nested-owner frames
+
+`settings_owners.cpp` adds four actual-call frame queries alongside
+`configuration.cpp` and `settings_history.cpp`. The two frame harnesses share
+`settings_request.hpp` to dispatch the four setters and read-only configuration view. Inputs and owner pre-state
+are arbitrary; neither successful admission nor initialized/finite data is assumed.
+
+| Projection | Retained owners |
+|---|---|
+| Navigation | Startup collection/parameters, continuity state, global origin, both local frames, rebase scratch/covariance, height datum and origin-control bookkeeping. |
+| Inertial | Tilt qualification, gravity sampler, bias inhibition/qualification, zero-velocity state, bias permissions and vertical health. |
+| Aiding | Selected IMU context/barometer input, both height source sessions, pressure model/cache, inert ground-effect storage, magnetic model/lifecycle and GNSS quality/lifecycle. |
+| Diagnostics | Resets, innovations, context/model requests, source identities, all reports/admissions, evaluation epochs/quality decisions and pending magnetic work. |
+
+The typed projection enumerates every nested field, all matrix coefficients and
+all physical array entries, including inactive slots. It compares IEEE values
+with the qualified signed-zero/NaN-class relation and integer/enum/boolean values
+exactly, without object padding. Bounds checks and end-cursor assertions check the
+projection sizes; source-field allocation is reviewed separately, since counts
+alone cannot detect a duplicated field and an omitted one. The existing two-slot
+height value-storage model is retained. No successful component summary or new
+storage-operation substitution is used for these nested owners.
+
+Only the live GNSS check mask is excluded from its otherwise complete owner
+projection: `configuration.cpp` checks its permitted replacement and rejection
+frame. Together, the functional/settings, history and nested-owner queries account
+for every session field for these five entry points. The history payload portion
+retains its explicitly reviewed array-operation dependency above. This scoped
+composition is not a proof of arbitrary session methods or container refinement.
+
+Native controls exercise accepted/rejected settings and configuration reads from
+independent populated owners, retaining nonfinite values and signed zero. Targeted
+mutations cover every projected top-level owner and late diagnostic/array cells.
+The timing coordinator, startup transactions and valid fusion phases remain
+separate obligations with different allowed writes and partial-failure effects.
 
 ## Timing dependencies
 

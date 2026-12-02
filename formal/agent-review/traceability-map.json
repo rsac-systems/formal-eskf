@@ -9730,6 +9730,22 @@
           {
             "file": "formal/cpp/esbmc/session/settings_history.cpp",
             "symbol": "void verify_session_settings_observation_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_owners.cpp",
+            "symbol": "void verify_session_settings_navigation_owners("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_owners.cpp",
+            "symbol": "void verify_session_settings_inertial_owners("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_owners.cpp",
+            "symbol": "void verify_session_settings_aiding_owners("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_owners.cpp",
+            "symbol": "void verify_session_settings_diagnostics_owners("
           }
         ]
       }
@@ -10777,6 +10793,22 @@
           {
             "file": "formal/cpp/esbmc/session/settings_history.cpp",
             "symbol": "void verify_session_settings_observation_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_owners.cpp",
+            "symbol": "void verify_session_settings_navigation_owners("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_owners.cpp",
+            "symbol": "void verify_session_settings_inertial_owners("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_owners.cpp",
+            "symbol": "void verify_session_settings_aiding_owners("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_owners.cpp",
+            "symbol": "void verify_session_settings_diagnostics_owners("
           }
         ]
       }
@@ -11144,6 +11176,22 @@
           {
             "file": "formal/cpp/esbmc/session/settings_history.cpp",
             "symbol": "void verify_session_settings_observation_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_owners.cpp",
+            "symbol": "void verify_session_settings_navigation_owners("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_owners.cpp",
+            "symbol": "void verify_session_settings_inertial_owners("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_owners.cpp",
+            "symbol": "void verify_session_settings_aiding_owners("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_owners.cpp",
+            "symbol": "void verify_session_settings_diagnostics_owners("
           }
         ]
       }
