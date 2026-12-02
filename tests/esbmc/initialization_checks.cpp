@@ -158,6 +158,94 @@ void verify_nested_partial()
           "Nested partial scalar arrays preserve all values");
 }
 
+// Local construction must retain the source object's identity. An invented
+// temporary followed by an aggregate copy would leave these pointers dangling.
+struct LocalChild;
+LocalChild * child_receiver;
+unsigned child_calls;
+
+struct LocalChild
+{
+    Scalar value{};
+
+    bool configure(Scalar input)
+    {
+        child_receiver = this;
+        ++child_calls;
+        value = input;
+        return input > Scalar{0};
+    }
+};
+
+struct LocalOwner
+{
+    unsigned prefix[4]{};
+    LocalChild child{};
+    bool accepted{};
+
+    explicit LocalOwner(Scalar input) { accepted = check(child.configure(input)); }
+
+    bool check(bool result) { return result; }
+};
+
+void verify_direct_object()
+{
+    child_calls = 0;
+    LocalOwner owner{Scalar{37}};
+    CHECK(child_receiver == &owner.child && child_calls == 1 && owner.child.value == Scalar{37} && owner.accepted &&
+              owner.prefix[3] == 0,
+          "Direct construction preserves member identity and effects");
+    LocalOwner const other(Scalar{-19});
+    CHECK(child_receiver == &other.child && child_calls == 2 && other.child.value == Scalar{-19} && !other.accepted &&
+              owner.child.value == Scalar{37},
+          "Direct construction preserves member identity and effects");
+}
+
+unsigned local_copies, local_destructions;
+
+struct LocalLifetime
+{
+    LocalLifetime const * self;
+    Scalar value;
+
+    explicit LocalLifetime(Scalar input) : self(this), value(input) {}
+
+    LocalLifetime(LocalLifetime const & input) : self(this), value(input.value) { ++local_copies; }
+
+    ~LocalLifetime() { ++local_destructions; }
+};
+
+void verify_copy_object()
+{
+    local_copies = local_destructions = 0;
+    LocalLifetime const source{Scalar{41}};
+    LocalLifetime copy(source);
+    CHECK(source.self == &source && copy.self == &copy && copy.value == source.value && local_copies == 1 &&
+              local_destructions == 0,
+          "Copy construction invokes one constructor on the destination");
+}
+
+void verify_local_lifetime()
+{
+    local_copies = local_destructions = 0;
+    {
+        LocalLifetime owner{Scalar{43}};
+        CHECK(owner.self == &owner && local_copies == 0 && local_destructions == 0,
+              "Local construction has one object lifetime");
+    }
+    CHECK(local_destructions == 1, "Local construction has one object lifetime");
+}
+
+// Known unsupported diagnostic: retained-self-pointer temporaries fail both
+// before and after the direct-local-construction patch. Not a qualified case.
+void verify_bound_temporary()
+{
+    local_copies = local_destructions = 0;
+    LocalLifetime const & bound = LocalLifetime{Scalar{47}};
+    CHECK(bound.self == &bound && bound.value == Scalar{47} && local_copies == 0 && local_destructions == 0,
+          "A bound temporary retains its own identity until scope exit");
+}
+
 void verify_initialization()
 {
     verify_default();
@@ -171,6 +259,9 @@ void verify_initialization()
     verify_explicit_order();
     verify_scalar_order();
     verify_nested_partial();
+    verify_direct_object();
+    verify_copy_object();
+    verify_local_lifetime();
 }
 #ifdef NATIVE
 int main()
@@ -179,6 +270,7 @@ int main()
     ENTRY();
 #else
     verify_initialization();
+    verify_bound_temporary();
 #endif
 }
 #endif

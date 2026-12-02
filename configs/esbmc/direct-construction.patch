@@ -1,0 +1,27 @@
+diff --git a/src/goto-programs/goto_convert.cpp b/src/goto-programs/goto_convert.cpp
+index 1bfb2f60..5bcd09e2 100644
+--- a/src/goto-programs/goto_convert.cpp
++++ b/src/goto-programs/goto_convert.cpp
+@@ -757,6 +757,22 @@ void goto_convertt::convert_decl(const codet &code, goto_programt &dest)
+   if (is_vla)
+     generate_dynamic_size_vla(var, new_code.location(), dest);
+
++  // A local object initialized by a constructor is constructed in its own
++  // storage. The C++ frontend uses temporary_object for this initializer too;
++  // constructing a temporary and then copying it breaks escaped this/member
++  // pointers and adds an object lifetime that the source does not have.
++  if (
++    initializer.id() == "sideeffect" &&
++    initializer.statement() == "temporary_object" &&
++    initializer.operands().empty() && initializer.initializer().is_not_nil() &&
++    ns.follow(initializer.type()) == ns.follow(var.type()))
++  {
++    exprt construction = static_cast<const exprt &>(initializer.initializer());
++    replace_new_object(var, construction);
++    convert(to_code(construction), dest);
++    initializer.make_nil();
++  }
++
+   if (!initializer.is_nil())
+   {
+     goto_programt sideeffects;

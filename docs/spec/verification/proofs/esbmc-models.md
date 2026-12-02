@@ -20,6 +20,7 @@ git -C tools/bootstrap/esbmc-reference checkout 61172c6f9afe6faee097b117edd0347c
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/reference-address.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/ieee-frame.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/array-filler.patch"
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/direct-construction.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/conditional-reference.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/lambda-identity.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/defaulted-equality.patch"
@@ -162,6 +163,28 @@ seed/history case separately; both cases and all physical slots are mandatory.
 The production conditional is unchanged. Proof oracles avoid that unsupported
 aggregate-copy construct. This does not establish general conditional-copy or
 constant-evaluation support for unrelated source.
+
+### Direct local construction
+
+[direct-construction.patch](../../../../configs/esbmc/direct-construction.patch)
+constructs a local class directly in its declared storage. The frontend's
+constructor initializer previously created an extra temporary and copied its
+fields, invalidating retained `this` or member addresses. This patch applies to
+constructor initializers with the same object type; reference-bound temporaries
+retain their separate storage path. It does not rewrite ESKF source.
+
+The initialization qualification and its preflight include direct mutable/const
+construction, member-call effects, explicit copy construction and one local
+lifetime. GCC/Clang witnesses at `-O0`/`-O2` with `-Werror` and named negative
+controls distinguish intended effects from a copied temporary.
+
+The diagnostic `verify_bound_temporary` in the same fixture passes natively but
+fails with both the preceding and patched verifier: a reference-bound temporary
+that retains its own address is not qualified. It is intentionally separate from
+the positive initialization suite. Do not accept a source claim that depends on
+that identity until the limitation is resolved. This qualification does not
+establish all C++ lifetime, exception or copy-elision semantics. Changed tool
+identity requires affected proof reruns under the evidence policy.
 
 ## Materialized pointer qualification
 

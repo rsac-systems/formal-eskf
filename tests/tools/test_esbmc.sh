@@ -4143,9 +4143,10 @@ check_initialization_regressions()
 (
     select_esbmc
     check_esbmc_version
-    local ENTRY RESULT BINARY64 EXPECTED WORK_DIR
+    local ENTRY RESULT BINARY64 EXPECTED WORK_DIR COMPILER OPTIMIZATION GCC_DIR
+    local COMPILER_FLAGS=()
     local -a ENTRIES=(default partial nested effects partial_effects constructor_effects empty builtin
-                     explicit_order scalar_order nested_partial)
+                     explicit_order scalar_order nested_partial direct_object copy_object local_lifetime)
     local -a ASSERTIONS=('Array filler default member values'
         'Array filler preserves explicit prefix and initializes suffix'
         'Nested array filler initializes every record'
@@ -4156,15 +4157,27 @@ check_initialization_regressions()
         'Builtin record and scalar arrays retain their initialization semantics'
         'Explicit prefix and omitted suffix preserve evaluation order'
         'Const scalar arrays preserve explicit order and zero filler'
-        'Nested partial scalar arrays preserve all values')
+        'Nested partial scalar arrays preserve all values'
+        'Direct construction preserves member identity and effects'
+        'Copy construction invokes one constructor on the destination'
+        'Local construction has one object lifetime')
     WORK_DIR="$(mktemp -d)"
     trap 'rm -rf -- "${WORK_DIR}"' EXIT
     ulimit -c 0
     SOURCE_FILE="${REPO_DIR}/tests/esbmc/initialization_checks.cpp"
     for BINARY64 in 0 1; do
-        "${CXX:-c++}" -std=c++20 -Wall -Wextra -Werror -DNATIVE \
-            -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" "${SOURCE_FILE}" -o "${WORK_DIR}/native"
-        "${WORK_DIR}/native"
+        GCC_DIR="$(dirname -- "$(g++-11 -print-file-name=libstdc++.a)")"
+        for COMPILER in g++-11 clang++-18; do
+            COMPILER_FLAGS=()
+            if [[ "${COMPILER}" == clang++-18 ]]; then
+                COMPILER_FLAGS=("--gcc-install-dir=${GCC_DIR}")
+            fi
+            for OPTIMIZATION in -O0 -O2; do
+                "${COMPILER}" "${COMPILER_FLAGS[@]}" -std=c++20 "${OPTIMIZATION}" -Wall -Wextra -Werror -DNATIVE \
+                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" "${SOURCE_FILE}" -o "${WORK_DIR}/native"
+                "${WORK_DIR}/native"
+            done
+        done
         for ENTRY in "${!ENTRIES[@]}"; do
             PROFILE="initialization-binary$((32 + 32 * BINARY64))-${ENTRIES[ENTRY]}"
             verify "verify_${ENTRIES[ENTRY]}" --proof-unwind 70 --proof-timeout 30s --proof-memory 1g \
@@ -4203,7 +4216,7 @@ CHECK
     ((RESULT == 0)) || fail 'C array initialization regression failed'
     ((FAILED_CHECKS == 0)) || fail 'aggregate initialization semantics are unsupported; see the verification guide tool patch'
     check_initialization_support
-    printf 'ESBMC initialization checks: pass (23 positive; 22 negative controls; native C/C++ comparison)\n'
+    printf 'ESBMC initialization checks: pass (29 positive; 28 negative controls; native C/C++ comparison)\n'
 )
 
 check_comparison_regressions()
