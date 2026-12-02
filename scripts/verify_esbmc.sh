@@ -132,13 +132,16 @@ check_esbmc_version()
 
 check_reference_support()
 {
-    local DETAILS
-    if ! DETAILS="$("${ESBMC_COMMAND}" "${REPO_DIR}/tests/esbmc/reference_checks.cpp" \
-        --std c++20 --64 --assign-param-nondet --quiet --unwind 70 --timeout 15s --memlimit 1g \
-        --function verify_reference_identity --z3 2>&1)"; then
-        printf '%s\n' "${DETAILS}" >&2
-        fail 'reference-address tool preflight failed; see docs/guides/verification.md before running delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations or all'
-    fi
+    local DETAILS ENTRY
+    for ENTRY in identity constructor; do
+        if ! DETAILS="$("${ESBMC_COMMAND}" "${REPO_DIR}/tests/esbmc/reference_checks.cpp" \
+            --std c++20 --64 --assign-param-nondet --quiet --unwind 70 --timeout 15s --memlimit 1g \
+            --function "verify_reference_${ENTRY}" --z3 2>&1)" ||
+            ! grep -q 'VERIFICATION SUCCESSFUL' <<<"${DETAILS}"; then
+            printf '%s\n' "${DETAILS}" >&2
+            fail "reference ${ENTRY} tool preflight failed; see docs/spec/verification/proofs/esbmc-models.md"
+        fi
+    done
 }
 
 check_frame_support()

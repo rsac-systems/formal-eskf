@@ -20,3 +20,28 @@
 +
    // special case: address of function designator
    // ANSI-C 99 section 6.3.2.1 paragraph 4
+diff --git a/src/util/c_typecast.cpp b/src/util/c_typecast.cpp
+index 7be1798b..3ada27e9 100644
+--- a/src/util/c_typecast.cpp
++++ b/src/util/c_typecast.cpp
+@@ -620,6 +620,20 @@ void c_typecastt::implicit_typecast_followed(
+       src_type != dest_type &&
+       !expr.is_address_of()) // TODO: remove this condition
+     {
++      if (expr.id() == "if" && src_type.is_struct())
++      {
++        // Argument/return conversion can bind a reference after expression
++        // adjustment. Keep the selected object's address, not an address of
++        // an aggregate-valued conditional. Recursion also handles nested arms.
++        exprt selected("if", dest_type);
++        selected.location() = expr.location();
++        exprt left = expr.op1(), right = expr.op2();
++        implicit_typecast(left, dest_type);
++        implicit_typecast(right, dest_type);
++        selected.copy_to_operands(expr.op0(), left, right);
++        expr.swap(selected);
++        return;
++      }
+       address_of_exprt addr(expr);
+       addr.location() = expr.location();
+       addr.type().set("#reference", true);

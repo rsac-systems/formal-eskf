@@ -3927,18 +3927,31 @@ check_scalar_contract_guards()
 
 check_reference_preflight()
 {
-    local PROBE_RESULT=0 ESBMC_COMMAND=reference_probe
+    local PROBE_RESULT=0 PROBE_OUTPUT='VERIFICATION SUCCESSFUL' PROBE_FAIL_ENTRY='' ESBMC_COMMAND=reference_probe
     # Invoked indirectly through ESBMC_COMMAND by the preflight helper.
     # shellcheck disable=SC2317
     reference_probe()
     {
-        [[ "$*" == "${REPO_DIR}/tests/esbmc/reference_checks.cpp --std c++20 --64 --assign-param-nondet --quiet --unwind 70 --timeout 15s --memlimit 1g --function verify_reference_identity --z3" ]] || return 2
-        return "${PROBE_RESULT}"
+        local ENTRY
+        for ENTRY in identity constructor; do
+            if [[ "$*" == "${REPO_DIR}/tests/esbmc/reference_checks.cpp --std c++20 --64 --assign-param-nondet --quiet --unwind 70 --timeout 15s --memlimit 1g --function verify_reference_${ENTRY} --z3" ]]; then
+                printf '%s\n' "${PROBE_OUTPUT}"
+                [[ "${ENTRY}" != "${PROBE_FAIL_ENTRY}" ]] || return 1
+                return "${PROBE_RESULT}"
+            fi
+        done
+        return 2
     }
     check_reference_support
-    PROBE_RESULT=1
+    for PROBE_FAIL_ENTRY in identity constructor; do
+        if (check_reference_support) >/dev/null 2>&1; then
+            fail "unsupported reference ${PROBE_FAIL_ENTRY} passed the preflight"
+        fi
+    done
+    PROBE_FAIL_ENTRY=''
+    PROBE_OUTPUT='incomplete result'
     if (check_reference_support) >/dev/null 2>&1; then
-        fail 'unsupported reference semantics passed the preflight'
+        fail 'incomplete reference evidence passed the preflight'
     fi
     unset -f reference_probe
 }
@@ -4237,16 +4250,30 @@ check_reference_regressions()
 (
     select_esbmc
     check_esbmc_version
-    local ENTRY RESULT LOG
-    LOG="$(mktemp)"
-    trap 'rm -f -- "${LOG}"' EXIT
+    local ENTRY RESULT LOG WORK_DIR COMPILER OPTIMIZATION GCC_DIR
+    local COMPILER_FLAGS=()
+    WORK_DIR="$(mktemp -d)"
+    LOG="${WORK_DIR}/result.log"
+    trap 'rm -rf -- "${WORK_DIR}"' EXIT
     SOURCE_FILE="${REPO_DIR}/tests/esbmc/reference_checks.cpp"
-    for ENTRY in identity write pointer array function conditional loop branch; do
+    GCC_DIR="$(dirname -- "$(g++-11 -print-file-name=libstdc++.a)")"
+    for COMPILER in g++-11 clang++-18; do
+        COMPILER_FLAGS=()
+        if [[ "${COMPILER}" == clang++-18 ]]; then
+            COMPILER_FLAGS=("--gcc-install-dir=${GCC_DIR}")
+        fi
+        for OPTIMIZATION in -O0 -O2; do
+            "${COMPILER}" "${COMPILER_FLAGS[@]}" -std=c++20 "${OPTIMIZATION}" -Wall -Wextra -Werror -DFORMAL_ESKF_NATIVE \
+                "${SOURCE_FILE}" -o "${WORK_DIR}/native"
+            "${WORK_DIR}/native"
+        done
+    done
+    for ENTRY in identity write pointer array function conditional loop branch argument constructor return nested_argument; do
         PROFILE="reference-${ENTRY}"
         verify "verify_reference_${ENTRY}" --proof-unwind 70 --proof-timeout 30s --proof-memory 1g --z3
     done
     ((FAILED_CHECKS == 0)) || fail 'reference semantics are unsupported; see the verification guide tool patch'
-    for ENTRY in identity write calls conditional; do
+    for ENTRY in identity write calls conditional argument constructor return; do
         RESULT=0
         "${ESBMC_COMMAND}" "${SOURCE_FILE}" "${ESBMC_ARGUMENTS[@]}" --unwind 70 --timeout 30s --memlimit 1g \
             --function "verify_negative_${ENTRY}" --z3 >"${LOG}" 2>&1 || RESULT=$?
@@ -4255,7 +4282,7 @@ check_reference_regressions()
             fail "reference negative control ${ENTRY} did not fail at its intended assertion"
         fi
     done
-    printf 'ESBMC reference checks: pass (8 positive; 4 negative controls)\n'
+    printf 'ESBMC reference checks: pass (12 positive; 7 negative; 4 native compiler/profile runs)\n'
 )
 
 check_output_prediction_regressions()

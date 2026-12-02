@@ -166,3 +166,129 @@ void verify_negative_conditional(Pair a, Pair b, bool choice)
     auto & selected = choice ? a : b;
     __ESBMC_assert(&selected == (choice ? &b : &a), "negative conditional");
 }
+
+Pair const * observe_pair(Pair const & value) { return &value; }
+
+Pair * replace_pair(Pair & value, int replacement)
+{
+    value.first = replacement;
+    return &value;
+}
+
+Pair const & return_pair(bool choice, Pair const & a, Pair const & b) { return choice ? a : b; }
+
+struct PairOwner
+{
+    Pair value;
+    Pair const * source;
+
+    explicit PairOwner(Pair const & input) : value(input), source(&input) {}
+};
+
+void verify_reference_argument(Pair a, Pair b, bool choice, int replacement)
+{
+    auto const old_a = a, old_b = b;
+    __ESBMC_assert(observe_pair(choice ? a : b) == (choice ? &a : &b), "conditional argument identity");
+    __ESBMC_assert(replace_pair(choice ? a : b, replacement) == (choice ? &a : &b),
+                   "conditional mutable argument identity");
+    __ESBMC_assert(a.first == (choice ? replacement : old_a.first) && b.first == (choice ? old_b.first : replacement) &&
+                       a.second == old_a.second && b.second == old_b.second,
+                   "conditional argument write and complementary frame");
+}
+
+void verify_reference_constructor(Pair a, Pair b, bool choice)
+{
+    PairOwner const owner(choice ? a : b);
+    __ESBMC_assert(owner.source == (choice ? &a : &b) && owner.value.first == (choice ? a.first : b.first) &&
+                       owner.value.second == (choice ? a.second : b.second),
+                   "conditional constructor argument preserves source and fields");
+    PairOwner const fixed(false ? a : b);
+    __ESBMC_assert(fixed.source == &b && fixed.value.first == b.first && fixed.value.second == b.second,
+                   "constant conditional constructor argument selects the original object");
+}
+
+void verify_reference_return(Pair a, Pair b, bool choice)
+{
+    auto const & selected = return_pair(choice, a, b);
+    __ESBMC_assert(&selected == (choice ? &a : &b) && selected.first == (choice ? a.first : b.first) &&
+                       selected.second == (choice ? a.second : b.second),
+                   "conditional return reference preserves identity and fields");
+}
+
+void verify_reference_nested_argument(Pair a, Pair b, Pair const c, bool outer, bool inner)
+{
+    unsigned first_calls = 0, second_calls = 0;
+    auto const * selected =
+        observe_pair(outer ? (inner ? select_pair(a, first_calls) : select_pair(b, second_calls)) : c);
+    __ESBMC_assert(selected == (outer ? (inner ? &a : &b) : &c) && first_calls == unsigned(outer && inner) &&
+                       second_calls == unsigned(outer && !inner),
+                   "nested conditional argument selects one object and evaluates only its branch");
+}
+
+void verify_negative_argument(Pair a, Pair b, bool choice)
+{
+    __ESBMC_assert(observe_pair(choice ? a : b) == (choice ? &b : &a), "negative argument");
+}
+
+void verify_negative_constructor(Pair a, Pair b, bool choice)
+{
+    PairOwner const owner(choice ? a : b);
+    __ESBMC_assert(owner.source == (choice ? &b : &a), "negative constructor");
+}
+
+void verify_negative_return(Pair a, Pair b, bool choice)
+{
+    __ESBMC_assert(&return_pair(choice, a, b) == (choice ? &b : &a), "negative return");
+}
+
+#ifdef FORMAL_ESKF_NATIVE
+#include <cstdio>
+#include <initializer_list>
+#include <cstdlib>
+
+void __ESBMC_assert(bool condition, char const * property)
+{
+    if (!condition)
+    {
+        std::fprintf(stderr, "%s\n", property);
+        std::abort();
+    }
+}
+
+void __ESBMC_assume(bool condition) { __ESBMC_assert(condition, "native reference premise"); }
+
+int main()
+{
+    Pair a, b, c;
+    a.first = -31;
+    a.second = 12;
+    b.first = 47;
+    b.second = -53;
+    c.first = 61;
+    c.second = 79;
+    for (bool choice : {false, true})
+    {
+        verify_reference_conditional(a, b, choice, 101);
+        verify_reference_branch(a, b, choice);
+        verify_reference_argument(a, b, choice, -103);
+        verify_reference_constructor(a, b, choice);
+        verify_reference_return(a, b, choice);
+        for (bool inner : {false, true})
+        {
+            verify_reference_nested_argument(a, b, c, choice, inner);
+        }
+    }
+    verify_reference_loop(a, b);
+    verify_reference_function();
+    Object object{};
+    for (unsigned index : {0U, 17U, 63U})
+    {
+        object.index = index;
+        verify_reference_identity(object, false);
+        verify_reference_identity(object, true);
+        verify_reference_write(object, -107);
+        verify_reference_pointer(object);
+        verify_reference_array(object);
+    }
+}
+#endif
