@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
+
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+#include "../../formal/cpp/esbmc/session/startup_frame.hpp"
+#include "session_settings_fixture.hpp"
+#endif
 #include "../../formal/cpp/esbmc/session/prior_navigation.cpp"
 #include <cstdio>
 #include <cstdlib>
@@ -35,6 +40,10 @@ struct Witness
 
     Witness()
     {
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+        settings_owner_controls::populate<startup_frame_proof::Owners<startup_frame_proof::Route::navigation>>(owner);
+#endif
+
         owner.m_configured = owner.m_parameters_valid = true;
         owner.m_initialized = owner.m_fault = false;
         owner.m_time_us = owner.m_imu_admissions = 0;
@@ -97,6 +106,9 @@ struct Witness
         startup_proof::Math::sqrt.first = speed;
         startup_proof::Math::sin.first = 0.31;
         startup_proof::Math::cos.first = 0.72;
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME >= 6
+        settings_owner_controls::populate_history(owner);
+#endif
         check_session_prior(owner, prior, input, input.time_us + 1, context, rates, state, covariance, tilt, build,
                             alignment, seeded, cell, 1.);
     }

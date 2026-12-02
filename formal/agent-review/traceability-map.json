@@ -9138,7 +9138,7 @@
     },
     {
       "id": "R-INS-SESSION",
-      "title": "Portable INS session composition: conditional binary64 seed transaction and participant/source frames are checked; actual startup/prior callers, full session composition, physical qualification and target acceptance remain open. Alternatives do not inherit default-profile evidence.",
+      "title": "Portable INS session composition: scoped binary64 startup/seed, configuration and retained-owner/history checks under explicit producer contracts; valid fusion protocol, full graph acceptance and physical/target qualification remain separate. Alternatives do not inherit default-profile evidence.",
       "references": {
         "spec": [
           {
@@ -9766,6 +9766,18 @@
           {
             "file": "formal/cpp/esbmc/session/timing_owners.cpp",
             "symbol": "void verify_session_timing_diagnostics_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/startup_frame.hpp",
+            "symbol": "template <Route Kind> struct Snapshot"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/startup_history.hpp",
+            "symbol": "void check() const"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/startup_array.hpp",
+            "symbol": "template <typename Value, size_t Size> class FormalEskfStartupArray"
           }
         ]
       }
@@ -9824,7 +9836,7 @@
     },
     {
       "id": "R-INS-STARTUP",
-      "title": "IMU-only startup and complete priors: binary64 component collection/seed and conditional common-epoch transaction source checks; constructor premises, actual ordinary/prior callers, full session frames and physical/numerical qualification remain open",
+      "title": "IMU-only startup and supplied priors: scoped binary64 construction, admission, actual callers, common-epoch seed and retained-owner/history checks; explicit producer dependencies, physical/numerical qualification and deployment alternatives remain separate",
       "references": {
         "spec": [
           {
@@ -10019,6 +10031,18 @@
           {
             "file": "formal/cpp/esbmc/session/prior_height.cpp",
             "symbol": "void verify_session_prior_height("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/startup_frame.hpp",
+            "symbol": "template <Route Kind> struct Snapshot"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/startup_history.hpp",
+            "symbol": "void check() const"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/startup_array.hpp",
+            "symbol": "template <typename Value, size_t Size> class FormalEskfStartupArray"
           }
         ]
       }

@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+#include "../../formal/cpp/esbmc/session/startup_frame.hpp"
+#include "session_settings_fixture.hpp"
+#endif
+
 #include "../../formal/cpp/esbmc/session/admission_contract.hpp"
 #if FORMAL_ESKF_TEST_ADMISSION_CONTRACT
 #include "session_admission_checks.cpp"
@@ -44,6 +49,9 @@ enum class StartupCase
 void startup_case(StartupCase scenario)
 {
     Session owner{profile::session_parameters<Session>()};
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+    settings_owner_controls::populate<startup_frame_proof::Owners<startup_frame_proof::Route::ordinary>>(owner);
+#endif
     __ESBMC_assert(owner.configure_timing(profile::history::parameters), "Reachable ordinary startup configuration");
     owner.m_time_us = 1000;
     owner.m_state.p_n(0) = 3;
@@ -149,6 +157,9 @@ void startup_case(StartupCase scenario)
         rates.specific_force_b(axis) = input.delta_velocity_b(axis) / (Scalar(input.acceleration_period_us) * 1e-6);
         rates.angular_rate_b(axis) = input.delta_angle_b(axis) / (Scalar(input.angular_period_us) * 1e-6);
     }
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME >= 6
+    settings_owner_controls::populate_history(owner);
+#endif
     check_session_startup_route(owner, input, arrival, context, rates, ready, status, state, covariance, 224);
 }
 

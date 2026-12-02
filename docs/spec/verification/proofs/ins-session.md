@@ -72,8 +72,8 @@ writes and fills. Mutations also cover cursors, source identity, receipt epochs,
 tracking, rebase preparation and workspace data.
 
 These queries extend only the four setting APIs and read-only view. The separate
-timing coordinator may intentionally configure/reset child owners; its whole-session
-frame and startup/valid-phase frames still require their own allocation.
+timing coordinator may intentionally configure/reset child owners; its surrounding
+frame and startup/valid-phase boundaries have separate allocations below.
 
 ## Settings nested-owner frames
 
@@ -299,8 +299,9 @@ same-length clearing. Separate boundary controls ensure individual reads and
 writes are rejected. The actual typed-reset controls remain mandatory.
 
 Together with the functional and non-history frame profiles, this closes both
-scoped owner configuration transactions. It does not close whole-session startup/
-configuration frames or the later valid-phase/common-epoch composition.
+scoped owner configuration transactions. The timing coordinator and
+[startup callers](ins-startup.md#startup-owner-frames) allocate the surrounding
+owner frames separately; valid-phase/common-epoch composition is not implied.
 
 ## Height timing configuration
 
@@ -453,11 +454,11 @@ propagation and defects in each preflight-to-commit implication. Compilation
 failure or timeout is not successful mutation detection.
 
 Scoped [cold construction](ins-startup.md#cold-construction) establishes initial
-metadata under explicit validator/storage/libm boundaries. Configuration admission, copies and setter/timing frames have the scoped
-producer/caller allocation above. Startup frames and valid multi-stage
-phase/common-epoch composition remain open.
-[Startup proofs](ins-startup.md) cover conditional seed epochs and ordinary/external-attitude routing; they do not
-establish complete configuration/history frames. Full callback transactions, accumulated
+metadata under explicit validator/storage/libm boundaries. Configuration admission,
+copies and setter/timing frames have the scoped producer/caller allocation above. [Startup proofs](ins-startup.md#startup-owner-frames)
+cover ordinary/supplied-attitude/supplied-navigation routes and common seeding,
+with retained-owner and history-checkpoint allocation. Valid multi-stage
+phase/common-epoch composition remains separate. Full callback transactions, accumulated
 IMU mode, platform callers, synchronization, target resources and physical model
 validity are not established here. The [runtime allocation](../runtime-composition.md)
 retains those dependencies without treating a callback as atomic.

@@ -2666,7 +2666,7 @@ run_session_seed_suite()
     local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
     local ARGUMENTS=(--proof-unwind 230 --proof-timeout 240s --64 --tuple-node-flattener
                      -D FORMAL_ESKF_PROOF_BINARY64=1)
-    local ENTRY FILE PRIOR
+    local ENTRY FILE PRIOR FRAME GROUP
     local -a SOLVER_ARGUMENTS
     for ENTRY in array_models all_of context_record context_snapshot context_seed_push startup_context \
         continuity_seed imu_seed output_seed imu_seed_frame output_seed_frame observation_seed observation_seed_frame; do
@@ -2689,6 +2689,14 @@ run_session_seed_suite()
         PROFILE="session-seed-binary64-transaction-prior${PRIOR}"
         verify verify_session_seed "${ARGUMENTS[@]}" --z3 --fp2bv --multi-property \
             -D "FORMAL_ESKF_PROOF_PRIOR=${PRIOR}"
+        FRAME=0
+        for GROUP in metadata navigation inertial aiding diagnostics imu-history output-history observation-history; do
+            FRAME=$((FRAME + 1))
+            PROFILE="session-seed-binary64-transaction-prior${PRIOR}-${GROUP}-frame"
+            verify verify_session_seed --proof-memory 6g --proof-unwind 460 --proof-timeout 240s \
+                --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property \
+                -D "FORMAL_ESKF_PROOF_PRIOR=${PRIOR}" -D "FORMAL_ESKF_PROOF_STARTUP_FRAME=${FRAME}"
+        done
     done
     SOURCE_FILE="${PROOF_DIR}/session/seed_geography.cpp"
     PROFILE=session-seed-binary64-geographic-frame
@@ -2715,7 +2723,7 @@ run_session_startup_suite()
     local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
     local ARGUMENTS=(--proof-unwind 230 --proof-timeout 240s --64 --tuple-node-flattener
                      -D FORMAL_ESKF_PROOF_BINARY64=1)
-    local ENTRY FILE
+    local ENTRY FILE FRAME GROUP TIMEOUT
     local -a SOLVER_ARGUMENTS
     for ENTRY in admission_model admission_frame_model mean_rates startup_route prior_norm prior_attitude tilt; do
         SOLVER_ARGUMENTS=(--multi-property --z3 --fp2bv)
@@ -2745,6 +2753,20 @@ run_session_startup_suite()
     PROFILE=session-startup-binary64-prior-navigation
     verify verify_session_prior_navigation --proof-unwind 320 --proof-timeout 420s --64 --tuple-node-flattener \
         -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property
+
+    for ENTRY in startup_route prior_attitude prior_navigation; do
+        SOURCE_FILE="${PROOF_DIR}/session/${ENTRY}.cpp"
+        FRAME=0
+        TIMEOUT=240s
+        [[ "${ENTRY}" != prior_navigation ]] || TIMEOUT=420s
+        for GROUP in metadata navigation inertial aiding diagnostics imu-history output-history observation-history; do
+            FRAME=$((FRAME + 1))
+            PROFILE="session-startup-binary64-${ENTRY//_/-}-${GROUP}-frame"
+            verify "verify_session_${ENTRY}" --proof-memory 6g --proof-unwind 460 --proof-timeout "${TIMEOUT}" \
+                --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --multi-property --z3 --fp2bv \
+                -D "FORMAL_ESKF_PROOF_STARTUP_FRAME=${FRAME}"
+        done
+    done
 
     SOURCE_FILE="${PROOF_DIR}/initialization/arithmetic.cpp"
     for ENTRY in rotation product; do

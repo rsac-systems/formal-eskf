@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+#include "startup_frame.hpp"
+#endif
 #include "support.hpp"
 #include "height_frame.hpp"
 
@@ -70,8 +73,13 @@ void check_bias_stability(Session::bias_stability_type::State const & actual,
 
 namespace formal_eskf::runtime
 {
+// Each history frame brackets only its owning seed participant. Other producer
+// contracts retain that owner; the final caller check also covers early returns.
 template <> bool ImuOwner::seed(Input const & input, std::uint64_t arrival)
 {
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME == 6
+    startup_history_proof::before_participant();
+#endif
     main_unpublished();
     __ESBMC_assert(this == &expected_owner->m_imu_history && imus++ == 0 && observations == 0 && outputs == 0 &&
                        continuities == 0 && same_input(input, expected_input) && arrival == expected_arrival,
@@ -81,11 +89,17 @@ template <> bool ImuOwner::seed(Input const & input, std::uint64_t arrival)
         m_previous = input;
         m_fusion_time_us = input.time_us;
     }
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME == 6
+    startup_history_proof::after_participant();
+#endif
     return imu_success;
 }
 
 template <> bool ObservationOwner::seed(Seed const & seed)
 {
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME == 8
+    startup_history_proof::before_participant();
+#endif
     main_unpublished();
     __ESBMC_assert(this == &expected_owner->m_observations && imus == 1 && imu_success && observations++ == 0 &&
                        outputs == 0 && continuities == 0 && same_context(seed.context, expected_context),
@@ -101,6 +115,7 @@ template <> bool ObservationOwner::seed(Seed const & seed)
     {
         // The typed producer proves this complete field/index footprint. Copy
         // fields explicitly here to avoid a verifier aggregate-copy explosion.
+#if FORMAL_ESKF_TEST_NATIVE || FORMAL_ESKF_PROOF_STARTUP_FRAME < 6
         ContextRecord const value{snapshot({}, seed.context.time_us, seed.context.land, seed.context.vehicle)};
         auto & cell = m_context.m_samples[0];
         cell.time_us = value.time_us;
@@ -113,6 +128,9 @@ template <> bool ObservationOwner::seed(Seed const & seed)
         cell.vehicle_known = value.vehicle_known;
         cell.armed = value.armed;
         cell.fixed_wing = value.fixed_wing;
+#endif
+        // The actual seed producer proves the context-cell write. The caller
+        // history profile treats payload storage as opaque and checks metadata.
         m_context.m_write = 1;
         m_context.m_count = 1;
         m_gnss_time = {seed.gnss.source, seed.gnss.time_us};
@@ -120,11 +138,17 @@ template <> bool ObservationOwner::seed(Seed const & seed)
         m_barometer_time = {seed.barometer.source, seed.barometer.time_us};
         m_seed_time_us = m_latest_time_us = m_fusion_time_us = seed.context.time_us;
     }
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME == 8
+    startup_history_proof::after_participant();
+#endif
     return observations_success;
 }
 
 template <> bool OutputOwner::seed(state_type const & state, std::uint64_t epoch)
 {
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME == 7
+    startup_history_proof::before_participant();
+#endif
     main_unpublished();
     __ESBMC_assert(this == &expected_owner->m_output && observations == 1 && observations_success && outputs++ == 0 &&
                        continuities == 0 && startup_proof::same_state(state, expected_state) && epoch == expected_epoch,
@@ -137,6 +161,9 @@ template <> bool OutputOwner::seed(state_type const & state, std::uint64_t epoch
         m_gyro_bias = state.b_g;
         m_fusion_time_us = epoch;
     }
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME == 7
+    startup_history_proof::after_participant();
+#endif
     return output_success;
 }
 
@@ -172,6 +199,9 @@ void check_session_seed(Session & owner, State state, Covariance covariance, Inp
     __ESBMC_assume(ring.m_length == Layout::context_capacity && ring.m_count == 0 && ring.m_oldest == 0 &&
                    ring.m_write == 0);
 
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+    startup_frame_proof::Snapshot<startup_frame_proof::Route::seed> const retained{owner};
+#endif
     expected_owner = &owner;
     expected_input = input;
     expected_state = state;
@@ -299,6 +329,9 @@ void check_session_seed(Session & owner, State state, Covariance covariance, Inp
     __ESBMC_assert(startup_proof::same_state(state, input_state) && same_covariance(covariance, input_covariance) &&
                        same_input(input, source_input),
                    "Seeding preserves every supplied state, covariance and IMU input");
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+    retained.check(owner);
+#endif
 }
 
 // ESBMC materializes a symbolic owner directly; native controls call the same

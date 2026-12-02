@@ -309,9 +309,9 @@ aliases are not included. No successful numerical result is assumed.
 
 Norm, numerical seed, rate conversion and tilt results are overapproximated by
 independent arbitrary values/statuses. The scope is caller gating, data routing
-and publication order; a full unrelated-owner frame does not follow from these
-abstractions. After the common seed call, only its returned
-decision and the caller's unconditional heading/tilt writes are checked. Child
+and publication order. The separate [owner-frame allocation](#startup-owner-frames)
+covers retained state; it does not follow from these functional abstractions alone.
+After the common seed call, only its returned decision and the caller's unconditional heading/tilt writes are checked. Child
 effects, partial failures and main-estimate publication remain with the separate
 seed transaction proof. The norm and rate producer queries are selected together
 with the caller; matching startup/seed evidence is still required for composition.
@@ -386,21 +386,72 @@ above, in addition to the transaction/participant results. The no-write terminal
 summary alone does not establish that callee frame. In particular, prepared-prior
 position/bias zeros and cross-block zeros follow from the separately checked
 startup producer, not from restricting the caller's arbitrary candidate.
-Complete unrelated session frames remain open. Native controls cover all 225
-covariance cells and all frame fields, producer rejection, invalid/boundary
+Unrelated fields and history checkpoints use the allocation below. Native controls
+cover all 225 covariance cells and all frame fields, producer rejection, invalid/boundary
 priors, and mutations of velocity, variance, frame, datum, height, projection
 and publication epochs.
 
+## Startup owner frames
+
+The ordinary route, supplied-attitude route, supplied-navigation route and both
+common-seed variants have separate field projections. Each uses the same actual
+caller and producer result domain as its functional query. No finite-estimate,
+successful-initialization or valid-history premise is added. Existing cold-entry
+and fresh-context premises remain explicit dependencies of construction and
+configuration, rather than assumptions established by native fixtures.
+
+The allocation follows the actual caller write set:
+
+| State | Required evidence |
+|---|---|
+| Main state/P, seed and covariance epochs, initialization/failure status and bias qualification | Existing functional caller/common-seed queries, including partial child commits and independent failure outcomes. |
+| Startup collection, admission reset effects, prepared tilt/heading, context and source diagnostics | Actual startup/admission/tilt producers plus their caller argument, publication and rejection-frame checks. |
+| Prepared origin, local frame, height datum and height owner | Navigation-prior publication/frame queries and matching initializer/common-seed dependencies. Geographic numerical accuracy remains separate. |
+| Fixed settings, configuration/live masks, unrelated scalar protocol and statistics | Metadata projection; admission owns its permitted average-period reset and rejection count. |
+| Other navigation, inertial, aiding and diagnostic owners | Complete typed projections of every retained field, coefficient and physical array slot. A source-field inventory review checks allocation and duplicate/missing paths independently of array sizes. |
+| IMU/output/observation history | Caller metadata checkpoints around seed participants and a no-access boundary for all seven backing arrays/workspaces, plus actual producer cell/frame effects. |
+
+Participant effects are allocated at their call boundaries. Their actual receiver
+identities and complete relevant arguments are checked, while matching producer
+queries own their permitted writes. Caller inspection confirms there is no
+unallocated direct write or dependency on an omitted participant result. These
+are reviewed source-level composition obligations; no generic machine-checked
+contract refinement or whole-session rollback is claimed.
+
+History metadata is checked before its owning participant call and after the
+caller returns. Other participants retain that owner under their separate frame
+contracts. A checkpoint is renewed after the owning participant; its writes are
+accepted only with the matching producer effect/frame proof. This does not assume that
+failed participants leave their receivers unchanged. For the common seed, the
+output rebase flag can be cleared even on rejection, and observation/context
+writes can precede a later output failure.
+
+Symbolic caller queries bind `startup_array.hpp` to the IMU ring, output ring and
+workspace, and GNSS/magnetic/barometer/context rings. The model rejects every
+index or fill operation and deletes copying; it supplies no payload assumption.
+The actual seed producer owns the observation-context cell write, so only that
+cell write is omitted from the caller summary. Source inspection establishes that
+the callers neither inspect storage layout nor bypass these operations with byte
+access. This is a scoped operation boundary, not a general `std::array` or C++
+layout/refinement proof. It establishes absence of caller payload access under
+that binding; the actual participant frame proofs establish preserved cells.
+Native controls retain real arrays and compare their first/last physical slots.
+
+Typed comparisons preserve signed zero and NaN class, excluding padding and NaN
+payload identity. Native controls use populated independent owners, successful
+and rejected paths, first/last physical slots and deliberate mutations. Symbolic
+negative controls must reach the intended frame or no-access assertion; compiler
+failures and timeouts do not count as sensitivity evidence.
+
 ## Remaining composition
 
-P05/P06 in the [runtime composition allocation](../runtime-composition.md)
-retain complete later configuration/startup frames and unrelated session owners.
-The constructor profile boundary above does not establish those later effects.
 The [closure groups](../runtime-composition.md#p05p06-closure-obligations)
-define the remaining acceptance boundary. Startup routes remain conditional on cold metadata; use the scoped
+allocate the pinned binary64 startup/caller properties and matching producer
+boundaries. Startup routes remain conditional on cold metadata; use the scoped
 constructor and configuration dependencies rather than treating a native witness
-as their proof. The private transaction does not qualify the physical validity
-of a supplied attitude/navigation prior.
+as their proof. Source-level composition still requires matching evidence for
+both sides of each boundary. The private transaction does not qualify the
+physical validity of a supplied attitude/navigation prior.
 
 The [exact mathematical proofs](math.md), physical gravity-dominance assumptions,
 floating-point covariance PSD/error bounds, deployment backends and target

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+#include "startup_frame.hpp"
+#endif
 #include "support.hpp"
 #include "admission_contract.hpp"
 
@@ -122,6 +125,9 @@ template <>
 bool Session::seed(state_type const & state, covariance_type const & covariance, Input const & input,
                    std::uint64_t arrival, height_type const * height)
 {
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME >= 6
+    startup_history_proof::before_participant();
+#endif
     Scalar actual[225], expected[225];
     covariance_oracle::flatten(covariance, actual);
     covariance_oracle::flatten(produced_covariance, expected);
@@ -140,6 +146,9 @@ bool Session::seed(state_type const & state, covariance_type const & covariance,
     // This is a terminal handoff: process_imu discards the result and immediately
     // returns. No post-handoff owner frame is claimed here. The separate seed
     // transaction proof owns all child writes, publication and failure effects.
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME >= 6
+    startup_history_proof::after_participant();
+#endif
     return false;
 }
 } // namespace formal_eskf::runtime
@@ -199,6 +208,9 @@ void check_session_startup_route(Session & owner, Input input, std::uint64_t arr
     expected_context.land.known &= context.land.time_us <= input.time_us && input.time_us - context.land.time_us < age;
     expected_context.vehicle.known &=
         context.vehicle.time_us <= input.time_us && input.time_us - context.vehicle.time_us < age;
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+    startup_frame_proof::Snapshot<startup_frame_proof::Route::ordinary> const retained{owner};
+#endif
     owner.process_imu(input, arrival, context);
     __ESBMC_assert(rate_calls == unsigned(event && admitted && identified) && updates == unsigned(collected) &&
                        builds == unsigned(collected && ready) &&
@@ -230,6 +242,9 @@ void check_session_startup_route(Session & owner, Input input, std::uint64_t arr
         unpublished();
     }
     __ESBMC_assert(same_input(input, expected_input), "Startup routing retains every field of the supplied IMU");
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+    retained.check(owner);
+#endif
 }
 
 void verify_session_startup_route(Session owner, Input input, std::uint64_t arrival, Session::ContextInput context,

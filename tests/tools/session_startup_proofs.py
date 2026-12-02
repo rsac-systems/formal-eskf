@@ -43,9 +43,83 @@ RATE_MUTATIONS = [
 ]
 
 
+# Frames use the existing independent startup fixtures and failure combinations.
+# Each route retains the same producer contracts as its functional query.
+FRAME_GROUPS = ('metadata', 'navigation', 'inertial', 'aiding', 'diagnostics',
+                'imu-history', 'output-history', 'observation-history')
+FRAME_ROUTES = [('ordinary', 'startup', []), ('attitude', 'prior', []),
+                ('navigation', 'navigation_prior', []), ('seed', 'seed', []),
+                ('prepared-seed', 'seed', ['-DFORMAL_ESKF_PROOF_PRIOR=1'])]
+
+
+def frame_controls(WORK):
+    CASES = [(ROUTE, KIND, [*DEFINES, f'-DFORMAL_ESKF_PROOF_STARTUP_FRAME={FRAME}'], GROUP)
+             for ROUTE, KIND, DEFINES in FRAME_ROUTES
+             for FRAME, GROUP in enumerate(FRAME_GROUPS, 1)]
+    for COMPILER in ('g++-11', 'clang++-18'):
+        for OPTIMIZATION in ('-O0', '-O2'):
+            NAME = f'{COMPILER}-{OPTIMIZATION[1:]}-startup-array-boundary'
+            BINARY = compile_witness(COMPILER, OPTIMIZATION, 'startup_array', [], WORK, NAME)
+            CODE, TEXT = invoke([str(BINARY)], WORK / f'{NAME}.run.log', 15)
+            if CODE:
+                raise RuntimeError(f'startup array boundary failed: {NAME}\n{TEXT}')
+            for ROUTE, KIND, DEFINES, GROUP in CASES:
+                SLOTS = [0, 127] if GROUP.endswith('-history') else [None]
+                for SLOT in SLOTS:
+                    FLAGS = DEFINES + ([] if SLOT is None else [f'-DFORMAL_ESKF_TEST_HISTORY_SLOT={SLOT}'])
+                    NAME = f'{COMPILER}-{OPTIMIZATION[1:]}-{ROUTE}-{GROUP}-{SLOT}-frame'
+                    BINARY = compile_witness(COMPILER, OPTIMIZATION, KIND, FLAGS, WORK, NAME)
+                    CODE, TEXT = invoke([str(BINARY)], WORK / f'{NAME}.run.log', 15)
+                    if CODE:
+                        raise RuntimeError(f'startup frame witness failed: {NAME}\n{TEXT}')
+    COUNT = sum(8 if GROUP.endswith('-history') else 4 for _, _, _, GROUP in CASES)
+    print(f'Startup frame native witnesses: pass ({COUNT} compiler/profile runs)', flush=True)
+    print('Startup array boundary controls: pass (4 compiler/profile runs)', flush=True)
+
+    ORIGINAL = (REPO_DIR / SESSION).read_text()
+    for ROUTE, KIND, DEFINES, GROUP in CASES:
+        if KIND == 'seed':
+            BEFORE = '    typename observation_history_type::Seed seed;'
+        elif KIND == 'startup':
+            BEFORE = '    m_operation = InsOperation::input;\n    ++m_imu_admissions;'
+        else:
+            BEFORE = '    if (!m_configured || !m_parameters_valid || m_fault || m_initialized || m_phase != Phase::idle ||'
+        if GROUP == 'metadata':
+            WRITE = '++m_session_id;'
+            PROPERTY = 'Startup retains every unrelated scalar protocol'
+        elif GROUP.endswith('-history'):
+            WRITE = {'imu-history': 'm_imu_history.m_samples.m_samples[63].time_us = 0;',
+                     'output-history': 'm_output.m_staged[63].p_n(1) = 0.;',
+                     'observation-history': 'm_observations.m_barometer.m_samples[127].sample.altitude_m = 0.;'}[GROUP]
+            PROPERTY = 'Startup caller retains complete history metadata and every physical payload'
+        elif GROUP == 'navigation':
+            WRITE = ('m_startup.m_ready = false;' if ROUTE != 'ordinary'
+                     else 'm_origin_control.output_axes(2, 1) = 0.;')
+            PROPERTY = 'Startup retains complete unrelated nested owners'
+        else:
+            WRITE = {'inertial': 'm_bias_learning.m_angular_rate_peak = 0.;',
+                     'aiding': 'm_barometric.m_maximum_altitude_m = 0.;',
+                     'diagnostics': 'm_gravity_source.gyroscope_calibration = 0;'}[GROUP]
+            PROPERTY = 'Startup retains complete unrelated nested owners'
+        if ORIGINAL.count(BEFORE) != 1:
+            raise RuntimeError(f'startup frame mutation no longer uniquely binds {ROUTE}')
+        NAME = f'{ROUTE}-{GROUP}-frame-mutation'
+        OVERLAY = WORK / NAME
+        TARGET = OVERLAY / SESSION
+        TARGET.parent.mkdir(parents=True)
+        TARGET.write_text(ORIGINAL.replace(BEFORE, '    ' + WRITE + '\n' + BEFORE))
+        BINARY = compile_witness('g++-11', '-O2', KIND, DEFINES, WORK, NAME, OVERLAY)
+        CODE, TEXT = invoke([str(BINARY)], WORK / f'{NAME}.run.log', 15)
+        if CODE == 0 or PROPERTY not in TEXT:
+            raise RuntimeError(f'startup frame mutation missed its assertion: {NAME}\n{TEXT}')
+        print(f'Startup frame semantic control: detected {NAME}', flush=True)
+    print(f'Startup frame semantic controls: pass ({len(CASES)} mutations)', flush=True)
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-startup-') as DIRECTORY:
         WORK = Path(DIRECTORY)
+        frame_controls(WORK)
         for COMPILER in ('g++-11', 'clang++-18'):
             for OPTIMIZATION in ('-O0', '-O2'):
                 for INDEX, (KIND, DEFINES) in enumerate(CASES):

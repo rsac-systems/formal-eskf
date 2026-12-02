@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+#include "startup_frame.hpp"
+#endif
 #include "support.hpp"
 #include "admission_contract.hpp"
 
@@ -124,6 +127,9 @@ template <>
 bool Session::seed(state_type const & state, covariance_type const & covariance, Input const & input,
                    std::uint64_t arrival, height_type const * height)
 {
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME >= 6
+    startup_history_proof::before_participant();
+#endif
 #if FORMAL_ESKF_PROOF_NAVIGATION
     navigation_proof::check_prepared(state, covariance, height);
 #else
@@ -150,6 +156,9 @@ bool Session::seed(state_type const & state, covariance_type const & covariance,
     unpublished();
     // Only the handoff and the unconditional heading/tilt writes after success
     // are checked here. Seed's child effects/publication are separate proofs.
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME >= 6
+    startup_history_proof::after_participant();
+#endif
     return handoff_result;
 }
 } // namespace formal_eskf::runtime
@@ -232,6 +241,11 @@ void check_session_prior(Session & owner, Prior supplied, Input input, std::uint
     auto const heading = owner.m_heading_aligned;
     auto const external = owner.m_external_heading;
     auto const reference = owner.m_heading_reference;
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+    startup_frame_proof::Snapshot<(FORMAL_ESKF_PROOF_NAVIGATION ? startup_frame_proof::Route::navigation
+                                                                : startup_frame_proof::Route::attitude)> const retained{
+        owner};
+#endif
 #if FORMAL_ESKF_PROOF_NAVIGATION
     bool const result = owner.initialize_navigation(supplied, input, arrival, context);
 #else
@@ -269,4 +283,7 @@ void check_session_prior(Session & owner, Prior supplied, Input input, std::uint
                        "A successful prior publishes the prepared tilt and explicit true-North heading qualification");
     }
     __ESBMC_assert(same_input(input, expected_input), "Attitude prior preserves the complete input sample");
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+    retained.check(owner);
+#endif
 }

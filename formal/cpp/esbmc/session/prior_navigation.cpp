@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #define FORMAL_ESKF_PROOF_NAVIGATION 1
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+#include "startup_frame.hpp"
+#endif
 #include "storage_zero.hpp"
 #include "prior_contract.hpp"
 

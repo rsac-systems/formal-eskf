@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+#include "../../formal/cpp/esbmc/session/startup_frame.hpp"
+#include "session_settings_fixture.hpp"
+#endif
+
 #include "../../formal/cpp/esbmc/session/seed.cpp"
 
 using namespace session_proof;
@@ -11,6 +16,9 @@ void verify_session_seed_witness(unsigned mask)
     // not the arbitrary-input composition proof.
     __ESBMC_assume(mask < 16);
     Session owner{profile::session_parameters<Session>()};
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+    settings_owner_controls::populate<startup_frame_proof::Owners<startup_frame_proof::Route::seed>>(owner);
+#endif
     __ESBMC_assert(owner.configure_timing(profile::history::parameters), "Reachable session seed configuration");
     Input input;
     input.time_us = 1000000;
@@ -38,6 +46,9 @@ void verify_session_seed_witness(unsigned mask)
     covariance(14, 14) = 4;
     auto prepared = owner.m_height_aiding;
     __ESBMC_assert(prepared.initialize(input.time_us, 123.) == Status::success, "Prepared prior height fixture");
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME >= 6
+    settings_owner_controls::populate_history(owner);
+#endif
     check_session_seed(owner, state, covariance, input, input.time_us + 500, (mask & 1) != 0, (mask & 2) != 0,
                        (mask & 4) != 0, (mask & 8) != 0, 224, prepared);
 }
@@ -45,8 +56,15 @@ void verify_session_seed_witness(unsigned mask)
 void verify_session_seed_rejected_height()
 {
     Session owner{profile::session_parameters<Session>()};
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+    settings_owner_controls::populate<startup_frame_proof::Owners<startup_frame_proof::Route::seed>>(owner);
+#endif
     __ESBMC_assert(owner.configure_timing(profile::history::parameters), "Reachable rejected-height configuration");
+    owner.m_imu_context.time_us = 0;
     auto const prepared = owner.m_height_aiding;
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME >= 6
+    settings_owner_controls::populate_history(owner);
+#endif
     check_session_seed(owner, {}, {}, {}, 0, false, true, true, true, 224, prepared);
 }
 

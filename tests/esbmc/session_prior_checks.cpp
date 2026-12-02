@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+#include "../../formal/cpp/esbmc/session/startup_frame.hpp"
+#include "session_settings_fixture.hpp"
+#endif
+
 #if FORMAL_ESKF_TEST_PRIOR_NORM
 #include "../../formal/cpp/esbmc/session/prior_norm.cpp"
 #else
@@ -104,6 +109,9 @@ int main()
     auto run = [&](Session & owner, Session::InitialAttitude attitude, Input sample, startup_proof::Imu mean,
                    Status build = Status::success, Status alignment = Status::success, bool seeded = true)
     {
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME >= 6
+        settings_owner_controls::populate_history(owner);
+#endif
         check_session_prior(owner, attitude, sample, sample.time_us + 1, context, mean, state, covariance, tilt, build,
                             alignment, seeded, 224, norm_squared(attitude.q_nb));
     };
@@ -122,6 +130,9 @@ int main()
     for (auto phase : {Session::Phase::magnetic_model, Session::Phase::fusion_completion})
     {
         Session owner{session_proof::profile::session_parameters<Session>()};
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+        settings_owner_controls::populate<startup_frame_proof::Owners<startup_frame_proof::Route::attitude>>(owner);
+#endif
         prepare(owner);
         owner.m_phase = phase;
         run(owner, prior, input, rates);
@@ -129,6 +140,9 @@ int main()
     auto rejected = [&](auto change)
     {
         Session owner{session_proof::profile::session_parameters<Session>()};
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+        settings_owner_controls::populate<startup_frame_proof::Owners<startup_frame_proof::Route::attitude>>(owner);
+#endif
         prepare(owner);
         change(owner);
         run(owner, prior, input, rates);
@@ -173,7 +187,13 @@ int main()
     for (unsigned cell = 0; cell < 225; ++cell)
     {
         Session owner{session_proof::profile::session_parameters<Session>()};
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME
+        settings_owner_controls::populate<startup_frame_proof::Owners<startup_frame_proof::Route::attitude>>(owner);
+#endif
         prepare(owner);
+#if FORMAL_ESKF_PROOF_STARTUP_FRAME >= 6
+        settings_owner_controls::populate_history(owner);
+#endif
         check_session_prior(owner, prior, input, input.time_us + 1, context, rates, state, covariance, tilt,
                             Status::success, Status::success, true, cell, norm_squared(prior.q_nb));
     }
