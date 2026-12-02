@@ -68,4 +68,31 @@ BUILD_JOBS=0 "${RUNNER}" build > /dev/null 2>&1 || RESULT=$?
 RESULT=0
 "${RUNNER}" unknown > /dev/null 2>&1 || RESULT=$?
 [[ "${RESULT}" == 2 ]]
-printf 'CI runner: pass (fail-fast, status propagation, and shared check commands)\n'
+
+# Exercise the real sanitizer runner under process termination. An interrupted
+# build must neither run CTest nor print a successful verification result.
+cp "${REPO_DIR}/scripts/verify_asan.sh" "${FIXTURE}/scripts/"
+make_stub "${FIXTURE}/bin/ctest" ctest
+cat > "${FIXTURE}/bin/cmake" <<'EOF'
+#!/usr/bin/env bash
+printf 'cmake %s\n' "$*" >> "${TRACE}"
+if [[ "$1" == --build && -n "${STOP_SIGNAL:-}" ]]; then
+    kill -s "${STOP_SIGNAL}" "${PPID}"
+fi
+EOF
+for SIGNAL in TERM INT; do
+    : > "${TRACE}"
+    RESULT=0
+    STOP_SIGNAL="${SIGNAL}" "${FIXTURE}/scripts/verify_asan.sh" > "${FIXTURE}/result" 2>&1 || RESULT=$?
+    EXPECTED=143
+    [[ "${SIGNAL}" == TERM ]] || EXPECTED=130
+    [[ "${RESULT}" == "${EXPECTED}" ]] || {
+        printf 'sanitizer signal exit lost: %s (%s)\n' "${SIGNAL}" "${RESULT}" >&2; exit 1;
+    }
+    if grep -q 'ASan/UBSan:.*pass' "${FIXTURE}/result" || grep -q '^ctest ' "${TRACE}"; then
+        printf 'sanitizer signal was reported as success: %s\n' "${SIGNAL}" >&2
+        exit 1
+    fi
+    grep -q 'ASan/UBSan:.*fail' "${FIXTURE}/result"
+done
+printf 'CI runner: pass (fail-fast, signals, status propagation, and shared check commands)\n'

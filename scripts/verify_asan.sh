@@ -110,6 +110,8 @@ main()
 {
     parse_arguments "$@"
     trap report_result EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     check_environment
     configure_build
     build_tests
