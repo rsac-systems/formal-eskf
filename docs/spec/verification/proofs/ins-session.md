@@ -442,6 +442,52 @@ negative controls must fail the matching frame assertion. No reachability,
 finite-value or valid-history premise is added. The claim retains the pinned
 binary64 direct-input layout and typed equality limits described above.
 
+## Valid fusion protocol
+
+`fusion_protocol.cpp` executes the actual `begin_fusion` and `complete_fusion`
+coordinators for the pinned direct-input binary64 session. Completion is checked
+with stationary updates both disabled and enabled. Refused phases/faulted calls
+retain the separate `phase_guards.cpp` proofs.
+
+A valid begin queries the actual delayed IMU owner once and sends the same
+selected interval to prediction exactly once. With no delayed interval, the
+session stays idle without inventing a prediction. Prediction remains a terminal producer
+boundary; this query does not establish its numerical transition or successful
+output phase.
+
+Completion assumes that the caller has established a common estimator/covariance
+epoch. It checks magnetic, optional stationary, continuity, output-feedback and
+IMU-acknowledgement order with independent failure outcomes. Stationary inputs
+bind the complete current context, sensor identity, actual state/P, bias mask and
+norm threshold. Output feedback receives the final estimate at that epoch; only
+accepted feedback allows IMU acknowledgement, and both must accept before the
+completion epoch is published. Repeated completion cannot repeat aiding,
+feedback or acknowledgement.
+
+Magnetic, stationary and continuity summaries allow arbitrary estimate outputs,
+including partial writes on failure. Output feedback may have succeeded before
+IMU acknowledgement fails. Early aiding failures and later feedback failures
+have different phase/model-request effects; no transaction-wide rollback is
+assumed. Missing bias monitoring pauses both qualifications after completion.
+Navigation attachment/origin processing follows acknowledgement. A true
+completion return does not establish successful geographic attachment or
+rebasing: current producers can reject those operations separately. The protocol
+model conservatively also permits those abstract producer boundaries to latch a
+fault; it does not claim such a fault path exists in the current geographic code.
+
+The summaries retain session epochs, phase, pending request and bias-stability
+qualification until the coordinator changes them; actual producer bodies must
+establish those frame premises. Estimate results and producer rejection are
+independent of the caller's desired outcome. Attachment diagnostics may change
+before rejection, and the caller adds its own rejection afterward.
+
+The producer contracts retain their own effect, failure and frame obligations:
+T-40 establishes prediction/aiding transitions; T-41 establishes feedback,
+continuity, diagnostics and status behavior; T-42/T-43 establish geographic
+transactions. T-45 accepts the combined graph only after matching actual producer
+and caller results exist. This local protocol proof cannot discharge those
+producers or justify cyclic success assumptions.
+
 ## Acceptance and remaining scope
 
 `./scripts/verify_esbmc.sh session-control` runs the scoped symbolic profiles.
@@ -455,14 +501,15 @@ failure or timeout is not successful mutation detection.
 
 Scoped [cold construction](ins-startup.md#cold-construction) establishes initial
 metadata under explicit validator/storage/libm boundaries. Configuration admission,
-copies and setter/timing frames have the scoped producer/caller allocation above. [Startup proofs](ins-startup.md#startup-owner-frames)
-cover ordinary/supplied-attitude/supplied-navigation routes and common seeding,
-with retained-owner and history-checkpoint allocation. Valid multi-stage
-phase/common-epoch composition remains separate. Full callback transactions, accumulated
-IMU mode, platform callers, synchronization, target resources and physical model
+copies and setter/timing frames have the scoped producer/caller allocation above.
+[Startup proofs](ins-startup.md#startup-owner-frames) cover ordinary/supplied-attitude/supplied-navigation routes and common seeding,
+with retained-owner and history-checkpoint allocation. Valid begin/completion
+protocol queries use the explicit producer contracts above; final multi-stage
+acceptance still requires their matching actual bodies. Full callback transactions,
+accumulated IMU mode, platform callers, synchronization, target resources and physical model
 validity are not established here. The [runtime allocation](../runtime-composition.md)
 retains those dependencies without treating a callback as atomic.
 
 The [P05/P06 closure groups](../runtime-composition.md#p05p06-closure-obligations)
-fix the remaining property obligations and separate local phase checks from
+fix the property obligations and separate local phase checks from
 final acceptance of the T-40/T-41 producer composition.

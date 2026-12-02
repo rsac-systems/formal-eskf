@@ -2821,6 +2821,16 @@ run_session_control_suite()
         verify "verify_session_timing_${ENTRY}_frame" --proof-memory 6g --proof-unwind 460 --proof-timeout 240s \
             --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property
     done
+    SOURCE_FILE="${PROOF_DIR}/session/fusion_protocol.cpp"
+    PROFILE=session-control-binary64-begin-protocol
+    verify verify_session_begin_protocol --proof-memory 6g --proof-unwind 230 --proof-timeout 240s \
+        --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property
+    for FRAME in 0 1; do
+        PROFILE="session-control-binary64-completion-protocol-zupt${FRAME}"
+        verify verify_session_completion_protocol --proof-memory 6g --proof-unwind 230 --proof-timeout 240s \
+            --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D "ESKF_ZUPT=${FRAME}" \
+            --z3 --fp2bv --multi-property
+    done
     SOURCE_FILE="${PROOF_DIR}/session/timing_frame.cpp"
     PROFILE=session-control-binary64-timing-cold-frame
     verify verify_session_timing_cold_frame --proof-memory 6g --proof-unwind 230 --proof-timeout 240s \

@@ -9138,7 +9138,7 @@
     },
     {
       "id": "R-INS-SESSION",
-      "title": "Portable INS session composition: scoped binary64 startup/seed, configuration and retained-owner/history checks under explicit producer contracts; valid fusion protocol, full graph acceptance and physical/target qualification remain separate. Alternatives do not inherit default-profile evidence.",
+      "title": "Portable INS session composition: scoped binary64 startup/seed, configuration, retained-owner/history and begin/completion protocol checks under explicit producer contracts; actual later producer bodies, full graph acceptance and physical/target qualification remain separate. Alternatives do not inherit default-profile evidence.",
       "references": {
         "spec": [
           {
@@ -9778,6 +9778,14 @@
           {
             "file": "formal/cpp/esbmc/session/startup_array.hpp",
             "symbol": "template <typename Value, size_t Size> class FormalEskfStartupArray"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/fusion_protocol.cpp",
+            "symbol": "void verify_session_begin_protocol("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/fusion_protocol.cpp",
+            "symbol": "void verify_session_completion_protocol("
           }
         ]
       }

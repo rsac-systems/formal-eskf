@@ -540,11 +540,41 @@ for NAME, WRITE, PROPERTY in (
     MUTATIONS.append((NAME, 'ins_session_configuration.hpp', 'timing_owners', [], GUARD,
                       '    ' + WRITE + '\n' + GUARD, PROPERTY))
 
+# Exact producer addresses, common epoch, ordering and acknowledgement are
+# protocol obligations; native callbacks retain independent failure outcomes.
+for NAME, BEFORE, AFTER, PROPERTY in (
+    ('missing-prediction', '    predict_and_fuse(*interval);', '    (void)interval;',
+     'Valid fusion begin predicts exactly when a delayed interval exists'),
+    ('selected-interval-copy', '    predict_and_fuse(*interval);',
+     '    auto copied = *interval;\n    predict_and_fuse(copied);',
+     'Fusion begin passes the exact selected interval once'),
+    ('feedback-epoch', 'm_output.correct(m_time_us, m_state)',
+     'm_output.correct(m_time_us + 1, m_state)', 'Output feedback uses the final fused estimate'),
+    ('acknowledgement-epoch', 'm_imu_history.complete(m_time_us)',
+     'm_imu_history.complete(m_time_us + 1)', 'IMU completion acknowledges exactly the epoch'),
+    ('premature-completion', '    complete_magnetic(model);',
+     '    m_completed_fusion_us = m_time_us;\n    complete_magnetic(model);',
+     'Fusion completion is not published before output'),
+    ('missing-request-clear',
+     '    m_phase = Phase::idle;\n    m_model_request = {};\n    m_operation = InsOperation::output_feedback;',
+     '    m_phase = Phase::idle;\n    m_operation = InsOperation::output_feedback;',
+     'Completion clears every consumed model request field'),
+    ('missing-acknowledgement', 'm_output.correct(m_time_us, m_state) && m_imu_history.complete(m_time_us)',
+     'm_output.correct(m_time_us, m_state)', 'Navigation attachment follows successful completion'),
+    ('stationary-context', 'sample.context_time_us = m_imu_context.land.time_us;',
+     'sample.context_time_us = m_imu_context.time_us;', 'Stationary correction uses the complete current fusion context'),
+    ('gyro-monitoring-pause', '        m_gyroscope_stability.pause();\n    }\n    m_completed_fusion_us',
+     '    }\n    m_completed_fusion_us', 'Skipped bias monitoring pauses both qualifications'),
+):
+    MUTATIONS.append(('fusion-' + NAME, 'ins_session_steps.hpp', 'fusion_protocol', ['-DESKF_ZUPT=1'],
+                      BEFORE, AFTER, PROPERTY))
+
 
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
-        CASES = [('timing_owners', []), ('settings_owners', []), ('control', []), ('configuration_storage', []),
+        CASES = [('fusion_protocol', ['-DESKF_ZUPT=0']), ('fusion_protocol', ['-DESKF_ZUPT=1']),
+                 ('timing_owners', []), ('settings_owners', []), ('control', []), ('configuration_storage', []),
                  ('settings_history', ['-DFORMAL_ESKF_PROOF_SETTINGS_ARRAY=0']),
                  ('settings_history', ['-DFORMAL_ESKF_PROOF_SETTINGS_ARRAY=1']),
                  ('imu_configuration', ['-DFORMAL_ESKF_PROOF_HISTORY_FRAME=1']),
