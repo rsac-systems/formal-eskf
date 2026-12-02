@@ -2,6 +2,11 @@
 
 #if FORMAL_ESKF_TEST_CONSTRUCTION == 0
 #include "../../formal/cpp/esbmc/session/construction.cpp"
+#elif FORMAL_ESKF_TEST_CONSTRUCTION == 5 || FORMAL_ESKF_TEST_CONSTRUCTION == 6
+#if FORMAL_ESKF_TEST_CONSTRUCTION == 5
+#define FORMAL_ESKF_PROOF_CONSTRUCTION_PROFILE_CALLER 1
+#endif
+#include "../../formal/cpp/esbmc/session/construction_profile.cpp"
 #else
 #include "../../formal/cpp/esbmc/session/construction_dependencies.cpp"
 #endif
@@ -99,6 +104,110 @@ int main()
         check_session_construction_power(1., 2., 3., 4., value, 6.);
         check_session_construction_power(1., 2., 3., 4., 5., value);
     }
+#elif FORMAL_ESKF_TEST_CONSTRUCTION == 5
+    construction_proof::Barometer result;
+    result.m_configured = true;
+    result.m_reference_pressure_pa = 12.;
+    result.m_height_scale = -0.;
+    result.m_exponent = std::numeric_limits<double>::quiet_NaN();
+    result.m_minimum_pressure_pa = 15.;
+    result.m_maximum_pressure_pa = 16.;
+    result.m_minimum_altitude_m = 17.;
+    result.m_maximum_altitude_m = 18.;
+    auto parameters = profile::session_parameters<Session>();
+    parameters.session_id = 17;
+    parameters.configuration_id = 19;
+    parameters.settings.projection_radius_m = 6379001.;
+    parameters.gnss_quality.maximum_pdop = 2.25;
+    parameters.height.bias.initial_maximum_variance = 3.5;
+    parameters.height.bias.initial_interval_s = 0.013;
+    parameters.magnetic_lookup_interval_us = 421;
+    auto const baseline = parameters;
+    auto check = [&]
+    {
+        for (bool accepted : {false, true})
+        {
+            for (auto status : {Status::success, Status::non_finite_input, Status::domain_error, Status::out_of_range,
+                                Status::zero_or_unsafe_divisor, Status::non_finite_result})
+            {
+                for (unsigned character = 0; character < 64; ++character)
+                {
+                    check_session_construction_profile(parameters, accepted, result, status, character);
+                }
+            }
+        }
+    };
+    check();
+    for (double value : {-0., -1., std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()})
+    {
+        parameters = baseline;
+        parameters.settings.imu.nominal_interval_s = value;
+        parameters.output.nominal_interval_s = value;
+        parameters.estimator.process_noise.angular_rate_variance(2) = value;
+        parameters.startup.gravity = value;
+        check();
+    }
+    parameters = baseline;
+    parameters.continuity.velocity_limit = 0.;
+    check();
+    parameters.height.bias.initial_interval_s = 0.;
+    check();
+    parameters.continuity = baseline.continuity;
+    check();
+    parameters.startup.gravity = -1.;
+    check();
+    parameters = baseline;
+    ++parameters.output.timing.maximum_lag_us;
+    --parameters.observation_timing.imu.filter_interval_us;
+    parameters.gnss_fusion.horizontal_position = !parameters.gnss_fusion.horizontal_position;
+    parameters.gnss_fusion.height = !parameters.gnss_fusion.height;
+    parameters.gnss_fusion.velocity = !parameters.gnss_fusion.velocity;
+    parameters.accumulation.effective_noise = parameters.estimator.process_noise;
+    check();
+#elif FORMAL_ESKF_TEST_CONSTRUCTION == 6
+    auto parameters = profile::session_parameters<Session>();
+    auto const baseline = parameters;
+    construction_proof::Barometer owner;
+    owner.m_configured = true;
+    owner.m_reference_pressure_pa = -0.;
+    owner.m_height_scale = 2.;
+    owner.m_exponent = 3.;
+    owner.m_minimum_pressure_pa = 4.;
+    owner.m_maximum_pressure_pa = std::numeric_limits<double>::quiet_NaN();
+    owner.m_minimum_altitude_m = 6.;
+    owner.m_maximum_altitude_m = 7.;
+    auto const old = owner;
+    auto check = [&]
+    {
+        for (double power : {0., -0., -1., 0.5, 2., std::numeric_limits<double>::max(),
+                             std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()})
+        {
+            owner = old;
+            check_session_construction_barometer(owner, parameters, power, 2.);
+            owner = old;
+            check_session_construction_barometer(owner, parameters, 0.5, power);
+        }
+    };
+    check();
+    double * const fields[]{
+        &parameters.barometer_model.reference_pressure_pa, &parameters.barometer_model.reference_temperature_k,
+        &parameters.barometer_model.lapse_rate_k_per_m,    &parameters.barometer_model.gas_constant,
+        &parameters.barometer_model.gravity_m_s2,          &parameters.barometer_model.minimum_altitude_m,
+        &parameters.barometer_model.maximum_altitude_m,    &parameters.barometer_sensor.minimum_pressure_pa,
+        &parameters.barometer_sensor.maximum_pressure_pa,  &parameters.barometer_sensor.minimum_altitude_m,
+        &parameters.barometer_sensor.maximum_altitude_m};
+    for (auto field : fields)
+    {
+        for (double value :
+             {0., -0., -1., std::numeric_limits<double>::denorm_min(), std::numeric_limits<double>::max(),
+              std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()})
+        {
+            parameters = baseline;
+            *field = value;
+            check();
+        }
+    }
+
 #else
 #error Unknown construction witness
 #endif

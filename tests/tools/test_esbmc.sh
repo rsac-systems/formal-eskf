@@ -20,6 +20,12 @@ check_session_construction_arguments()
             verify_session_construction)
                 EXPECTED_SOURCE=construction
                 [[ "$*" == "--proof-memory 6g ${PREFIX} --cvc5" ]] || fail 'constructor budget/solver changed' ;;
+            verify_session_construction_profile)
+                EXPECTED_SOURCE=construction_profile
+                [[ "$*" == '--proof-memory 6g --proof-unwind 130 --proof-timeout 240s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 -D FORMAL_ESKF_PROOF_CONSTRUCTION_PROFILE_CALLER=1' ]] || fail 'constructor copy profile domain/solver changed' ;;
+            verify_session_construction_barometer)
+                EXPECTED_SOURCE=construction_profile
+                [[ "$*" == "${PREFIX} --z3 -D FORMAL_ESKF_PROOF_CONFIG_REGION=${REGION}" ]] || fail 'constructor barometer producer region/solver changed' ;;
             verify_session_construction_parameters|verify_session_construction_power)
                 [[ "$*" == "${PREFIX} --z3 --fp2bv" ]] || fail 'constructor dependency domain/solver changed' ;;
             verify_session_parameter_domain)
@@ -40,7 +46,7 @@ check_session_construction_arguments()
         COUNT=$((COUNT + 1))
     }
     run_session_construction_suite
-    [[ "${COUNT}" == 14 ]] || fail 'constructor/producer coverage incomplete'
+    [[ "${COUNT}" == 18 ]] || fail 'constructor/producer coverage incomplete'
 )
 
 check_session_resource_arguments()
@@ -57,7 +63,7 @@ check_session_resource_arguments()
             PREVIOUS="${ARGUMENT}"
         done
         case "${PROFILE}" in
-            session-construction-binary64-owner|session-control-binary64-timing-cold-frame)
+            session-construction-binary64-owner|session-construction-binary64-profile|session-control-binary64-timing-cold-frame)
                 [[ "${MEMORY}" == 6g ]] || fail 'session memory override was not consumed' ;;
             *) [[ "${MEMORY}" == 4g ]] || fail 'session dependency memory default changed' ;;
         esac
@@ -66,7 +72,7 @@ check_session_resource_arguments()
     run_session_construction_suite >/dev/null
     run_session_control_suite >/dev/null
     run_session_startup_suite >/dev/null
-    [[ "${COUNT}" == 57 ]] || fail 'session resource routing incomplete'
+    [[ "${COUNT}" == 61 ]] || fail 'session resource routing incomplete'
 )
 
 check_session_control_arguments()
@@ -303,7 +309,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6615 '^PLAN'
+    check_count 6619 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -555,8 +561,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 477 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6615 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 479 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6619 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -574,7 +580,7 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-admission-binary64-/') <("${RUNNER}" session-admission --list)
     [[ "$("${RUNNER}" session-control --list | wc -l)" == 30 ]] || fail 'session control dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-control-binary64-/') <("${RUNNER}" session-control --list)
-    [[ "$("${RUNNER}" session-construction --list | wc -l)" == 14 ]] || fail 'constructor dependency inventory changed'
+    [[ "$("${RUNNER}" session-construction --list | wc -l)" == 18 ]] || fail 'constructor dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-construction-binary64-/') <("${RUNNER}" session-construction --list)
     for SIZE in 1x1 3x1 3x3 15x15; do
         check_count 1 "session-construction-binary64-zero-${SIZE}-model0"
@@ -4678,7 +4684,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6615 profiles; 477 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6619 profiles; 479 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

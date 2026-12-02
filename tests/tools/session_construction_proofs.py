@@ -6,7 +6,7 @@ import tempfile
 
 from session_seed_proofs import compile_witness, invoke, REPO_DIR
 
-CASES = [[f'-DFORMAL_ESKF_TEST_CONSTRUCTION={KIND}'] for KIND in (0, 1, 3, 4)]
+CASES = [[f'-DFORMAL_ESKF_TEST_CONSTRUCTION={KIND}'] for KIND in (0, 1, 3, 4, 5, 6)]
 CASES.append(['-DFORMAL_ESKF_TEST_CONSTRUCTION=4', '-DFORMAL_ESKF_PROOF_PARAMETER_DOMAIN_CALLER=1'])
 CASES += [['-DFORMAL_ESKF_TEST_CONSTRUCTION=2', f'-DFORMAL_ESKF_PROOF_ROWS={ROWS}',
            f'-DFORMAL_ESKF_PROOF_COLUMNS={COLUMNS}', f'-DFORMAL_ESKF_PROOF_CONSTRUCTION_SUMMARIES={MODEL}']
@@ -78,6 +78,46 @@ for NAME, BEFORE, AFTER in (
     PROPERTY = ('Static session validation reports the first rejected' if NAME in ('domain-label', 'domain-order')
                 else 'Static session validation accepts exactly')
     MUTATIONS.append((NAME, DOMAIN_HEADER, 4, BEFORE, AFTER, PROPERTY))
+
+
+# Caller controls retain independent producer outcomes; producer controls execute
+# the actual exact-type atmosphere implementation on arbitrary cache witnesses.
+for NAME, HEADER, KIND, BEFORE, AFTER, PROPERTY in (
+    ('copy-identity', SESSION + 'ins_session_configuration.hpp', 5,
+     'm_session_id = p.session_id;', 'm_session_id = 0;', 'complete session settings, identities'),
+    ('copy-estimator', SESSION + 'ins_session_configuration.hpp', 5,
+     ': m_parameters(p.estimator),', ': m_parameters{},', 'complete estimator, startup and continuity'),
+    ('copy-startup', SESSION + 'ins_session_configuration.hpp', 5,
+     'm_startup(p.startup),', 'm_startup(typename startup_type::Parameters{}),', 'complete estimator, startup and continuity'),
+    ('copy-observation', SESSION + 'ins_session_configuration.hpp', 5,
+     'accumulated_imu ? p.accumulation.timing : p.observation_timing.imu),',
+     'accumulated_imu ? p.accumulation.timing : p.output.timing),', 'complete observation/output timing'),
+    ('copy-height-bias', 'include/formal_eskf/runtime/sensors/height/height_aiding.hpp', 5,
+     'session.bias = HeightBias<value_type>{parameters.bias};', 'session.bias = HeightBias<value_type>{};',
+     'both height-bias owners'),
+    ('copy-gnss', SESSION + 'ins_session_configuration.hpp', 5,
+     'm_gnss.quality_parameters = p.gnss_quality;', 'm_gnss.quality_parameters = {};', 'every GNSS quality'),
+    ('copy-map', SESSION + 'ins_session_configuration.hpp', 5,
+     'm_origin.projection = projection_type{p.settings.projection_radius_m};',
+     'm_origin.projection = projection_type{0.};', 'original map radius'),
+    ('copy-barometer-input', SESSION + 'ins_session_configuration.hpp', 5,
+     'm_barometric.configure(p.barometer_model, p.barometer_sensor)', 'm_barometric.configure(p.barometer_model)',
+     'complete original atmosphere and sensor'),
+    ('constructor-fault', SESSION + 'ins_session_steps.hpp', 5,
+     '        ++m_fault_count;\n        m_failure_operation = m_operation;\n        m_failure_status = status;', '        m_failure_operation = m_operation;\n        m_failure_status = status;',
+     'Only barometric configuration failure'),
+    ('constructor-precedence', SESSION + 'ins_session_configuration.hpp', 5,
+     'm_configuration.error = "barometer model/sensor limits";',
+     'if (m_configuration.error == nullptr) { m_configuration.error = "barometer model/sensor limits"; }',
+     'diagnostic with barometer failure precedence'),
+    ('barometer-cache', 'include/formal_eskf/runtime/sensors/height/barometric_altitude.hpp', 6,
+     'candidate.m_reference_pressure_pa = p.reference_pressure_pa;',
+     'candidate.m_reference_pressure_pa = p.reference_temperature_k;', 'every derived barometric setting'),
+    ('barometer-failure-frame', 'include/formal_eskf/runtime/sensors/height/barometric_altitude.hpp', 6,
+     '    auto const & p = parameters;', '    m_configured = false;\n    auto const & p = parameters;',
+     'every cached field on failure'),
+):
+    MUTATIONS.append((NAME, HEADER, KIND, BEFORE, AFTER, PROPERTY))
 
 
 def main():

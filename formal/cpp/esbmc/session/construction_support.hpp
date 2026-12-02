@@ -51,6 +51,7 @@ namespace construction_proof
 {
 using session_proof::Session;
 inline bool parameters_accepted;
+inline char const * parameter_rejection = "parameter rejection";
 inline Session::Parameters const * requested_parameters;
 inline unsigned parameter_calls;
 
@@ -66,7 +67,7 @@ template <> char const * session_proof::Session::parameter_error(Parameters cons
     __ESBMC_assert(&parameters == construction_proof::requested_parameters &&
                        construction_proof::parameter_calls++ == 0,
                    "Construction validates the original complete profile exactly once");
-    return construction_proof::parameters_accepted ? nullptr : "parameter rejection";
+    return construction_proof::parameters_accepted ? nullptr : construction_proof::parameter_rejection;
 }
 } // namespace formal_eskf::runtime
 

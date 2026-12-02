@@ -74,10 +74,47 @@ evidence rather than a worst-case resource guarantee.
 
 These are initial facts. The actual-chain [timing frame check](ins-session.md#cold-frame-composition)
 preserves them through timing configuration, except for the intended
-configured-flag update. Complete configuration copies and all other constructor
-fields remain separate;
+configured-flag update. Complete profile copies are checked below; other initial
+owner fields and later configuration frames remain separate;
 static cross-owner admission is checked below, while each component retains its
 own numerical-domain obligations.
+
+## Constructor profile and fault composition
+
+`verify_session_construction_profile` executes the same actual binary64,
+direct-input constructor with unrestricted settings, static-validator decisions
+and barometric producer statuses/results. It checks:
+
+- Complete estimator, startup, continuity, observation/filter timing, output,
+  height/precision/bias-learning, GNSS, session settings/identities and magnetic
+  lookup configuration copies, including rejected profiles.
+- The independent map radii and nominal periods, both height-bias initializations,
+  and output interval initialization, including non-finite and signed-zero cases.
+- Exactly one barometric call on the actual default member with the original
+  model/sensor references; complete successful cache publication or default-cache
+  retention on rejection.
+- Complete input-profile preservation and ordered static/startup/continuity/height
+  diagnostics. A barometric failure overrides the diagnostic and latches one
+  initialization fault with the exact status and operation; no success is assumed.
+
+The static-validator and zero-storage summaries retain the boundaries above.
+The barometric summary allows every status and complete IEEE cache result, without
+assuming a physically usable or finite success. Its exact-type producer executes
+actual configuration on an arbitrary old cache, preserves the complete input
+profile, checks both power requests and every successful field, and retains the
+entire old cache on failure. Three disjoint parameter regions exhaust non-finite,
+finite-invalid and finite-valid inputs; power returns remain unrestricted. The
+shared atmospheric oracle supplies equations and rejection order independently
+of the production converter. All caller/producer regions, existing static and
+zero-storage dependencies and the qualified power forwarding are required.
+
+Native compiler witnesses and semantic mutations check wrong copied fields,
+misrouted source references, diagnostic precedence, fault counting, incomplete
+cache publication and failure writes. The reference/initialization preflights
+must pass with the qualified tool before execution; a local constructor's object
+identity cannot be replaced by an invented copied temporary. These claims do not
+establish unrelated session fields, all later setter frames, component-domain
+completeness, atmospheric accuracy or repeated-run numerical invariants.
 
 ## Static parameter domain
 
@@ -116,8 +153,8 @@ This is the direct-input, barometer-enabled, ground-effect-disabled layout above
 It does not replace local startup, continuity, height, output or barometric
 validators, nor history-capacity validation. In particular, the static startup
 interval and height-cap relations do not themselves establish the component's
-complete numerical domain. Constructor error/fault precedence and full parameter
-copy/preservation remain separate obligations. No physical tuning is established.
+complete numerical domain. Constructor copies and error/fault precedence use the
+separate composition below. No physical tuning is established.
 
 Native controls include non-finite/subnormal/extreme scalars, zero noise, duration
 limits, coupled settings, equality boundaries and multiple simultaneous faults.
@@ -357,8 +394,8 @@ and publication epochs.
 ## Remaining composition
 
 P05/P06 in the [runtime composition allocation](../runtime-composition.md)
-retain complete constructor/configuration copies and unrelated session frames.
-Static cross-owner domain/first-error checks do not establish those owner effects.
+retain complete later configuration/startup frames and unrelated session owners.
+The constructor profile boundary above does not establish those later effects.
 The [closure groups](../runtime-composition.md#p05p06-closure-obligations)
 define the remaining acceptance boundary. Startup routes remain conditional on cold metadata; use the scoped
 constructor and configuration dependencies rather than treating a native witness

@@ -9608,6 +9608,14 @@
             "symbol": "void verify_session_construction("
           },
           {
+            "file": "formal/cpp/esbmc/session/construction_profile.cpp",
+            "symbol": "void verify_session_construction_profile("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/construction_profile.cpp",
+            "symbol": "void verify_session_construction_barometer("
+          },
+          {
             "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",
             "symbol": "void verify_session_construction_zero("
           },
@@ -9907,6 +9915,14 @@
           {
             "file": "formal/cpp/esbmc/session/construction.cpp",
             "symbol": "void verify_session_construction("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/construction_profile.cpp",
+            "symbol": "void verify_session_construction_profile("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/construction_profile.cpp",
+            "symbol": "void verify_session_construction_barometer("
           },
           {
             "file": "formal/cpp/esbmc/session/construction_dependencies.cpp",

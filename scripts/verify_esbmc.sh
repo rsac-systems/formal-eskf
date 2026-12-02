@@ -80,7 +80,7 @@ parse_arguments()
                 printf 'module-flow selects source-composed PX4 startup/callback/timeline/reset/publication and replay temporal callers for the pinned default binary64 profile. Numeric producers, source frames, native bindings and external scheduler/STL contracts remain required.\n'
                 printf 'startup selects actual binary64 InsStartup collection/readiness, seed publication and matching arithmetic producers. Session/caller closure and libm accuracy remain separate.\n'
                 printf 'session-startup selects ordinary and external-prior startup routing, matching producers and model checks. Matching startup, session-seed and construction evidence remains required.\n'
-                printf 'session-construction checks cold metadata, static parameter domain/first diagnostics and matching dependencies; full constructor copies/frames remain separate. The owner profile needs the documented 6 GiB aggregate execution budget.\n'
+                printf 'session-construction checks cold metadata, static parameter admission, complete profile copies and fault precedence with matching dependencies; unrelated session frames remain separate. The owner profile needs the documented 6 GiB aggregate execution budget.\n'
                 printf 'session-control selects scoped configuration/fault/phase guards, timing coordinator/producers and actual cold-frame retention. The cold-frame query needs the documented 6 GiB aggregate budget; this is not full-session proof.\n'
                 printf 'session-admission selects binary64 startup admission, reset producer and caller frame checks. Ordinary/prior callers remain separate.\n'
                 printf 'session-seed selects binary64 seed participants, context storage and the private seed transaction. Constructor, ordinary startup and prior-caller closure remain separate.\n'
@@ -2842,10 +2842,21 @@ run_session_construction_suite()
     local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
     local ARGUMENTS=(--proof-unwind 230 --proof-timeout 240s --64 --tuple-node-flattener
                      -D FORMAL_ESKF_PROOF_BINARY64=1)
-    local ENTRY SHAPE ROW_COUNT COLUMN_COUNT MODEL
+    local ENTRY SHAPE ROW_COUNT COLUMN_COUNT MODEL REGION
     SOURCE_FILE="${PROOF_DIR}/session/construction.cpp"
     PROFILE=session-construction-binary64-owner
     verify verify_session_construction --proof-memory 6g "${ARGUMENTS[@]}" --cvc5
+
+    SOURCE_FILE="${PROOF_DIR}/session/construction_profile.cpp"
+    PROFILE=session-construction-binary64-profile
+    verify verify_session_construction_profile --proof-memory 6g --proof-unwind 130 --proof-timeout 240s \
+        --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 \
+        -D FORMAL_ESKF_PROOF_CONSTRUCTION_PROFILE_CALLER=1
+    for REGION in 0 1 2; do
+        PROFILE="session-construction-binary64-barometer-region${REGION}"
+        verify verify_session_construction_barometer "${ARGUMENTS[@]}" --z3 \
+            -D "FORMAL_ESKF_PROOF_CONFIG_REGION=${REGION}"
+    done
 
     SOURCE_FILE="${PROOF_DIR}/session/construction_dependencies.cpp"
     for ENTRY in parameters power; do
