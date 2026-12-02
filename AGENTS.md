@@ -37,6 +37,8 @@ For features, fixes and proof/harness changes, use the project
 [implementation skill](.agents/skills/implement-feature/SKILL.md), including its
 code inspection, structural review and self-review before delivery. These steps
 do not depend on the user repeating them; refactor only where the review warrants it.
+For ESBMC proof development, execution or evidence review, also use
+[verify-esbmc](.agents/skills/verify-esbmc/SKILL.md).
 
 - Preserve behavior, defaults, numerical evaluation order, failure precedence,
   atomicity and aliasing during refactors. Separate intended behavior changes

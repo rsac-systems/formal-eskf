@@ -1,0 +1,4 @@
+interface:
+  display_name: "Verify with ESBMC"
+  short_description: "Scope, run and review compositional C++ proofs"
+  default_prompt: "Use $verify-esbmc to establish the scoped obligations, check production bindings and dependencies, execute registered profiles within resource limits, and review evidence before accepting the result."
