@@ -2793,6 +2793,12 @@ run_session_control_suite()
         verify "verify_session_settings_${ENTRY}_owners" --proof-memory 6g --proof-unwind 460 --proof-timeout 180s \
             --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property
     done
+    SOURCE_FILE="${PROOF_DIR}/session/timing_owners.cpp"
+    for ENTRY in metadata navigation inertial aiding diagnostics; do
+        PROFILE="session-control-binary64-timing-${ENTRY}-frame"
+        verify "verify_session_timing_${ENTRY}_frame" --proof-memory 6g --proof-unwind 460 --proof-timeout 240s \
+            --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property
+    done
     SOURCE_FILE="${PROOF_DIR}/session/timing_frame.cpp"
     PROFILE=session-control-binary64-timing-cold-frame
     verify verify_session_timing_cold_frame --proof-memory 6g --proof-unwind 230 --proof-timeout 240s \

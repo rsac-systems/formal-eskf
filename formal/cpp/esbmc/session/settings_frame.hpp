@@ -246,7 +246,7 @@ void capture(session_proof::Session const & owner, InertialSnapshot & snapshot)
 
 using AidingSnapshot = Snapshot<135, 284>;
 
-void capture(session_proof::Session const & owner, AidingSnapshot & snapshot)
+template <bool RetainWarmup = true> void capture(session_proof::Session const & owner, AidingSnapshot & snapshot)
 {
     auto * next_real = snapshot.values;
     auto * next_ordinal = snapshot.ordinals;
@@ -295,7 +295,16 @@ void capture(session_proof::Session const & owner, AidingSnapshot & snapshot)
     *next_ordinal++ = ordinal_value(owner.m_height_aiding.m_parameters.barometer_maximum_age_us);
     *next_ordinal++ = ordinal_value(owner.m_height_aiding.m_parameters.gnss_maximum_age_us);
     *next_real++ = owner.m_height_aiding.m_parameters.barometer_lpf_gain;
-    *next_ordinal++ = ordinal_value(owner.m_height_aiding.m_parameters.barometer_warmup_samples);
+    // Timing may replace this one height setting. Its exact value is checked
+    // by the height timing producer and matching coordinator binding.
+    if constexpr (RetainWarmup)
+    {
+        *next_ordinal++ = ordinal_value(owner.m_height_aiding.m_parameters.barometer_warmup_samples);
+    }
+    else
+    {
+        *next_ordinal++ = 0;
+    }
     *next_real++ = owner.m_height_aiding.m_parameters.reset_velocity_variance;
     *next_real++ = owner.m_height_aiding.m_parameters.maximum_aided_gnss_variance;
     *next_real++ = owner.m_height_aiding.m_parameters.ground_effect_deadzone_m;

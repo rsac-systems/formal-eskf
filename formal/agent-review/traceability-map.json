@@ -9746,6 +9746,26 @@
           {
             "file": "formal/cpp/esbmc/session/settings_owners.cpp",
             "symbol": "void verify_session_settings_diagnostics_owners("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_owners.cpp",
+            "symbol": "void verify_session_timing_metadata_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_owners.cpp",
+            "symbol": "void verify_session_timing_navigation_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_owners.cpp",
+            "symbol": "void verify_session_timing_inertial_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_owners.cpp",
+            "symbol": "void verify_session_timing_aiding_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_owners.cpp",
+            "symbol": "void verify_session_timing_diagnostics_frame("
           }
         ]
       }
@@ -11192,6 +11212,26 @@
           {
             "file": "formal/cpp/esbmc/session/settings_owners.cpp",
             "symbol": "void verify_session_settings_diagnostics_owners("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_owners.cpp",
+            "symbol": "void verify_session_timing_metadata_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_owners.cpp",
+            "symbol": "void verify_session_timing_navigation_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_owners.cpp",
+            "symbol": "void verify_session_timing_inertial_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_owners.cpp",
+            "symbol": "void verify_session_timing_aiding_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_owners.cpp",
+            "symbol": "void verify_session_timing_diagnostics_frame("
           }
         ]
       }

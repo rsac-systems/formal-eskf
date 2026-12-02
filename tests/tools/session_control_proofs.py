@@ -515,10 +515,36 @@ for NAME, GROUP, WRITE in (
                       f'Session settings preserve complete {GROUP} owners'))
 
 
+# Timing's four participating owners retain their separate producer contracts.
+# These writes violate the surrounding session frame, including rejection paths.
+for NAME, WRITE, PROPERTY in (
+    ('timing-state-zero', 'm_state.p_n(2) = 0.;', 'Session configuration preserves every nominal-state'),
+    ('timing-bias', 'm_state.b_a(1) = 0.;', 'Session configuration preserves every nominal-state'),
+    ('timing-covariance', 'm_covariance(14, 14) = 0.;', 'Session configuration preserves every nominal-state'),
+    ('timing-estimator-profile', 'm_parameters.gravity_n(1) = 0.;', 'Session configuration preserves estimator'),
+    ('timing-session-profile', 'm_settings.origin.maximum_speed_m_s = 0.;', 'Session configuration preserves estimator'),
+    ('timing-precision', 'm_geographic_precision.rotation = 0.;', 'Session configuration preserves estimator'),
+    ('timing-statistics', 'm_statistics.rejections = 0;', 'Session configuration preserves all scalar protocol'),
+    ('timing-epoch', 'm_frame_epoch = 0;', 'Session configuration preserves all scalar protocol'),
+    ('timing-heading', 'm_heading_aligned = false;', 'Session configuration preserves all scalar protocol'),
+    ('timing-installation', 'm_sensor_positions.imu_b(2) = 0.;', 'Timing preserves all other startup settings'),
+    ('timing-gravity-selection', 'm_gravity_enabled = false;', 'Timing preserves all other startup settings'),
+    ('timing-config-id', 'm_configuration.id = 0;', 'Timing preserves configuration identity'),
+    ('timing-live-revision', 'm_configuration.controls_revision = 0;', 'Timing preserves configuration identity'),
+    ('timing-navigation-frame', 'm_origin_control.output_axes(2, 1) = 0.;', 'Timing preserves complete unrelated navigation'),
+    ('timing-gravity-state', 'm_gravity.sampler.m_delta_velocity(2) = 0.;', 'Timing preserves complete unrelated inertial'),
+    ('timing-height-bias', 'm_height_aiding.m_sessions[1].bias.value = 0.;', 'Timing preserves complete unrelated aiding'),
+    ('timing-diagnostic', 'm_reports[5].test_ratio[2] = 0.;', 'Timing preserves complete unrelated diagnostics'),
+):
+    GUARD = '    // Preflight every owner before replacing any configuration.'
+    MUTATIONS.append((NAME, 'ins_session_configuration.hpp', 'timing_owners', [], GUARD,
+                      '    ' + WRITE + '\n' + GUARD, PROPERTY))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
-        CASES = [('settings_owners', []), ('control', []), ('configuration_storage', []),
+        CASES = [('timing_owners', []), ('settings_owners', []), ('control', []), ('configuration_storage', []),
                  ('settings_history', ['-DFORMAL_ESKF_PROOF_SETTINGS_ARRAY=0']),
                  ('settings_history', ['-DFORMAL_ESKF_PROOF_SETTINGS_ARRAY=1']),
                  ('imu_configuration', ['-DFORMAL_ESKF_PROOF_HISTORY_FRAME=1']),

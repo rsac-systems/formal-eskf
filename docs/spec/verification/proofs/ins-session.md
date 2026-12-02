@@ -405,6 +405,42 @@ sensitivity. The query uses the same
 as cold construction. Full configuration copies/history effects and the other participant capacity
 formulas remain distinct obligations.
 
+## Timing coordinator frame composition
+
+The same coordinator body is checked against the participant contracts in
+`timing_contract.hpp`. Preflight results are independent symbolic decisions.
+Matching owner addresses, request fields, IMU bounds, capacity, order and number
+of calls are asserted. Successful commit follows the separately checked actual
+preflight-to-commit implication; it is not an assumed successful callback.
+
+The frame queries retain the complete nominal state/P, profiles, scalar protocol
+and statistics, other settings, live GNSS masks and configuration identity. Four
+typed projections retain unrelated navigation, inertial, aiding and diagnostic
+owners. Only the height warmup count is omitted from the aiding projection; its
+actual setter checks the exact formula and retains the rest of that owner.
+
+| Participant | Allowed configure effects | Required actual producer evidence |
+|---|---|---|
+| IMU history | Timing/configuration and ring length/cursors; a changed length resets all physical samples | IMU admission, configuration/frame, typed reset and configuration-history queries |
+| Observation history | Derived timing configuration and configured flag | Observation admission/configuration and complete metadata/payload frame queries |
+| Output predictor | Rebase cancellation, timing/configuration and ring length/cursors; a changed length resets all physical samples | Output admission/configuration/frame, typed reset and configuration-history queries |
+| Height aiding | Accepted warmup count | Height warmup and complete timing frame queries |
+
+These participant writes are disjoint from the coordinator's retained fields.
+The coordinator reads no modified participant field between preflight and its
+matching commit; the exact request and untouched shared inputs are checked at
+each call. A projection checks the caller's writes, while the matching actual
+producer proves that its own receiver effects cannot invalidate that projection.
+Neither result alone establishes the composed frame. The existing actual cold
+call-chain query remains an additional check, not a substitute for these effects.
+
+Native witnesses execute the unmodified full call chain with first/repeated
+acceptance, all preflight stopping points and rejected profiles. Named mutations
+change retained state, profiles, metadata and each nested owner group. Symbolic
+negative controls must fail the matching frame assertion. No reachability,
+finite-value or valid-history premise is added. The claim retains the pinned
+binary64 direct-input layout and typed equality limits described above.
+
 ## Acceptance and remaining scope
 
 `./scripts/verify_esbmc.sh session-control` runs the scoped symbolic profiles.
@@ -417,8 +453,8 @@ propagation and defects in each preflight-to-commit implication. Compilation
 failure or timeout is not successful mutation detection.
 
 Scoped [cold construction](ins-startup.md#cold-construction) establishes initial
-metadata under explicit validator/storage/libm boundaries. Full configuration-domain
-validation/copies, complete session frames and valid multi-stage
+metadata under explicit validator/storage/libm boundaries. Configuration admission, copies and setter/timing frames have the scoped
+producer/caller allocation above. Startup frames and valid multi-stage
 phase/common-epoch composition remain open.
 [Startup proofs](ins-startup.md) cover conditional seed epochs and ordinary/external-attitude routing; they do not
 establish complete configuration/history frames. Full callback transactions, accumulated
