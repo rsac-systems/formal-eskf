@@ -37,11 +37,44 @@ No finite-state or valid-constructor premise is imposed. Native controls retain
 NaNs and signed zero; semantic mutations target rejected-call writes, state/P,
 profiles, numerical quality limits, health duration, flags, epochs and statistics.
 
-These typed snapshots do not yet cover all nested component state, diagnostics
-and histories. They do not establish a complete unrelated-owner frame. Refused-phase
-harnesses replace downstream numerical/history operations with failing assertions.
+These typed snapshots, together with the history frames below, do not yet cover
+all other nested component state and diagnostics. They do not establish a complete
+unrelated-owner frame. Refused-phase harnesses replace downstream numerical/history operations with failing assertions.
 Those calls must be unreachable, rather than assumed to succeed. This does not
 prove valid fusion sequencing or output feedback.
+
+## Settings history frames
+
+The four setting APIs and configuration view preserve the complete direct-input
+IMU-history, non-integrated output-predictor and observation-history owners.
+Pre-state, requests, flags and ring metadata are unrestricted. Retained fields
+include input/source/clipping records, all timing/configuration values, each ring's
+length/count/oldest/write indices, source generations and watermarks, current
+output, biases, tracking and complete rebase state. All physical output workspace
+slots are compared, including inactive entries and arbitrary IEEE coefficients.
+
+The ring payload claim uses the existing
+[array-operation boundary](#configuration-history-effects). `settings_history.cpp`
+requires zero whole-array fill operations on each of the six rings. Every indexed
+read/write asserts failure; copying is deleted and unsupported array operations
+are absent. Static type checks bind each substitution to its exact sample and
+capacity. No producer success or finite/valid-history premise is assumed.
+
+For these actual call chains, admission and updates do not depend on ring payloads,
+byte access, layout or aliases into storage. The same metadata/control flow is
+therefore related to every concrete payload; executing no storage operation
+preserves every physical slot. This is source-level composition under the qualified operation
+contract, not a new machine-checked container-refinement or target-layout proof.
+Changed payload access requires a new review; never suppress the access assertion.
+Concrete native controls retain distinct samples, NaNs and signed zero across all
+physical slots, with independently constructed fixtures so an earlier bad write
+cannot become a later expected value. Matching observer controls reject reads,
+writes and fills. Mutations also cover cursors, source identity, receipt epochs,
+tracking, rebase preparation and workspace data.
+
+These queries extend only the four setting APIs and read-only view. The separate
+timing coordinator may intentionally configure/reset child owners; its whole-session
+frame and startup/valid-phase frames still require their own allocation.
 
 ## Timing dependencies
 

@@ -9352,6 +9352,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-session.md",
             "symbol": "## Observation configuration frame"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Settings history frames"
           }
         ],
         "lean": [
@@ -9714,6 +9718,18 @@
           {
             "file": "formal/cpp/esbmc/session/configuration_history.cpp",
             "symbol": "void verify_session_output_configuration_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_history.cpp",
+            "symbol": "void verify_session_settings_imu_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_history.cpp",
+            "symbol": "void verify_session_settings_output_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_history.cpp",
+            "symbol": "void verify_session_settings_observation_history("
           }
         ]
       }
@@ -10708,6 +10724,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-session.md",
             "symbol": "## Checked boundaries"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Settings history frames"
           }
         ],
         "lean": [],
@@ -10745,6 +10765,18 @@
           {
             "file": "formal/cpp/esbmc/session/configuration.cpp",
             "symbol": "void verify_session_gnss_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_history.cpp",
+            "symbol": "void verify_session_settings_imu_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_history.cpp",
+            "symbol": "void verify_session_settings_output_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_history.cpp",
+            "symbol": "void verify_session_settings_observation_history("
           }
         ]
       }
@@ -10930,6 +10962,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-session.md",
             "symbol": "## Observation configuration frame"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Settings history frames"
           }
         ],
         "lean": [
@@ -11096,6 +11132,18 @@
           {
             "file": "formal/cpp/esbmc/session/configuration_history.cpp",
             "symbol": "void verify_session_output_configuration_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_history.cpp",
+            "symbol": "void verify_session_settings_imu_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_history.cpp",
+            "symbol": "void verify_session_settings_output_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/settings_history.cpp",
+            "symbol": "void verify_session_settings_observation_history("
           }
         ]
       }

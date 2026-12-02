@@ -402,10 +402,72 @@ for KIND, HEADER, GUARD, RING in (
                       ('IMU' if KIND.startswith('imu') else 'Output') + ' configuration fills'))
 
 
+
+# Actual storage witnesses and the no-access operation observer must both reject
+# corrupting calls. Observer cases deliberately fail at the access itself.
+for NAME, WRITE, PROPERTY, ACCESS in (
+    ('settings-imu-cursor', 'm_imu_history.m_samples.m_oldest = 0;',
+     'Session settings preserve complete IMU history metadata', False),
+    ('settings-imu-prior', 'm_imu_history.m_previous.source.gyroscope_id = 0;',
+     'Session settings preserve complete IMU history metadata', False),
+    ('settings-imu-clipping', 'm_imu_history.m_samples.m_samples[63].sample.accelerometer_clipping_available = true;',
+     'Session settings preserve every typed field in all physical IMU', True),
+    ('settings-imu-tail-zero', 'm_imu_history.m_samples.m_samples[63].sample.delta_velocity_b(2) = 0.;',
+     'Session settings preserve every typed field in all physical IMU', True),
+    ('settings-output-rebase', 'm_output.m_rebase.prepared = false;',
+     'Session settings preserve complete output metadata', False),
+    ('settings-output-tracking', 'm_output.m_velocity_error_sum(1) = 0.;',
+     'Session settings preserve complete output metadata', False),
+    ('settings-output-tail', 'm_output.m_history.m_samples[63].p_n(2) = 0.;',
+     'Session settings preserve all physical output history slots', True),
+    ('settings-workspace-tail', 'm_output.m_staged[63].p_n(0) = 0.;',
+     'Session settings preserve all physical output workspace slots', False),
+    ('settings-observation-source', 'm_observations.m_gnss_time.source.logical_stream_id = 0;',
+     'Session settings preserve complete observation timing', False),
+    ('settings-observation-time', 'm_observations.m_barometer_push_time_us = 0;',
+     'Session settings preserve complete observation timing', False),
+    ('settings-gnss-tail', 'm_observations.m_gnss.m_samples[15].sample.spoofed = false;',
+     'Session settings preserve all physical GNSS', True),
+    ('settings-magnetic-tail', 'm_observations.m_magnetic.m_samples[63].sample.field_b(1) = 0.;',
+     'Session settings preserve all physical GNSS', True),
+    ('settings-barometer-tail', 'm_observations.m_barometer.m_samples[127].sample.altitude_m = 0.;',
+     'Session settings preserve all physical GNSS', True),
+    ('settings-context-tail', 'm_observations.m_context.m_samples[127].in_ground_effect = false;',
+     'Session settings preserve all physical GNSS', True),
+):
+    GUARD = '    m_gravity_enabled = enabled;'
+    for MODE in (0, 1):
+        EXPECTED = ('Configuration must not inspect or mutate individual payload cells'
+                    if MODE and ACCESS else PROPERTY)
+        MUTATIONS.append((NAME + f'-array{MODE}', 'ins_session_configuration.hpp', 'settings_history',
+                          [f'-DFORMAL_ESKF_PROOF_SETTINGS_ARRAY={MODE}'], GUARD,
+                          GUARD + '\n    ' + WRITE, EXPECTED))
+
+for NAME, RING in (('imu', 'm_imu_history.m_samples'), ('output', 'm_output.m_history'),
+                   ('gnss', 'm_observations.m_gnss'), ('magnetic', 'm_observations.m_magnetic'),
+                   ('barometer', 'm_observations.m_barometer'), ('context', 'm_observations.m_context')):
+    GUARD = '    m_gravity_enabled = enabled;'
+    MUTATIONS.append(('settings-fill-' + NAME, 'ins_session_configuration.hpp', 'settings_history',
+                      ['-DFORMAL_ESKF_PROOF_SETTINGS_ARRAY=1'], GUARD,
+                      GUARD + '\n    ' + RING + '.m_samples.fill({});', 'Session settings never fill'))
+
+
+for NAME, READ in (
+    ('mutable-read', 'auto value = m_imu_history.m_samples.m_samples[0].time_us; (void)value;'),
+    ('const-read', 'auto const & ring = m_observations.m_context; auto value = ring.m_samples[0].land_known; (void)value;'),
+):
+    GUARD = '    m_gravity_enabled = enabled;'
+    MUTATIONS.append(('settings-' + NAME, 'ins_session_configuration.hpp', 'settings_history',
+                      ['-DFORMAL_ESKF_PROOF_SETTINGS_ARRAY=1'], GUARD,
+                      GUARD + '\n    ' + READ, 'Configuration must not inspect or mutate individual payload cells'))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='formal-eskf-session-control-') as DIRECTORY:
         WORK = Path(DIRECTORY)
         CASES = [('control', []), ('configuration_storage', []),
+                 ('settings_history', ['-DFORMAL_ESKF_PROOF_SETTINGS_ARRAY=0']),
+                 ('settings_history', ['-DFORMAL_ESKF_PROOF_SETTINGS_ARRAY=1']),
                  ('imu_configuration', ['-DFORMAL_ESKF_PROOF_HISTORY_FRAME=1']),
                  ('output_configuration', ['-DFORMAL_ESKF_PROOF_HISTORY_FRAME=1']), ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=0']),
                  ('timing', ['-DFORMAL_ESKF_TEST_TIMING_PRODUCER=1']),

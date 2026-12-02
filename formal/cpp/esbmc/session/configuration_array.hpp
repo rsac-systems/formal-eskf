@@ -3,7 +3,7 @@
 
 #include "../initialization/support.hpp"
 
-// Operation abstraction, NOT storage. In configure(), history is either untouched
+// Operation abstraction, NOT storage. In configuration calls, history is either untouched
 // or overwritten by one whole-array default fill. The actual typed-reset proofs
 // supply the 64-slot data effects. Indexing/copying is deliberately unsupported:
 // a future payload-dependent caller must fail here and receive its own model.

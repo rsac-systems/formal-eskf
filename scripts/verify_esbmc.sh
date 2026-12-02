@@ -2776,6 +2776,17 @@ run_session_control_suite()
         PROFILE="session-control-binary64-${ENTRY//_/-}"
         verify "verify_session_${ENTRY}" "${ARGUMENTS[@]}" "${SOLVER_ARGUMENTS[@]}"
     done
+    SOURCE_FILE="${PROOF_DIR}/session/settings_history.cpp"
+    for ENTRY in imu output observation; do
+        PROFILE="session-control-binary64-settings-${ENTRY}-history"
+        SOLVER_ARGUMENTS=(--cvc5)
+        if [[ "${ENTRY}" == output ]]; then
+            SOLVER_ARGUMENTS=(--z3 --fp2bv --multi-property)
+        fi
+        verify "verify_session_settings_${ENTRY}_history" --proof-memory 6g --proof-unwind 230 --proof-timeout 180s \
+            --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SETTINGS_ARRAY=1 \
+            "${SOLVER_ARGUMENTS[@]}"
+    done
     SOURCE_FILE="${PROOF_DIR}/session/timing_frame.cpp"
     PROFILE=session-control-binary64-timing-cold-frame
     verify verify_session_timing_cold_frame --proof-memory 6g --proof-unwind 230 --proof-timeout 240s \
