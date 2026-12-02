@@ -26,6 +26,8 @@ git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/lambda-identity
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/defaulted-equality.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/temporary-decay.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/constexpr-initialization.patch"
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/trivial-array-copy.patch"
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/complete-subobject-copy.patch"
 cmake -S tools/bootstrap/esbmc-reference -B tools/bootstrap/esbmc-reference/build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
     -DLLVM_DIR=/usr/lib/llvm-18/lib/cmake/llvm -DClang_DIR=/usr/lib/llvm-18/lib/cmake/clang \
@@ -44,6 +46,8 @@ FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
     ./tests/tools/test_esbmc.sh --comparisons
 FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
     ./tests/tools/test_esbmc.sh --temporaries
+FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
+    ./tests/tools/test_esbmc.sh --array-copies
 FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
     ./scripts/verify_esbmc.sh delayed-views
 ```
@@ -229,3 +233,48 @@ the intended profile. Recheck affected template/profile bindings and rerun
 dependent claims with the qualified binary; preserve failed attempts and the
 source, patch and tool identities. This is scoped model qualification, not
 certification of the verifier.
+
+## Trivial record-array copying
+
+[trivial-array-copy.patch](../../../../configs/esbmc/trivial-array-copy.patch)
+handles Clang's implicit array-element copy/move construction before converting
+it to an indexed load. The unpatched frontend treats that constructor as an index
+expression and can crash. Only a trivial copy/move constructor with one indexed
+source argument is unwrapped. Nontrivial construction and side-effecting common
+sources are rejected explicitly; unsupported initializer forms fail closed.
+The existing array index/element assembly remains unchanged.
+
+`tests/tools/test_esbmc.sh --array-copies` checks complete scalar/record array
+copying, moves, nested aggregate return and drain/default clear, with binary32
+and binary64 payloads, with native-array and flattened-array encodings. Named
+negative controls distinguish first/last elements,
+independent copies and default zero. Nontrivial construction must be rejected
+with the expected conversion diagnostic. GCC/Clang `-O0`/`-O2` witnesses check the
+same defined cases. The reporting selector requires a member-copy preflight using
+the same tuple and floating-point encoding as qualification.
+
+This qualifies the named subset, not arbitrary constructors, array-source side
+effects, padding, lifetime tricks or all C++ object representations. Rerun prior
+reference, IEEE-frame, initialization, lambda, comparison and temporary controls
+when accepting the new binary. Preserve the old binary and failed evidence;
+source acceptance must identify the binary actually used.
+
+### Complete-subobject memory copies
+
+[complete-subobject-copy.patch](../../../../configs/esbmc/complete-subobject-copy.patch)
+extends the verifier's existing whole-object `memcpy`/`memmove` optimization to
+complete, same-type subobjects at known byte-aligned offsets. It uses the
+verifier's type layout to locate matching members or array elements, retains
+the surrounding object and keeps the original pointer/range checks. Partial,
+cross-member, differently typed and unsupported ranges retain the existing
+byte-copy path. This changes encoding cost, not production source or permitted
+inputs. No solver failure is converted to success.
+
+The `--array-copies` qualification includes mixed record/scalar members, nested
+arrays, neighboring storage, zero replacement, overlapping byte ranges and
+representation copies between different scalar types. It requires named
+negative controls, invalid source/destination range rejection and native
+GCC/Clang controls in both scalar formats. The reporting preflight selects the
+member-copy case. Full qualification and all affected source queries must use
+the same tool identity; these controls do not qualify the entire memory model
+or arbitrary target layouts.

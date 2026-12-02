@@ -18,6 +18,7 @@ void __ESBMC_assume(bool condition) { __ESBMC_assert(condition, "Infeasible sett
 float nondet_float() { std::abort(); }
 
 using namespace settings_history_proof;
+using session_proof::Layout;
 
 template <typename Ring> void ring_metadata(Ring & ring)
 {

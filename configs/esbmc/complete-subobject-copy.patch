@@ -1,0 +1,102 @@
+diff --git a/src/goto-symex/builtin_functions/memory_ops.cpp b/src/goto-symex/builtin_functions/memory_ops.cpp
+index 0ceb246d..2c332b7e 100644
+--- a/src/goto-symex/builtin_functions/memory_ops.cpp
++++ b/src/goto-symex/builtin_functions/memory_ops.cpp
+@@ -408,6 +408,55 @@ expr2tc goto_symex_utils::gen_byte_memcpy(
+   return result;
+ }
+ 
++// Find an exactly covered, byte-aligned subobject. Partial fields, padding,
++// unions and cross-member ranges keep the byte-copy fallback. This extends
++// the existing same-type whole-object shortcut without interpreting bytes.
++static expr2tc complete_subobject(
++  const expr2tc &object, size_t offset, size_t bytes)
++{
++  const size_t size = type_byte_size(object->type).to_uint64();
++  if (!bytes || offset > size || bytes > size - offset)
++    return expr2tc();
++  if (!offset && bytes == size)
++    return object;
++
++  if (is_struct_type(object->type))
++  {
++    const auto &type = to_struct_type(object->type);
++    for (unsigned i = 0; i < type.members.size(); ++i)
++    {
++      const auto &name = type.member_names[i];
++      const auto bits = member_offset_bits(object->type, name).to_uint64();
++      const auto width = type_byte_size_bits(type.members[i]).to_uint64();
++      if (bits % 8 || width % 8 || has_prefix(name.as_string(), "bit_field_pad$"))
++        return expr2tc();
++      const size_t start = bits / 8;
++      const size_t length = width / 8;
++      if (offset < start || offset - start >= length)
++        continue;
++      if (bytes > length - (offset - start))
++        return expr2tc();
++      return complete_subobject(
++        member2tc(type.members[i], object, name), offset - start, bytes);
++    }
++  }
++  else if (is_array_type(object->type))
++  {
++    const auto &type = to_array_type(object->type);
++    const auto width = type_byte_size_bits(type.subtype).to_uint64();
++    if (!width || width % 8)
++      return expr2tc();
++    const size_t length = width / 8;
++    if (bytes > length - offset % length)
++      return expr2tc();
++    return complete_subobject(
++      index2tc(type.subtype, object, gen_ulong(offset / length)),
++      offset % length,
++      bytes);
++  }
++  return expr2tc();
++}
++
+ static inline expr2tc do_memcpy_expression(
+   const expr2tc &dst,
+   const size_t &dst_offset,
+@@ -671,12 +720,26 @@ void goto_symext::intrinsic_memcpy_impl(
+       // Offset is garanteed to be a constant
+       const uint64_t src_offset =
+         to_constant_int2t(src_item.offset).value.to_uint64();
+-      const expr2tc new_object = do_memcpy_expression(
+-        item.object,
+-        number_of_offset,
+-        src_item.object,
+-        src_offset,
+-        number_of_bytes);
++      expr2tc destination = item.object;
++      expr2tc new_object;
++      const auto dst_part = complete_subobject(
++        item.object, number_of_offset, number_of_bytes);
++      const auto src_part = complete_subobject(
++        src_item.object, src_offset, number_of_bytes);
++      if (dst_part && src_part && dst_part->type == src_part->type)
++      {
++        destination = dst_part;
++        new_object = src_part;
++      }
++      else
++      {
++        new_object = do_memcpy_expression(
++          item.object,
++          number_of_offset,
++          src_item.object,
++          src_offset,
++          number_of_bytes);
++      }
+ 
+       if (!new_object)
+       {
+@@ -688,7 +751,7 @@ void goto_symext::intrinsic_memcpy_impl(
+       assignment_guard.add(src_item.guard);
+ 
+       symex_assign(
+-        code_assign2tc(item.object, new_object), false, assignment_guard);
++        code_assign2tc(destination, new_object), false, assignment_guard);
+     }
+   }
+   if (!options.get_bool_option("no-pointer-check"))

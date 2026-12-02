@@ -1,0 +1,49 @@
+--- a/src/clang-cpp-frontend/clang_cpp_convert.cpp
++++ b/src/clang-cpp-frontend/clang_cpp_convert.cpp
+@@ -1381,14 +1381,43 @@
+     const clang::ArrayInitLoopExpr &aile =
+       static_cast<const clang::ArrayInitLoopExpr &>(stmt);
+ 
++    // Implicit array copies can wrap each indexed element in a trivial
++    // copy/move construction. It has the same value effect as loading that
++    // element; it is not itself an index expression. Reject other construction
++    // rather than applying to_index_expr to an unrelated expression.
++    const clang::Expr *element = aile.getSubExpr()->IgnoreParenImpCasts();
++    if (const auto *construction = llvm::dyn_cast<clang::CXXConstructExpr>(element))
++    {
++      const auto *constructor = construction->getConstructor();
++      if (!constructor->isTrivial() || !constructor->isCopyOrMoveConstructor() ||
++          construction->getNumArgs() != 1)
++      {
++        log_error("Nontrivial array-element construction is not supported");
++        return true;
++      }
++      element = construction->getArg(0)->IgnoreParenImpCasts();
++    }
++
++    // This lowering repeats the source expression per element. It is sound
++    // only when the source is free of side effects, as in implicit member copies.
++    if (aile.getCommonExpr()->getSourceExpr()->HasSideEffects(*ASTContext))
++    {
++      log_error("Array copy with a side-effecting source is not supported");
++      return true;
++    }
++
+     exprt common;
+     if (get_expr(*aile.getCommonExpr(), common))
+       return true;
+ 
+     exprt init;
+-    if (get_expr(*aile.getSubExpr(), init))
+-      return true;
+-
++    if (get_expr(*element, init))
++      return true;
++    if (init.id() != "index")
++    {
++      log_error("Unsupported array-element initializer in implicit copy");
++      return true;
++    }
+     index_exprt ind = to_index_expr(init);
+ 
+     const llvm::APInt &Int = aile.getArraySize();

@@ -11,6 +11,7 @@ source/model/harness references, and identified execution reports own results.
 | [Generated kernels](codegen.md) | Covariance, reset, correction and transactions |
 | [INS startup](ins-startup.md) | Collection, readiness, numerical producers and conditional common-epoch seed transaction |
 | [INS session control](ins-session.md) | Configuration/freeze, latched faults, refused phases and timing preflight composition |
+| [INS diagnostics](ins-diagnostics.md) | Epochs, event accounting, snapshots and innovation consumption |
 | [Height aiding](height-aiding.md) | Pressure/datum helpers and owner composition |
 | [IMU history](imu-history.md) | Admission, storage and prediction inputs |
 | [Output predictor](output-predictor.md) | Seed, prediction, feedback and resets |
@@ -24,12 +25,10 @@ physical premises or target qualification.
 
 ## Open boundaries
 
-Diagnostic reporting has native bindings under R-INS-DIAGNOSTICS. The new retained
-IMU arrival metadata, height attempt evidence/result layout, portable residual-sign
-events and session/PX4 reporting paths have not been revalidated with Lean/ESBMC.
-Existing height transaction proofs retain their original result-field scope;
-they do not prove the new diagnostic fields. Runtime caller/source checks must
-be reconciled separately before extending historical evidence to these changes.
+Diagnostic source transformations and the pinned session reporting profile are
+allocated in the [diagnostic boundary](ins-diagnostics.md). Actual operational
+producers, capability policy, invocation order and PX4/logger delivery retain
+separate dependencies; copied result records do not establish their truth.
 
 - PX4/replay caller evidence remains tied to its checked source revision. The
   extractor provides current source groups for review, but the old caller harness

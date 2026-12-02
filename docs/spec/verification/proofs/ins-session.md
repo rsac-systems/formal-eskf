@@ -53,7 +53,7 @@ output, biases, tracking and complete rebase state. All physical output workspac
 slots are compared, including inactive entries and arbitrary IEEE coefficients.
 
 The ring payload claim uses the existing
-[array-operation boundary](#configuration-history-effects). `settings_history.cpp`
+[array-operation boundary](#configuration-history-effects). `settings_history.cpp`, through shared `history_frame.hpp` observers,
 requires zero whole-array fill operations on each of the six rings. Every indexed
 read/write asserts failure; copying is deleted and unsupported array operations
 are absent. Static type checks bind each substitution to its exact sample and

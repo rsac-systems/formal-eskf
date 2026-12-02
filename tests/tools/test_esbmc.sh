@@ -77,6 +77,46 @@ check_session_resource_arguments()
     [[ "${COUNT}" == 100 ]] || fail 'session resource routing incomplete'
 )
 
+check_session_reporting_arguments()
+(
+    local COUNT=0
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    verify()
+    {
+        local ENTRY="${1#verify_diagnostic_}" FORMAT=1 EXTRA=''
+        if [[ "$1" == verify_session_reporting_* ]]; then
+            local FILE=diagnostic_records MEMORY='' UNWIND=460
+            case "$1" in
+                verify_session_reporting_snapshot) FILE=diagnostic_snapshot; UNWIND=4609 ;;
+                verify_session_reporting_frame)
+                    FILE=diagnostic_frame; MEMORY='--proof-memory 6g '; UNWIND=4609
+                    EXTRA=" -D FORMAL_ESKF_PROOF_REPORT_DRAIN=${DRAIN} -D FORMAL_ESKF_PROOF_REPORT_FRAME=${FRAME} -D FORMAL_ESKF_PROOF_SETTINGS_ARRAY=$((FRAME >= 5))" ;;
+                verify_session_reporting_height) EXTRA=" -D FORMAL_ESKF_PROOF_REPORT_GROUP=${GROUP}" ;;
+                verify_session_reporting_selection|verify_session_reporting_admission)
+                    EXTRA=" -D FORMAL_ESKF_PROOF_REPORT_SOURCE=${SOURCE}" ;;
+            esac
+            [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${FILE}.cpp" ]] || fail 'session reporting source changed'
+            [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'session reporting configuration changed'
+            shift
+            [[ "$*" == "${MEMORY}--proof-unwind ${UNWIND} --proof-timeout 180s --64 --array-flattener --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property${EXTRA}" ]] || fail 'session reporting domain/solver changed'
+            COUNT=$((COUNT + 1))
+            return
+        fi
+        shift
+        case "${ENTRY}" in
+            evaluate|reset|source) ;;
+            record|check) FORMAT="${BINARY64}"; EXTRA=" -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE}" ;;
+            *) fail 'unknown diagnostic reporting entry' ;;
+        esac
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/diagnostic_events.cpp" ]] || fail 'reporting source changed'
+        [[ "$*" == "--proof-unwind 32 --proof-timeout 120s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=${FORMAT}${EXTRA} --z3 --fp2bv --multi-property" ]] || fail 'reporting domain/solver changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]}" ]] || fail 'reporting flags changed'
+        COUNT=$((COUNT + 1))
+    }
+    run_session_reporting_suite
+    [[ "${COUNT}" == 50 ]] || fail 'diagnostic reporting coverage incomplete'
+)
+
 check_session_control_arguments()
 (
     local COUNT=0
@@ -335,7 +375,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6674 '^PLAN'
+    check_count 6724 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -587,8 +627,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 493 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6674 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 509 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6724 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -606,6 +646,8 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-admission-binary64-/') <("${RUNNER}" session-admission --list)
     [[ "$("${RUNNER}" session-control --list | wc -l)" == 45 ]] || fail 'session control dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-control-binary64-/') <("${RUNNER}" session-control --list)
+    [[ "$("${RUNNER}" session-reporting --list | wc -l)" == 50 ]] || fail 'diagnostic reporting inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-reporting-/') <("${RUNNER}" session-reporting --list)
     [[ "$("${RUNNER}" session-construction --list | wc -l)" == 18 ]] || fail 'constructor dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-construction-binary64-/') <("${RUNNER}" session-construction --list)
     for SIZE in 1x1 3x1 3x3 15x15; do
@@ -4012,6 +4054,29 @@ check_comparison_preflight()
     unset -f comparison_probe
 }
 
+check_array_copy_preflight()
+{
+    local PROBE_RESULT=0 PROBE_OUTPUT='VERIFICATION SUCCESSFUL' ESBMC_COMMAND=array_copy_probe
+    # shellcheck disable=SC2317
+    array_copy_probe()
+    {
+        [[ "$*" == "${REPO_DIR}/tests/esbmc/array_copy_checks.cpp --std c++20 --64 --assign-param-nondet --quiet --unwind 128 --timeout 15s --memlimit 1g --function verify_array_copy_members --tuple-node-flattener --z3 --fp2bv" ]] || return 2
+        printf '%s\n' "${PROBE_OUTPUT}"
+        return "${PROBE_RESULT}"
+    }
+    check_array_copy_support
+    PROBE_RESULT=1
+    if (check_array_copy_support) >/dev/null 2>&1; then
+        fail 'unsupported array copies passed the preflight'
+    fi
+    PROBE_RESULT=0
+    PROBE_OUTPUT='incomplete result'
+    if (check_array_copy_support) >/dev/null 2>&1; then
+        fail 'incomplete array copy evidence passed the preflight'
+    fi
+    unset -f array_copy_probe
+}
+
 check_temporary_preflight()
 {
     local PROBE_RESULT=0 PROBE_OUTPUT='VERIFICATION SUCCESSFUL' ESBMC_COMMAND=temporary_probe
@@ -4253,6 +4318,81 @@ CHECK
     check_initialization_support
     printf 'ESBMC initialization checks: pass (%d positive; %d negative controls; native C/C++ comparison)\n' \
         "$((2 * ${#ENTRIES[@]} + 1))" "$((2 * ${#ENTRIES[@]}))"
+)
+
+check_array_copy_regressions()
+(
+    select_esbmc
+    check_esbmc_version
+    local ENTRY RESULT LOG COMPILER OPTIMIZATION BINARY64 INDEX WORK_DIR GCC_DIR FLATTEN
+    local -a COMPILER_FLAGS ARRAY_FLAGS
+    WORK_DIR="$(mktemp -d)"
+    trap 'rm -rf -- "${WORK_DIR}"' EXIT
+    LOG="${WORK_DIR}/result.log"
+    SOURCE_FILE="${REPO_DIR}/tests/esbmc/array_copy_checks.cpp"
+    GCC_DIR="$(dirname -- "$(g++-11 -print-file-name=libstdc++.a)")"
+    for COMPILER in g++-11 clang++-18; do
+        COMPILER_FLAGS=()
+        if [[ "${COMPILER}" == clang++-18 ]]; then
+            COMPILER_FLAGS=("--gcc-install-dir=${GCC_DIR}")
+        fi
+        for OPTIMIZATION in -O0 -O2; do
+            for BINARY64 in 0 1; do
+                "${COMPILER}" "${COMPILER_FLAGS[@]}" -std=c++20 "${OPTIMIZATION}" -Wall -Wextra -Werror \
+                    -DFORMAL_ESKF_NATIVE -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" \
+                    "${SOURCE_FILE}" -o "${WORK_DIR}/native"
+                "${WORK_DIR}/native"
+                for INDEX in 1 2 3 4 5 6 7 8; do
+                    RESULT=0
+                    { "${WORK_DIR}/native" "${INDEX}"; } >"${LOG}" 2>&1 || RESULT=$?
+                    if ((RESULT != 134)) || ! grep -q Assertion "${LOG}"; then
+                        fail 'native array copy negative did not reach its assertion'
+                    fi
+                done
+            done
+        done
+    done
+    for FLATTEN in 0 1; do
+        ARRAY_FLAGS=()
+        if ((FLATTEN)); then ARRAY_FLAGS=(--array-flattener); fi
+        for BINARY64 in 0 1; do
+            for ENTRY in value move drain scalar members nested overlap representation; do
+                PROFILE="array-copy-flat${FLATTEN}-binary$((32 + BINARY64 * 32))-${ENTRY}"
+                verify "verify_array_copy_${ENTRY}" --proof-unwind 128 --proof-timeout 30s --proof-memory 1g \
+                    --64 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" "${ARRAY_FLAGS[@]}" --tuple-node-flattener --z3 --fp2bv
+            done
+            for ENTRY in first last alias zero member_frame member_copy nested_copy byte_range; do
+                RESULT=0
+                "${ESBMC_COMMAND}" "${SOURCE_FILE}" "${ESBMC_ARGUMENTS[@]}" --64 --unwind 128 --timeout 30s --memlimit 1g \
+                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" --function "verify_negative_array_copy_${ENTRY}" \
+                    "${ARRAY_FLAGS[@]}" --tuple-node-flattener --z3 --fp2bv >"${LOG}" 2>&1 || RESULT=$?
+                if ((RESULT != 1)) || ! grep -q 'Violated property:' "${LOG}" || ! grep -q "negative array copy ${ENTRY}" "${LOG}"; then
+                    cat "${LOG}"
+                    fail "array copy negative control ${ENTRY} did not fail at its intended assertion"
+                fi
+            done
+            for ENTRY in source destination; do
+                RESULT=0
+                "${ESBMC_COMMAND}" "${SOURCE_FILE}" "${ESBMC_ARGUMENTS[@]}" --64 --unwind 128 --timeout 30s --memlimit 1g \
+                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" --function "verify_invalid_copy_${ENTRY}" \
+                    "${ARRAY_FLAGS[@]}" --tuple-node-flattener --z3 --fp2bv >"${LOG}" 2>&1 || RESULT=$?
+                if ((RESULT != 1)) || ! grep -q 'Violated property:' "${LOG}" ||
+                    ! grep -Eq 'out of bounds|memory segment' "${LOG}"; then
+                    cat "${LOG}"
+                    fail "invalid ${ENTRY} range escaped the memory-copy safety checks"
+                fi
+            done
+        done
+    done
+    ((FAILED_CHECKS == 0)) || fail 'trivial record array copying is unsupported'
+    RESULT=0
+    "${ESBMC_COMMAND}" "${REPO_DIR}/tests/esbmc/array_copy_unsupported.cpp" "${ESBMC_ARGUMENTS[@]}" --64 \
+        --function verify_nontrivial_array_copy --goto-functions-only >"${LOG}" 2>&1 || RESULT=$?
+    if ((RESULT != 6)) || ! grep -q 'Nontrivial array-element construction is not supported' "${LOG}"; then
+        cat "${LOG}"
+        fail 'nontrivial construction was not rejected at its explicit conversion boundary'
+    fi
+    printf 'ESBMC array-copy checks: pass (32 positive; 32 negative; 8 invalid ranges; 1 unsupported boundary; 8 native profiles and 64 native negatives)\n'
 )
 
 check_comparison_regressions()
@@ -4558,6 +4698,11 @@ case "${1:-}" in
         check_initialization_regressions
         exit 0
         ;;
+    --session-reporting)
+        (($# == 1)) || fail '--session-reporting takes no other arguments'
+        python3 "${TEST_DIR}/session_reporting_proofs.py"
+        exit 0
+        ;;
     --session-control)
         (($# == 1)) || fail '--session-control takes no other arguments'
         python3 "${TEST_DIR}/session_control_proofs.py"
@@ -4617,6 +4762,11 @@ case "${1:-}" in
         check_temporary_regressions
         exit 0
         ;;
+    --array-copies)
+        (($# == 1)) || fail '--array-copies takes no other arguments'
+        check_array_copy_regressions
+        exit 0
+        ;;
     --comparisons)
         (($# == 1)) || fail '--comparisons takes no other arguments'
         check_comparison_regressions
@@ -4628,11 +4778,13 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
+        printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
         printf '%s\n' '--comparisons qualifies defaulted member equality with native, positive and negative controls.'
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
+        printf '%s\n' '--session-reporting checks diagnostic native witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-construction checks native cold-state/dependency witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-startup checks native caller/rate/model witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-admission checks native admission/reset witnesses and semantic mutations; it does not run ESBMC.'
@@ -4652,6 +4804,7 @@ check_plan
 check_session_construction_arguments
 check_session_resource_arguments
 check_session_control_arguments
+check_session_reporting_arguments
 check_session_startup_arguments
 check_session_admission_arguments
 check_session_seed_arguments
@@ -4710,11 +4863,12 @@ check_observations_arguments
 check_solver_argument_guard
 check_reference_preflight
 check_comparison_preflight
+check_array_copy_preflight
 check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6674 profiles; 493 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (6724 profiles; 509 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

@@ -9792,7 +9792,7 @@
     },
     {
       "id": "R-INS-DIAGNOSTICS",
-      "title": "Bounded owner diagnostics, source/evaluation epochs, coherent snapshots and event counts; native staged-session and PX4 bindings, target/logger and formal qualification remain separate",
+      "title": "Bounded owner diagnostics, source/evaluation epochs, coherent snapshots and event counts; scoped source reporting, capability/operational/target composition remain separate",
       "references": {
         "spec": [
           {
@@ -9810,6 +9810,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/ins-diagnostics.md",
             "symbol": "## Cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-diagnostics.md",
+            "symbol": "## Checked operations"
           }
         ],
         "lean": [],
@@ -9839,7 +9843,72 @@
             "symbol": "static void diagnostic_mask_transitions("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_events.cpp",
+            "symbol": "verify_diagnostic_evaluate"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_events.cpp",
+            "symbol": "verify_diagnostic_record"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_events.cpp",
+            "symbol": "verify_diagnostic_check"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_events.cpp",
+            "symbol": "verify_diagnostic_reset"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_events.cpp",
+            "symbol": "verify_diagnostic_source"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_records.cpp",
+            "symbol": "verify_session_reporting_gnss_epoch"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_records.cpp",
+            "symbol": "verify_session_reporting_magnetic_epoch"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_records.cpp",
+            "symbol": "verify_session_reporting_barometer_epoch"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_records.cpp",
+            "symbol": "verify_session_reporting_gravity_epoch"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_records.cpp",
+            "symbol": "verify_session_reporting_selection"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_records.cpp",
+            "symbol": "verify_session_reporting_admission"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_records.cpp",
+            "symbol": "verify_session_reporting_height"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_records.cpp",
+            "symbol": "verify_session_reporting_consume"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_records.cpp",
+            "symbol": "verify_session_reporting_innovation"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_snapshot.cpp",
+            "symbol": "verify_session_reporting_snapshot"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/diagnostic_frame.cpp",
+            "symbol": "verify_session_reporting_frame"
+          }
+        ]
       }
     },
     {

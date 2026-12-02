@@ -120,8 +120,10 @@ def compile_witness(COMPILER, OPTIMIZATION, KIND, DEFINES, WORK, NAME, OVERLAY=N
         GCC_DIR = Path(subprocess.check_output(['g++-11', '-print-file-name=libstdc++.a'], text=True).strip()).parent
         FLAGS = [f'--gcc-install-dir={GCC_DIR}']
     BINARY = WORK / f'{NAME}.bin'
+    SCALAR = [] if any(FLAG.startswith('-DFORMAL_ESKF_PROOF_BINARY64=') for FLAG in DEFINES) else [
+        '-DFORMAL_ESKF_PROOF_BINARY64=1']
     COMMAND = [COMPILER, *FLAGS, '-std=c++20', OPTIMIZATION, '-Wall', '-Wextra', '-Werror',
-               '-DFORMAL_ESKF_TEST_NATIVE=1', '-DFORMAL_ESKF_PROOF_BINARY64=1', '-DESKF_CODEGEN=1', *DEFINES]
+               '-DFORMAL_ESKF_TEST_NATIVE=1', *SCALAR, '-DESKF_CODEGEN=1', *DEFINES]
     if OVERLAY:
         COMMAND += ['-I', str(OVERLAY / 'include')]
     COMMAND += ['-I', str(REPO_DIR / 'include'), str(REPO_DIR / f'tests/esbmc/session_{KIND}_checks.cpp'),

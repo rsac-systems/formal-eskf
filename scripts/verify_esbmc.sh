@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -81,6 +81,7 @@ parse_arguments()
                 printf 'startup selects actual binary64 InsStartup collection/readiness, seed publication and matching arithmetic producers. Session/caller closure and libm accuracy remain separate.\n'
                 printf 'session-startup selects ordinary and external-prior startup routing, matching producers and model checks. Matching startup, session-seed and construction evidence remains required.\n'
                 printf 'session-construction checks cold metadata, static parameter admission, complete profile copies and fault precedence with matching dependencies; unrelated session frames remain separate. The owner profile needs the documented 6 GiB aggregate execution budget.\n'
+                printf 'session-reporting selects diagnostic event replacement, source/reset accounting and gate payload copying.\n'
                 printf 'session-control selects scoped configuration/fault/phase guards, timing coordinator/producers and actual cold-frame retention. The cold-frame query needs the documented 6 GiB aggregate budget; this is not full-session proof.\n'
                 printf 'session-admission selects binary64 startup admission, reset producer and caller frame checks. Ordinary/prior callers remain separate.\n'
                 printf 'session-seed selects binary64 seed participants, context storage and the private seed transaction. Constructor, ordinary startup and prior-caller closure remain separate.\n'
@@ -180,6 +181,18 @@ check_comparison_support()
         fi
         [[ "${DETAILS}" == *'VERIFICATION SUCCESSFUL'* ]] || fail 'comparison preflight lacks a complete success result'
     done
+}
+
+check_array_copy_support()
+{
+    local DETAILS
+    if ! DETAILS="$("${ESBMC_COMMAND}" "${REPO_DIR}/tests/esbmc/array_copy_checks.cpp" \
+        --std c++20 --64 --assign-param-nondet --quiet --unwind 128 --timeout 15s --memlimit 1g \
+        --function verify_array_copy_members --tuple-node-flattener --z3 --fp2bv 2>&1)"; then
+        printf '%s\n' "${DETAILS}" >&2
+        fail 'record-array copy tool preflight failed; see docs/spec/verification/proofs/esbmc-models.md'
+    fi
+    [[ "${DETAILS}" == *'VERIFICATION SUCCESSFUL'* ]] || fail 'array copy preflight lacks a complete success result'
 }
 
 check_temporary_support()
@@ -2775,6 +2788,63 @@ run_session_startup_suite()
     done
 }
 
+run_session_reporting_suite()
+{
+    local ENTRY BINARY64 SIZE
+    SOURCE_FILE="${PROOF_DIR}/session/diagnostic_events.cpp"
+    for ENTRY in evaluate reset source; do
+        PROFILE="session-reporting-binary64-${ENTRY}"
+        verify "verify_diagnostic_${ENTRY}" --proof-unwind 32 --proof-timeout 120s --64 --tuple-node-flattener \
+            -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property
+    done
+    for BINARY64 in 0 1; do
+        for SIZE in 1 2 3; do
+            for ENTRY in record check; do
+                PROFILE="session-reporting-binary$((32 + 32 * BINARY64))-${ENTRY}-size${SIZE}"
+                verify "verify_diagnostic_${ENTRY}" --proof-unwind 32 --proof-timeout 120s --64 --tuple-node-flattener \
+                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE}" \
+                    --z3 --fp2bv --multi-property
+            done
+        done
+    done
+    local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    SOURCE_FILE="${PROOF_DIR}/session/diagnostic_records.cpp"
+    for ENTRY in gnss_epoch magnetic_epoch barometer_epoch gravity_epoch consume innovation; do
+        PROFILE="session-reporting-binary64-${ENTRY//_/-}"
+        verify "verify_session_reporting_${ENTRY}" --proof-unwind 460 --proof-timeout 180s --64 \
+            --array-flattener --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property
+    done
+    local SOURCE DRAIN FRAME GROUP
+    for GROUP in 0 1 2 3 4 5; do
+        PROFILE="session-reporting-binary64-height-group${GROUP}"
+        verify verify_session_reporting_height --proof-unwind 460 --proof-timeout 180s --64 \
+            --array-flattener --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property \
+            -D "FORMAL_ESKF_PROOF_REPORT_GROUP=${GROUP}"
+    done
+    for SOURCE in 0 1 2; do
+        for ENTRY in selection admission; do
+            PROFILE="session-reporting-binary64-${ENTRY}-source${SOURCE}"
+            verify "verify_session_reporting_${ENTRY}" --proof-unwind 460 --proof-timeout 180s --64 \
+                --array-flattener --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property \
+                -D "FORMAL_ESKF_PROOF_REPORT_SOURCE=${SOURCE}"
+        done
+    done
+    SOURCE_FILE="${PROOF_DIR}/session/diagnostic_snapshot.cpp"
+    PROFILE=session-reporting-binary64-snapshot
+    verify verify_session_reporting_snapshot --proof-unwind 4609 --proof-timeout 180s --64 \
+        --array-flattener --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property
+    SOURCE_FILE="${PROOF_DIR}/session/diagnostic_frame.cpp"
+    for DRAIN in 0 1; do
+        for FRAME in 0 1 2 3 4 5 6 7; do
+            PROFILE="session-reporting-binary64-drain${DRAIN}-frame${FRAME}"
+            verify verify_session_reporting_frame --proof-memory 6g --proof-unwind 4609 --proof-timeout 180s --64 \
+                --array-flattener --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property \
+                -D "FORMAL_ESKF_PROOF_REPORT_DRAIN=${DRAIN}" -D "FORMAL_ESKF_PROOF_REPORT_FRAME=${FRAME}" \
+                -D "FORMAL_ESKF_PROOF_SETTINGS_ARRAY=$((FRAME >= 5))"
+        done
+    done
+}
+
 run_session_control_suite()
 {
     local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
@@ -2975,13 +3045,16 @@ main()
             check_lambda_support
             python3 "${PROOF_DIR}/height_source.py" "${REPO_DIR}/output/esbmc/height-producers" --library-only
         fi
-        if [[ "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
+        if [[ "${SUITE}" == session-reporting || "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
             check_reference_support
             check_frame_support
             check_initialization_support
             check_lambda_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == session-reporting ]]; then
+            check_array_copy_support
+        fi
+        if [[ "${SUITE}" == all || "${SUITE}" == session-reporting || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
             check_comparison_support
         fi
         if [[ "${SUITE}" == all || "${SUITE}" == session-construction ]]; then
@@ -3178,6 +3251,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-construction ]]; then
         run_session_construction_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == session-reporting ]]; then
+        run_session_reporting_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == module-flow ]]; then
         run_module_flow_suite
