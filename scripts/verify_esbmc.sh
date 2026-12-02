@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-selection|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-selection|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -2788,6 +2788,68 @@ run_session_startup_suite()
     done
 }
 
+run_session_selection_suite()
+{
+    local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    local ARGUMENTS=(--proof-memory 6g --proof-unwind 17 --proof-timeout 240s --64
+                     --array-flattener --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1
+                     --z3 --fp2bv)
+    local BASE_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}")
+    local SOURCE ENTRY CURSOR SLOT CAPACITY
+    local -a CALLER_ARGUMENTS CONTEXT_ARGUMENTS
+    local CAPACITIES=(16 64 128)
+    for SOURCE in 0 1 2; do
+        SOURCE_FILE="${PROOF_DIR}/session/selection_steps.cpp"
+        ESBMC_ARGUMENTS=(-I "${REPO_DIR}/output/esbmc/selection-steps" "${BASE_ARGUMENTS[@]}")
+        CAPACITY="${CAPACITIES[SOURCE]}"
+        for ((CURSOR=0; CURSOR<CAPACITY; ++CURSOR)); do
+            PROFILE="session-selection-binary64-source${SOURCE}-search-${CURSOR}"
+            verify verify_session_ring_search "${ARGUMENTS[@]}" --multi-property -D "FORMAL_ESKF_PROOF_OBSERVATION_SOURCE=${SOURCE}" \
+                -D "FORMAL_ESKF_PROOF_SELECTION_CURSOR=${CURSOR}"
+        done
+        for ((SLOT=0; SLOT<CAPACITY; ++SLOT)); do
+            PROFILE="session-selection-binary64-source${SOURCE}-retirement-${SLOT}"
+            verify verify_session_ring_retirement "${ARGUMENTS[@]}" --multi-property -D "FORMAL_ESKF_PROOF_OBSERVATION_SOURCE=${SOURCE}" \
+                -D "FORMAL_ESKF_PROOF_SELECTION_SLOT=${SLOT}"
+        done
+        for ENTRY in initialize finish null; do
+            PROFILE="session-selection-binary64-source${SOURCE}-${ENTRY}"
+            verify "verify_session_ring_${ENTRY}" "${ARGUMENTS[@]}" --multi-property -D "FORMAL_ESKF_PROOF_OBSERVATION_SOURCE=${SOURCE}"
+        done
+        # Caller profiles execute the original class without added member methods.
+        ESBMC_ARGUMENTS=("${BASE_ARGUMENTS[@]}")
+        SOURCE_FILE="${PROOF_DIR}/session/selection_caller.cpp"
+        # The standard-array model copies every slot in the producer summary.
+        CALLER_ARGUMENTS=("${ARGUMENTS[@]}")
+        CALLER_ARGUMENTS[3]=$((CAPACITY + 1))
+        for ((SLOT=0; SLOT<128; ++SLOT)); do
+            PROFILE="session-selection-binary64-source${SOURCE}-caller-${SLOT}"
+            verify verify_session_selection_caller "${CALLER_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_OBSERVATION_SOURCE=${SOURCE}" \
+                -D "FORMAL_ESKF_PROOF_SELECTION_WATCH=${SLOT}"
+        done
+    done
+    SOURCE_FILE="${PROOF_DIR}/session/context_slot.cpp"
+    PROFILE="session-selection-binary64-context-slot"
+    verify verify_session_context_slot "${ARGUMENTS[@]}"
+    for ENTRY in step empty caller; do
+        if [[ "${ENTRY}" == caller ]]; then
+            SOURCE_FILE="${PROOF_DIR}/session/context_caller.cpp"
+            CONTEXT_ARGUMENTS=()
+        else
+            SOURCE_FILE="${PROOF_DIR}/session/context_steps.cpp"
+            CONTEXT_ARGUMENTS=(-I "${REPO_DIR}/output/esbmc/selection-steps/context" -I "${PROOF_DIR}/session")
+        fi
+        for ((SLOT=0; SLOT<128; ++SLOT)); do
+            PROFILE="session-selection-binary64-context-${ENTRY}-${SLOT}"
+            verify "verify_session_context_${ENTRY}" "${ARGUMENTS[@]}" "${CONTEXT_ARGUMENTS[@]}" \
+                -D "FORMAL_ESKF_PROOF_SELECTION_WATCH=${SLOT}"
+        done
+    done
+    SOURCE_FILE="${PROOF_DIR}/session/selection_routing.cpp"
+    PROFILE="session-selection-binary64-selection-routing"
+    verify verify_session_selection_routing "${ARGUMENTS[@]}"
+}
+
 run_session_reporting_suite()
 {
     local ENTRY BINARY64 SIZE
@@ -3045,16 +3107,19 @@ main()
             check_lambda_support
             python3 "${PROOF_DIR}/height_source.py" "${REPO_DIR}/output/esbmc/height-producers" --library-only
         fi
-        if [[ "${SUITE}" == session-reporting || "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
+        if [[ "${SUITE}" == session-selection || "${SUITE}" == all ]]; then
+            python3 "${PROOF_DIR}/ring_steps.py" "${REPO_DIR}/output/esbmc/selection-steps" --selection
+        fi
+        if [[ "${SUITE}" == session-selection || "${SUITE}" == session-reporting || "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
             check_reference_support
             check_frame_support
             check_initialization_support
             check_lambda_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == session-reporting ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == session-selection || "${SUITE}" == session-reporting ]]; then
             check_array_copy_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == session-reporting || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == session-selection || "${SUITE}" == session-reporting || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
             check_comparison_support
         fi
         if [[ "${SUITE}" == all || "${SUITE}" == session-construction ]]; then
@@ -3251,6 +3316,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-construction ]]; then
         run_session_construction_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == session-selection ]]; then
+        run_session_selection_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-reporting ]]; then
         run_session_reporting_suite

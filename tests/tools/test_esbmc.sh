@@ -77,6 +77,74 @@ check_session_resource_arguments()
     [[ "${COUNT}" == 100 ]] || fail 'session resource routing incomplete'
 )
 
+check_session_selection_arguments()
+(
+    local COUNT=0
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    local -A VISITED=() FRAME_SLOTS=() CALLER_SLOTS=() CONTEXT_SLOTS=()
+    verify()
+    {
+        local ENTRY="$1" FILE EXTRA='' PREFIX='' SOLVER='' UNWIND=17
+        case "${ENTRY}" in
+            verify_session_ring_*)
+                FILE=selection_steps; SOLVER=' --multi-property'
+                PREFIX="-I ${REPO_DIR}/output/esbmc/selection-steps "
+                EXTRA=" -D FORMAL_ESKF_PROOF_OBSERVATION_SOURCE=${SOURCE}" ;;
+            verify_session_selection_caller)
+                FILE=selection_caller; UNWIND=$((CAPACITY + 1))
+                EXTRA=" -D FORMAL_ESKF_PROOF_OBSERVATION_SOURCE=${SOURCE} -D FORMAL_ESKF_PROOF_SELECTION_WATCH=${SLOT}"
+                [[ -z "${CALLER_SLOTS[${SOURCE}-${SLOT}]+x}" ]] || fail 'duplicate selection caller slot'
+                CALLER_SLOTS[${SOURCE}-${SLOT}]=1 ;;
+            verify_session_context_step|verify_session_context_empty)
+                FILE=context_steps
+                EXTRA=" -I ${REPO_DIR}/output/esbmc/selection-steps/context -I ${PROOF_DIR}/session" ;;
+            verify_session_context_caller) FILE=context_caller ;;
+            verify_session_context_slot) FILE=context_slot ;;
+            verify_session_selection_routing) FILE=selection_routing ;;
+            *) fail 'unexpected session selection entry' ;;
+        esac
+        if [[ "${ENTRY}" == verify_session_context_step || "${ENTRY}" == verify_session_context_empty ||
+              "${ENTRY}" == verify_session_context_caller ]]; then
+            EXTRA+=" -D FORMAL_ESKF_PROOF_SELECTION_WATCH=${SLOT}"
+            [[ -z "${CONTEXT_SLOTS[${ENTRY}-${SLOT}]+x}" ]] || fail 'duplicate context frame slot'
+            CONTEXT_SLOTS[${ENTRY}-${SLOT}]=1
+        fi
+        if [[ "${ENTRY}" == verify_session_ring_search ]]; then
+            EXTRA+=" -D FORMAL_ESKF_PROOF_SELECTION_CURSOR=${CURSOR}"
+            [[ -z "${VISITED[${SOURCE}-${CURSOR}]+x}" ]] || fail 'duplicate selection cursor partition'
+            VISITED[${SOURCE}-${CURSOR}]=1
+        fi
+        if [[ "${ENTRY}" == verify_session_ring_retirement ]]; then
+            EXTRA+=" -D FORMAL_ESKF_PROOF_SELECTION_SLOT=${SLOT}"
+            [[ -z "${FRAME_SLOTS[${SOURCE}-${SLOT}]+x}" ]] || fail 'duplicate retirement slot partition'
+            FRAME_SLOTS[${SOURCE}-${SLOT}]=1
+        fi
+        shift
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${FILE}.cpp" ]] || fail 'session selection source changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${PREFIX}${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'session selection configuration/overlay changed'
+        [[ "$*" == "--proof-memory 6g --proof-unwind ${UNWIND} --proof-timeout 240s --64 --array-flattener --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv${SOLVER}${EXTRA}" ]] || fail 'session selection domain/solver changed'
+        COUNT=$((COUNT + 1))
+    }
+    run_session_selection_suite
+    [[ "${COUNT}" == 1195 && "${#CONTEXT_SLOTS[@]}" == 384 && "${#CALLER_SLOTS[@]}" == 384 && "${#VISITED[@]}" == 208 && "${#FRAME_SLOTS[@]}" == 208 ]] || fail 'session selection coverage incomplete'
+    local CHECK_SOURCE CHECK_CURSOR CHECK_CAPACITY CHECK_CONTEXT
+    for CHECK_CONTEXT in step empty caller; do
+        for ((CHECK_CURSOR=0; CHECK_CURSOR<128; ++CHECK_CURSOR)); do
+            [[ -n "${CONTEXT_SLOTS[verify_session_context_${CHECK_CONTEXT}-${CHECK_CURSOR}]+x}" ]] || fail 'missing context frame slot'
+        done
+    done
+    for CHECK_SOURCE in 0 1 2; do
+        case "${CHECK_SOURCE}" in 0) CHECK_CAPACITY=16 ;; 1) CHECK_CAPACITY=64 ;; 2) CHECK_CAPACITY=128 ;; esac
+        for ((CHECK_CURSOR=0; CHECK_CURSOR<128; ++CHECK_CURSOR)); do
+            [[ -n "${CALLER_SLOTS[${CHECK_SOURCE}-${CHECK_CURSOR}]+x}" ]] || fail 'missing selection caller slot'
+        done
+        for ((CHECK_CURSOR=0; CHECK_CURSOR<CHECK_CAPACITY; ++CHECK_CURSOR)); do
+            [[ -n "${VISITED[${CHECK_SOURCE}-${CHECK_CURSOR}]+x}" ]] || fail 'missing selection cursor partition'
+            [[ -n "${FRAME_SLOTS[${CHECK_SOURCE}-${CHECK_CURSOR}]+x}" ]] || fail 'missing retirement slot partition'
+        done
+    done
+)
+
 check_session_reporting_arguments()
 (
     local COUNT=0
@@ -375,7 +443,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 6724 '^PLAN'
+    check_count 7919 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -627,8 +695,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 509 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 6724 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 520 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 7919 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -646,6 +714,8 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-admission-binary64-/') <("${RUNNER}" session-admission --list)
     [[ "$("${RUNNER}" session-control --list | wc -l)" == 45 ]] || fail 'session control dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-control-binary64-/') <("${RUNNER}" session-control --list)
+    [[ "$("${RUNNER}" session-selection --list | wc -l)" == 1195 ]] || fail 'session selection inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-selection-/') <("${RUNNER}" session-selection --list)
     [[ "$("${RUNNER}" session-reporting --list | wc -l)" == 50 ]] || fail 'diagnostic reporting inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-reporting-/') <("${RUNNER}" session-reporting --list)
     [[ "$("${RUNNER}" session-construction --list | wc -l)" == 18 ]] || fail 'constructor dependency inventory changed'
@@ -1410,6 +1480,60 @@ with tempfile.TemporaryDirectory(prefix='formal-eskf-output-steps-') as TEMP:
         RESULT = subprocess.run([*COMMAND, str(FIXTURE / NAME)], capture_output=True, text=True)
         assert RESULT.returncode == 1 and 'must not replace' in RESULT.stderr
     assert (FIXTURE / 'include/formal_eskf/runtime/session/output_predictor.hpp').read_text() == SOURCE
+PYTHON
+}
+
+check_selection_step_extraction()
+{
+    python3 - "${REPO_DIR}" <<'PYTHON'
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(sys.argv[1])
+RELATIVE = Path('formal/cpp/esbmc/ring_steps.py')
+SPEC = importlib.util.spec_from_file_location('selection_steps', ROOT / RELATIVE)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+MODULE.check_sources(MODULE.SELECTION_PINS)
+with tempfile.TemporaryDirectory(prefix='formal-eskf-selection-binding-') as TEMP:
+    FIXTURE = Path(TEMP)
+    for NAME in [*MODULE.SELECTION_PINS, str(RELATIVE)]:
+        TARGET = FIXTURE / NAME
+        TARGET.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / NAME, TARGET)
+    OUTPUT = FIXTURE / 'output'
+    COMMAND = [sys.executable, str(FIXTURE / RELATIVE), str(OUTPUT), '--selection']
+    subprocess.run(COMMAND, check=True, capture_output=True)
+    MANIFEST = json.loads((OUTPUT / 'ring-steps.json').read_text())
+    CONTEXT = json.loads((OUTPUT / 'context-steps.json').read_text())
+    assert MANIFEST['source_sha256'] == MODULE.SELECTION_PINS
+    assert CONTEXT['source_sha256'] == MODULE.SELECTION_PINS
+    assert MANIFEST['generator_sha256'] == hashlib.sha256((FIXTURE / RELATIVE).read_bytes()).hexdigest()
+    TEXT = (OUTPUT / 'context/context_step.hpp').read_text()
+    assert 'session_proof::Observations' in TEXT and 'observation_proof::' not in TEXT
+    assert CONTEXT['extracted_sha256'] == hashlib.sha256(TEXT.encode()).hexdigest()
+    SAVED = {P.relative_to(OUTPUT): P.read_bytes() for P in OUTPUT.rglob('*') if P.is_file()}
+    for NAME in MODULE.SELECTION_PINS:
+        SOURCE = FIXTURE / NAME
+        ORIGINAL = SOURCE.read_bytes()
+        SOURCE.write_bytes(ORIGINAL + b'\n// changed binding\n')
+        RESULT = subprocess.run(COMMAND, text=True, capture_output=True)
+        assert RESULT.returncode == 1 and 'requires review' in RESULT.stderr and NAME in RESULT.stderr
+        assert SAVED == {P.relative_to(OUTPUT): P.read_bytes() for P in OUTPUT.rglob('*') if P.is_file()}
+        SOURCE.write_bytes(ORIGINAL)
+    PRODUCTION = FIXTURE / 'include/formal_eskf/runtime/history/ring_buffer.hpp'
+    BEFORE = PRODUCTION.read_bytes()
+    RESULT = subprocess.run([sys.executable, str(FIXTURE / RELATIVE), str(FIXTURE / 'include'), '--selection'],
+                            capture_output=True, text=True)
+    assert RESULT.returncode == 1 and 'must not replace production' in RESULT.stderr
+    assert PRODUCTION.read_bytes() == BEFORE
+print('Current selection extraction: pass; legacy bindings retain independent rejection')
 PYTHON
 }
 
@@ -4325,7 +4449,7 @@ check_array_copy_regressions()
     select_esbmc
     check_esbmc_version
     local ENTRY RESULT LOG COMPILER OPTIMIZATION BINARY64 INDEX WORK_DIR GCC_DIR FLATTEN
-    local -a COMPILER_FLAGS ARRAY_FLAGS
+    local -a COMPILER_FLAGS ARRAY_FLAGS POSITIVES NEGATIVES
     WORK_DIR="$(mktemp -d)"
     trap 'rm -rf -- "${WORK_DIR}"' EXIT
     LOG="${WORK_DIR}/result.log"
@@ -4342,7 +4466,7 @@ check_array_copy_regressions()
                     -DFORMAL_ESKF_NATIVE -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" \
                     "${SOURCE_FILE}" -o "${WORK_DIR}/native"
                 "${WORK_DIR}/native"
-                for INDEX in 1 2 3 4 5 6 7 8; do
+                for INDEX in 1 2 3 4 5 6 7 8 9; do
                     RESULT=0
                     { "${WORK_DIR}/native" "${INDEX}"; } >"${LOG}" 2>&1 || RESULT=$?
                     if ((RESULT != 134)) || ! grep -q Assertion "${LOG}"; then
@@ -4354,14 +4478,22 @@ check_array_copy_regressions()
     done
     for FLATTEN in 0 1; do
         ARRAY_FLAGS=()
-        if ((FLATTEN)); then ARRAY_FLAGS=(--array-flattener); fi
+        POSITIVES=(value move drain scalar members nested overlap representation)
+        NEGATIVES=(first last alias zero member_frame member_copy nested_copy byte_range)
+        if ((FLATTEN)); then
+            ARRAY_FLAGS=(--array-flattener)
+            # Session selection requires flattened arrays. The additional indexed
+            # copy qualification is scoped to that actual registered encoding.
+            POSITIVES+=(indexed_read)
+            NEGATIVES+=(indexed_read)
+        fi
         for BINARY64 in 0 1; do
-            for ENTRY in value move drain scalar members nested overlap representation; do
+            for ENTRY in "${POSITIVES[@]}"; do
                 PROFILE="array-copy-flat${FLATTEN}-binary$((32 + BINARY64 * 32))-${ENTRY}"
                 verify "verify_array_copy_${ENTRY}" --proof-unwind 128 --proof-timeout 30s --proof-memory 1g \
                     --64 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" "${ARRAY_FLAGS[@]}" --tuple-node-flattener --z3 --fp2bv
             done
-            for ENTRY in first last alias zero member_frame member_copy nested_copy byte_range; do
+            for ENTRY in "${NEGATIVES[@]}"; do
                 RESULT=0
                 "${ESBMC_COMMAND}" "${SOURCE_FILE}" "${ESBMC_ARGUMENTS[@]}" --64 --unwind 128 --timeout 30s --memlimit 1g \
                     -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" --function "verify_negative_array_copy_${ENTRY}" \
@@ -4392,7 +4524,7 @@ check_array_copy_regressions()
         cat "${LOG}"
         fail 'nontrivial construction was not rejected at its explicit conversion boundary'
     fi
-    printf 'ESBMC array-copy checks: pass (32 positive; 32 negative; 8 invalid ranges; 1 unsupported boundary; 8 native profiles and 64 native negatives)\n'
+    printf 'ESBMC array-copy checks: pass (34 positive; 34 negative; 8 invalid ranges; 1 unsupported boundary; 8 native profiles and 72 native negatives)\n'
 )
 
 check_comparison_regressions()
@@ -4698,6 +4830,11 @@ case "${1:-}" in
         check_initialization_regressions
         exit 0
         ;;
+    --session-selection)
+        (($# == 1)) || fail '--session-selection takes no other arguments'
+        python3 "${TEST_DIR}/session_selection_proofs.py"
+        exit 0
+        ;;
     --session-reporting)
         (($# == 1)) || fail '--session-reporting takes no other arguments'
         python3 "${TEST_DIR}/session_reporting_proofs.py"
@@ -4804,6 +4941,7 @@ check_plan
 check_session_construction_arguments
 check_session_resource_arguments
 check_session_control_arguments
+check_session_selection_arguments
 check_session_reporting_arguments
 check_session_startup_arguments
 check_session_admission_arguments
@@ -4830,6 +4968,7 @@ check_delayed_observations_arguments
 check_delayed_output_arguments
 check_output_step_extraction
 check_ring_step_extraction
+check_selection_step_extraction
 check_navigation_recovery_arguments
 check_navigation_reset_arguments
 check_gnss_lifecycle_arguments
@@ -4868,7 +5007,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (6724 profiles; 509 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (7919 profiles; 520 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

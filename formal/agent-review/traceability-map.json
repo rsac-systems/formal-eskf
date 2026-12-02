@@ -7584,7 +7584,7 @@
     },
     {
       "id": "R-PX4-OBSERVATION-HISTORY",
-      "title": "Delayed observations and context: scoped typed source contracts and temporal/physical induction; live callers and target resources remain separate; extended input/profile qualification pending; T-02 shared-source changes require proof revalidation; aggregate operation has native evidence only",
+      "title": "Delayed observations and context: scoped typed source contracts and temporal/physical induction; live callers and target resources remain separate; extended input/profile qualification pending; T-02 shared-source changes require proof revalidation; aggregate operation has native evidence only; current direct-input binary64 typed selection is scoped separately from outstanding admission and aggregate revalidation",
       "references": {
         "spec": [
           {
@@ -7610,6 +7610,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-session.md",
             "symbol": "## Observation configuration frame"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-selection.md",
+            "symbol": "# INS observation selection"
           }
         ],
         "lean": [
@@ -8016,6 +8020,46 @@
           {
             "file": "formal/cpp/esbmc/session/observation_configuration.cpp",
             "symbol": "void verify_session_observation_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/selection_steps.cpp",
+            "symbol": "void verify_session_ring_initialize"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/selection_steps.cpp",
+            "symbol": "void verify_session_ring_search"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/selection_steps.cpp",
+            "symbol": "void verify_session_ring_retirement"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/selection_steps.cpp",
+            "symbol": "void verify_session_ring_finish"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/selection_steps.cpp",
+            "symbol": "void verify_session_ring_null"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/selection_caller.cpp",
+            "symbol": "void verify_session_selection_caller"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/context_slot.cpp",
+            "symbol": "void verify_session_context_slot"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/context_steps.cpp",
+            "symbol": "void verify_session_context_step"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/context_steps.cpp",
+            "symbol": "void verify_session_context_empty"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/context_caller.cpp",
+            "symbol": "void verify_session_context_caller"
           }
         ]
       }
@@ -9356,6 +9400,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-session.md",
             "symbol": "## Settings history frames"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-selection.md",
+            "symbol": "# INS observation selection"
           }
         ],
         "lean": [
@@ -9786,6 +9834,10 @@
           {
             "file": "formal/cpp/esbmc/session/fusion_protocol.cpp",
             "symbol": "void verify_session_completion_protocol("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/selection_routing.cpp",
+            "symbol": "void verify_session_selection_routing"
           }
         ]
       }

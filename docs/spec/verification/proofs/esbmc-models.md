@@ -271,9 +271,15 @@ byte-copy path. This changes encoding cost, not production source or permitted
 inputs. No solver failure is converted to success.
 
 The `--array-copies` qualification includes mixed record/scalar members, nested
-arrays, neighboring storage, zero replacement, overlapping byte ranges and
-representation copies between different scalar types. It requires named
-negative controls, invalid source/destination range rejection and native
+arrays, symbolic-index reads, constant-index same-owner copies, neighboring storage, zero
+replacement, overlapping byte ranges and representation copies between different
+scalar types. Indexed-read oracles inspect source fields directly, avoiding a
+second indexed record copy that could repeat the same modeling error. The indexed
+record queries require the array flattener used by `session-selection`; no
+qualification of that additional case in the non-flattened encoding or symbolic-index
+whole-record writes is claimed. Selection reads records and clears scalar timestamps;
+it does not copy whole records between symbolic array positions. Qualification
+requires named negative controls, invalid source/destination range rejection and native
 GCC/Clang controls in both scalar formats. The reporting preflight selects the
 member-copy case. Full qualification and all affected source queries must use
 the same tool identity; these controls do not qualify the entire memory model

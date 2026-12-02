@@ -11,8 +11,11 @@
 #include <cstdlib>
 
 static void __ESBMC_assert(bool condition, char const *) { assert(condition); }
+
+static void __ESBMC_assume(bool condition) { assert(condition); }
 #else
 extern void __ESBMC_assert(bool, char const *);
+extern void __ESBMC_assume(bool);
 #endif
 
 #ifndef FORMAL_ESKF_PROOF_BINARY64
@@ -196,6 +199,26 @@ void verify_array_copy_nested(Nested owner)
                    "Nested same-owner copies bind the correct subobjects and retain all other storage");
 }
 
+// Symbolic record indices exercise the fallback used by queue selection.
+// Compare against direct field reads, not a second indexed record copy.
+void verify_array_copy_indexed_read(std::array<Packet, 3> input, unsigned index)
+{
+    __ESBMC_assume(index < 3);
+    auto copy = input[index];
+    __ESBMC_assert(same(copy, input[index]), "Indexed record copy retains the selected complete payload");
+    copy.velocity[2].time ^= 1;
+    __ESBMC_assert(copy.velocity[2].time != input[index].velocity[2].time,
+                   "Indexed record copy owns independent storage");
+}
+
+void verify_negative_array_copy_indexed_read(std::array<Packet, 3> input, unsigned index)
+{
+    __ESBMC_assume(index < 3);
+    auto copy = input[index];
+    copy.velocity[2].time ^= 1;
+    __ESBMC_assert(same(copy, input[index]), "negative array copy indexed_read");
+}
+
 void verify_array_copy_overlap(std::array<unsigned char, 16> bytes)
 {
     auto const before = bytes;
@@ -248,8 +271,6 @@ void verify_negative_array_copy_byte_range(std::array<unsigned char, 16> bytes)
 }
 
 #ifndef FORMAL_ESKF_NATIVE
-extern void __ESBMC_assume(bool);
-
 void verify_invalid_copy_source(unsigned count)
 {
     std::array<unsigned char, 4> source{};
@@ -268,6 +289,19 @@ void verify_invalid_copy_destination(unsigned count)
 #endif
 
 #ifdef FORMAL_ESKF_NATIVE
+enum class NegativeControl
+{
+    first = 1,
+    last,
+    alias,
+    zero,
+    member_frame,
+    member_copy,
+    nested_copy,
+    byte_range,
+    indexed_read
+};
+
 int main(int count, char ** arguments)
 {
     Packet input;
@@ -300,31 +334,34 @@ int main(int count, char ** arguments)
     }
     if (count > 1)
     {
-        switch (std::atoi(arguments[1]))
+        switch (static_cast<NegativeControl>(std::atoi(arguments[1])))
         {
-        case 1:
+        case NegativeControl::first:
             verify_negative_array_copy_first(input);
             break;
-        case 2:
+        case NegativeControl::last:
             verify_negative_array_copy_last(input);
             break;
-        case 3:
+        case NegativeControl::alias:
             verify_negative_array_copy_alias(input);
             break;
-        case 4:
+        case NegativeControl::zero:
             verify_negative_array_copy_zero();
             break;
-        case 5:
+        case NegativeControl::member_frame:
             verify_negative_array_copy_member_frame(owner, input);
             break;
-        case 6:
+        case NegativeControl::member_copy:
             verify_negative_array_copy_member_copy(owner, input);
             break;
-        case 7:
+        case NegativeControl::nested_copy:
             verify_negative_array_copy_nested_copy(nested);
             break;
-        case 8:
+        case NegativeControl::byte_range:
             verify_negative_array_copy_byte_range(bytes);
+            break;
+        case NegativeControl::indexed_read:
+            verify_negative_array_copy_indexed_read({input, input, input}, 2);
             break;
         default:
             return 2;
@@ -337,6 +374,16 @@ int main(int count, char ** arguments)
     verify_array_copy_scalar({31, 37, 41});
     verify_array_copy_members(owner, input);
     verify_array_copy_nested(nested);
+    std::array<Packet, 3> indexed{input, input, input};
+    for (unsigned source = 0; source < 3; ++source)
+    {
+        indexed[source].velocity[2].time += source;
+        indexed[source].position[1].available = source % 2;
+    }
+    for (unsigned source = 0; source < 3; ++source)
+    {
+        verify_array_copy_indexed_read(indexed, source);
+    }
     verify_array_copy_overlap(bytes);
     verify_array_copy_representation(input.position[0], std::bit_cast<Bits>(-Scalar{0}));
 }

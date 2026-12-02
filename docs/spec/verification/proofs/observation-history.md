@@ -2,6 +2,10 @@
 
 [Proof index](README.md). These are scoped claims and dependencies, not a live pass report.
 
+The current direct-input binary64 selection package has its own
+[actual-body boundary](ins-selection.md). It does not revalidate older admission,
+source-extraction or aggregate-profile evidence; stale bindings remain fail-closed.
+
 Observation histories now take copied timing settings and explicit fixed capacities.
 Existing source profiles bind the PX4 250 Hz settings and original queue sizes;
 constructor and operation frames check those copied settings. These profiles do
