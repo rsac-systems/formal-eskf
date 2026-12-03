@@ -77,6 +77,45 @@ check_session_resource_arguments()
     [[ "${COUNT}" == 100 ]] || fail 'session resource routing incomplete'
 )
 
+check_session_prediction_arguments()
+(
+    local COUNT=0
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    local -A VISITED=()
+    verify()
+    {
+        local ENTRY="$1" FILE PROFILE_SUFFIX EXTRA PREFIX='' EXPECTED_LIMIT=240s
+        shift
+        case "${ENTRY}" in
+            verify_session_prediction_phase)
+                if [[ "${PHASE}" != 0 ]]; then EXPECTED_LIMIT=600s; fi
+                FILE=prediction_protocol; PROFILE_SUFFIX="phase-${PHASE}-stop-${STOP}-row-${ROW}"
+                PREFIX="-I ${REPO_DIR}/output/esbmc/prediction-steps/include "
+                EXTRA="--array-flattener --tuple-node-flattener -D FORMAL_ESKF_PROOF_PREDICTION_ARRAY=1 -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --multi-property -D FORMAL_ESKF_PROOF_PREDICTION_PHASE=${PHASE} -D FORMAL_ESKF_PROOF_PREDICTION_STOP=${STOP} -D FORMAL_ESKF_PROOF_PREDICTION_ROW=${ROW}"
+                [[ -z "${VISITED[${PHASE}-${STOP}-${ROW}]+x}" ]] || fail 'duplicate prediction phase'
+                VISITED[${PHASE}-${STOP}-${ROW}]=1 ;;
+            verify_session_mean_rates)
+                FILE=input_rates; PROFILE_SUFFIX=mean-rates
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --multi-property --cvc5' ;;
+            *) fail 'prediction entry changed' ;;
+        esac
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${FILE}.cpp" &&
+           "${PROFILE}" == "session-prediction-binary64-${PROFILE_SUFFIX}" ]] || fail 'prediction source/profile changed'
+        [[ "$*" == "--proof-memory 6g --proof-unwind 230 --proof-timeout ${EXPECTED_LIMIT} --64 ${EXTRA}" ]] || fail 'prediction arguments changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${PREFIX}${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'prediction layout changed'
+        COUNT=$((COUNT + 1))
+    }
+    run_session_prediction_suite
+    local KEY ROW
+    [[ -n "${VISITED[0-0-15]+x}" ]] || fail 'missing complete prediction prelude'
+    for KEY in 1-0 1-1 1-2 1-3 2-0 2-4 2-5 2-6 3-0 3-7 3-8 3-9 3-10; do
+        for ROW in {0..14}; do
+            [[ -n "${VISITED[${KEY}-${ROW}]+x}" ]] || fail 'missing prediction phase/failure/row'
+        done
+    done
+    [[ "${COUNT}" == 197 && "${#VISITED[@]}" == 196 ]] || fail 'prediction registration incomplete'
+)
+
 check_session_selection_arguments()
 (
     local COUNT=0
@@ -443,7 +482,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 7919 '^PLAN'
+    check_count 8116 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -695,8 +734,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 520 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 7919 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 521 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8116 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -714,6 +753,8 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-admission-binary64-/') <("${RUNNER}" session-admission --list)
     [[ "$("${RUNNER}" session-control --list | wc -l)" == 45 ]] || fail 'session control dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-control-binary64-/') <("${RUNNER}" session-control --list)
+    [[ "$("${RUNNER}" session-prediction --list | wc -l)" == 197 ]] || fail 'prediction inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-prediction-/') <("${RUNNER}" session-prediction --list)
     [[ "$("${RUNNER}" session-selection --list | wc -l)" == 1195 ]] || fail 'session selection inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-selection-/') <("${RUNNER}" session-selection --list)
     [[ "$("${RUNNER}" session-reporting --list | wc -l)" == 50 ]] || fail 'diagnostic reporting inventory changed'
@@ -4201,6 +4242,39 @@ check_array_copy_preflight()
     unset -f array_copy_probe
 }
 
+check_prediction_storage_preflight()
+(
+    local ESBMC_COMMAND=prediction_storage_probe MODE=pass
+    # shellcheck disable=SC2317
+    prediction_storage_probe()
+    {
+        local ENTRY="${!#}"
+        [[ "$*" == "${REPO_DIR}/tests/esbmc/session_prediction_storage_checks.cpp --std c++20 -I ${REPO_DIR}/include -I ${PROOF_DIR}/include --64 --assign-param-nondet --quiet --unwind 5 --timeout 30s --memlimit 1g --array-flattener --tuple-node-flattener --z3 --fp2bv -D FORMAL_ESKF_PROOF_BINARY64=1 --function ${ENTRY}" ]] || return 2
+        if [[ "${ENTRY}" == verify_prediction_storage ]]; then
+            [[ "${MODE}" != incomplete ]] || return 0
+            printf 'VERIFICATION SUCCESSFUL\n'
+            [[ "${MODE}" != tool-error ]] || return 2
+            return 0
+        fi
+        [[ "${MODE}" != false-negative ]] || return 0
+        [[ "${MODE}" != missing-counterexample ]] && printf 'Violated property:\n'
+        if [[ "${MODE}" == wrong-assertion ]]; then
+            printf 'unrelated assertion\n'
+        elif [[ "${ENTRY}" == verify_prediction_storage_fill ]]; then
+            printf 'Prediction caller cannot fill abstracted ring storage\n'
+        else
+            printf 'Prediction caller cannot index abstracted ring storage\n'
+        fi
+        return 1
+    }
+    check_prediction_storage_support
+    for MODE in incomplete tool-error false-negative missing-counterexample wrong-assertion; do
+        if (check_prediction_storage_support) >/dev/null 2>&1; then
+            fail "invalid prediction storage preflight evidence accepted: ${MODE}"
+        fi
+    done
+)
+
 check_temporary_preflight()
 {
     local PROBE_RESULT=0 PROBE_OUTPUT='VERIFICATION SUCCESSFUL' ESBMC_COMMAND=temporary_probe
@@ -4830,6 +4904,11 @@ case "${1:-}" in
         check_initialization_regressions
         exit 0
         ;;
+    --session-prediction)
+        (($# == 1)) || fail '--session-prediction takes no other arguments'
+        python3 "${TEST_DIR}/session_prediction_proofs.py"
+        exit 0
+        ;;
     --session-selection)
         (($# == 1)) || fail '--session-selection takes no other arguments'
         python3 "${TEST_DIR}/session_selection_proofs.py"
@@ -4915,13 +4994,14 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
         printf '%s\n' '--comparisons qualifies defaulted member equality with native, positive and negative controls.'
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
         printf '%s\n' '--session-reporting checks diagnostic native witnesses and semantic mutations; it does not run ESBMC.'
+        printf '%s\n' '--session-selection and --session-prediction check native witnesses and semantic mutations, not ESBMC.'
         printf '%s\n' '--session-construction checks native cold-state/dependency witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-startup checks native caller/rate/model witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-admission checks native admission/reset witnesses and semantic mutations; it does not run ESBMC.'
@@ -4942,6 +5022,7 @@ check_session_construction_arguments
 check_session_resource_arguments
 check_session_control_arguments
 check_session_selection_arguments
+check_session_prediction_arguments
 check_session_reporting_arguments
 check_session_startup_arguments
 check_session_admission_arguments
@@ -4969,6 +5050,7 @@ check_delayed_output_arguments
 check_output_step_extraction
 check_ring_step_extraction
 check_selection_step_extraction
+python3 "${TEST_DIR}/session_prediction_proofs.py" --source-binding
 check_navigation_recovery_arguments
 check_navigation_reset_arguments
 check_gnss_lifecycle_arguments
@@ -5003,11 +5085,12 @@ check_solver_argument_guard
 check_reference_preflight
 check_comparison_preflight
 check_array_copy_preflight
+check_prediction_storage_preflight
 check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (7919 profiles; 520 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (8116 profiles; 521 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

@@ -452,8 +452,9 @@ retain the separate `phase_guards.cpp` proofs.
 A valid begin queries the actual delayed IMU owner once and sends the same
 selected interval to prediction exactly once. With no delayed interval, the
 session stays idle without inventing a prediction. Prediction remains a terminal producer
-boundary; this query does not establish its numerical transition or successful
-output phase.
+boundary here. The [direct prediction protocol](ins-prediction.md) separately
+checks its source-bound phases through entry to magnetic preparation. Neither
+query establishes the numerical transition or successful magnetic output phase.
 
 Completion assumes that the caller has established a common estimator/covariance
 epoch. It checks magnetic, optional stationary, continuity, output-feedback and

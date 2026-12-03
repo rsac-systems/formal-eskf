@@ -284,3 +284,14 @@ GCC/Clang controls in both scalar formats. The reporting preflight selects the
 member-copy case. Full qualification and all affected source queries must use
 the same tool identity; these controls do not qualify the entire memory model
 or arbitrary target layouts.
+
+## Direct prediction storage projection
+
+The [prediction boundary](ins-prediction.md) owns the reviewed ring no-access
+model and covariance-row projection. Its runner preflight checks arbitrary typed
+witness identity and named rejection of mutable indexing, const indexing and fill
+under the selected array/tuple encoding. Native controls use the real storage
+and complete-matrix summaries. Complete phase/row results and producer contracts
+remain necessary; these controls alone do not prove storage refinement or
+permit byte/layout-dependent caller behavior. Source bindings and feature-profile
+guards fail closed when the reviewed caller shape changes.
