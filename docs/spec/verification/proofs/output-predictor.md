@@ -40,6 +40,15 @@ visible state and history retain their contract except for fault and canceled
 rebase preparation. Acceptance requires the matching `output-prediction` producers
 and the loop/temporal composition below, not just the feedback fragments.
 
+`output-reset` selects non-integrated reset admission, seed/history transforms,
+publication and all physical storage frames in both scalar formats. It preserves
+normalization before finite-vector rejection, the exact identity fast path, and
+stage-before-commit behavior. Seed-only reset transforms current without adding a
+history record; nonempty reset publishes the transformed newest record. Matching
+`output-feedback` commit steps, `output-prediction` producers and the loop/temporal
+composition below are required. Integrated reset and coordinated rebase remain
+separate obligations.
+
 The prediction owner checks the actual complete method with arbitrary numeric
 producer outcomes. Addition/subtraction of the published angular rate use
 same-type summaries with exact operand/order checks; `verify_output_rate_operations`
@@ -68,6 +77,14 @@ each active position. Named mutations check epoch/sign/period changes, bias
 forwarding, early publication, ignored failure, cursor traversal and inactive-slot
 writes. These native controls support reviewed correspondence; they do not replace
 the symbolic matrix or establish machine-checked C++ refinement.
+
+Use `./tests/tools/test_esbmc.sh --output-reset` for corresponding reset controls.
+They cover wrapped, empty and full histories, failures at each active position,
+signed-zero identity and negative-identity rotations. An independent transform
+oracle checks left multiplication, additive NED deltas and publication, because
+original and composed paths share the sample-transform helper. Named mutations
+must reach their intended assertions; failures retain visible current/history
+while allowing contractually permitted private scratch writes.
 
 | Obligation | Required evidence |
 |---|---|

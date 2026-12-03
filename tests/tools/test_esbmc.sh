@@ -801,6 +801,8 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-(admission|startup)-binary64-/') <("${RUNNER}" session-startup --list)
     [[ "$("${RUNNER}" output-feedback --list | wc -l)" == 522 ]] || fail 'output feedback partitions changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^delayed-output-binary(32|64)-(feedback-|interval$|translation_step|commit_step|commit_finish)/') <("${RUNNER}" output-feedback --list)
+    [[ "$("${RUNNER}" output-reset --list | wc -l)" == 388 ]] || fail 'output reset partitions changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^delayed-output-binary(32|64)-(reset-|transform-)/') <("${RUNNER}" output-reset --list)
     local OUTPUT_PLAN
     OUTPUT_PLAN="$("${RUNNER}" output-prediction --list)"
     [[ "$(printf '%s\n' "${OUTPUT_PLAN}" | wc -l)" == 312 ]] || fail 'output prediction dependency/partition coverage changed'
@@ -5015,9 +5017,9 @@ case "${1:-}" in
         FORMAL_ESKF_ESBMC="${ESBMC_COMMAND}" python3 "${TEST_DIR}/startup_proofs.py"
         exit 0
         ;;
-    --output-feedback)
-        (($# == 1)) || fail '--output-feedback takes no other arguments'
-        python3 "${TEST_DIR}/output_feedback_proofs.py"
+    --output-feedback|--output-reset)
+        (($# == 1)) || fail "${1} takes no other arguments"
+        python3 "${TEST_DIR}/output_proofs.py" "${1#--output-}"
         exit 0
         ;;
     --output-prediction)
@@ -5056,7 +5058,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--output-reset|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -5070,7 +5072,7 @@ case "${1:-}" in
         printf '%s\n' '--session-admission checks native admission/reset witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-seed checks native seed witnesses and production semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--startup checks native/solver witnesses and semantic mutations of startup owners.'
-        printf '%s\n' '--output-feedback checks native source correspondence and semantic mutations, not ESBMC.'
+        printf '%s\n' '--output-feedback and --output-reset check native source correspondence and semantic mutations, not ESBMC.'
         printf '%s\n' '--output-prediction checks positive witnesses and production semantic mutations.'
         printf '%s\n' '--lambdas checks template-local closure identity with positive and negative controls.'
         printf '%s\n' '--references runs only the reference-address tool qualification cases.'

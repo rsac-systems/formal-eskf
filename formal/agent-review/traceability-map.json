@@ -6713,7 +6713,7 @@
     },
     {
       "id": "R-PX4-OUTPUT-PREDICTOR",
-      "title": "Current-time output tracking: scoped non-integrated prediction and feedback source contracts, complete physical frames and reviewed Lean traversal composition; integrated mode, operational reset, coordinate transport and actual caller closure remain separate",
+      "title": "Current-time output tracking: scoped non-integrated prediction, feedback and reset source contracts, complete physical frames and reviewed Lean traversal composition; integrated mode, coordinate transport and actual caller closure remain separate",
       "references": {
         "spec": [
           {
