@@ -89,15 +89,18 @@ bool BiasStability<Linalg>::update(std::uint64_t estimate_us, std::uint64_t eval
     m_state.estimate_us = estimate_us;
     m_state.evaluation_us = evaluation_us;
 
-    auto const minimum = std::min({variance(0), variance(1), variance(2)});
-    auto const maximum = std::max({variance(0), variance(1), variance(2)});
     auto const distance = linalg::norm(bias - m_state.anchor);
     auto const band = anchor_fraction * limit;
-    bool const valid = conditions.enabled && conditions.tilt_aligned && conditions.health_available &&
-                       !conditions.filter_fault && linalg::all_finite(bias) && linalg::all_finite(variance) &&
-                       minimum > 0 && maximum < maximum_variance && maximum < maximum_variance_ratio * minimum &&
-                       scalar::is_finite<math_type>(limit) && limit > 0 && scalar::is_finite<math_type>(distance) &&
-                       scalar::is_finite<math_type>(band);
+    bool valid = conditions.enabled && conditions.tilt_aligned && conditions.health_available &&
+                 !conditions.filter_fault && linalg::all_finite(bias) && linalg::all_finite(variance) &&
+                 scalar::is_finite<math_type>(limit) && limit > 0 && scalar::is_finite<math_type>(distance) &&
+                 scalar::is_finite<math_type>(band);
+    if (valid)
+    {
+        auto const minimum = std::min({variance(0), variance(1), variance(2)});
+        auto const maximum = std::max({variance(0), variance(1), variance(2)});
+        valid = minimum > 0 && maximum < maximum_variance && maximum < maximum_variance_ratio * minimum;
+    }
     if (!valid)
     {
         if (m_state.eligible_us != 0)

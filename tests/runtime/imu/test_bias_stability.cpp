@@ -48,6 +48,34 @@ template <typename Linalg> void bounds(Context & t, std::string_view p)
         t.expect(m.update(1, 2, {}, v, S(5), conditions) && m.state().learning == expected, p,
                  "strict maximum and positive finite variance in the selected scalar");
     }
+
+    // Distinct finite entries exercise invalid variance in every position.
+    // Invalid variances revoke an existing qualification and cannot earn time.
+    auto const unequal = Vector::from_row_major({S(0.0001), S(0.0002), S(0.0003)});
+    Vector anchored;
+    anchored(0) = S(1);
+    for (std::size_t axis = 0; axis < 3; ++axis)
+    {
+        for (S invalid : {nan, infinity, -infinity})
+        {
+            Monitor<Linalg> m;
+            m.reset(123, 7);
+            t.expect(m.update(1, 2, anchored, unequal, S(5), conditions) &&
+                         m.update(10'000'002, 10'000'003, anchored, unequal, S(5), conditions) && m.state().stable,
+                     p, "establish qualification before invalid variance");
+            auto values = unequal;
+            values(axis) = invalid;
+            t.expect(m.update(10'000'003, 10'000'004, anchored, values, S(5), conditions) && !m.state().stable &&
+                         !m.state().learning && m.state().eligible_us == 0 && m.state().last_eligible_us == 0 &&
+                         m.state().anchor(0) == 0 && m.state().device_id == 123 && m.state().calibration == 7 &&
+                         m.state().estimate_us == 10'000'003 && m.state().evaluation_us == 10'000'004,
+                     p, "each nonfinite variance invalidates qualification while retaining source identity");
+            t.expect(m.update(20'000'003, 20'000'004, anchored, unequal, S(5), conditions) &&
+                         m.state().eligible_us == 0 && !m.state().stable && m.state().learning,
+                     p, "the first valid evaluation after invalid variance cannot earn the missing interval");
+        }
+    }
+
     S const minimum = std::ldexp(S(1), -20);
     S const ratio_boundary = S(100) * minimum;
     for (S maximum : {std::nextafter(ratio_boundary, S(0)), ratio_boundary, std::nextafter(ratio_boundary, infinity)})
