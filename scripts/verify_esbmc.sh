@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-selection|session-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-selection|session-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-selection|session-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-selection|session-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -77,6 +77,7 @@ parse_arguments()
                 printf 'delayed-observations selects typed storage, source control, complete owner/caller frames and context source steps; acceptance also requires Lean loop induction, reviewed source correspondence and the matching storage producers.\n'
                 printf 'delayed-output selects typed output storage, owner/caller contracts and source steps; every frame/position profile, Lean induction and producer dependency is required.\n'
                 printf 'output-prediction selects the current non-integrated predictor, both scalar formats, all storage/frame positions and its startup/IMU producers. It does not require feedback/reset source-step extraction or claim integrated-mode coverage.\n'
+                printf 'output-feedback selects current non-integrated feedback, interval, complete frames and history translation/commit steps in both formats; matching prediction/storage/quaternion producers and loop induction remain required.\n'
                 printf 'module-flow selects source-composed PX4 startup/callback/timeline/reset/publication and replay temporal callers for the pinned default binary64 profile. Numeric producers, source frames, native bindings and external scheduler/STL contracts remain required.\n'
                 printf 'startup selects actual binary64 InsStartup collection/readiness, seed publication and matching arithmetic producers. Session/caller closure and libm accuracy remain separate.\n'
                 printf 'session-startup selects ordinary and external-prior startup routing, matching producers and model checks. Matching startup, session-seed and construction evidence remains required.\n'
@@ -1790,45 +1791,48 @@ run_delayed_output_suite()
     local -a OUTPUT_BASE_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}")
     for BINARY64 in 0 1; do
         ESBMC_ARGUMENTS=("${OUTPUT_BASE_ARGUMENTS[@]}")
-        for KIND in initialization session_reset validation seed advance rate; do
-            case "${KIND}" in
-                initialization|session_reset) FILE=owner ;;
-                validation) FILE=state ;;
-                rate) FILE=rate ;;
-                *) FILE="${KIND}" ;;
-            esac
-            SOURCE_FILE="${PROOF_DIR}/output/${FILE}.cpp"
-            PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-${KIND}"
-            if [[ "${KIND}" == session_reset || "${KIND}" == rate ]]; then
-                local ENTRY="verify_output_${KIND}"
-                [[ "${KIND}" != rate ]] || ENTRY=verify_output_rate_operations
-                verify "${ENTRY}" --proof-unwind 70 --64 --z3 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
-            else
-                verify "verify_output_${KIND}" --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
-                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
-            fi
-        done
-        SOURCE_FILE="${PROOF_DIR}/output/storage.cpp"
-        for ((SLOT = 0; SLOT < 64; ++SLOT)); do
-            PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-storage${SLOT}"
-            verify verify_output_typed_storage --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
-                -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_WRITE=${SLOT}"
-        done
-        PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-storage-reset"
-        verify verify_output_typed_reset --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
-            -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_WRITE=0
-        SOURCE_FILE="${PROOF_DIR}/output/configuration.cpp"
-        for FIRST in 0 16 32 48; do
-            PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-configuration-frame${FIRST}"
-            verify verify_output_configuration --proof-unwind 70 --64 --z3 --fp2bv --array-flattener --tuple-sym-flattener \
-                -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_FRAME_FIRST=${FIRST}" \
-                -D "FORMAL_ESKF_PROOF_FRAME_END=$((FIRST + 16))"
-        done
-        SOURCE_FILE="${PROOF_DIR}/output/prediction.cpp"
-        PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-prediction"
-        verify verify_output_prediction --proof-unwind 70 --proof-timeout 300s --64 --z3 --fp2bv --array-flattener --tuple-sym-flattener \
-            -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_FRAME_FIRST=0 -D FORMAL_ESKF_PROOF_FRAME_END=0
+        if [[ "${SUITE}" != output-feedback ]]; then
+            for KIND in initialization session_reset validation seed advance rate; do
+                case "${KIND}" in
+                    initialization|session_reset) FILE=owner ;;
+                    validation) FILE=state ;;
+                    rate) FILE=rate ;;
+                    *) FILE="${KIND}" ;;
+                esac
+                SOURCE_FILE="${PROOF_DIR}/output/${FILE}.cpp"
+                PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-${KIND}"
+                if [[ "${KIND}" == session_reset || "${KIND}" == rate ]]; then
+                    local ENTRY="verify_output_${KIND}"
+                    [[ "${KIND}" != rate ]] || ENTRY=verify_output_rate_operations
+                    verify "${ENTRY}" --proof-unwind 70 --64 --z3 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
+                else
+                    verify "verify_output_${KIND}" --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
+                        -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
+                fi
+            done
+            SOURCE_FILE="${PROOF_DIR}/output/storage.cpp"
+            for ((SLOT = 0; SLOT < 64; ++SLOT)); do
+                PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-storage${SLOT}"
+                verify verify_output_typed_storage --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
+                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_WRITE=${SLOT}"
+            done
+            PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-storage-reset"
+            verify verify_output_typed_reset --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
+                -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_WRITE=0
+            SOURCE_FILE="${PROOF_DIR}/output/configuration.cpp"
+            for FIRST in 0 16 32 48; do
+                PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-configuration-frame${FIRST}"
+                verify verify_output_configuration --proof-unwind 70 --64 --z3 --fp2bv --array-flattener --tuple-sym-flattener \
+                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_FRAME_FIRST=${FIRST}" \
+                    -D "FORMAL_ESKF_PROOF_FRAME_END=$((FIRST + 16))"
+            done
+            SOURCE_FILE="${PROOF_DIR}/output/prediction.cpp"
+            PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-prediction"
+            verify verify_output_prediction --proof-unwind 70 --proof-timeout 300s --64 --z3 --fp2bv --array-flattener --tuple-sym-flattener \
+                -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_FRAME_FIRST=0 -D FORMAL_ESKF_PROOF_FRAME_END=0
+        fi
         for KIND in prediction feedback; do
+            [[ "${SUITE}" != output-feedback || "${KIND}" == feedback ]] || continue
             if [[ "${KIND}" == feedback ]]; then
                 [[ "${SUITE}" != output-prediction ]] || continue
                 ESBMC_ARGUMENTS+=(-I "${REPO_DIR}/output/esbmc/output-steps")
@@ -1857,19 +1861,21 @@ run_delayed_output_suite()
         PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-interval"
         verify verify_output_interval_range --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
             -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
-        SOURCE_FILE="${PROOF_DIR}/output/reset.cpp"
-        PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-reset-plan"
-        verify verify_output_reset_plan --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
-            -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
-        PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-reset-finish"
-        verify verify_output_reset_finish --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
-            -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_FRAME_FIRST=0 -D FORMAL_ESKF_PROOF_FRAME_END=0
-        SOURCE_FILE="${PROOF_DIR}/output/reset_frame.cpp"
-        for ((SLOT = 0; SLOT < 64; ++SLOT)); do
-            PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-reset-frame${SLOT}"
-            verify verify_output_reset_frame --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
-                -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_SLOT=${SLOT}"
-        done
+        if [[ "${SUITE}" != output-feedback ]]; then
+            SOURCE_FILE="${PROOF_DIR}/output/reset.cpp"
+            PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-reset-plan"
+            verify verify_output_reset_plan --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
+                -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
+            PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-reset-finish"
+            verify verify_output_reset_finish --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
+                -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_FRAME_FIRST=0 -D FORMAL_ESKF_PROOF_FRAME_END=0
+            SOURCE_FILE="${PROOF_DIR}/output/reset_frame.cpp"
+            for ((SLOT = 0; SLOT < 64; ++SLOT)); do
+                PROFILE="delayed-output-binary$((32 + 32 * BINARY64))-reset-frame${SLOT}"
+                verify verify_output_reset_frame --proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener \
+                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_SLOT=${SLOT}"
+            done
+        fi
         SOURCE_FILE="${PROOF_DIR}/output/translation.cpp"
         for KIND in translation_step commit_step commit_finish; do
             for ((SLOT = 0; SLOT < 64; ++SLOT)); do
@@ -1878,6 +1884,7 @@ run_delayed_output_suite()
                     -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_SLOT=${SLOT}"
             done
         done
+        [[ "${SUITE}" != output-feedback ]] || continue
         SOURCE_FILE="${PROOF_DIR}/output/transform.cpp"
         for SEED_ONLY in 0 1; do
             for ((SLOT = 0; SLOT < 64; ++SLOT)); do
@@ -3174,7 +3181,7 @@ main()
         fi
         select_esbmc
         check_esbmc_version
-        if [[ "${SUITE}" == all || "${SUITE}" == delayed-views || "${SUITE}" == delayed-seed || "${SUITE}" == delayed-storage || "${SUITE}" == delayed-history || "${SUITE}" == delayed-observations || "${SUITE}" == delayed-output || "${SUITE}" == output-prediction ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == delayed-views || "${SUITE}" == delayed-seed || "${SUITE}" == delayed-storage || "${SUITE}" == delayed-history || "${SUITE}" == delayed-observations || "${SUITE}" == delayed-output || "${SUITE}" == output-prediction || "${SUITE}" == output-feedback ]]; then
             check_reference_support
             check_frame_support
         fi
@@ -3185,7 +3192,7 @@ main()
             check_lambda_support
             check_initialization_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == delayed-output ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == delayed-output || "${SUITE}" == output-feedback ]]; then
             check_lambda_support
             check_initialization_support
             python3 "${PROOF_DIR}/output_steps.py" "${REPO_DIR}/output/esbmc/output-steps"
@@ -3390,7 +3397,7 @@ main()
     if [[ "${SUITE}" == all || "${SUITE}" == delayed-observations ]]; then
         run_delayed_observations_suite
     fi
-    if [[ "${SUITE}" == all || "${SUITE}" == delayed-output || "${SUITE}" == output-prediction ]]; then
+    if [[ "${SUITE}" == all || "${SUITE}" == delayed-output || "${SUITE}" == output-prediction || "${SUITE}" == output-feedback ]]; then
         run_delayed_output_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == startup ]]; then

@@ -129,13 +129,15 @@ void verify_output_transform_step(Output object, Quaternion delta_q, Vector velo
     returned_status = status;
     normalizations = 0;
     auto index = slot;
-    bool const result = output_steps::transform(object, index, seed_only, delta_q, velocity, position);
-    bool const expected = status == formal_eskf::Status::success && finite;
-    __ESBMC_assert(result == expected && normalizations == 1 && products == 1 &&
+    bool const identity = delta_q.q0() == Scalar{1} && delta_q.q1() == Scalar{0} && delta_q.q2() == Scalar{0} &&
+                          delta_q.q3() == Scalar{0};
+    bool const result = output_steps::transform(object, index, seed_only, identity, delta_q, velocity, position);
+    bool const expected = (identity || status == formal_eskf::Status::success) && finite;
+    __ESBMC_assert(result == expected && normalizations == unsigned(!identity) && products == unsigned(!identity) &&
                        index == (expected ? (slot + 1 == integers[field::length] ? 0 : slot + 1) : slot),
                    "Output reset step propagates normalization/finite failures before cursor advancement");
 
-    if (status == formal_eskf::Status::success)
+    if (!identity && status == formal_eskf::Status::success)
     {
         auto const q = normalized.coefficients();
         for (std::size_t i = 0; i < 4; ++i)

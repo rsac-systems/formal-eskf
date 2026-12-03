@@ -799,6 +799,8 @@ check_plan()
     done
     [[ "$("${RUNNER}" session-startup --list | wc -l)" == 40 ]] || fail 'session startup dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-(admission|startup)-binary64-/') <("${RUNNER}" session-startup --list)
+    [[ "$("${RUNNER}" output-feedback --list | wc -l)" == 522 ]] || fail 'output feedback partitions changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^delayed-output-binary(32|64)-(feedback-|interval$|translation_step|commit_step|commit_finish)/') <("${RUNNER}" output-feedback --list)
     local OUTPUT_PLAN
     OUTPUT_PLAN="$("${RUNNER}" output-prediction --list)"
     [[ "$(printf '%s\n' "${OUTPUT_PLAN}" | wc -l)" == 312 ]] || fail 'output prediction dependency/partition coverage changed'
@@ -1539,8 +1541,8 @@ with tempfile.TemporaryDirectory(prefix='formal-eskf-output-steps-') as TEMP:
         assert hashlib.sha256((OUTPUT / NAME).read_bytes()).hexdigest() == HASH
     SOURCE = (FIXTURE / 'include/formal_eskf/runtime/session/output_predictor.hpp').read_text()
     assert MANIFEST['feedback_fragments']['correct'] == MODULE.sha256(
-        MODULE.body(SOURCE, 'bool OutputPredictor<Linalg, Capacity>::correct(').encode())
-    RESET = MODULE.body(SOURCE, 'bool OutputPredictor<Linalg, Capacity>::apply_reset(')
+        MODULE.body(SOURCE, 'bool OutputPredictor<Linalg, Capacity, Integrated>::correct(').encode())
+    RESET = MODULE.body(SOURCE, 'bool OutputPredictor<Linalg, Capacity, Integrated>::apply_reset(')
     assert MANIFEST['history_fragments']['reset'] == MODULE.sha256(RESET.encode())
     for NAME in MODULE.PINS:
         SOURCE_FILE = FIXTURE / NAME
@@ -1552,6 +1554,24 @@ with tempfile.TemporaryDirectory(prefix='formal-eskf-output-steps-') as TEMP:
     for NAME in ['include', 'integrations', 'formal', 'tests', 'scripts', 'configs']:
         RESULT = subprocess.run([*COMMAND, str(FIXTURE / NAME)], capture_output=True, text=True)
         assert RESULT.returncode == 1 and 'must not replace' in RESULT.stderr
+    ORIGINAL_OUTPUT = {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
+    for NAME in ('source_steps.hpp', 'feedback_steps.hpp', 'interval_step.hpp', 'output-steps.json'):
+        TARGET = OUTPUT / NAME
+        for HARDLINK in (False, True):
+            TARGET.unlink()
+            INPUT = FIXTURE / 'include/formal_eskf/runtime/session/output_predictor.hpp'
+            if HARDLINK:
+                TARGET.hardlink_to(INPUT)
+            else:
+                TARGET.symlink_to(INPUT)
+            RESULT = subprocess.run([*COMMAND, str(OUTPUT)], capture_output=True, text=True)
+            assert RESULT.returncode == 1 and 'must not use symlinks or hardlinks' in RESULT.stderr
+            assert INPUT.read_text() == SOURCE
+            for OTHER, CONTENT in ORIGINAL_OUTPUT.items():
+                if OTHER != NAME:
+                    assert (OUTPUT / OTHER).read_bytes() == CONTENT
+            TARGET.unlink()
+            TARGET.write_bytes(ORIGINAL_OUTPUT[NAME])
     assert (FIXTURE / 'include/formal_eskf/runtime/session/output_predictor.hpp').read_text() == SOURCE
 PYTHON
 }
@@ -4995,6 +5015,11 @@ case "${1:-}" in
         FORMAL_ESKF_ESBMC="${ESBMC_COMMAND}" python3 "${TEST_DIR}/startup_proofs.py"
         exit 0
         ;;
+    --output-feedback)
+        (($# == 1)) || fail '--output-feedback takes no other arguments'
+        python3 "${TEST_DIR}/output_feedback_proofs.py"
+        exit 0
+        ;;
     --output-prediction)
         (($# == 1)) || fail '--output-prediction takes no other arguments'
         check_output_prediction_regressions
@@ -5031,7 +5056,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -5045,6 +5070,7 @@ case "${1:-}" in
         printf '%s\n' '--session-admission checks native admission/reset witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-seed checks native seed witnesses and production semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--startup checks native/solver witnesses and semantic mutations of startup owners.'
+        printf '%s\n' '--output-feedback checks native source correspondence and semantic mutations, not ESBMC.'
         printf '%s\n' '--output-prediction checks positive witnesses and production semantic mutations.'
         printf '%s\n' '--lambdas checks template-local closure identity with positive and negative controls.'
         printf '%s\n' '--references runs only the reference-address tool qualification cases.'

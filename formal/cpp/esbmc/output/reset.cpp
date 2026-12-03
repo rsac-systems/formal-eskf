@@ -63,15 +63,16 @@ void verify_output_reset_plan(Output object, Quaternion q, Vector velocity, Vect
     }
     if (result)
     {
-        __ESBMC_assert(plan.seed_only == (integers[field::count] == 0) &&
+        bool const identity = c(0) == Scalar{1} && c(1) == Scalar{0} && c(2) == Scalar{0} && c(3) == Scalar{0};
+        __ESBMC_assert(plan.seed_only == (integers[field::count] == 0) && plan.identity == identity &&
                            plan.count == (integers[field::count] == 0 ? 1 : integers[field::count]) &&
                            plan.index == integers[field::oldest],
                        "Output reset plans exactly the seed or all active physical records");
     }
     else
     {
-        __ESBMC_assert(plan.seed_only == original_plan.seed_only && plan.count == original_plan.count &&
-                           plan.index == original_plan.index,
+        __ESBMC_assert(plan.seed_only == original_plan.seed_only && plan.identity == original_plan.identity &&
+                           plan.count == original_plan.count && plan.index == original_plan.index,
                        "Rejected reset prefix preserves its local plan");
     }
     check();

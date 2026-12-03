@@ -27,10 +27,18 @@ intervals; matching main-state success remains a caller premise.
 `output-prediction` selects the current **non-integrated** prediction owner,
 startup/configuration, both scalar formats, every physical storage/frame position,
 IMU mean-rate/timing and the same-type nominal/rotation frame producers. It runs
-without the legacy feedback/reset extractor. Integrated prediction, feedback/reset
-migration, rebase and session/PX4 caller closure remain separate obligations.
+without the feedback/reset extractor. Integrated prediction, operational reset,
+rebase and session/PX4 caller closure remain separate obligations.
 The selector does not establish arbitrary parameters, target backend accuracy or
 an end-to-end numerical refinement proof.
+
+`output-feedback` selects the current non-integrated feedback, both scalar formats
+and all physical history positions. It checks epoch admission, normalization,
+ordered IEEE tracking equations, period recurrence, staging before commit and
+complete publication/preservation frames. Failed staging may alter private scratch;
+visible state and history retain their contract except for fault and canceled
+rebase preparation. Acceptance requires the matching `output-prediction` producers
+and the loop/temporal composition below, not just the feedback fragments.
 
 The prediction owner checks the actual complete method with arbitrary numeric
 producer outcomes. Addition/subtraction of the published angular rate use
@@ -53,6 +61,13 @@ witnesses and semantic mutations of epoch rejection, premature publication,
 rate subtraction and an unused workspace slot. Controls require the intended
 assertion failure; parse errors and timeouts are not accepted. The symbolic
 profiles, all physical positions and producer dependencies remain mandatory.
+
+Use `./tests/tools/test_esbmc.sh --output-feedback` to compare actual methods with
+the composed source fragments across wrapped/empty/full histories and failures at
+each active position. Named mutations check epoch/sign/period changes, bias
+forwarding, early publication, ignored failure, cursor traversal and inactive-slot
+writes. These native controls support reviewed correspondence; they do not replace
+the symbolic matrix or establish machine-checked C++ refinement.
 
 | Obligation | Required evidence |
 |---|---|

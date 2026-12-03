@@ -15,18 +15,18 @@ import sys
 
 REPO_DIR = Path(__file__).resolve().parents[3]
 PINS = {
-    "include/formal_eskf/runtime/session/output_predictor.hpp": "f52b4b8ab184aa5380f2e57da17319630109730b1a6dc4f61368e316cab244b7",
-    "include/formal_eskf/runtime/history/ring_buffer.hpp": "4e14776bcf6f1d4ba499c93a289a9ec6ceab1dc2b24173c7920f988bba9a0ac5",
-    "include/formal_eskf/linalg/matrix.hpp": "09ad7208f3d44d6686a41eb8eabc3e4963562f3f5c2d175493db1a38c402cddc",
-    "formal/cpp/esbmc/support.hpp": "067c556f362de8f5ad21e8672b8711ce00311fe85f9898c8091e8ca6dbc8962e",
-    "formal/cpp/esbmc/contracts.hpp": "6c5ba84e914ccb08b98acf02b204bbb07e455b166ad754f2634e6c3c65f0180c",
-    "formal/cpp/esbmc/imu_owner_support.hpp": "a1a844da838694b3c6e88232e735faec690ebaf0983567dad49209905a26da3b",
-    "integrations/px4/module/DeploymentProfile.hpp": "c12dcc3ccf0a8426461236067c849c0a9893e99906678ce5396bceab472dc0a2",
-    "integrations/px4/module/DeploymentConfig.hpp": "015b515863ec85cbc1ebd4994ea6c2b6a1a8191fea825a63f48fc7a72935a8dd",
-    "formal/cpp/esbmc/output/support.hpp": "60c7e1465cec23c42abc52ae4f556a8c3960783b0348fdbf18bd795ab447aa60",
-    "formal/cpp/esbmc/output/frames.hpp": "8cd78b4983a56567c5fec18a1adaa6ba24036dad6c74b2475c499d83033d8502",
-    "formal/cpp/esbmc/output/boundary.hpp": "7031163e15200a73c6bba7bdec7f8d211209303923f1c31e88f39e7796c48781",
-    "formal/cpp/esbmc/output/selected_frame.hpp": "dacd7d31b93ee2b39eeeb1dd01d3f991cd7729a8818d8e25b9cce823ed0a24ec",
+    "include/formal_eskf/runtime/session/output_predictor.hpp": "20e7ea457490a9acb2f9fb4f3dc4c3e331b41459c17fd53097ddc3c705a13f6d",
+    "include/formal_eskf/runtime/history/ring_buffer.hpp": "a62489c35672161ec2b118b395fee9b9680bd5833e8b11a5b3804015e0c458cd",
+    "include/formal_eskf/linalg/matrix.hpp": "8955f04de0f0103cc4fbc902afc603d2f3e13c1a96630d7c12f983838ab3e59b",
+    "formal/cpp/esbmc/support.hpp": "0a7c16f22e651372bc2977aee3e7808c5a2351ba09bbbe4827a727c1f05ea42f",
+    "formal/cpp/esbmc/contracts.hpp": "d3a4807d13f424035fc7ad659605da63d75019959c92c9d6ae5da586080c45c9",
+    "formal/cpp/esbmc/imu_owner_support.hpp": "a82f63e09b3bf7b65cfb2b642e437db9a24cbbc2fdaa5a079d75539e83dc8718",
+    "integrations/px4/module/DeploymentProfile.hpp": "61fa67602ec6352f763487905ee7f76b63befc718395a97370f9dba80ca8ed7a",
+    "integrations/px4/module/DeploymentConfig.hpp": "4872f9c2b0b72811d16b21f3b48075e3a2e80cb8abfd030986c43fcab1693394",
+    "formal/cpp/esbmc/output/support.hpp": "b102b0879e69aeea1a067afb727aaeef7c9c4c4e45d35912da83149f1dd5c925",
+    "formal/cpp/esbmc/output/frames.hpp": "832a23bd094798986c3e1e074c42138b8fd7e6154f47fceab0a70e91e512989b",
+    "formal/cpp/esbmc/output/boundary.hpp": "0b1925744e85c7507347feba5249b1f34790925e40a45a4c6db63e44eef168d1",
+    "formal/cpp/esbmc/output/selected_frame.hpp": "99b73c2477b841c91b0282bc18b36c3330c2b0f145557eef077b7e2626f1987b"
 }
 HEADER = '''// Verification-only extracted source; production methods are unchanged.
 #pragma once
@@ -36,6 +36,7 @@ namespace output_steps
 using namespace output_proof;
 namespace linalg = formal_eskf::linalg;
 using formal_eskf::succeeded;
+static_assert(std::is_same_v<Output, formal_eskf::runtime::OutputPredictor<Backend, 64, false>>);
 '''
 FOOTER = '} // namespace output_steps\n'
 ALIASES = {'value_type': 'Scalar', 'vector3_type': 'Vector', 'quaternion_type': 'Quaternion',
@@ -86,16 +87,19 @@ def member_bindings(TEXT):
 def function(SIGNATURE, BODY, LOCAL_BINDINGS=''):
     TYPES = ''.join(f'    using {NAME} = {TYPE};\n' for NAME, TYPE in ALIASES.items()
                     if re.search(r'\b' + NAME + r'\b', BODY))
-    return SIGNATURE + '\n{\n' + TYPES + member_bindings(BODY) + LOCAL_BINDINGS + BODY + '\n}\n\n'
+    MODE = '    constexpr bool Integrated = false;\n' if re.search(r'\bIntegrated\b', BODY) else ''
+    return SIGNATURE + '\n{\n' + TYPES + MODE + member_bindings(BODY) + LOCAL_BINDINGS + BODY + '\n}\n\n'
 
 
 def generate_history(TEXT):
-    TRANSLATION = body(TEXT, 'bool OutputPredictor<Linalg, Capacity>::stage_translation(')
-    COMMIT = body(TEXT, 'void OutputPredictor<Linalg, Capacity>::commit_history()')
-    RESET = body(TEXT, 'bool OutputPredictor<Linalg, Capacity>::apply_reset(')
+    TRANSLATION = body(TEXT, 'bool OutputPredictor<Linalg, Capacity, Integrated>::stage_translation(')
+    COMMIT = body(TEXT, 'void OutputPredictor<Linalg, Capacity, Integrated>::commit_history()')
+    RESET = body(TEXT, 'bool OutputPredictor<Linalg, Capacity, Integrated>::apply_reset(')
     LOOP = 'for (std::size_t record = 0; record < count; ++record)'
     STAGE = body(TRANSLATION, 'for (std::size_t count = 0; count < m_history.entries(); ++count)')
-    COPY = body(COMMIT, 'for (std::size_t count = 0; count < m_history.entries(); ++count)')
+    COPY_START, COPY_END = body_range(COMMIT, 'for (std::size_t count = 0; count < m_history.entries(); ++count)')
+    COPY = COMMIT[COPY_START:COPY_END]
+    COMMIT_FINISH = COMMIT[COPY_END + 1:]
     START, END = body_range(RESET, LOOP)
     TRANSFORM = RESET[START:END]
     PREFIX = RESET[:RESET.index(LOOP)]
@@ -106,15 +110,17 @@ def generate_history(TEXT):
                       '                        Vector const & velocity_delta, Vector const & position_delta)',
                       STAGE + '\n    return true;')
     OUTPUT += function('inline void commit(Output & owner, std::size_t & index)', COPY)
-    OUTPUT += function('inline void finish(Output & owner)', COMMIT[COMMIT.index('    m_current ='):])
-    OUTPUT += function('inline bool transform(Output & owner, std::size_t & index, bool seed_only,\n'
+    OUTPUT += function('inline void finish(Output & owner)', COMMIT_FINISH)
+    OUTPUT += function('inline bool transform(Output & owner, std::size_t & index, bool seed_only, bool identity,\n'
                        '                      Quaternion const & q_delta, Vector const & velocity_delta_n,\n'
                        '                      Vector const & position_delta_n)',
-                       replace_once(TRANSFORM, 'return fail(Fault::numerical_failure);',
+                       replace_once(replace_once(TRANSFORM, 'reset_sample(', 'owner.reset_sample('),
+                                    'return fail(Fault::numerical_failure);',
                                     'return owner.fail(Fault::numerical_failure);') + '\n    return true;')
     OUTPUT += '''struct ResetPlan
 {
     bool seed_only;
+    bool identity;
     std::size_t count;
     std::size_t index;
 };
@@ -122,14 +128,16 @@ def generate_history(TEXT):
 '''
     PLAN = replace_once(PREFIX, 'valid_quaternion(q_delta)', 'owner.valid_quaternion(q_delta)')
     PLAN = replace_once(PLAN, 'return fail(Fault::invalid_state);', 'return owner.fail(Fault::invalid_state);')
+    PLAN = replace_once(PLAN, 'reset_sample(', 'owner.reset_sample(')
+    PLAN = replace_once(PLAN, 'return fail(Fault::numerical_failure);', 'return owner.fail(Fault::numerical_failure);')
     OUTPUT += function('inline bool reset_plan(Output & owner, Quaternion const & q_delta,\n'
                        '                       Vector const & velocity_delta_n, Vector const & position_delta_n,\n'
                        '                       ResetPlan & plan)',
-                       PLAN + '\n    plan = {seed_only, count, index};\n    return true;')
+                       PLAN + '\n    plan = {seed_only, identity, count, index};\n    return true;')
     OUTPUT += function('inline bool reset_finish(Output & owner, bool seed_only)',
                        replace_once(SUFFIX, 'commit_history();', 'owner.commit_history();'))
     SEGMENTS = dict(translation=TRANSLATION, commit=COMMIT, reset=RESET, translation_step=STAGE,
-                    commit_step=COPY, reset_prefix=PREFIX, reset_loop=RESET[RESET.index(LOOP):END + 1],
+                    commit_step=COPY, commit_finish=COMMIT_FINISH, reset_prefix=PREFIX, reset_loop=RESET[RESET.index(LOOP):END + 1],
                     reset_suffix=SUFFIX)
     if PREFIX + SEGMENTS['reset_loop'] + SUFFIX != RESET:
         raise ValueError('reset decomposition does not cover the original body')
@@ -137,7 +145,7 @@ def generate_history(TEXT):
 
 
 def generate_feedback(TEXT):
-    BODY = body(TEXT, 'bool OutputPredictor<Linalg, Capacity>::correct(')
+    BODY = body(TEXT, 'bool OutputPredictor<Linalg, Capacity, Integrated>::correct(')
     NORMALIZE = BODY.index('    quaternion_type q_error;')
     NUMERICS = BODY.index('    value_type const sign_scale')
     FINISH = BODY.index('    if (!linalg::all_finite(angular_rate_correction)')
@@ -202,8 +210,18 @@ def generate(OUTPUT_DIR):
     TEXT = (REPO_DIR / 'include/formal_eskf/runtime/session/output_predictor.hpp').read_text()
     HISTORY, HISTORY_PARTS = generate_history(TEXT)
     FEEDBACK, INTERVAL, FEEDBACK_PARTS = generate_feedback(TEXT)
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUTS = dict(source_steps=HISTORY, feedback_steps=FEEDBACK, interval_step=INTERVAL)
+    # Check the complete destination set before the first write. Resolving the
+    # directory alone misses a pre-existing linked header or manifest.
+    TARGETS = [OUTPUT_DIR / (NAME + '.hpp') for NAME in OUTPUTS]
+    TARGETS.append(OUTPUT_DIR / 'output-steps.json')
+    for TARGET in TARGETS:
+        if TARGET.is_symlink() or (TARGET.exists() and TARGET.stat().st_nlink != 1):
+            raise ValueError('verification output must not use symlinks or hardlinks')
+        if any(TARGET.resolve().is_relative_to((REPO_DIR / NAME).resolve())
+               for NAME in ('include', 'integrations', 'formal', 'tests', 'scripts', 'configs')):
+            raise ValueError('verification output must not replace production or proof sources')
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     for NAME, CONTENT in OUTPUTS.items():
         (OUTPUT_DIR / (NAME + '.hpp')).write_text(CONTENT)
     MANIFEST = {
