@@ -295,3 +295,13 @@ and complete-matrix summaries. Complete phase/row results and producer contracts
 remain necessary; these controls alone do not prove storage refinement or
 permit byte/layout-dependent caller behavior. Source bindings and feature-profile
 guards fail closed when the reviewed caller shape changes.
+
+## Bias qualification library boundary
+
+The [bias boundary](bias-stability.md#monitor-transitions) allocates finite-domain
+initializer-list extrema and pure permission traversal. Actual monitor queries
+assert the extrema premise for arbitrary inputs; only standalone library queries
+assume their declared finite operand domain. Native standard-library agreement,
+first-tie/signed-zero and traversal controls accompany those models. They do not
+qualify arbitrary library implementations or callback order. The session handoff
+also retains the reference-loop preflight for its actual numerical bias reset.

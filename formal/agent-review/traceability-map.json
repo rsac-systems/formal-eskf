@@ -9408,6 +9408,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-prediction.md",
             "symbol": "# INS direct prediction protocol"
+          },
+          {
+            "file": "docs/spec/verification/proofs/bias-stability.md",
+            "symbol": "# Bias stability qualification"
           }
         ],
         "lean": [
@@ -9850,6 +9854,14 @@
           {
             "file": "formal/cpp/esbmc/session/prediction_protocol.cpp",
             "symbol": "void verify_session_prediction_phase("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/bias_stability.cpp",
+            "symbol": "void verify_session_bias_stability("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/bias_handoff.cpp",
+            "symbol": "void verify_session_bias_handoff("
           }
         ]
       }
@@ -10504,7 +10516,7 @@
     },
     {
       "id": "R-IMU-SOURCE",
-      "title": "IMU source continuation: native selected reset, retained history, bias feedback and PX4 caller tests; physical qualification and formal migration pending",
+      "title": "IMU source continuation: scoped direct-admission reset/qualification ordering; retained-history, feedback and PX4 caller closure and physical qualification remain separate",
       "references": {
         "spec": [
           {
@@ -10522,6 +10534,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/imu-source.md",
             "symbol": "# IMU Source Continuation Tests"
+          },
+          {
+            "file": "docs/spec/verification/proofs/bias-stability.md",
+            "symbol": "# Bias stability qualification"
           }
         ],
         "lean": [],
@@ -10543,7 +10559,12 @@
             "symbol": "static void imu_source_continuation("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/bias_handoff.cpp",
+            "symbol": "void verify_session_bias_handoff("
+          }
+        ]
       }
     },
     {
@@ -11000,7 +11021,7 @@
     },
     {
       "id": "R-BIAS-STABILITY",
-      "title": "Independent bias stability monitors and session/PX4 calibration-consumer binding; native tests, new formal proofs pending",
+      "title": "Bias stability: scoped monitor transitions and direct-session qualification/lifecycle wiring; physical accuracy, integrated and PX4 consumer closure remain separate",
       "references": {
         "spec": [
           {
@@ -11010,6 +11031,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/bias-stability.md",
             "symbol": "## Cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/bias-stability.md",
+            "symbol": "# Bias stability qualification"
           }
         ],
         "lean": [],
@@ -11025,9 +11050,54 @@
           {
             "file": "integrations/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_sensor_bias("
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/imu/bias_stability.hpp",
+            "symbol": "class BiasStability"
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/bias_stability.cpp",
+            "symbol": "void verify_bias_stability_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/bias_stability.cpp",
+            "symbol": "void verify_bias_stability_pause("
+          },
+          {
+            "file": "formal/cpp/esbmc/bias_stability.cpp",
+            "symbol": "void verify_bias_stability_read("
+          },
+          {
+            "file": "formal/cpp/esbmc/bias_stability.cpp",
+            "symbol": "void verify_bias_stability_library("
+          },
+          {
+            "file": "formal/cpp/esbmc/bias_stability.cpp",
+            "symbol": "void verify_bias_stability_norm("
+          },
+          {
+            "file": "formal/cpp/esbmc/bias_stability.cpp",
+            "symbol": "void verify_bias_stability_update("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/bias_stability.cpp",
+            "symbol": "void verify_session_bias_stability("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/bias_handoff.cpp",
+            "symbol": "void verify_session_bias_handoff("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/seed.cpp",
+            "symbol": "void verify_session_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/fusion_protocol.cpp",
+            "symbol": "void verify_session_completion_protocol("
+          }
+        ]
       }
     },
     {

@@ -58,8 +58,8 @@ duration, optional last eligible timestamp and stable flag independently per sen
 |---|---|
 | Session initialization/restart | Clear both monitors: zero anchor and duration, no eligible predecessor, stable false. Initial identity binding is not a sensor replacement. |
 | Successful affected-source/calibration handoff or explicit bias reset | Clear only the affected monitor, at the existing reset owner boundary. Do not repeat a reset when buffered metadata reaches the delayed horizon. |
-| Estimator ground-to-air transition | Clear both monitors before this evaluation. Do not reset estimated biases or covariance. Landing alone and coordinate-only rebasing do not clear monitors. |
-| Invalid candidate | Remove the eligible predecessor. If accumulated duration is nonzero, clear the entire monitor; if duration is zero, retain the anchor, as in PX4. Stable is false in either reachable case. |
+| Estimator ground-to-air transition | Clear both qualifications (anchor, duration, eligible predecessor and stable) before this evaluation; retain source identity and consumed epochs. Do not reset estimated biases or covariance. Landing alone and coordinate-only rebasing do not clear monitors. |
+| Invalid candidate | Remove the eligible predecessor. If accumulated duration is nonzero, clear qualification (anchor, duration and stable); if duration is zero, retain the anchor, as in PX4. Retain source identity and consumed estimate/evaluation epochs in both cases. Stable is false in either reachable case. |
 | Valid candidate, learning inhibited or admissible held interval | Remove the eligible predecessor; retain duration, anchor and stable. |
 | Eligible; bias-to-anchor distance exceeds the profile band | Replace anchor with current bias, clear duration/stable and establish the current eligible timestamp. |
 | Eligible; bias remains within the band | Add elapsed time only if an eligible predecessor exists. Set stable when accumulated duration is strictly greater than the profile threshold; retain the anchor and advance the timestamp. |

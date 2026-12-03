@@ -263,6 +263,19 @@ void check_completion(Session & session, Model const & model, Decisions decision
                        session.m_accelerometer_stability.state().learning == (!pause && accel.learning) &&
                        session.m_gyroscope_stability.state().learning == (!pause && gyro.learning),
                    "Skipped bias monitoring pauses both qualifications only after accepted completion");
+    auto const & after_accel = session.m_accelerometer_stability.state();
+    auto const & after_gyro = session.m_gyroscope_stability.state();
+    __ESBMC_assert(contract_proof::same_vector(after_accel.anchor, accel.anchor) &&
+                       contract_proof::same_vector(after_gyro.anchor, gyro.anchor) &&
+                       after_accel.eligible_us == accel.eligible_us && after_gyro.eligible_us == gyro.eligible_us &&
+                       after_accel.stable == accel.stable && after_gyro.stable == gyro.stable &&
+                       after_accel.device_id == accel.device_id && after_gyro.device_id == gyro.device_id &&
+                       after_accel.calibration == accel.calibration && after_gyro.calibration == gyro.calibration &&
+                       after_accel.estimate_us == accel.estimate_us && after_gyro.estimate_us == gyro.estimate_us &&
+                       after_accel.evaluation_us == accel.evaluation_us &&
+                       after_gyro.evaluation_us == gyro.evaluation_us &&
+                       session.m_bias_stability_completion == stability_epoch,
+                   "Skipped bias monitoring retains anchors, duration, stable, source identity and consumed epochs");
     auto const previous_feedback = feedback_calls;
     auto const previous_acknowledgement = acknowledgement_calls;
     __ESBMC_assert(!session.complete_fusion(model) && feedback_calls == previous_feedback &&

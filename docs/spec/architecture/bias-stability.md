@@ -2,7 +2,8 @@
 
 **Status:** Draft. T-04 design for [R-BIAS-STABILITY](../requirements/runtime/imu/bias-stability.md).
 The runtime monitors and session/PX4 binding are implemented; acceptance scope is
-allocated by the linked test design. Formal and target qualification remain open.
+allocated by the linked test design. The [source proof boundary](../verification/proofs/bias-stability.md)
+separates monitor/direct-session claims from integrated/PX4 consumers and target qualification.
 
 ## Ownership and flow
 

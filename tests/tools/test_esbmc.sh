@@ -77,6 +77,36 @@ check_session_resource_arguments()
     [[ "${COUNT}" == 100 ]] || fail 'session resource routing incomplete'
 )
 
+check_bias_stability_arguments()
+(
+    local COUNT=0
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    verify()
+    {
+        local ENTRY="$1" FILE='' EXPECTED_PROFILE='' UNWIND=16 SUFFIX="" EXPECTED_ENCODING=" --fp2bv" SCALAR="${BINARY64}"
+        shift
+        case "${ENTRY}" in
+            verify_bias_stability_reset|verify_bias_stability_pause|verify_bias_stability_read|verify_bias_stability_library|verify_bias_stability_norm|verify_bias_stability_update)
+                FILE=bias_stability
+                SUFFIX=" -D FORMAL_ESKF_PROOF_BIAS_NORM_CONTRACT=0"
+                [[ "${ENTRY}" != verify_bias_stability_update ]] || SUFFIX=" -D FORMAL_ESKF_PROOF_BIAS_NORM_CONTRACT=1"
+                EXPECTED_PROFILE="bias-stability-binary$((32 + 32 * BINARY64))-${ENTRY#verify_bias_stability_}" ;;
+            verify_session_bias_stability|verify_session_bias_handoff)
+                FILE="session/bias_${ENTRY#verify_session_bias_}"
+                EXPECTED_PROFILE="bias-stability-binary64-session-${ENTRY#verify_session_bias_}"
+                UNWIND=230; SCALAR=1 ;;
+            *) fail 'unknown bias stability entry' ;;
+        esac
+        [[ "${ENTRY}" != verify_bias_stability_norm ]] || EXPECTED_ENCODING=""
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/${FILE}.cpp" && "${PROFILE}" == "${EXPECTED_PROFILE}" ]] || fail 'bias stability source/profile changed'
+        [[ "$*" == "--proof-memory 6g --proof-unwind ${UNWIND} --proof-timeout 240s --64 --array-flattener --tuple-node-flattener --z3${EXPECTED_ENCODING} --multi-property -D FORMAL_ESKF_PROOF_BINARY64=${SCALAR}${SUFFIX}" ]] || fail 'bias stability domain/budget changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'bias stability layout changed'
+        COUNT=$((COUNT + 1))
+    }
+    run_bias_stability_suite
+    [[ "${COUNT}" == 14 ]] || fail 'bias monitor/session registration incomplete'
+)
+
 check_session_prediction_arguments()
 (
     local COUNT=0
@@ -482,7 +512,7 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
     PLAN="$("${RUNNER}" --list)"
-    check_count 8116 '^PLAN'
+    check_count 8130 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -734,8 +764,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 521 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8116 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 529 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8130 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -753,6 +783,8 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-admission-binary64-/') <("${RUNNER}" session-admission --list)
     [[ "$("${RUNNER}" session-control --list | wc -l)" == 45 ]] || fail 'session control dependency inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-control-binary64-/') <("${RUNNER}" session-control --list)
+    [[ "$("${RUNNER}" bias-stability --list | wc -l)" == 14 ]] || fail 'bias stability inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^bias-stability-/') <("${RUNNER}" bias-stability --list)
     [[ "$("${RUNNER}" session-prediction --list | wc -l)" == 197 ]] || fail 'prediction inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-prediction-/') <("${RUNNER}" session-prediction --list)
     [[ "$("${RUNNER}" session-selection --list | wc -l)" == 1195 ]] || fail 'session selection inventory changed'
@@ -4904,6 +4936,11 @@ case "${1:-}" in
         check_initialization_regressions
         exit 0
         ;;
+    --bias-stability)
+        (($# == 1)) || fail '--bias-stability takes no other arguments'
+        python3 "${TEST_DIR}/session_bias_stability_proofs.py"
+        exit 0
+        ;;
     --session-prediction)
         (($# == 1)) || fail '--session-prediction takes no other arguments'
         python3 "${TEST_DIR}/session_prediction_proofs.py"
@@ -4994,12 +5031,13 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
         printf '%s\n' '--comparisons qualifies defaulted member equality with native, positive and negative controls.'
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
+        printf '%s\n' '--bias-stability checks monitor, session and library native/mutation controls, not ESBMC.'
         printf '%s\n' '--session-reporting checks diagnostic native witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-selection and --session-prediction check native witnesses and semantic mutations, not ESBMC.'
         printf '%s\n' '--session-construction checks native cold-state/dependency witnesses and semantic mutations; it does not run ESBMC.'
@@ -5022,6 +5060,7 @@ check_session_construction_arguments
 check_session_resource_arguments
 check_session_control_arguments
 check_session_selection_arguments
+check_bias_stability_arguments
 check_session_prediction_arguments
 check_session_reporting_arguments
 check_session_startup_arguments
@@ -5090,7 +5129,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (8116 profiles; 521 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (8130 profiles; 529 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

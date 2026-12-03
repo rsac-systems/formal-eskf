@@ -47,6 +47,22 @@ int main()
         session.m_accelerometer_stability.m_state.learning = true;
         session.m_gyroscope_stability.m_state.last_eligible_us = 37;
         session.m_gyroscope_stability.m_state.learning = true;
+        auto & accel = session.m_accelerometer_stability.m_state;
+        auto & gyro = session.m_gyroscope_stability.m_state;
+        accel.anchor(0) = 0.125;
+        gyro.anchor(2) = -0.;
+        accel.eligible_us = 20'000'001;
+        gyro.eligible_us = 10'000'000;
+        accel.stable = true;
+        gyro.stable = false;
+        accel.device_id = 11;
+        gyro.device_id = 13;
+        accel.calibration = 2;
+        gyro.calibration = 3;
+        accel.estimate_us = 29;
+        gyro.estimate_us = 35;
+        accel.evaluation_us = 31;
+        gyro.evaluation_us = 37;
         Decisions decisions{bool(choices & 1),
                             bool(choices & 2),
                             bool(choices & 4),

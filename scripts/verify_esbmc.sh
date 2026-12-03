@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-selection|session-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-selection|session-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-selection|session-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-selection|session-prediction|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -2812,6 +2812,37 @@ run_session_startup_suite()
     done
 }
 
+run_bias_stability_suite()
+{
+    local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    local BINARY64 ENTRY NORM_CONTRACT
+    local -a ENCODING
+    local ARGUMENTS=(--proof-memory 6g --proof-unwind 16 --proof-timeout 240s --64
+                     --array-flattener --tuple-node-flattener --z3)
+    SOURCE_FILE="${PROOF_DIR}/bias_stability.cpp"
+    for BINARY64 in 0 1; do
+        for ENTRY in reset pause read library norm update; do
+            NORM_CONTRACT=0
+            [[ "${ENTRY}" != update ]] || NORM_CONTRACT=1
+            PROFILE="bias-stability-binary$((32 + 32 * BINARY64))-${ENTRY}"
+            ENCODING=(--fp2bv --multi-property)
+            # Native IEEE terms preserve congruence before bit blasting the
+            # duplicate reduction; the domain and assertions are unchanged.
+            [[ "${ENTRY}" != norm ]] || ENCODING=(--multi-property)
+            verify "verify_bias_stability_${ENTRY}" "${ARGUMENTS[@]}" "${ENCODING[@]}" \
+                -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_BIAS_NORM_CONTRACT=${NORM_CONTRACT}"
+        done
+    done
+
+    for ENTRY in stability handoff; do
+        SOURCE_FILE="${PROOF_DIR}/session/bias_${ENTRY}.cpp"
+        PROFILE="bias-stability-binary64-session-${ENTRY}"
+        verify "verify_session_bias_${ENTRY}" --proof-memory 6g --proof-unwind 230 --proof-timeout 240s --64 \
+            --array-flattener --tuple-node-flattener --z3 --fp2bv --multi-property \
+            -D FORMAL_ESKF_PROOF_BINARY64=1
+    done
+}
+
 run_session_prediction_suite()
 {
     local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
@@ -3173,16 +3204,16 @@ main()
         if [[ "${SUITE}" == session-selection || "${SUITE}" == all ]]; then
             python3 "${PROOF_DIR}/ring_steps.py" "${REPO_DIR}/output/esbmc/selection-steps" --selection
         fi
-        if [[ "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-reporting || "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
+        if [[ "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-reporting || "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
             check_reference_support
             check_frame_support
             check_initialization_support
             check_lambda_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-reporting ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-reporting ]]; then
             check_array_copy_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-reporting || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-reporting || "${SUITE}" == session-control || "${SUITE}" == session-construction ]]; then
             check_comparison_support
         fi
         if [[ "${SUITE}" == all || "${SUITE}" == session-construction ]]; then
@@ -3201,7 +3232,7 @@ main()
             check_initialization_support
             check_frame_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == bias-reset || "${SUITE}" == origin-rebase ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == bias-stability || "${SUITE}" == bias-reset || "${SUITE}" == origin-rebase ]]; then
             "${ESBMC_COMMAND}" "${REPO_DIR}/tests/esbmc/reference_checks.cpp" \
                 --std c++20 --64 --assign-param-nondet --quiet --unwind 4 --timeout 15s --memlimit 1g \
                 --function verify_reference_loop --z3 >/dev/null ||
@@ -3391,6 +3422,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == module-flow ]]; then
         run_module_flow_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == bias-stability ]]; then
+        run_bias_stability_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == bias-reset ]]; then
         run_bias_reset_suite
