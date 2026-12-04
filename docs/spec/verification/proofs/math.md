@@ -236,3 +236,17 @@ rigid bases, epoch alignment and observation-covariance meaning remain caller
 premises. No live session migration, source policy, geographic/libm error budget,
 full correction invariance or target backend/compiler claim follows from them.
 Preservation covers values, signed zero and NaN classification, not NaN payloads.
+
+## Ground-event counting and ordering
+
+`FormalESKF.GroundEffect` defines eligibility and expiry over an ordered event
+list. Its theorems establish the complete counter-loop result, uint64 expired
+counter wrap, the capacity bound, and selection exactly when the eligible count
+is positive. The latter justifies subtracting one selected event when counting
+superseded events. Logical enqueue and prefix retirement preserve event ordering;
+reversing that order connects counting to the ring's newest-first search.
+
+These are list/integer properties using `FormalESKF.RingBuffer`, with explicit
+ordering, capacity and counter-range premises. They do not establish C++ source
+refinement, event provenance, real-time behavior or physical ground-effect benefit.
+Matching source-step, storage and caller evidence is required separately.

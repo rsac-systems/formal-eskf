@@ -10617,7 +10617,7 @@
     },
     {
       "id": "R-BARO-GROUND-EFFECT",
-      "title": "Bounded delayed protection events and PX4 default binding with native producer-to-correction tests; source proofs, target timing and physical tuning pending",
+      "title": "Bounded delayed protection events, exact list counting/ordering and native producer-to-correction tests; source composition, target timing and physical tuning remain separate obligations",
       "references": {
         "spec": [
           {
@@ -10651,9 +10651,54 @@
           {
             "file": "docs/spec/verification/barometer-ground-effect-tests.md",
             "symbol": "## Target and physical cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Ground-event counting and ordering"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/GroundEffect.lean",
+            "symbol": "theorem eligibleCount_le"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GroundEffect.lean",
+            "symbol": "theorem eligibleCount_pos_iff"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GroundEffect.lean",
+            "symbol": "theorem eligibleCount_reverse"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GroundEffect.lean",
+            "symbol": "theorem countLoop_result"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GroundEffect.lean",
+            "symbol": "theorem selected_iff_fresh"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GroundEffect.lean",
+            "symbol": "theorem selected_iff_positive_count"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GroundEffect.lean",
+            "symbol": "theorem eligibility_fits"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GroundEffect.lean",
+            "symbol": "theorem ordered_enqueue"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GroundEffect.lean",
+            "symbol": "theorem ordered_retirement"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GroundEffect.lean",
+            "symbol": "theorem newest_first_order"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/sensors/height/ground_effect.hpp",
