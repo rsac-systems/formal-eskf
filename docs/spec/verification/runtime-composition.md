@@ -113,6 +113,41 @@ nor successful compilation discharges it. Other precisions, rates, accumulated
 IMU and feature combinations retain their own work rather than silently enlarging
 this baseline.
 
+### Producer/caller acceptance order
+
+Use this allocation before adding or executing a caller query. The linked proof
+boundaries own detailed profile/property allocations; this table owns the edges
+between them. An available component result is a candidate dependency, not an
+automatic whole-row PASS. Record the selected result identities and unresolved
+edges in execution evidence, without duplicating hashes in this document.
+
+| Work / requirement | Premise and authoritative producer | Caller effect and acceptance boundary |
+|---|---|---|
+| T-40: R-IMU-HISTORY, R-INS-SESSION | `ImuHistory::delayed` selects null or the actual retained interval. The [history source contracts and induction](proofs/imu-history.md) establish valid metadata, chronology, eligibility and view lifetime. | `begin_fusion` must pass that same reference to `predict_and_fuse` once, preserve history until its declared mutation boundary and do nothing on no selection. Existing [phase](proofs/ins-session.md) and [prediction](proofs/ins-prediction.md) results need the actual selected-IMU handoff bridge. |
+| T-40: R-IMU-SOURCE, R-BIAS-STABILITY | Ingress validates a source event before selected bias/P reset; history retains the original event/time. [Bias handoff](proofs/bias-stability.md) supplies scoped reset/monitor sequencing. | Current output and later delayed selection must not repeat a historical bias reset or qualify the wrong source. Combine source/reset, history and monitor evidence; physical switch transients remain T-10/T-19. |
+| T-40: E-STEP, E-NOISE, R-INS-SESSION | Actual mean-rate/duration, fault-noise and bias-noise producers feed the matching prediction transaction. [Core/generated boundaries](proofs/codegen.md) supply only their stated statuses, results and frames. | Hold precedes real prediction; propagate each outcome and preserve allowed earlier commits. Matching arithmetic dependencies are required; successful finite output does not supply a PSD, libm-error or physical-noise premise. |
+| T-40: R-OBSERVATION-HISTORY, R-GNSS-QUALITY | [Selection](proofs/ins-selection.md) supplies actual source/generation, payload and context epochs. GNSS quality, source policies and geographic preparation establish their own admission results. | Real aiding consumes selected data once in declared order. Actual quality/attachment/reset bodies remain dependencies; packet presence or a summary returning success cannot establish them. |
+| T-40: R-MAGNETIC-MODEL, R-BARO-GROUND-EFFECT | Magnetic request conditions are captured before the optional provider response. Ground-effect events require their own admission, delayed selection and latch producer. | Preserve request/response fields, original conditions and failure/expiry order. The base layout disables ground effect; an enabled-profile result is required separately, not an assumption added to the base proof. External model accuracy remains a provider obligation. |
+| T-41: R-OUTPUT-PREDICTOR, R-GNSS-RESET | [Non-integrated output feedback/reset](proofs/output-predictor.md) supplies exact endpoint checks, candidate/history preparation and commit frames. Core reset and sensor owners supply the actual state/P change and uncertainty. | Main-state reset policy must prepare every affected participant and forward the actual reset once; successful feedback precedes IMU completion. A later failure may retain earlier independent commits. Integrated output and wider reset-policy composition remain separate. |
+| T-41: R-INS-CONTINUITY, R-INS-CAPABILITIES | Real-aiding clocks, reference/generation facts, initialized subspaces and regularization provenance come from their actual owners. Numerical guards require their stated valid state/P/basis domain. | Prove protected-state/frame behavior and capability decisions independently of a small variance. Do not use a capability result to assume the very source qualification it checks. Multi-step floating PSD/accuracy remains T-48; each numerical guard still needs its local source contract. |
+| T-41: R-INS-DIAGNOSTICS, R-BIAS-STABILITY | [Diagnostics](proofs/ins-diagnostics.md) and [stability](proofs/bias-stability.md) provide scoped read/consume/monitor frames. Operational producers own the reported facts and epochs. | Preserve once-only accounting and non-mutating reads. A copied success flag is not proof of its producer, and reporting progress cannot refresh aiding clocks. |
+| T-42: R-FRAME-OBSERVATIONS, R-HEIGHT-DATUM, R-NAV-OUTPUT | Geodesy, frame, precision and datum owners establish admitted conversions and matching frame/point/time identities. [Mathematical/source boundaries](proofs/math.md) separate exact identities from T-47/T-48 numerical obligations. | Actual observation/output preparation must preserve units, signs, rotations, lever arms and failure frames. Check finite-result routing separately from convergence/accuracy. Delayed covariance proxies cannot become current-output uncertainty guarantees. |
+| T-43: R-ORIGIN-REBASE, R-INS-ATTACHMENT | T-40–T-42 supply main state/P, output histories, frame/datum, heading/tilt and continuity participant contracts. The session is the single writer. | Prepare all required candidates before coordinated publication, preserve each participant on preparation failure and retain fixed-reference representation. Actual commit footprints must exclude borrowed-record invalidation and unexpected writes. Rebase geometry does not establish Earth-model fidelity. |
+| T-44: PX4-TIME, PX4-OUT, R-INS-SESSION | Current adapter/replay ingress, provider and publication paths supply original fields, clocks and invocation order. The [caller boundary](proofs/px4-replay.md) retains pending legacy bindings. | Bind the actual current callers after applicable runtime producers. Keep external clock, scheduler, uORB and single-writer assumptions explicit; native consumer tests and target execution are separate evidence. |
+
+For each edge, compare types, active macros, input domains, alias permissions,
+success/failure cases and write footprints on both sides. A summary may admit
+more behavior than its producer, never less. Keep arbitrary failures and permitted
+partial writes; complete every required partition before composing the result.
+If the caller reads data that a projection omitted, that projection is no longer
+applicable. Do not infer dependency closure from matching symbol names.
+
+Base cases come from construction/configuration/seed. Repeated calls require the
+matching preservation step and history/loop induction. A valid pre-state assumed
+for a local transition is not its own reachability proof. Numerical state/P
+invariants and platform assumptions remain explicit open edges until established;
+neither mutual summaries nor an older PASS can close a cycle.
+
 ## Contract allocation
 
 Each row covers a distinct clause group of R-INS-SESSION. The P identifiers are
