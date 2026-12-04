@@ -104,7 +104,7 @@ producer gaps that predate extraction remain required for session acceptance.
 Existing exact-real geometry/rotation/covariance theorems should be reused;
 neither raw libm summaries nor finite-result checks establish numerical accuracy.
 
-## Ordered work and deferred proofs
+## Ordered work and proof boundaries
 
 Source preparation and actual Lean/ESBMC execution are separate acceptance steps.
 Do not change production behavior or narrow harness domains during preparation.
@@ -118,7 +118,7 @@ Do not change production behavior or narrow harness domains during preparation.
 | P05 | Bootstrap collection/readiness, arguments, exact seed writes and partial failures. | Scoped cold construction, admission, ordinary/supplied-prior routing, common seed and retained-owner/history checks are allocated in the [startup boundary](proofs/ins-startup.md), including matching producer dependencies. Geographic accuracy and final graph acceptance remain separate. |
 | P06 | Session configuration, call-phase protocol, faults and common epoch. | Scoped configuration/fault/refused-phase, independent shared timing arithmetic and timing preflight/coordinator checks are allocated in the [session boundary](proofs/ins-session.md). The actual timing call chain preserves P05 cold facts. Setting/view and timing frames have complete scoped owner/history allocation. Valid begin/completion protocols have independent-outcome checks under explicit producer contracts; matching later producer bodies and final graph acceptance remain P07-P12. |
 | P07 | Prediction, observation/context and magnetic-provider composition. | Scoped [observation/context selection](proofs/ins-selection.md) and [direct prediction protocol](proofs/ins-prediction.md) have explicit producer/projection boundaries. Actual numerical, quality/attachment and magnetic-provider bodies and final composition remain open; requires P03–P06 and matching producer evidence. |
-| P08 | Feedback, real reset deltas/counters, validity and reporting frames. | Scoped [diagnostic transformations and read/consume frames](proofs/ins-diagnostics.md) are checked. Capability policy, operational reporting producers/callers, feedback and reset remain open; requires P06–P07. |
+| P08 | Feedback, real reset deltas/counters, validity and reporting frames. | Scoped [diagnostics](proofs/ins-diagnostics.md), [bias qualification/direct-session wiring](proofs/bias-stability.md) and [non-integrated output feedback/reset](proofs/output-predictor.md) are checked. Main-state reset policy, integrated output, capability/continuity policy and broader producer/caller composition remain open; requires P06–P07. |
 | P09 | Geographic, datum and output-history rebase producer contracts. | Deferred; includes pre-existing numerical/source boundaries. |
 | P10 | Coordinated main/history/heading/tilt origin transaction. | Deferred; requires P07–P09. |
 | P11 | Current PX4 and replay caller bindings, invocation and publication. | Deferred; preserves all historical caller obligations. |

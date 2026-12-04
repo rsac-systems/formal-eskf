@@ -102,7 +102,9 @@ application boundaries; continuity cases own source-loss numerical policy; attac
 cases own first geographic mapping. Existing core/math/sensor families retain
 their unit obligations; passing them cannot replace these new compositions.
 Pure algebra should be isolated for exact/source proof under V-01, with actual
-producer premises and IEEE limits; proof execution is deferred.
+producer premises and IEEE limits. The [proof index](proofs/README.md) identifies
+scoped source results and remaining producer/caller obligations; native case
+bindings alone do not establish those proofs.
 
 A-02.1/A-02.2 comparisons, fixture-specific floating-point tolerances and
 deterministic schedules accompany the software bindings. Broader motion/noise and

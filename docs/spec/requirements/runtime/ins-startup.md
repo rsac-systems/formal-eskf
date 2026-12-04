@@ -126,8 +126,11 @@ height. Source activation shall not rerun the full initialization sequence.
 
 Executable allocation is specified in the [planned staged INS cases](../../verification/staged-ins-tests.md).
 The [startup component cases](../../verification/tests/runtime/ins-startup.md)
-bind local seeding, filters, priors and pre-alignment gravity correction. Session
-migration, source/history composition and physical convergence remain pending.
+bind local seeding, filters, priors and pre-alignment gravity correction. The
+[staged session cases](../../verification/tests/runtime/ins-staged.md) bind
+implemented session composition; the [startup proof boundary](../../verification/proofs/ins-startup.md)
+identifies scoped source evidence. Complete dependency acceptance and broader
+physical convergence remain open.
 
 Test each conjunct, exact boundaries, invalid arithmetic, clipping, duplicate
 epochs, source replacement and unknown/rest/moving context. Demonstrate no-GNSS

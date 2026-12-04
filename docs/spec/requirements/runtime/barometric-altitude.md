@@ -5,8 +5,9 @@
 **Status:** Draft
 
 **Applies to:** Optional portable barometric input, before height-reference or
-bias adjustment. Conversion, session ingress and compile-time exclusion are
-implemented; staged relative-source composition remains pending.
+bias adjustment. Conversion, session ingress, compile-time exclusion and staged
+relative-source composition have implementations and finite native test bindings;
+physical qualification and complete caller proofs remain separate.
 
 **Parent:** [SW-NAV](../software/navigation-runtime.md).
 

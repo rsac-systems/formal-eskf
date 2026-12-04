@@ -21,8 +21,10 @@ order remain fixed; parameters do not create a general sensor-selection framewor
 Scalar offsets remain outside the 15-state INS error vector.
 The [optional barometric target](../../profiles/barometric-height.md) adds source
 exclusion, raw input and relative startup; it explicitly changes the warmup and
-receipt-freshness bindings. The existing geographic implementation does not yet
-satisfy that target. [R-BAROMETRIC-ALTITUDE](barometric-altitude.md) owns conversion
+receipt-freshness bindings. The implemented relative-source session paths have
+separate [staged test bindings](../../verification/tests/runtime/ins-staged.md);
+historical geographic-owner evidence does not establish their composition.
+[R-BAROMETRIC-ALTITUDE](barometric-altitude.md) owns conversion
 and model-domain admission, not the estimator state or source lifecycle.
 
 ## Required behavior

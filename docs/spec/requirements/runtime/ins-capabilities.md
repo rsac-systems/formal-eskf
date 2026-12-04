@@ -188,7 +188,9 @@ previous successful estimate; numerical failure retains the session fault rule.
 ## Acceptance and verification
 
 Executable allocation is specified in the [planned staged INS cases](../../verification/staged-ins-tests.md).
-Bindings and execution evidence remain pending.
+The [staged session cases](../../verification/tests/runtime/ins-staged.md) bind
+implemented finite partitions. Capability-policy source proofs, broader physical
+qualification and complete consumer acceptance remain separate open obligations.
 
 Use independent attitude/trajectory truth, nonzero cross-covariance, realistic
 bias perturbations and declared uncertainty budgets. Cover indoor cold start

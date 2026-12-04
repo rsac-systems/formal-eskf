@@ -151,6 +151,7 @@ Check actual adapter fields and session consumers, not only rewritten mock input
 Physical-error and resource qualification require identified sensor/rate/target
 profiles and independent truth; unresolved bounds remain acceptance gaps.
 
-Existing histories implement portions of this contract. General producer
-qualification and the IMU continuation target remain pending; current PX4 or
-replay behavior does not establish arbitrary-portable-input support.
+Existing histories and selected-IMU continuation have implementations and
+[source test bindings](../../verification/tests/runtime/imu-source.md).
+General producer qualification and complete caller proofs remain open; current
+PX4 or replay behavior does not establish arbitrary-portable-input support.

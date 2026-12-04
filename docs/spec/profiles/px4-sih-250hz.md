@@ -9,16 +9,18 @@ source formal proof and target timing/resource acceptance remain separate.
 
 The [staged INS target](staged-ins.md) reuses these timing/storage/resource
 premises but replaces strict all-source startup and output admission through its
-own contracts. It is not yet implemented. Neither this profile's existing native
-results nor its lag/history rules establish staged cold-start or partial service.
+own contracts. Its [session tests](../verification/tests/runtime/ins-staged.md)
+bind implemented cold-start and partial-service paths. This profile's historical
+strict-startup results and lag/history rules do not establish those new paths.
 The [optional barometric target](barometric-height.md) separately changes its
-source/domain/warmup and receipt-clock binding. Those changes are not current
-SIH behavior or evidence, and do not replace this profile's independent
+source/domain/warmup and receipt-clock binding. Its
+[height tests](../verification/tests/runtime/height-aiding.md) own the applicable
+software evidence; these changes do not replace this profile's independent
 arrival, selection, capacity and lag constraints.
 
 The [sensor-input target](sensor-input.md) adds producer/rate qualification and
-IMU source continuation. It replaces only the identity/calibration-only restart
-response once implemented; it does not waive independent input/history faults.
+IMU source continuation. The implemented continuation replaces only the
+identity/calibration-only restart response; it does not waive independent input/history faults.
 Native source continuation is bound in the [source test family](../verification/tests/runtime/imu-source.md); historical mismatch-rejection proofs remain separate.
 
 Use the same reference as the architecture: **PX4 v1.16.2,

@@ -31,8 +31,12 @@ IDs and approval states are unchanged. Current behavior belongs to the
 
 ## Execution order
 
-Current preparation order is **T-33 → T-34 → T-35**: reconcile the baseline,
-inventory evidence, then repair source extraction and preserve pending-proof gates.
+The baseline reconciliation and source-binding preparation in **T-33–T-35**
+are complete at their recorded scopes. Before extending T-40–T-44, reconcile
+current descriptions, bind the existing direct binary64 session profile, allocate
+producer premises, delimit the T-48 numerical claims, validate execution resource
+limits, then complete the T-40 selected-IMU handoff pilot. These are preparation
+and acceptance steps within the existing tasks, not replacement task IDs.
 T-01 through T-08 already have scoped implementations; their remaining work is
 qualification, not reimplementation. Subsequent work follows dependencies below.
 For authorized changes, preserve behavior/defaults, test the affected scope,
@@ -53,12 +57,15 @@ existing tests/tools. Broad document cleanup and a full analysis campaign do not
 block independent feature work; an unresolved required behavior or acceptance
 bound does block its affected implementation/claim.
 
-**Lean/ESBMC execution remains deferred.** Record proof impacts as sources change.
-When resumed, reconcile T-34/T-35, complete T-36 → T-37 before dependent callers,
-and respect the dependencies in T-38-T-48. No blanket hash refresh or opaque
-success assumption closes stale evidence. Unavailable hardware, paused proofs
-and conditional features do not block independent work; target evidence remains
-required before target support claims.
+Proof work follows the accepted component boundaries in T-36–T-39 and T-46,
+then the remaining producer/caller dependencies in T-40–T-45. Insert applicable
+T-47/T-48 obligations before accepting a claim that needs them; numerical and
+target gaps do not block independent source-control or transaction properties.
+The [runtime proof plan](spec/verification/runtime-composition.md) owns the
+configuration and dependency allocation. No blanket hash refresh or opaque
+success assumption closes stale evidence. Unavailable hardware and conditional
+features do not block independent work; target evidence remains required before
+target support claims.
 
 The [runtime catalog](spec/index/runtime.md#design-and-acceptance) routes T-01
 through T-08 to their canonical contracts, designs, profiles and acceptance cases.

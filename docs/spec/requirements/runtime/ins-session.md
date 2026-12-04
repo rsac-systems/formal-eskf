@@ -214,7 +214,9 @@ buffered source metadata must not cause another reset. A skipped/held estimate
 cannot earn elapsed time. Monitoring does not change state/P or existing failure
 boundaries, and no calibration service is added to the session. The
 [Acceptance cases](../../verification/tests/runtime/bias-stability.md) bind native
-session and actual PX4 consumer tests. Formal and target qualification remain open.
+session and actual PX4 consumer tests. The [bias-stability proof boundary](../../verification/proofs/bias-stability.md)
+identifies scoped monitor/direct-session source evidence; complete caller and
+target qualification remain open.
 
 ### Stationary zero-velocity target
 
@@ -238,7 +240,9 @@ Expose the existing state, predictor, geometry and reset owners under
 physical point and current/delayed epochs; PX4 mapping remains with the adapter.
 The [output acceptance design](../../verification/tests/runtime/navigation-output.md)
 qualifies actual callers and external consumers. No extra tracker, covariance,
-control layer or runtime directory is required. New bindings remain Pending.
+control layer or runtime directory is required. Native session and consumer
+bindings are implemented; numerical, formal and target acceptance retain the
+separate boundaries recorded by that design.
 
 ## Configuration target
 
