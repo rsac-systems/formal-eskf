@@ -344,6 +344,79 @@ void verify_negative_scalar_return(int a, int b, bool choice)
     __ESBMC_assert(&return_scalar(choice, a, b) == (choice ? &b : &a), "negative scalar_return");
 }
 
+struct ChoicePair
+{
+    bool a, b;
+    unsigned preserved;
+};
+
+void verify_reference_choice_epoch(ChoicePair owner, bool select_a, bool replacement)
+{
+    auto const old = owner;
+    bool const selected_a = select_a;
+    bool & selected = select_a ? owner.a : owner.b;
+
+    select_a = !select_a;
+    selected = replacement;
+
+    __ESBMC_assert(owner.a == (selected_a ? replacement : old.a) && owner.b == (selected_a ? old.b : replacement) &&
+                       owner.preserved == old.preserved,
+                   "Choice preserves binding epoch and complementary fields");
+}
+
+void verify_reference_choice_reassignment(ChoicePair owner, bool selection, bool replacement)
+{
+    bool * p = selection ? &owner.a : &owner.b;
+    *p = replacement;
+    p = selection ? &owner.b : &owner.a;
+    *p = !replacement;
+
+    __ESBMC_assert(owner.a == (selection ? replacement : !replacement) &&
+                       owner.b == (selection ? !replacement : replacement),
+                   "Reassigned pointer uses its new choice");
+}
+
+void verify_reference_choice_guard(bool selection, unsigned replacement)
+{
+    unsigned values[2] = {11, 22};
+    unsigned * p = selection ? values : values + 2;
+    if (selection)
+    {
+        *p = replacement;
+    }
+
+    __ESBMC_assert(values[0] == (selection ? replacement : 11) && values[1] == 22,
+                   "Unselected one-past pointer is not dereferenced");
+}
+
+void verify_reference_choice_nested(ChoicePair owner, bool first, bool second, bool value)
+{
+    bool outside = !value;
+    auto const old = owner;
+    bool * p = first ? (second ? &owner.a : &owner.b) : &outside;
+    *p = value;
+
+    __ESBMC_assert(owner.a == (first && second ? value : old.a) && owner.b == (first && !second ? value : old.b) &&
+                       outside == (first ? !value : value) && owner.preserved == old.preserved,
+                   "Nested conditional pointers retain all guarded alternatives");
+}
+
+void verify_negative_choice_epoch(ChoicePair owner, bool selection)
+{
+    bool & selected = selection ? owner.a : owner.b;
+    selection = !selection;
+    selected = true;
+    bool const other = selection ? owner.a : owner.b;
+    __ESBMC_assert(other, "negative choice_epoch");
+}
+
+void verify_invalid_choice_bounds(bool selection)
+{
+    unsigned values[2] = {11, 22};
+    unsigned * p = selection ? values : values + 2;
+    *p = 9;
+}
+
 #ifdef FORMAL_ESKF_NATIVE
 #include <cstdio>
 #include <initializer_list>
@@ -362,6 +435,19 @@ void __ESBMC_assume(bool condition) { __ESBMC_assert(condition, "native referenc
 
 int main()
 {
+    ChoicePair fixture{false, true, 73};
+    for (bool first : {false, true})
+    {
+        for (bool second : {false, true})
+        {
+            verify_reference_choice_epoch(fixture, first, second);
+            verify_reference_choice_reassignment(fixture, first, second);
+            verify_reference_choice_guard(first, second ? 0U : UINT32_MAX);
+            verify_reference_choice_nested(fixture, first, second, false);
+            verify_reference_choice_nested(fixture, first, second, true);
+        }
+    }
+
     Pair a, b, c;
     a.first = -31;
     a.second = 12;

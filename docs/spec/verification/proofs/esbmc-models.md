@@ -22,6 +22,7 @@ git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/ieee-frame.patc
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/array-filler.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/direct-construction.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/conditional-reference.patch"
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/conditional-pointer-choice.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/lambda-identity.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/defaulted-equality.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/temporary-decay.patch"
@@ -55,8 +56,8 @@ FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
 This build provides 64-bit target models. Apply the [execution limits](../../../guides/verification.md#proof-execution-resources) to
 builds and solver runs. Record the upstream commit, patch and binary hashes,
 compiler/LLVM/solver versions and test logs.
-The reference checks require sixteen positive entry points, ten intentional
-failures at their named assertions and GCC/Clang native witnesses at unoptimized
+The reference checks require twenty positive entry points, eleven intentional
+failures at named assertions, one expected array-bounds violation and GCC/Clang native witnesses at unoptimized
 and optimized settings with warnings treated as errors. They cover live-object
 alias identity,
 write-through behavior, single evaluation, and pointer/array/function references;
@@ -78,6 +79,18 @@ The `bias-reset`
 selector and `all` check the loop case before execution. This is a verifier fix;
 production reference binding remains unchanged. General aggregate copying and
 C++ lifetime rules still require their own qualification.
+
+[conditional-pointer-choice.patch](../../../../configs/esbmc/conditional-pointer-choice.patch)
+keeps a conditional choice of stable addresses as guarded accesses instead of
+merging its offsets into one dynamic access across the enclosing aggregate.
+The selector retains its value at reference binding time, even after the source
+variable changes. Each arm still uses the ordinary bounds, lifetime and alignment
+checks; the transformation neither narrows inputs nor disables safety properties.
+Qualification adds selector changes, pointer reassignment, nested choices,
+unchosen one-past pointers and a required out-of-bounds failure. The reference
+preflight includes the binding-epoch case. These are scoped tool checks, not a
+proof of the optimizer or all C++ pointer behavior.
+
 Rerun affected source proofs with this exact tool identity. Existing results
 from another binary are not automatically transferred.
 The full runner includes `delayed-views`, `delayed-seed`, `delayed-storage` and

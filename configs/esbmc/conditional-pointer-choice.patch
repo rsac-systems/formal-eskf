@@ -1,0 +1,50 @@
+--- a/src/goto-symex/goto_symex_state.cpp
++++ b/src/goto-symex/goto_symex_state.cpp
+@@ -114,6 +114,15 @@
+
+   if (is_typecast2t(expr))
+     return constant_propagation(to_typecast2t(expr).from);
++
++  // A conditional between stable addresses can be propagated with its SSA
++  // selector. The selector must keep its value at reference binding time.
++  if (is_if2t(expr) && is_pointer_type(expr))
++  {
++    const auto &choice = to_if2t(expr);
++    return constant_propagation(choice.true_value) &&
++           constant_propagation(choice.false_value);
++  }
+
+   if (is_add2t(expr))
+   {
+--- a/src/pointer-analysis/dereference.cpp
++++ b/src/pointer-analysis/dereference.cpp
+@@ -461,6 +461,29 @@
+     src = typecast2tc(pointer_type2tc(get_empty_type()), src);
+
+   type2tc type = ns.follow(to_type);
++
++  // Keep a finite choice of stable addresses as separate guarded accesses.
++  // Merging offsets within one aggregate loses that precision and can turn a
++  // single bool write into a bit-vector update of the entire containing object.
++  // Rename only the pointer value, so the already-bound SSA selector is frozen;
++  // each arm still uses the ordinary lifetime, bounds and alignment checks.
++  if (!is_internal(mode) && !is_free(mode))
++  {
++    expr2tc choice = src;
++    dereference_callback.rename(choice);
++    if (is_if2t(choice))
++    {
++      const auto &selected = to_if2t(choice);
++      guard2tc left_guard(guard), right_guard(guard);
++      left_guard.add(selected.cond);
++      right_guard.add(not2tc(selected.cond));
++      expr2tc left = dereference(
++        selected.true_value, to_type, left_guard, mode, lexical_offset);
++      expr2tc right = dereference(
++        selected.false_value, to_type, right_guard, mode, lexical_offset);
++      return if2tc(type, selected.cond, left, right);
++    }
++  }
+
+   // collect objects dest may point to
+   value_setst::valuest points_to_set;
