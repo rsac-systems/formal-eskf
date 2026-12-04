@@ -444,7 +444,7 @@ def regressions(ARGS):
     RESULTS = []
     for BACKEND in ARGS.backends:
         for RESET in ARGS.reset_modes:
-            for TEST in ('test_eskf_injection', 'test_eskf_correction'):
+            for TEST in ('test_injection_reset', 'test_correction'):
                 NAME = f'regression-{BACKEND}-r{RESET}-{TEST}'
                 DIRECTORY = OUTPUT / NAME
                 DIRECTORY.mkdir(exist_ok=True)
@@ -453,10 +453,12 @@ def regressions(ARGS):
                 COMMAND[1:1] = ['-I' + str(OUTPUT / 'caller-include')]
                 COMMAND += [
                     f'-DESKF_RESET_APPROX={RESET}',
+                    '-I' + str(ROOT / 'tests'),
+                    '-I' + str(ROOT / 'tests/support'),
                     '-MD',
                     '-MF',
                     str(DIRECTORY / 'dependencies.d'),
-                    str(ROOT / 'tests' / (TEST + '.cpp')),
+                    str(ROOT / 'tests/core' / (TEST + '.cpp')),
                     '-o',
                     str(BINARY),
                 ]

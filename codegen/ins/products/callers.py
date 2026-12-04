@@ -107,7 +107,9 @@ def replace(FILE, OLD, NEW):
 
 
 def prepare(DEST):
-    shutil.copytree(ROOT / 'include', DEST, dirs_exist_ok=True)
+    if DEST.exists():
+        shutil.rmtree(DEST)
+    shutil.copytree(ROOT / 'include', DEST)
     (DEST / 'codegen_fixture.hpp').write_text(fixture())
     # This differential arithmetic fixture is separate from production dispatch tests.
     replace(DEST / 'formal_eskf/eskf/codegen.hpp', '#define ESKF_CODEGEN 1', '#define ESKF_CODEGEN 0')

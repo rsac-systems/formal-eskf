@@ -13,6 +13,8 @@ from ins.verify.product_source import parse_header, verify
 from ins.formatting import format_cpp
 from ins.verify.product_numerical import check
 from ins.verify import product_lean
+from ins.products import native as product_native
+from ins.products import callers as product_callers
 from unittest.mock import patch
 import copy
 
@@ -100,6 +102,34 @@ class ProductTests(unittest.TestCase):
                              sorted(P.name for P in PINNED.glob('*.lean')))
             for FILE in DIRECTORY.glob('*.lean'):
                 self.assertEqual(FILE.read_bytes(), (PINNED / FILE.name).read_bytes(), FILE.name)
+
+    def test_native_export_matches_pinned_fixture(self):
+        TEMP = ROOT.parent / 'output/codegen'
+        TEMP.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=TEMP) as DIRECTORY:
+            DIRECTORY = Path(DIRECTORY)
+            GENERATED = DIRECTORY / 'codegen/tests/native/products.cpp'
+            GENERATED.parent.mkdir(parents=True)
+            with patch.object(product_native, 'ROOT', DIRECTORY):
+                product_native.main()
+            self.assertEqual(GENERATED.read_bytes(),
+                             (ROOT / 'tests/native/products.cpp').read_bytes())
+
+    def test_caller_fixture_removes_stale_headers(self):
+        TEMP = ROOT.parent / 'output/codegen'
+        TEMP.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=TEMP) as DIRECTORY:
+            DEST = Path(DIRECTORY) / 'caller-include'
+            product_callers.prepare(DEST)
+            FIRST = {P.relative_to(DEST): P.read_bytes()
+                     for P in DEST.rglob('*') if P.is_file()}
+
+            (DEST / 'removed-header.hpp').write_text('#error stale header\n')
+            (DEST / 'formal_eskf/eskf/correction.hpp').write_text('#error stale source\n')
+            product_callers.prepare(DEST)
+            SECOND = {P.relative_to(DEST): P.read_bytes()
+                      for P in DEST.rglob('*') if P.is_file()}
+            self.assertEqual(FIRST, SECOND)
 
 
 if __name__ == '__main__':
