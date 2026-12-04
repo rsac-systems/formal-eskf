@@ -82,6 +82,37 @@ other capacities, AHRS, feature combinations or deployment backends. Component
 dense proofs and generated-kernel proofs remain separate mandatory dependencies
 when their contracts are composed into the generated session.
 
+### Direct-session execution baseline
+
+Use the existing [session support](../../../formal/cpp/esbmc/session/support.hpp)
+and [deployment layout](../../../integrations/px4/module/DeploymentProfile.hpp),
+not a new set of copied defaults. The first T-40–T-44 acceptance scope is:
+
+| Dimension | Binding and acceptance check |
+|---|---|
+| Types | INS 15-error state, binary64 local/geographic scalars, 64-bit verifier word model. The fixed-array proof backend is distinct from deployed PX4 matrix/Eigen. |
+| Arithmetic | Generated INS products, exact attitude prediction/reset, magnetic Down-axis projection. Matching dense-contract and generated-producer evidence is required where composed; no IEEE equivalence is inferred from exact algebra. |
+| Features | Direct IMU, 250 Hz deployment layout; barometer, gravity, magnetic-model support and ZUPT enabled; ground effect disabled. Record resolved build and layout selections, including defaults consumed by headers. |
+| Storage | Layout capacities: IMU/output 64, context 128, GNSS 16, magnetic 64 and barometer 128; no IMU aggregation. Active lengths remain governed by the particular owner's premises. |
+| Settings and inputs | Preserve each harness's symbolic domains. A fixed layout does not make timestamps, payloads, settings, source identities or callee outcomes fixed constants. Record literal values only where an existing profile actually fixes them. |
+| Numerical execution | [C-NUMERICAL-PROFILE](../requirements/common/numerical-profile.md): round-to-nearest/even, no fast-math or FMA contraction, preserved subnormals for current source checks. FTZ portability and deployed libm accuracy are separate obligations. |
+
+Before execution, retain the current runner `--list`, resolved command arguments,
+active include paths, preprocessor selections and source/dependency identities.
+Compare the actual instantiated types/layout against this boundary; a selected
+profile name alone is not the check. Shard ordinals come from that inventory.
+Retain the tool binary, patches, solver identity and applicable model qualification.
+Existing results are reusable only under the identity and semantic rules above.
+
+The [PX4 build](../../../integrations/px4/module/CMakeLists.txt) explicitly disables
+fast-math/FMA contraction. The portable CMake interface does not enforce the
+complete numerical execution environment. Native acceptance commands must record
+and establish their flags and runtime floating-point environment; an embedding
+application owns the corresponding deployment obligation. Neither a menu choice
+nor successful compilation discharges it. Other precisions, rates, accumulated
+IMU and feature combinations retain their own work rather than silently enlarging
+this baseline.
+
 ## Contract allocation
 
 Each row covers a distinct clause group of R-INS-SESSION. The P identifiers are
