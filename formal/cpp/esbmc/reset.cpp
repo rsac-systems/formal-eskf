@@ -22,6 +22,10 @@
 #ifndef FORMAL_ESKF_PROOF_PRODUCT_CONTRACT
 #define FORMAL_ESKF_PROOF_PRODUCT_CONTRACT 0
 #endif
+#ifndef FORMAL_ESKF_PROOF_RESET_ROW
+#define FORMAL_ESKF_PROOF_RESET_ROW 15
+#endif
+
 namespace reset_proof
 {
 using namespace contract_proof;
@@ -237,10 +241,8 @@ template <> inline Status finish_covariance(reset_proof::Matrix & candidate, res
 
 using namespace reset_proof;
 
-// Actual row-major storage/access, zero initialization, copy and setter frame.
-// Bounds are the documented coefficient-access precondition, not a numerical
-// operating-range assumption.
-void verify_reset_storage(Matrix source, Matrix output, std::size_t row, std::size_t column, Scalar replacement)
+// Actual copy and zero construction, separate from coordinate access.
+void verify_reset_storage(Matrix source, Matrix output)
 {
     constexpr bool configured = FORMAL_ESKF_PROOF_INS && !FORMAL_ESKF_PROOF_RESET_CONTRACT &&
                                 !FORMAL_ESKF_PROOF_FINITE_CONTRACT && !FORMAL_ESKF_PROOF_ACCESS_CONTRACT;
@@ -251,7 +253,6 @@ void verify_reset_storage(Matrix source, Matrix output, std::size_t row, std::si
         return;
     }
 #if FORMAL_ESKF_PROOF_INS
-    __ESBMC_assume(row < size && column < size);
     auto const original = source;
     auto const copy = source;
     output = source;
@@ -265,7 +266,31 @@ void verify_reset_storage(Matrix source, Matrix output, std::size_t row, std::si
     {
         __ESBMC_assert(same(zeros[i], Scalar{0}), "E-RESET storage: actual initialization of every positive-zero cell");
     }
+#else
+    (void)source;
+    (void)output;
+#endif
+}
 
+// All row profiles are required. Each retains every column and the complete
+// setter frame; bounds are the coefficient-access precondition, not an IEEE
+// operating-range restriction.
+void verify_reset_access(Matrix source, Matrix output, std::size_t column, Scalar replacement)
+{
+    constexpr std::size_t row = FORMAL_ESKF_PROOF_RESET_ROW;
+    constexpr bool configured = FORMAL_ESKF_PROOF_INS && !FORMAL_ESKF_PROOF_RESET_CONTRACT &&
+                                !FORMAL_ESKF_PROOF_FINITE_CONTRACT && !FORMAL_ESKF_PROOF_ACCESS_CONTRACT && row < size;
+    __ESBMC_assert(configured,
+                   "Runner error: reset access producer requires actual INS storage and a valid row partition");
+
+    if constexpr (!configured)
+    {
+        return;
+    }
+#if FORMAL_ESKF_PROOF_INS
+    __ESBMC_assume(column < size);
+    auto const original = source;
+    output = source;
     auto const index = row * size + column;
     Scalar before[size * size]{}, after[size * size]{};
     flatten(original, before);
@@ -286,7 +311,6 @@ void verify_reset_storage(Matrix source, Matrix output, std::size_t row, std::si
 #else
     (void)source;
     (void)output;
-    (void)row;
     (void)column;
     (void)replacement;
 #endif
@@ -617,6 +641,53 @@ void verify_covariance_dot(formal_eskf::linalg::Vector<Linalg, 15U> left,
                    "E-RESET dot: both complete input vectors are unchanged");
 }
 
+#if FORMAL_ESKF_PROOF_INS
+// Enumerate every physical cell without an SMT-array oracle or recursive helper
+// calls. These macros only expand assertions; production access remains actual.
+#define CHECK_FINISH_CELL(ROW, COLUMN)                                                                                 \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        Scalar expected = prior.c##ROW.c##COLUMN;                                                                      \
+        if (finite && ROW != COLUMN)                                                                                   \
+        {                                                                                                              \
+            if constexpr (ROW < COLUMN)                                                                                \
+            {                                                                                                          \
+                expected = Scalar{0.5} * prior.c##ROW.c##COLUMN + Scalar{0.5} * prior.c##COLUMN.c##ROW;                \
+            }                                                                                                          \
+            else                                                                                                       \
+            {                                                                                                          \
+                expected = Scalar{0.5} * prior.c##COLUMN.c##ROW + Scalar{0.5} * prior.c##ROW.c##COLUMN;                \
+            }                                                                                                          \
+        }                                                                                                              \
+        __ESBMC_assert(same(current.c##ROW.c##COLUMN, expected),                                                       \
+                       "E-RESET finalizer: unchanged diagonal, paired means, candidate rollback on failure");          \
+        __ESBMC_assert(same(result.c##ROW.c##COLUMN, finite ? current.c##ROW.c##COLUMN : old_output.c##ROW.c##COLUMN), \
+                       "E-RESET finalizer: complete successful publication or output rollback");                       \
+        if (finite)                                                                                                    \
+        {                                                                                                              \
+            __ESBMC_assert(same(result.c##ROW.c##COLUMN, result.c##COLUMN.c##ROW),                                     \
+                           "E-RESET finalizer: successful output is symmetric, not a PSD guarantee");                  \
+        }                                                                                                              \
+    } while (false)
+
+#define CHECK_FINISH_ROW(ROW)                                                                                          \
+    CHECK_FINISH_CELL(ROW, 0);                                                                                         \
+    CHECK_FINISH_CELL(ROW, 1);                                                                                         \
+    CHECK_FINISH_CELL(ROW, 2);                                                                                         \
+    CHECK_FINISH_CELL(ROW, 3);                                                                                         \
+    CHECK_FINISH_CELL(ROW, 4);                                                                                         \
+    CHECK_FINISH_CELL(ROW, 5);                                                                                         \
+    CHECK_FINISH_CELL(ROW, 6);                                                                                         \
+    CHECK_FINISH_CELL(ROW, 7);                                                                                         \
+    CHECK_FINISH_CELL(ROW, 8);                                                                                         \
+    CHECK_FINISH_CELL(ROW, 9);                                                                                         \
+    CHECK_FINISH_CELL(ROW, 10);                                                                                        \
+    CHECK_FINISH_CELL(ROW, 11);                                                                                        \
+    CHECK_FINISH_CELL(ROW, 12);                                                                                        \
+    CHECK_FINISH_CELL(ROW, 13);                                                                                        \
+    CHECK_FINISH_CELL(ROW, 14);
+#endif
+
 // Shared finalizer proof, once per size/scalar/alias, independent of reset mode.
 // Covers all IEEE candidates and old outputs; no PSD/symmetry assumption.
 void verify_finish_case(Matrix candidate, Matrix output, bool finite)
@@ -643,16 +714,34 @@ void verify_finish_case(Matrix candidate, Matrix output, bool finite)
     __ESBMC_assert(FiniteContract::calls == 1U && same_matrix(FiniteContract::received, candidate_before),
                    "E-RESET finalizer: the complete original candidate is checked before any mutation");
     __ESBMC_assert(actual == (finite ? Status::success : Status::non_finite_result),
-                   "E-RESET finalizer: success exactly for a completely finite candidate");
+                   "E-RESET finalizer: success exactly when the finite predicate accepts");
 
+#if FORMAL_ESKF_PROOF_INS
+    auto const & prior = cells(candidate_before);
+    auto const & old_output = cells(before);
+    auto const & current = cells(candidate);
+    auto const & result = cells(target);
+    CHECK_FINISH_ROW(0);
+    CHECK_FINISH_ROW(1);
+    CHECK_FINISH_ROW(2);
+    CHECK_FINISH_ROW(3);
+    CHECK_FINISH_ROW(4);
+    CHECK_FINISH_ROW(5);
+    CHECK_FINISH_ROW(6);
+    CHECK_FINISH_ROW(7);
+    CHECK_FINISH_ROW(8);
+    CHECK_FINISH_ROW(9);
+    CHECK_FINISH_ROW(10);
+    CHECK_FINISH_ROW(11);
+    CHECK_FINISH_ROW(12);
+    CHECK_FINISH_ROW(13);
+    CHECK_FINISH_ROW(14);
+#else
     Scalar prior[size * size]{}, old_output[size * size]{}, current[size * size]{}, result[size * size]{};
     flatten(candidate_before, prior);
     flatten(before, old_output);
     flatten(candidate, current);
     flatten(target, result);
-    bool coefficients = true;
-    bool publication = true;
-    bool symmetric = true;
     for (std::size_t row = 0U; row < size; ++row)
     {
         for (std::size_t column = 0U; column < size; ++column)
@@ -666,25 +755,32 @@ void verify_finish_case(Matrix candidate, Matrix output, bool finite)
                 expected = Scalar{0.5} * prior[low * size + high] + Scalar{0.5} * prior[high * size + low];
             }
 
-            coefficients = same(current[row * size + column], expected) && coefficients;
-            publication =
-                same(result[row * size + column], finite ? expected : old_output[row * size + column]) && publication;
+            __ESBMC_assert(same(current[row * size + column], expected),
+                           "E-RESET finalizer: unchanged diagonal, paired means, candidate rollback on failure");
+            // Publication copies the candidate whose independent coefficient
+            // equation is checked above; both obligations must pass.
+            __ESBMC_assert(same(result[row * size + column],
+                                finite ? current[row * size + column] : old_output[row * size + column]),
+                           "E-RESET finalizer: complete successful publication or output rollback");
             if (finite)
             {
-                symmetric = same(result[row * size + column], result[column * size + row]) && symmetric;
+                __ESBMC_assert(same(result[row * size + column], result[column * size + row]),
+                               "E-RESET finalizer: successful output is symmetric, not a PSD guarantee");
             }
         }
     }
 
-    __ESBMC_assert(coefficients, "E-RESET finalizer: unchanged diagonal, paired means, candidate rollback on failure");
-    __ESBMC_assert(publication, "E-RESET finalizer: complete successful publication or output rollback");
-    __ESBMC_assert(symmetric, "E-RESET finalizer: successful output is symmetric, not a PSD guarantee");
+#endif
+
 #else
     (void)candidate;
     (void)output;
     (void)finite;
 #endif
 }
+
+#undef CHECK_FINISH_ROW
+#undef CHECK_FINISH_CELL
 
 void verify_reset_finish(Matrix candidate, Matrix output)
 {

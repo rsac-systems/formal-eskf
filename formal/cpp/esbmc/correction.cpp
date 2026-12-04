@@ -36,35 +36,19 @@ struct Calls
     inline static Covariance const * covariance_output = nullptr;
     inline static Covariance const * covariance_before = nullptr;
     inline static Scalar minimum{};
-    inline static bool observe = false;
-    inline static std::size_t observed_row{}, observed_column{};
     inline static unsigned adds{}, subtracts{}, finites{}, validations{}, products{}, symmetries{}, finishes{},
         solves{}, sandwiches{};
 };
 
-// The observation coordinates occur only in assertions, never in production or
-// eligibility. Each matrix's modulo projection is surjective onto all its
-// coordinates. Universal indices therefore prove every coefficient together
-// with status/frames, without duplicating 225 floating-point comparisons per call.
-template <typename M> bool matches(M const & a, M const & b)
-{
-    static_assert(M::row_count <= state_size && M::column_count <= state_size);
-    if (!Calls::observe)
-        return same_matrix(a, b);
-    auto const row = Calls::observed_row % M::row_count;
-    auto const column = Calls::observed_column % M::column_count;
-    Scalar left[M::row_count * M::column_count]{}, right[M::row_count * M::column_count]{};
-    covariance_oracle::flatten(a, left);
-    covariance_oracle::flatten(b, right);
-    return same(left[row * M::column_count + column], right[row * M::column_count + column]);
-}
-
 void unpublished()
 {
     if (Calls::correction_output == nullptr)
+    {
         return; // Validation-only entry has no output objects.
-    __ESBMC_assert(matches(*Calls::correction_output, *Calls::correction_before) &&
-                       matches(*Calls::covariance_output, *Calls::covariance_before),
+    }
+
+    __ESBMC_assert(same_matrix(*Calls::correction_output, *Calls::correction_before) &&
+                       same_matrix(*Calls::covariance_output, *Calls::covariance_before),
                    "E-CORRECT: no output publication before all required operations succeed");
 }
 
@@ -72,8 +56,13 @@ template <typename A, typename B> bool transpose_matches(A const & actual, B con
 {
     bool valid = true;
     for (std::size_t row = 0U; row < B::row_count; ++row)
+    {
         for (std::size_t column = 0U; column < B::column_count; ++column)
+        {
             valid = same(actual(column, row), input(row, column)) && valid;
+        }
+    }
+
     return valid;
 }
 
@@ -89,8 +78,8 @@ addition(formal_eskf::linalg::Matrix<Backend, Size, Size> const & left,
         if (call == 0U || state_size != measurement_size)
         {
             __ESBMC_assert(
-                call == 0U && Calls::products == 2U && matches(left, data.observation_covariance) &&
-                    matches(right, *Calls::V),
+                call == 0U && Calls::products == 2U && same_matrix(left, data.observation_covariance) &&
+                    same_matrix(right, *Calls::V),
                 "E-CORRECT: innovation adds the full original measurement covariance, including correlations");
 
             return data.innovation_sum;
@@ -101,8 +90,8 @@ addition(formal_eskf::linalg::Matrix<Backend, Size, Size> const & left,
     {
         if (call == 1U || state_size != measurement_size)
         {
-            __ESBMC_assert(call == 1U && Calls::sandwiches == 2U && matches(left, data.prior_term) &&
-                               matches(right, data.noise_term),
+            __ESBMC_assert(call == 1U && Calls::sandwiches == 2U && same_matrix(left, data.prior_term) &&
+                               same_matrix(right, data.noise_term),
                            "E-CORRECT: Joseph adds both complete prior and measurement terms");
 
             return data.joseph_sum;
@@ -125,7 +114,7 @@ bool check_finite(formal_eskf::linalg::Matrix<Backend, Rows, Columns> const & in
     {
         if (call == 0U)
         {
-            __ESBMC_assert(Calls::products == 1U && matches(input, data.cross_covariance),
+            __ESBMC_assert(Calls::products == 1U && same_matrix(input, data.cross_covariance),
                            "E-CORRECT: complete PHt finite check after first product");
 
             return data.cross_finite;
@@ -136,7 +125,7 @@ bool check_finite(formal_eskf::linalg::Matrix<Backend, Rows, Columns> const & in
     {
         if (call == 1U)
         {
-            __ESBMC_assert(Calls::products == 4U && matches(input, data.delta),
+            __ESBMC_assert(Calls::products == 4U && same_matrix(input, data.delta),
                            "E-CORRECT: complete error vector finite check");
 
             return data.delta_finite;
@@ -149,7 +138,7 @@ bool check_finite(formal_eskf::linalg::Matrix<Backend, Rows, Columns> const & in
         {
             __ESBMC_assert(Calls::products == 4U && data.delta_finite,
                            "E-CORRECT: transform check after finite error vector");
-            __ESBMC_assert(Calls::subtracts == 1U && matches(input, data.transform),
+            __ESBMC_assert(Calls::subtracts == 1U && same_matrix(input, data.transform),
                            "E-CORRECT: complete identity-minus-KH result is checked");
 
             return data.transform_finite;
@@ -173,7 +162,7 @@ product(formal_eskf::linalg::Matrix<Backend, Rows, Inner> const & left,
         if (call == 0U || state_size != measurement_size)
         {
             __ESBMC_assert(call == 0U, "E-CORRECT: PHt is product zero");
-            __ESBMC_assert(matches(left, *Calls::prior) && transpose_matches(right, *Calls::H),
+            __ESBMC_assert(same_matrix(left, *Calls::prior) && transpose_matches(right, *Calls::H),
                            "E-CORRECT: PHt uses complete original P and transposed original H");
 
             return data.cross_covariance;
@@ -185,7 +174,7 @@ product(formal_eskf::linalg::Matrix<Backend, Rows, Inner> const & left,
         if (call == 1U || state_size != measurement_size)
         {
             __ESBMC_assert(call == 1U, "E-CORRECT: innovation is product one");
-            __ESBMC_assert(matches(left, *Calls::H) && matches(right, data.cross_covariance),
+            __ESBMC_assert(same_matrix(left, *Calls::H) && same_matrix(right, data.cross_covariance),
                            "E-CORRECT: innovation product uses H and the computed PHt");
 
             return data.observation_covariance;
@@ -197,8 +186,8 @@ product(formal_eskf::linalg::Matrix<Backend, Rows, Inner> const & left,
         if (call == 2U || state_size != measurement_size)
         {
             __ESBMC_assert(call == 2U, "E-CORRECT: error vector is product two");
-            __ESBMC_assert(Calls::solves == 1U && data.solve_status == Status::success && matches(left, data.gain) &&
-                               matches(right, *Calls::r),
+            __ESBMC_assert(Calls::solves == 1U && data.solve_status == Status::success &&
+                               same_matrix(left, data.gain) && same_matrix(right, *Calls::r),
                            "E-CORRECT: every correction coordinate comes from K times original r");
 
             return data.delta;
@@ -210,7 +199,7 @@ product(formal_eskf::linalg::Matrix<Backend, Rows, Inner> const & left,
         if (call == 3U || state_size != measurement_size)
         {
             __ESBMC_assert(call == 3U, "E-CORRECT: KH is product three");
-            __ESBMC_assert(matches(left, data.gain) && matches(right, *Calls::H),
+            __ESBMC_assert(same_matrix(left, data.gain) && same_matrix(right, *Calls::H),
                            "E-CORRECT: correction transform uses computed K and original H");
 
             return data.gain_times_H;
@@ -235,7 +224,7 @@ bool symmetry(formal_eskf::linalg::Matrix<Backend, Size, Size> const & input, Sc
         if (call == 0U || state_size != measurement_size)
         {
             __ESBMC_assert(call == 0U, "E-CORRECT: prior symmetry is first");
-            __ESBMC_assert(matches(input, *Calls::prior), "E-CORRECT: validate original P symmetry");
+            __ESBMC_assert(same_matrix(input, *Calls::prior), "E-CORRECT: validate original P symmetry");
 
             return Calls::results->prior_symmetric;
         }
@@ -246,7 +235,7 @@ bool symmetry(formal_eskf::linalg::Matrix<Backend, Size, Size> const & input, Sc
         if (call == 1U || state_size != measurement_size)
         {
             __ESBMC_assert(call == 1U, "E-CORRECT: noise symmetry is second");
-            __ESBMC_assert(Calls::results->prior_symmetric && matches(input, *Calls::V),
+            __ESBMC_assert(Calls::results->prior_symmetric && same_matrix(input, *Calls::V),
                            "E-CORRECT: validate original V symmetry after P");
 
             return Calls::results->noise_symmetric;
@@ -273,7 +262,7 @@ Status finish(formal_eskf::linalg::Matrix<Backend, Size, Size> & candidate,
         {
             __ESBMC_assert(call == 0U, "E-CORRECT: innovation finalization is first");
             __ESBMC_assert(Calls::products == 2U && Calls::adds == 1U &&
-                               matches(candidate, Calls::results->innovation_sum),
+                               same_matrix(candidate, Calls::results->innovation_sum),
                            "E-CORRECT: S retains all entries and correlations of V");
 
             output = Calls::results->innovation;
@@ -287,7 +276,7 @@ Status finish(formal_eskf::linalg::Matrix<Backend, Size, Size> & candidate,
         {
             __ESBMC_assert(call == 1U, "E-CORRECT: Joseph finalization is second");
             __ESBMC_assert(Calls::sandwiches == 2U && Calls::adds == 2U &&
-                               matches(candidate, Calls::results->joseph_sum),
+                               same_matrix(candidate, Calls::results->joseph_sum),
                            "E-CORRECT: Joseph covariance adds both complete terms in order");
 
             output = Calls::results->covariance;
@@ -312,7 +301,7 @@ Covariance sandwich(formal_eskf::linalg::Matrix<Backend, state_size, Inner> cons
         if (call == 0U || state_size != measurement_size)
         {
             __ESBMC_assert(call == 0U, "E-CORRECT: prior Joseph sandwich is first");
-            __ESBMC_assert(matches(transform, Calls::results->transform) && matches(covariance, *Calls::prior),
+            __ESBMC_assert(same_matrix(transform, Calls::results->transform) && same_matrix(covariance, *Calls::prior),
                            "E-CORRECT: prior Joseph term uses I-KH and the SAME original P");
 
             return Calls::results->prior_term;
@@ -324,7 +313,7 @@ Covariance sandwich(formal_eskf::linalg::Matrix<Backend, state_size, Inner> cons
         if (call == 1U || state_size != measurement_size)
         {
             __ESBMC_assert(call == 1U, "E-CORRECT: noise Joseph sandwich is second");
-            __ESBMC_assert(matches(transform, Calls::results->gain) && matches(covariance, *Calls::V),
+            __ESBMC_assert(same_matrix(transform, Calls::results->gain) && same_matrix(covariance, *Calls::V),
                            "E-CORRECT: noise Joseph term uses K and the complete correlated V");
 
             return Calls::results->noise_term;
@@ -347,7 +336,7 @@ Matrix<correction_proof::Backend, correction_proof::state_size, correction_proof
 {
     using namespace correction_proof;
     __ESBMC_assert(Calls::subtracts++ == 0U && Calls::products == 4U && identity_matrix(*this) &&
-                       matches(other, Calls::results->gain_times_H),
+                       same_matrix(other, Calls::results->gain_times_H),
                    "E-CORRECT: I-KH uses the complete identity and computed K times original H");
 
     return Calls::results->transform;
@@ -433,10 +422,10 @@ right_solve_spd<correction_proof::Backend, correction_proof::state_size, correct
     correction_proof::Gain const & right, correction_proof::Noise const & system, correction_proof::Gain & output)
 {
     using namespace correction_proof;
-    __ESBMC_assert(Calls::solves++ == 0U && Calls::finishes == 1U &&
-                       Calls::results->innovation_status == Status::success &&
-                       matches(right, Calls::results->cross_covariance) && matches(system, Calls::results->innovation),
-                   "E-CORRECT: K*S=PHt uses finalized innovation, once after successful finalization");
+    __ESBMC_assert(
+        Calls::solves++ == 0U && Calls::finishes == 1U && Calls::results->innovation_status == Status::success &&
+            same_matrix(right, Calls::results->cross_covariance) && same_matrix(system, Calls::results->innovation),
+        "E-CORRECT: K*S=PHt uses finalized innovation, once after successful finalization");
     __ESBMC_assert(&output != &right && static_cast<void const *>(&output) != &system,
                    "E-CORRECT: gain uses a separate solve workspace");
 
@@ -474,8 +463,8 @@ validate_correction_inputs<correction_proof::Backend, correction_proof::state_si
     correction_proof::Noise const & V, correction_proof::Scalar minimum)
 {
     using namespace correction_proof;
-    __ESBMC_assert(Calls::validations++ == 0U && Calls::products == 0U && matches(P, *Calls::prior) &&
-                       matches(r, *Calls::r) && matches(H, *Calls::H) && matches(V, *Calls::V) &&
+    __ESBMC_assert(Calls::validations++ == 0U && Calls::products == 0U && same_matrix(P, *Calls::prior) &&
+                       same_matrix(r, *Calls::r) && same_matrix(H, *Calls::H) && same_matrix(V, *Calls::V) &&
                        same(minimum, Calls::minimum),
                    "E-CORRECT: validate the complete original inputs before all matrix arithmetic");
 
@@ -495,7 +484,7 @@ correction_cross<correction_proof::model, correction_proof::Backend, correction_
                                                      correction_proof::Jacobian const & H)
 {
     using namespace correction_proof;
-    __ESBMC_assert(Calls::products++ == 0U && matches(P, *Calls::prior) && matches(H, *Calls::H),
+    __ESBMC_assert(Calls::products++ == 0U && same_matrix(P, *Calls::prior) && same_matrix(H, *Calls::H),
                    "E-CORRECT generated: cross boundary receives original P and H first");
 
     return Calls::results->cross_covariance;
@@ -507,8 +496,8 @@ inline correction_proof::Noise correction_innovation<correction_proof::model, co
     correction_proof::Gain const & C, correction_proof::Jacobian const & H, correction_proof::Noise const & V)
 {
     using namespace correction_proof;
-    __ESBMC_assert(Calls::products++ == 1U && Calls::adds++ == 0U && matches(C, Calls::results->cross_covariance) &&
-                       matches(H, *Calls::H) && matches(V, *Calls::V),
+    __ESBMC_assert(Calls::products++ == 1U && Calls::adds++ == 0U && same_matrix(C, Calls::results->cross_covariance) &&
+                       same_matrix(H, *Calls::H) && same_matrix(V, *Calls::V),
                    "E-CORRECT generated: innovation receives computed cross and full original H/V");
 
     return Calls::results->innovation_sum;
@@ -522,8 +511,8 @@ inline correction_proof::Covariance correction_joseph<correction_proof::model, c
 {
     using namespace correction_proof;
     __ESBMC_assert(Calls::products == 4U && Calls::sandwiches == 0U && Calls::adds++ == 1U &&
-                       matches(P, *Calls::prior) && matches(A, Calls::results->transform) &&
-                       matches(K, Calls::results->gain) && matches(V, *Calls::V),
+                       same_matrix(P, *Calls::prior) && same_matrix(A, Calls::results->transform) &&
+                       same_matrix(K, Calls::results->gain) && same_matrix(V, *Calls::V),
                    "E-CORRECT generated: Joseph receives original P/V, complete I-KH and effective gain");
 
     Calls::sandwiches = 2U;
@@ -537,7 +526,8 @@ inline Status publish_covariance<correction_proof::Backend, correction_proof::st
     using namespace correction_proof;
     unpublished();
     __ESBMC_assert(&candidate == &output && &output != Calls::covariance_output && Calls::finishes++ == 1U &&
-                       Calls::sandwiches == 2U && Calls::adds == 2U && matches(candidate, Calls::results->joseph_sum),
+                       Calls::sandwiches == 2U && Calls::adds == 2U &&
+                       same_matrix(candidate, Calls::results->joseph_sum),
                    "E-CORRECT generated: publisher receives complete mirrored Joseph scratch without averaging");
 
     if (Calls::results->covariance_status == Status::success)
@@ -577,7 +567,10 @@ void verify_correction_validation(Covariance prior, Residual residual, Jacobian 
     __ESBMC_assert(configured, "Runner error: correction validation requires only finite and symmetry summaries");
 
     if constexpr (!configured)
+    {
         return;
+    }
+
     auto const old_prior = prior;
     auto const old_residual = residual;
     auto const old_H = H;
@@ -601,8 +594,8 @@ void verify_correction_validation(Covariance prior, Residual residual, Jacobian 
                        Calls::symmetries == (finite && norm ? (results.prior_symmetric ? 2U : 1U) : 0U),
                    "E-CORRECT validation: finite inputs, norm range, exact symmetry, P nonnegative and V positive "
                    "diagonals, ordered status");
-    __ESBMC_assert(matches(prior, old_prior) && matches(residual, old_residual) && matches(H, old_H) &&
-                       matches(V, old_V),
+    __ESBMC_assert(same_matrix(prior, old_prior) && same_matrix(residual, old_residual) && same_matrix(H, old_H) &&
+                       same_matrix(V, old_V),
                    "E-CORRECT validation: all original inputs are unchanged");
 }
 
@@ -613,7 +606,10 @@ void verify_correction_unpack(Correction delta, Error error)
     __ESBMC_assert(configured, "Runner error: correction unpack must be actual");
 
     if constexpr (!configured)
+    {
         return;
+    }
+
     auto const before = delta;
     formal_eskf::detail::unpack_correction(delta, error);
     Scalar expected[state_size]{};
@@ -630,12 +626,11 @@ void verify_correction_unpack(Correction delta, Error error)
 #endif
     }
 
-    __ESBMC_assert(matches(delta, before), "E-CORRECT unpack: source correction vector is unchanged");
+    __ESBMC_assert(same_matrix(delta, before), "E-CORRECT unpack: source correction vector is unchanged");
 }
 
 void verify_correction(Covariance prior, Residual residual, Jacobian H, Noise V, Scalar minimum,
-                       Correction correction_output, Covariance covariance_output, Gain gain, Results results,
-                       std::size_t observed_row, std::size_t observed_column)
+                       Correction correction_output, Covariance covariance_output, Gain gain, Results results)
 {
     constexpr bool configured = FORMAL_ESKF_PROOF_CORRECTION_CONTRACT == 1 && !FORMAL_ESKF_PROOF_ARITHMETIC_CONTRACT &&
                                 measurement_size <= 3U && !FORMAL_ESKF_PROOF_PRODUCT_BOUNDARY &&
@@ -644,11 +639,10 @@ void verify_correction(Covariance prior, Residual residual, Jacobian H, Noise V,
                    "Runner error: correction requires only matrix, symmetry, solve and finalizer summaries");
 
     if constexpr (!configured)
+    {
         return;
-    __ESBMC_assume(observed_row < state_size && observed_column < state_size);
-    Calls::observe = true;
-    Calls::observed_row = observed_row;
-    Calls::observed_column = observed_column;
+    }
+
     auto const old_prior = prior;
     auto const old_residual = residual;
     auto const old_H = H;
@@ -687,7 +681,7 @@ void verify_correction(Covariance prior, Residual residual, Jacobian H, Noise V,
                                                   : results.covariance_status;
     auto const gain_before = gain;
     Status const gain_status = formal_eskf::detail::compute_correction_gain(prior, residual, H, V, minimum, gain);
-    __ESBMC_assert(gain_status == Status::success ? matches(gain, results.gain) : matches(gain, gain_before),
+    __ESBMC_assert(gain_status == Status::success ? same_matrix(gain, results.gain) : same_matrix(gain, gain_before),
                    "E-CORRECT: gain publishes the solve result only on success");
 
     Status actual = gain_status;
@@ -708,12 +702,13 @@ void verify_correction(Covariance prior, Residual residual, Jacobian H, Noise V,
                        Calls::finishes == (innovation_reached ? 1U : 0U) + (joseph_reached ? 1U : 0U) &&
                        Calls::solves == (solve_reached ? 1U : 0U) && Calls::sandwiches == (joseph_reached ? 2U : 0U),
                    "E-CORRECT: every required operation occurs exactly when eligible, with no work after failure");
-    __ESBMC_assert(actual == Status::success
-                       ? matches(correction_output, results.delta) && matches(covariance_output, results.covariance)
-                       : matches(correction_output, correction_before) && matches(covariance_output, covariance_before),
-                   "E-CORRECT: complete correction/Joseph publication or complete two-output rollback");
-    __ESBMC_assert(matches(prior, old_prior) && matches(residual, old_residual) && matches(H, old_H) &&
-                       matches(V, old_V),
+    __ESBMC_assert(
+        actual == Status::success
+            ? same_matrix(correction_output, results.delta) && same_matrix(covariance_output, results.covariance)
+            : same_matrix(correction_output, correction_before) && same_matrix(covariance_output, covariance_before),
+        "E-CORRECT: complete correction/Joseph publication or complete two-output rollback");
+    __ESBMC_assert(same_matrix(prior, old_prior) && same_matrix(residual, old_residual) && same_matrix(H, old_H) &&
+                       same_matrix(V, old_V),
                    "E-CORRECT: all original inputs remain unchanged");
 }
 
@@ -739,7 +734,6 @@ void verify_covariance_preparation(Covariance prior, Residual residual, Jacobian
     auto const old_V = V;
     auto const old_cross = cross_output;
     auto const old_innovation = innovation_output;
-    Calls::observe = false;
     Calls::prior = &old_prior;
     Calls::H = &old_H;
     Calls::V = &old_V;
@@ -779,7 +773,6 @@ void verify_covariance_preparation(Covariance prior, Residual residual, Jacobian
 void initialize_generated_calls(Results const & results, Covariance const & P, Residual const & r, Jacobian const & H,
                                 Noise const & V, Scalar minimum)
 {
-    Calls::observe = false;
     Calls::prior = &P;
     Calls::r = &r;
     Calls::H = &H;

@@ -29,7 +29,7 @@ void verify_jacobian_checks()
     {
         for (std::size_t column = 0U; column < 3U; ++column)
         {
-            __ESBMC_assert(same(actual(row, column), expected(row, column)),
+            __ESBMC_assert(same_entry(actual(row, column), expected(row, column)),
                            "Regression: a changed Jacobian entry must be rejected");
         }
     }

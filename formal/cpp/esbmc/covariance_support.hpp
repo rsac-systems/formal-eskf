@@ -121,7 +121,7 @@ template <typename Cell> struct CovarianceRow
 template <typename Number> struct CovarianceCells;
 
 #if FORMAL_ESKF_PROOF_ACCESS_CONTRACT
-// The actual row-major accessor is discharged by verify_reset_storage. Here
+// The actual row-major accessor is discharged by every verify_reset_access row profile. Here
 // arbitrary row/column values stand for its 30 reads, without encoding 450
 // unrelated matrix cells into every symbolic-coordinate selection.
 struct CovarianceAccessContract

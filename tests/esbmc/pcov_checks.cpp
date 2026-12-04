@@ -20,6 +20,9 @@ void verify_pcov_regression()
     Results results{};
     results.propagated(size - 1U, size - 1U) = std::numeric_limits<Scalar>::quiet_NaN();
     results.propagated(0U, size - 1U) = std::numeric_limits<Scalar>::infinity();
+#if FORMAL_ESKF_PROOF_INS && !ESKF_CODEGEN
+    results.noise_added[3](2U, 2U) = std::numeric_limits<Scalar>::quiet_NaN();
+#endif
     auto candidate = results.propagated;
     Calls::result = &results;
 #if FORMAL_ESKF_TEST_FAULT

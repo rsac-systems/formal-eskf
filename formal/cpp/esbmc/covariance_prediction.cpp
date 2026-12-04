@@ -89,7 +89,8 @@ Status parameter_status(Scalar dt, Parameters const & p)
 }
 
 // Pure same-type summaries, paired with covariance_transition.cpp,
-// process_noise.cpp (OpaqueMath), maps.cpp and E-RESET matrix producers.
+// process_noise.cpp (OpaqueMath), maps.cpp, F-LINALG scaling and E-RESET
+// matrix producers.
 // Every return/status is arbitrary; no finite/PSD/success premise is assumed.
 // Check arguments AT the call boundary, before control-flow joins duplicate
 // floating-point expressions. This is not an assumption or a mocked success.
@@ -98,8 +99,11 @@ struct Results
     bool covariance_finite;
     Status quaternion_status, noise_status, transition_status, finish_status;
     NoiseMatrix noise;
-    Matrix3 transition, rotation, force_product, rotated_noise;
+    Matrix3 transition, rotation, force_product, rotated_noise, force_scaled, bias_scaled;
     Matrix propagated, finished;
+#if FORMAL_ESKF_PROOF_INS && !ESKF_CODEGEN
+    Matrix3 noise_added[4];
+#endif
 };
 
 struct Calls
@@ -111,7 +115,10 @@ struct Calls
     inline static Matrix const * covariance = nullptr;
     inline static Scalar dt{};
     inline static unsigned quaternion = 0U, finite = 0U, noise = 0U, transition = 0U, rotation = 0U, product = 0U,
-                           sandwich = 0U, noise_sandwich = 0U, generated = 0U, finish = 0U;
+                           sandwich = 0U, noise_sandwich = 0U, generated = 0U, finish = 0U, scale = 0U;
+#if FORMAL_ESKF_PROOF_INS && !ESKF_CODEGEN
+    inline static unsigned add = 0U;
+#endif
 };
 
 void check_candidate(Matrix const & actual)
@@ -120,13 +127,18 @@ void check_candidate(Matrix const & actual)
     __ESBMC_assert(same_matrix(actual, Calls::result->propagated),
                    "E-PCOV generated: publish the returned kernel candidate without arithmetic changes");
 #else
-    Scalar candidate[size * size]{}, propagated[size * size]{}, noise[noise_size * noise_size]{};
+    Scalar candidate[size * size]{}, propagated[size * size]{};
     flatten(actual, candidate);
     flatten(Calls::result->propagated, propagated);
-    flatten(Calls::result->noise, noise);
 #if FORMAL_ESKF_PROOF_INS
-    Scalar rotated[9]{};
-    flatten(Calls::result->rotated_noise, rotated);
+    Scalar added[4][9]{};
+    for (std::size_t block = 0U; block < 4U; ++block)
+    {
+        flatten(Calls::result->noise_added[block], added[block]);
+    }
+#else
+    Scalar noise[noise_size * noise_size]{};
+    flatten(Calls::result->noise, noise);
 #endif
     bool valid = true;
     for (std::size_t row = 0U; row < size; ++row)
@@ -135,10 +147,10 @@ void check_candidate(Matrix const & actual)
         {
             Scalar entry = propagated[row * size + column];
 #if FORMAL_ESKF_PROOF_INS
-            if (row >= 3U && row < 6U && column >= 3U && column < 6U)
-                entry += rotated[(row - 3U) * 3U + column - 3U];
-            else if (row >= 6U && row / 3U == column / 3U)
-                entry += noise[(row - 3U) * noise_size + column - 3U];
+            if (row >= 3U && row / 3U == column / 3U)
+            {
+                entry = added[row / 3U - 1U][(row % 3U) * 3U + column % 3U];
+            }
 #else
             entry += noise[row * size + column];
 #endif
@@ -153,10 +165,10 @@ void check_candidate(Matrix const & actual)
 #if FORMAL_ESKF_PROOF_INS
 void check_transition(Matrix const & actual)
 {
-    Scalar fx[225]{}, r[9]{}, product[9]{}, transition[9]{};
+    Scalar fx[225]{}, bias[9]{}, force[9]{}, transition[9]{};
     flatten(actual, fx);
-    flatten(Calls::result->rotation, r);
-    flatten(Calls::result->force_product, product);
+    flatten(Calls::result->bias_scaled, bias);
+    flatten(Calls::result->force_scaled, force);
     flatten(Calls::result->transition, transition);
     Scalar const dt = Calls::dt;
     bool valid = true;
@@ -166,15 +178,25 @@ void check_transition(Matrix const & actual)
         {
             Scalar entry = row == column ? Scalar{1} : Scalar{0};
             if (row < 3U && column >= 3U && column < 6U)
+            {
                 entry = (row == column - 3U ? Scalar{1} : Scalar{0}) * dt;
+            }
             else if (row >= 3U && row < 6U && column >= 6U && column < 9U)
-                entry = product[(row - 3U) * 3U + column - 6U] * dt;
+            {
+                entry = force[(row - 3U) * 3U + column - 6U];
+            }
             else if (row >= 3U && row < 6U && column >= 9U && column < 12U)
-                entry = (-r[(row - 3U) * 3U + column - 9U]) * dt;
+            {
+                entry = bias[(row - 3U) * 3U + column - 9U];
+            }
             else if (row >= 6U && row < 9U && column >= 6U && column < 9U)
+            {
                 entry = transition[(row - 6U) * 3U + column - 6U];
+            }
             else if (row >= 6U && row < 9U && column >= 12U)
+            {
                 entry = -((row - 6U == column - 12U ? Scalar{1} : Scalar{0}) * dt);
+            }
             valid = same(fx[row * 15U + column], entry) && valid;
         }
     }
@@ -326,6 +348,37 @@ template <> inline pcov_proof::Matrix3 to_rotation_matrix(contract_proof::Quater
 
 namespace formal_eskf::linalg
 {
+#if FORMAL_ESKF_PROOF_INS && !ESKF_CODEGEN
+// The same-type F-LINALG 3x3 elementwise producer proves actual addition.
+// Bind every operand here; arbitrary returned cells include overflow and NaNs.
+template <>
+inline pcov_proof::Matrix3 Matrix<contract_proof::Linalg, 3U, 3U>::operator+(pcov_proof::Matrix3 const & right) const
+{
+    using namespace pcov_proof;
+    unsigned const block = Calls::add++;
+    __ESBMC_assert(block < 4U, "E-PCOV add: exactly four noise blocks");
+    Scalar left_cells[9]{}, right_cells[9]{}, propagated[225]{}, noise[144]{}, rotated[9]{};
+    flatten(*this, left_cells);
+    flatten(right, right_cells);
+    flatten(Calls::result->propagated, propagated);
+    flatten(Calls::result->noise, noise);
+    flatten(Calls::result->rotated_noise, rotated);
+    for (std::size_t row = 0U; row < 3U; ++row)
+    {
+        for (std::size_t column = 0U; column < 3U; ++column)
+        {
+            std::size_t const offset = 3U * (block + 1U);
+            Scalar const expected_noise =
+                block == 0U ? rotated[row * 3U + column] : noise[(3U * block + row) * 12U + 3U * block + column];
+            __ESBMC_assert(same(left_cells[row * 3U + column], propagated[(offset + row) * 15U + offset + column]) &&
+                               same(right_cells[row * 3U + column], expected_noise),
+                           "E-PCOV add: complete propagated and noise operands in block order");
+        }
+    }
+    return Calls::result->noise_added[block];
+}
+#endif
+
 template <> inline bool all_finite(pcov_proof::Matrix const & matrix)
 {
     using namespace pcov_proof;
@@ -358,6 +411,52 @@ inline pcov_proof::Matrix3 Matrix<contract_proof::Linalg, 3U, 3U>::operator*
 #endif
     return Calls::result->force_product;
 }
+
+#if FORMAL_ESKF_PROOF_INS
+// Actual same-type 3x3 scaling is covered by F-LINALG. The two unconstrained
+// returned blocks avoid duplicating raw IEEE multiplications in caller flow.
+// The fixed identity/dt block retains the production backend operation.
+template <>
+inline pcov_proof::Matrix3 Matrix<contract_proof::Linalg, 3U, 3U>::operator*(contract_proof::Scalar scalar) const
+{
+    using namespace pcov_proof;
+    unsigned const call = Calls::scale++;
+    __ESBMC_assert(call < 3U && same(scalar, Calls::dt),
+                   "E-PCOV scale: exactly three ordered blocks use the original dt");
+    Scalar actual[9]{}, expected[9]{};
+    flatten(*this, actual);
+    if (call == 0U)
+    {
+        for (std::size_t i = 0U; i < 9U; ++i)
+        {
+            __ESBMC_assert(same(actual[i], i / 3U == i % 3U ? Scalar{1} : Scalar{0}),
+                           "E-PCOV scale: first block is the complete identity");
+        }
+
+        Matrix result;
+        Linalg::template scale<3U, 3U>(m_storage, scalar, result.m_storage);
+        return result;
+    }
+    if (call == 1U)
+    {
+        flatten(Calls::result->force_product, expected);
+        for (std::size_t i = 0U; i < 9U; ++i)
+        {
+            __ESBMC_assert(same(actual[i], expected[i]), "E-PCOV scale: second block is the complete force product");
+        }
+
+        return Calls::result->force_scaled;
+    }
+    flatten(Calls::result->rotation, expected);
+    for (std::size_t i = 0U; i < 9U; ++i)
+    {
+        __ESBMC_assert(same(actual[i], -expected[i]),
+                       "E-PCOV scale: third block is the complete negative OLD rotation");
+    }
+
+    return Calls::result->bias_scaled;
+}
+#endif
 
 template <> inline pcov_proof::Matrix sandwich(pcov_proof::Matrix const & transform, pcov_proof::Matrix const & p)
 {
@@ -405,7 +504,10 @@ void verify_predict_covariance(State state, Matrix covariance, Imu imu, Scalar d
     __ESBMC_assert(configured, "Runner error: E-PCOV requires only its explicit caller summaries");
 
     if constexpr (!configured)
+    {
         return;
+    }
+
     auto const state_before = state;
     auto const imu_before = imu;
     auto const parameters_before = parameters;
@@ -432,7 +534,7 @@ void verify_predict_covariance(State state, Matrix covariance, Imu imu, Scalar d
     Status expected = parameter_status(dt, parameters_before);
     unsigned quaternion_calls = 0U, finite_calls = 0U, noise_calls = 0U, transition_calls = 0U, rotation_calls = 0U,
              product_calls = 0U, sandwich_calls = 0U, noise_sandwich_calls = 0U, generated_calls = 0U,
-             finish_calls = 0U;
+             finish_calls = 0U, scale_calls = 0U;
 #if FORMAL_ESKF_PROOF_INS
     if (expected == Status::success)
     {
@@ -449,7 +551,9 @@ void verify_predict_covariance(State state, Matrix covariance, Imu imu, Scalar d
                  finite_vector(imu_before.specific_force_b) && finite;
 #endif
         if (!finite)
+        {
             expected = Status::non_finite_input;
+        }
     }
 #if FORMAL_ESKF_PROOF_INS
     if (expected == Status::success)
@@ -459,7 +563,9 @@ void verify_predict_covariance(State state, Matrix covariance, Imu imu, Scalar d
             finite = std::isfinite(imu_before.angular_rate_b(i) - state_before.b_g(i)) &&
                      std::isfinite(imu_before.specific_force_b(i) - state_before.b_a(i)) && finite;
         if (!finite)
+        {
             expected = Status::non_finite_result;
+        }
     }
 #endif
     if (expected == Status::success)
@@ -478,22 +584,25 @@ void verify_predict_covariance(State state, Matrix covariance, Imu imu, Scalar d
     {
         rotation_calls = 1U;
         product_calls = 1U;
+        scale_calls = 3U;
         // Independent full-entry oracle: finite dt makes the fixed identity,
-        // zero and +/-dt blocks finite. All 27 remaining coefficients are
-        // evaluated here, without assuming anything about producer results.
+        // zero and +/-dt blocks finite. All 27 remaining returned coefficients
+        // are checked here without assuming finite producer results.
         bool finite = true;
         for (std::size_t row = 0U; row < 3U; ++row)
         {
             for (std::size_t column = 0U; column < 3U; ++column)
             {
-                finite = std::isfinite(results.force_product(row, column) * dt) &&
-                         std::isfinite((-results.rotation(row, column)) * dt) &&
+                finite = std::isfinite(results.force_scaled(row, column)) &&
+                         std::isfinite(results.bias_scaled(row, column)) &&
                          std::isfinite(results.transition(row, column)) && finite;
             }
         }
 
         if (!finite)
+        {
             expected = Status::non_finite_result;
+        }
     }
 #endif
     if (expected == Status::success)
@@ -513,8 +622,13 @@ void verify_predict_covariance(State state, Matrix covariance, Imu imu, Scalar d
                        Calls::noise == noise_calls && Calls::transition == transition_calls &&
                        Calls::rotation == rotation_calls && Calls::product == product_calls &&
                        Calls::sandwich == sandwich_calls && Calls::noise_sandwich == noise_sandwich_calls &&
-                       Calls::generated == generated_calls && Calls::finish == finish_calls,
+                       Calls::generated == generated_calls && Calls::finish == finish_calls &&
+                       Calls::scale == scale_calls,
                    "E-PCOV: no skipped, repeated or premature callee calls");
+#if FORMAL_ESKF_PROOF_INS && !ESKF_CODEGEN
+    __ESBMC_assert(Calls::add == 4U * sandwich_calls,
+                   "E-PCOV add: no skipped, repeated or premature noise block additions");
+#endif
 
     if (status == Status::success)
     {

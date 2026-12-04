@@ -510,9 +510,9 @@ check_property_results()
 
 check_plan()
 {
-    local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION
+    local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
-    check_count 8130 '^PLAN'
+    check_count 8162 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -526,7 +526,7 @@ check_plan()
     check_count 14 'pcov-generated-binary(32|64)-'
     check_count 10 'reset-generated-binary(32|64)-'
     check_count 94 'correction-generated-binary(32|64)-'
-    check_count 102 'step-generated-binary(32|64)-'
+    check_count 104 'step-generated-binary(32|64)-'
     check_count 2 'codegen-binary(32|64)-memory'
     check_count 32 'codegen-ins_.*-binary(32|64)-memory'
     check_count 160 'magnetic-runtime-'
@@ -603,8 +603,8 @@ check_plan()
     check_count 4 'injection-binary64'
     check_count 5 'jacobian-binary32'
     check_count 5 'jacobian-binary64'
-    check_count 23 '[[:space:]]reset-binary32'
-    check_count 23 '[[:space:]]reset-binary64'
+    check_count 38 '[[:space:]]reset-binary32'
+    check_count 38 '[[:space:]]reset-binary64'
     check_count 15 'pcov-binary32'
     check_count 15 'pcov-binary64'
     check_count 55 'step-binary32'
@@ -714,6 +714,9 @@ check_plan()
             done
         done
         check_count 1 "reset-binary$((32 + 32 * BINARY64))-ins-actual-storage"
+        for ROW in {0..14}; do
+            check_count 1 "reset-binary$((32 + 32 * BINARY64))-ins-actual-access-row${ROW}[[:space:]]"
+        done
         check_count 1 "reset-binary$((32 + 32 * BINARY64))-ins-actual-entry"
         check_count 1 "reset-binary$((32 + 32 * BINARY64))-ins-actual-vector-storage"
         check_count 1 "reset-binary$((32 + 32 * BINARY64))-mean-all-ieee"
@@ -764,8 +767,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 529 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8130 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 531 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8162 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -811,7 +814,7 @@ check_plan()
     [[ "$("${RUNNER}" noise --list | wc -l)" == 6 ]] || fail 'noise configuration/dependency coverage changed'
     [[ "$("${RUNNER}" injection --list | wc -l)" == 8 ]] || fail 'injection configuration/alias coverage changed'
     [[ "$("${RUNNER}" jacobian --list | wc -l)" == 10 ]] || fail 'Jacobian flow/entries/dependency coverage changed'
-    [[ "$("${RUNNER}" reset --list | wc -l)" == 46 ]] || fail 'reset configuration/mode/alias/dependency coverage changed'
+    [[ "$("${RUNNER}" reset --list | wc -l)" == 76 ]] || fail 'reset configuration/mode/alias/dependency coverage changed'
     [[ "$("${RUNNER}" pcov --list | wc -l)" == 30 ]] || fail 'covariance prediction configuration/mode/alias/dependency coverage changed'
     [[ "$("${RUNNER}" pcov-generated --list | wc -l)" == 14 ]] || fail 'generated covariance composition coverage changed'
     [[ "$("${RUNNER}" codegen --list | wc -l)" == 34 ]] || fail 'generated kernel scalar coverage changed'
@@ -2429,7 +2432,12 @@ check_bias_arguments()
                 -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D "FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE}"
                 -D "FORMAL_ESKF_PROOF_SIZE=${SIZE}" -D "FORMAL_ESKF_PROOF_OBSERVATION=${MODEL}"
                 -D ESKF_MAG_TILT=0 -D FORMAL_ESKF_PROOF_OBSERVATION_CONTRACT=1 -D FORMAL_ESKF_PROOF_BIAS_CONTROL=1)
-            if ((MODEL >= 4)); then EXPECTED+=(-D FORMAL_ESKF_PROOF_OBSERVATION_ROTATION=1); fi
+            EXPECTED+=(--64 --tuple-node-flattener)
+            if ((MODEL >= 4)); then
+                EXPECTED+=(-D FORMAL_ESKF_PROOF_OBSERVATION_ROTATION=1 --bitwuzla)
+            else
+                EXPECTED+=(--z3 --fp2bv)
+            fi
             EXPECTED+=(-D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}")
             [[ "${FUNCTION_NAME}" == verify_observation && "${SOURCE_FILE}" == "${PROOF_DIR}/observations.cpp" ]] ||
                 fail 'wrong controlled observation source or entry'
@@ -2437,7 +2445,13 @@ check_bias_arguments()
             SIZE="${REST#*15x}"; SIZE="${SIZE%%-*}"
             EXPECTED=(--proof-unwind 226 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
                 -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D "FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE}"
-                -D "FORMAL_ESKF_PROOF_SIZE=${SIZE}" -D FORMAL_ESKF_PROOF_BIAS_CONTROL=1)
+                -D "FORMAL_ESKF_PROOF_SIZE=${SIZE}" -D FORMAL_ESKF_PROOF_BIAS_CONTROL=1
+                --64 --tuple-node-flattener)
+            if ((BINARY64 && SIZE == 3)); then
+                EXPECTED+=(--bitwuzla)
+            else
+                EXPECTED+=(--z3 --fp2bv)
+            fi
             if [[ "${REST}" == step* ]]; then
                 EXPECTED+=(-D "FORMAL_ESKF_PROOF_STEP_ALIAS=${REST##*alias}" -D FORMAL_ESKF_PROOF_STEP_CONTRACT=1)
                 [[ "${FUNCTION_NAME}" == verify_correction_step && "${SOURCE_FILE}" == "${PROOF_DIR}/step_correction.cpp" ]] ||
@@ -2972,7 +2986,8 @@ check_pcov_arguments()
             *-approx[01]-actual-transition)
                 EXPECTED_FUNCTION=verify_covariance_transition
                 APPROX="${PROFILE#*-approx}"
-                EXPECTED+=(-D "ESKF_QUAT_APPROX=${APPROX%%-*}" -D FORMAL_ESKF_PROOF_TRANSITION_CONTRACT=1)
+                EXPECTED+=(-D "ESKF_QUAT_APPROX=${APPROX%%-*}" -D FORMAL_ESKF_PROOF_TRANSITION_CONTRACT=1
+                    --64 --fp2bv --tuple-node-flattener)
                 ;;
             *-ahrs-actual-noise)
                 EXPECTED_FUNCTION=verify_ahrs_process_noise
@@ -2988,6 +3003,8 @@ check_pcov_arguments()
                     if ((BITS)); then TIME_LIMIT=300s; fi
                     EXPECTED=(--proof-unwind 145 --proof-timeout "${TIME_LIMIT}" -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}"
                         -D FORMAL_ESKF_PROOF_OPAQUE_MATH=1 -D FORMAL_ESKF_PROOF_STORAGE_CONTRACT=1 --cvc5)
+                else
+                    EXPECTED+=(--64 --fp2bv --tuple-node-flattener)
                 fi
                 ;;
             *-all-ieee-alias[01])
@@ -2999,10 +3016,11 @@ check_pcov_arguments()
                 EXPECTED=(--proof-unwind "${UNWIND}" --proof-timeout "${TIME_LIMIT}" "${EXPECTED[@]}" -D "FORMAL_ESKF_PROOF_INS=${INS}"
                     -D "ESKF_QUAT_APPROX=${APPROX%%-*}" -D "FORMAL_ESKF_PROOF_ALIAS=${PROFILE##*alias}"
                     -D FORMAL_ESKF_PROOF_PCOV_CONTRACT=1)
+                if ((INS)); then EXPECTED+=(--64 --fp2bv --tuple-node-flattener); fi
                 ;;
             *) fail "unexpected covariance prediction profile: ${PROFILE}" ;;
         esac
-        EXPECTED+=(--multi-property)
+        if [[ "${PROFILE}" != *-ins-actual-noise-storage ]]; then EXPECTED+=(--multi-property); fi
         [[ "${SOURCE_FILE}" == "${EXPECTED_SOURCE}" && "${FUNCTION_NAME}" == "${EXPECTED_FUNCTION}" && "$*" == "${EXPECTED[*]}" ]] ||
             fail "wrong covariance prediction source, scalar, size, mode, alias, boundary or solver arguments: ${PROFILE}"
     }
@@ -3017,7 +3035,8 @@ check_pcov_generated_arguments()
         local ENTRY="$1" BITS=0 EXPECTED_ENTRY EXPECTED_SOURCE APPROX
         local -a EXPECTED
         shift
-        [[ " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* &&
+        [[ " ${ESBMC_ARGUMENTS[*]} " == *' --64 --fp2bv --tuple-node-flattener '* &&
+           " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* &&
            " ${ESBMC_ARGUMENTS[*]} " != *'ESKF_CODEGEN=0'* ]] || fail 'generated caller must select production codegen'
         [[ "${PROFILE}" != *-binary64-* ]] || BITS=1
         EXPECTED=(--proof-unwind 226 --proof-timeout 300s -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}")
@@ -3063,7 +3082,8 @@ check_generated_arguments()
         fi
         if [[ "${PROFILE}" =~ -alias([0-7])$ ]]; then ALIAS="${BASH_REMATCH[1]}"; fi
         if [[ "${PROFILE}" =~ -boundary([01])$ ]]; then BOUNDARY="${BASH_REMATCH[1]}"; fi
-        [[ " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* &&
+        [[ " ${ESBMC_ARGUMENTS[*]} " == *' --64 --fp2bv --tuple-node-flattener '* &&
+           " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* &&
            " ${ESBMC_ARGUMENTS[*]} " != *ESKF_CODEGEN=0* ]] || fail 'generated source path disabled'
         [[ "${ARGS}" == *' --proof-unwind 226 --proof-timeout 300s '* &&
            "${ARGS}" == *" -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"* ]] || fail 'generated domain/timeout mismatch'
@@ -3085,6 +3105,18 @@ check_generated_arguments()
                 [[ "${SOURCE_FILE}" == "${PROOF_DIR}/correction.cpp" &&
                    "${ARGS}" == *' -D FORMAL_ESKF_PROOF_CORRECTION_CONTRACT=1 '* ]] || fail 'caller boundary mismatch'
             fi
+        elif [[ "${PROFILE}" == step-generated-*-jacobian-frame ]]; then
+            [[ "${SOURCE_FILE}" == "${PROOF_DIR}/step_correction_frames.cpp" &&
+               "${ENTRY}" == verify_correction_jacobian_frame &&
+               "${ARGS}" == *' -D FORMAL_ESKF_PROOF_STEP_FRAME=3 '* &&
+               "${ARGS}" != *FORMAL_ESKF_PROOF_JACOBIAN_FRAME_CONTRACT=1* &&
+               "${ARGS}" == *' --multi-property '* ]] || fail 'actual Jacobian frame producer mismatch'
+        elif [[ "${PROFILE}" == step-generated-*-reset[01]-frame ]]; then
+            [[ "${SOURCE_FILE}" == "${PROOF_DIR}/step_correction_frames.cpp" &&
+               "${ENTRY}" == verify_correction_reset_frame &&
+               "${ARGS}" == *' -D FORMAL_ESKF_PROOF_STEP_FRAME=2 '* &&
+               "${ARGS}" == *' -D FORMAL_ESKF_PROOF_JACOBIAN_FRAME_CONTRACT=1 '* &&
+               "${ARGS}" == *' --multi-property '* ]] || fail 'reset Jacobian frame composition mismatch'
         elif [[ "${PROFILE}" == step-generated-*-correction-* ]]; then
             [[ "${SOURCE_FILE}" == "${PROOF_DIR}/step_correction.cpp" && "${ENTRY}" == verify_correction_step &&
                "${ARGS}" == *" -D FORMAL_ESKF_PROOF_CORRECTION_MODEL=${MODEL} "* &&
@@ -3098,7 +3130,7 @@ check_generated_arguments()
     run_correction_generated_suite
     [[ "${COUNT}" == 104 ]] || fail 'generated correction inventory incomplete'
     run_step_generated_suite
-    [[ "${COUNT}" == 206 && "${ESBMC_ARGUMENTS[*]}" == "${BEFORE}" ]] || fail 'generated steps or dense scope changed'
+    [[ "${COUNT}" == 208 && "${ESBMC_ARGUMENTS[*]}" == "${BEFORE}" ]] || fail 'generated steps or dense scope changed'
 )
 
 check_reset_arguments()
@@ -3115,13 +3147,18 @@ check_reset_arguments()
             UNWIND=226
         fi
         EXPECTED=(--proof-unwind "${UNWIND}" -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}" -D "FORMAL_ESKF_PROOF_INS=${INS}")
+        if ((INS)); then EXPECTED+=(--64 --fp2bv --tuple-node-flattener); fi
         case "${PROFILE}" in
             *-ins-actual-vector-storage)
                 EXPECTED_FUNCTION=verify_covariance_vector_storage
                 EXPECTED_SOURCE="${PROOF_DIR}/covariance_storage.cpp"
-                EXPECTED=(--proof-unwind 16 -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}")
+                EXPECTED=(--proof-unwind 16 -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}" --64 --tuple-node-flattener --z3)
                 ;;
             *-ins-actual-storage) EXPECTED_FUNCTION=verify_reset_storage ;;
+            *-ins-actual-access-row*)
+                EXPECTED_FUNCTION=verify_reset_access
+                EXPECTED+=(-D "FORMAL_ESKF_PROOF_RESET_ROW=${PROFILE##*row}")
+                ;;
             *-ins-actual-entry)
                 EXPECTED_FUNCTION=verify_covariance_entry
                 EXPECTED+=(-D FORMAL_ESKF_PROOF_DOT_CONTRACT=1 -D FORMAL_ESKF_PROOF_ACCESS_CONTRACT=1)
@@ -3141,7 +3178,7 @@ check_reset_arguments()
                 ;;
             *-actual-dot)
                 EXPECTED_FUNCTION=verify_covariance_dot
-                EXPECTED=(--proof-unwind 16 -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}")
+                EXPECTED=(--proof-unwind 16 -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}" --64 --tuple-node-flattener --z3)
                 ;;
             *-actual-finalizer-alias[01])
                 EXPECTED_FUNCTION=verify_reset_finish
@@ -3154,7 +3191,10 @@ check_reset_arguments()
                 ;;
             *) fail "unexpected reset profile: ${PROFILE}" ;;
         esac
-        EXPECTED+=(--multi-property)
+        if [[ "${PROFILE}" != *-ins-actual-storage && "${PROFILE}" != *-ins-actual-access-row* &&
+              "${PROFILE}" != *-ins-actual-finalizer-alias* ]]; then
+            EXPECTED+=(--multi-property)
+        fi
         [[ "${SOURCE_FILE}" == "${EXPECTED_SOURCE}" && "${FUNCTION_NAME}" == "${EXPECTED_FUNCTION}" && "$*" == "${EXPECTED[*]}" ]] ||
             fail "wrong reset function, scalar, size, alias, mode, boundary or solver arguments: ${PROFILE}"
     }
@@ -3177,16 +3217,69 @@ check_jacobian_arguments()
             *-all-ieee-flow|*-entries-branch[01])
                 EXPECTED+=(-D FORMAL_ESKF_PROOF_SQUARED_NORM_CONTRACT=1 -D FORMAL_ESKF_PROOF_FINITE_CONTRACT=1)
                 if [[ "${PROFILE}" == *-entries-branch[01] ]]; then
-                    EXPECTED+=(-D "FORMAL_ESKF_PROOF_JACOBIAN_BRANCH=${PROFILE##*branch}" --cvc5 --smt-symex-guard)
+                    EXPECTED+=(-D "FORMAL_ESKF_PROOF_JACOBIAN_BRANCH=${PROFILE##*branch}" --z3 --smt-symex-guard)
                 fi
                 ;;
             *) fail "unexpected Jacobian profile: ${PROFILE}" ;;
         esac
         [[ "${PROFILE}" == *-entries-branch[01] ]] || EXPECTED+=(--multi-property)
+        [[ "${PROFILE}" != *-all-ieee-flow ]] || EXPECTED+=(--bitwuzla)
         [[ "${FUNCTION_NAME}" == "${EXPECTED_FUNCTION}" && "$*" == "${EXPECTED[*]}" ]] ||
             fail "wrong Jacobian function, scalar, boundary, branch or solver arguments: ${PROFILE}"
     }
     run_jacobian_suite
+)
+
+check_aggregate_encoding()
+(
+    local BEFORE="${ESBMC_ARGUMENTS[*]}" SUITE_NAME COUNT=0 AGGREGATE_ENCODING
+    verify()
+    {
+        local PROFILE_ENCODING="${AGGREGATE_ENCODING}"
+        if [[ "${SUITE_NAME}" == correction &&
+              ("${PROFILE}" == *-symmetry15 || "$1" == verify_correction_entry) ]] ||
+            [[ "${SUITE_NAME}" == linalg && "$1" == verify_linalg_access ]]; then
+            PROFILE_ENCODING="${BEFORE} --64 --tuple-node-flattener --bitwuzla"
+        fi
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${PROFILE_ENCODING}" ]] || fail 'aggregate encoding changed'
+        COUNT=$((COUNT + 1))
+    }
+    for SUITE_NAME in solve injection correction linalg magnetic jacobian bias; do
+        case "${SUITE_NAME}" in
+            solve|injection) AGGREGATE_ENCODING="${BEFORE} --64 --fp2bv --tuple-node-flattener --z3" ;;
+            correction|linalg|magnetic) AGGREGATE_ENCODING="${BEFORE} --64 --tuple-node-flattener --z3" ;;
+            jacobian) AGGREGATE_ENCODING="${BEFORE} --64 --tuple-node-flattener" ;;
+            bias) AGGREGATE_ENCODING="${BEFORE}" ;;
+        esac
+        COUNT=0
+        "run_${SUITE_NAME}_suite"
+        ((COUNT > 0)) || fail 'empty aggregate encoding scope'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${BEFORE}" ]] || fail 'aggregate encoding leaked into another suite'
+    done
+)
+
+check_sqrt_dependency_arguments()
+(
+    local COUNT=0 BINARY64 FUNCTION_NAME
+    verify()
+    {
+        FUNCTION_NAME="$1"
+        shift
+        case "${FUNCTION_NAME}" in
+            verify_sqrt_envelope|verify_sqrt_squared_envelope|verify_sqrt_special_values)
+                BINARY64=0
+                [[ "${PROFILE}" != *binary64-* ]] || BINARY64=1
+                [[ "${SOURCE_FILE}" == "${PROOF_DIR}/prediction.cpp" &&
+                   "$*" == "--proof-unwind $((17 + 16 * BINARY64)) -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} --64 --cvc5" ]] ||
+                    fail 'sqrt dependency source/domain/solver changed'
+                COUNT=$((COUNT + 1)) ;;
+        esac
+    }
+    SUITE=scalar
+    run_scalar_suite
+    SUITE=prediction
+    run_prediction_suite
+    [[ "${COUNT}" == 12 ]] || fail 'sqrt dependencies differ between standalone and prediction scopes'
 )
 
 check_solver_argument_guard()
@@ -3694,7 +3787,8 @@ CASES
 check_pcov_generated_regressions()
 (
     local TEST_WORK_DIR CASE ENTRY LABEL RESULT SOURCE
-    local -a ARGUMENTS SOLVER_ARGUMENTS GENERATED_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    local -a ARGUMENTS SOLVER_ARGUMENTS GENERATED_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+        --64 --fp2bv --tuple-node-flattener)
     TEST_WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/formal-eskf-pcov-generated.XXXXXX")"
     trap 'rm -r -- "${TEST_WORK_DIR}"' EXIT
     select_esbmc
@@ -3706,6 +3800,10 @@ import pathlib
 import sys
 ROOT, OUTPUT = map(pathlib.Path, sys.argv[1:])
 MUTATIONS = {
+    'scale-dt': ('covariance_prediction.hpp', 'auto const bias_transition = negative_R * dt;',
+                 'auto const bias_transition = negative_R * (dt + typename Linalg::value_type{1});'),
+    'scale-input': ('covariance_prediction.hpp', 'auto const bias_transition = negative_R * dt;',
+                    'auto const bias_transition = R * dt;'),
     'noise': ('covariance_prediction.hpp', 'ins_covariance(F_x, covariance, R, Q_i)',
               'ins_covariance(F_x, covariance, R, decltype(Q_i){})'),
     'mirror': ('generated/ins_covariance.hpp', 'result(14U, 13U) = result(13U, 14U);',
@@ -3723,7 +3821,7 @@ for CASE, (FILE, OLD, NEW) in MUTATIONS.items():
     TARGET.parent.mkdir(parents=True, exist_ok=True)
     TARGET.write_text(SOURCE.replace(OLD, NEW, 1))
 PY_MUTATIONS
-    for CASE in noise mirror finite average; do
+    for CASE in noise mirror finite average scale-dt scale-input; do
         SOURCE="${PROOF_DIR}/covariance_generated.cpp"
         ARGUMENTS=()
         SOLVER_ARGUMENTS=(--multi-property)
@@ -3732,6 +3830,13 @@ PY_MUTATIONS
                 SOURCE="${PROOF_DIR}/covariance_prediction.cpp"
                 ENTRY=verify_predict_covariance
                 LABEL='E-PCOV generated: complete discretized noise reaches kernel'
+                ARGUMENTS=(-D FORMAL_ESKF_PROOF_INS=1 -D FORMAL_ESKF_PROOF_PCOV_CONTRACT=1)
+                ;;
+            scale-dt|scale-input)
+                SOURCE="${PROOF_DIR}/covariance_prediction.cpp"
+                ENTRY=verify_predict_covariance
+                LABEL='E-PCOV scale: exactly three ordered blocks use the original dt'
+                [[ "${CASE}" != scale-input ]] || LABEL='E-PCOV scale: third block is the complete negative OLD rotation'
                 ARGUMENTS=(-D FORMAL_ESKF_PROOF_INS=1 -D FORMAL_ESKF_PROOF_PCOV_CONTRACT=1)
                 ;;
             mirror) SOLVER_ARGUMENTS=(); ENTRY=verify_generated_covariance; LABEL='Generated covariance: every off-diagonal pair is mirrored' ;;
@@ -3748,13 +3853,14 @@ PY_MUTATIONS
             fail "generated covariance mutation was not detected: ${CASE}"
         fi
     done
-    printf 'ESBMC generated covariance regressions: pass (noise wiring, mirroring, finite rejection, extra averaging)\n'
+    printf 'ESBMC generated covariance regressions: pass (noise wiring, mirroring, finite rejection, extra averaging, scale operands)\n'
 )
 
 check_generated_routing_regressions()
 (
     local TEST_WORK_DIR CASE RESULT ENTRY LABEL SOURCE
-    local -a ARGUMENTS GENERATED_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    local -a ARGUMENTS GENERATED_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+        --64 --fp2bv --tuple-node-flattener)
     TEST_WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/formal-eskf-generated-routing.XXXXXX")"
     trap 'rm -r -- "${TEST_WORK_DIR}"' EXIT
     select_esbmc
@@ -3764,6 +3870,8 @@ import pathlib
 import sys
 ROOT, OUTPUT = map(pathlib.Path, sys.argv[1:])
 MUTATIONS = {
+    'reset-frame': ('injection.hpp', 'matrix3_type G_theta;',
+                    'matrix3_type G_theta; output(14U, 14U) = typename Linalg::value_type{0};'),
     'jacobian': ('injection.hpp', 'generated::ins_reset(covariance, G_theta)',
                  'generated::ins_reset(covariance, linalg::Matrix<Linalg, 3U, 3U>{})'),
     'body-vector': ('correction_products.hpp', '{H(2U, 7U), H(0U, 8U), H(1U, 6U)}',
@@ -3779,7 +3887,7 @@ for CASE, (FILE, OLD, NEW) in MUTATIONS.items():
     TARGET.parent.mkdir(parents=True, exist_ok=True)
     TARGET.write_text(SOURCE.replace(OLD, NEW, 1))
 PY_MUTATIONS
-    for CASE in jacobian body-vector correlation; do
+    for CASE in jacobian body-vector correlation reset-frame; do
         SOURCE="${PROOF_DIR}/correction_generated.cpp"
         ARGUMENTS=(-D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=3
             -D FORMAL_ESKF_PROOF_CORRECTION_MODEL=5 -D FORMAL_ESKF_PROOF_GENERATED_BOUNDARY=1)
@@ -3790,6 +3898,14 @@ PY_MUTATIONS
                 LABEL='E-RESET generated: every exact or first-order J entry reaches the kernel'
                 ARGUMENTS=(-D FORMAL_ESKF_PROOF_INS=1 -D FORMAL_ESKF_PROOF_RESET_CONTRACT=1
                     -D FORMAL_ESKF_PROOF_FINITE_CONTRACT=1 -D ESKF_RESET_APPROX=1)
+                ;;
+            reset-frame)
+                SOURCE="${PROOF_DIR}/step_correction_frames.cpp"
+                ENTRY=verify_correction_reset_frame
+                LABEL='E-STEP-CORRECT frame: actual reset preserves its complete output on failure'
+                ARGUMENTS=(-D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=3
+                    -D FORMAL_ESKF_PROOF_STEP_FRAME=2 -D FORMAL_ESKF_PROOF_JACOBIAN_FRAME_CONTRACT=1
+                    -D ESKF_RESET_APPROX=0 --multi-property)
                 ;;
             body-vector)
                 ENTRY=verify_generated_cross
@@ -3810,7 +3926,7 @@ PY_MUTATIONS
             fail "generated routing mutation was not detected: ${CASE}"
         fi
     done
-    printf 'ESBMC generated routing regressions: pass (reset Jacobian, body-vector extraction, correlated noise)\n'
+    printf 'ESBMC generated routing regressions: pass (reset Jacobian, body-vector extraction, correlated noise, failure publication)\n'
 )
 
 check_pcov_regressions()
@@ -3932,8 +4048,10 @@ step_correction|verify_correction_step|-D FORMAL_ESKF_PROOF_STEP_CONTRACT=1 -D F
 step_correction|verify_correction_step|-D FORMAL_ESKF_PROOF_STEP_CONTRACT=1 -D FORMAL_ESKF_PROOF_ARITHMETIC_CONTRACT=1|Runner error: correction step requires only four component summaries and a valid alias
 step_correction_frames|verify_correction_injection_frame|-D FORMAL_ESKF_PROOF_STEP_FRAME=0|Runner error: correction injection frame requires actual component and quaternion code
 step_correction_frames|verify_correction_injection_frame|-D FORMAL_ESKF_PROOF_STEP_FRAME=1 -D FORMAL_ESKF_PROOF_STEP_CONTRACT=1|Runner error: correction injection frame requires actual component and quaternion code
-step_correction_frames|verify_correction_reset_frame|-D FORMAL_ESKF_PROOF_STEP_FRAME=1|Runner error: correction reset frame requires only the same-type sandwich summary
-step_correction_frames|verify_correction_reset_frame|-D FORMAL_ESKF_PROOF_STEP_FRAME=2 -D FORMAL_ESKF_PROOF_FINITE_CONTRACT=1|Runner error: correction reset frame requires only the same-type sandwich summary
+step_correction_frames|verify_correction_jacobian_frame|-D FORMAL_ESKF_PROOF_STEP_FRAME=2|Runner error: Jacobian input frame requires the actual same-backend producer
+step_correction_frames|verify_correction_jacobian_frame|-D FORMAL_ESKF_PROOF_STEP_FRAME=3 -D FORMAL_ESKF_PROOF_JACOBIAN_FRAME_CONTRACT=1|Runner error: Jacobian input frame requires the actual same-backend producer
+step_correction_frames|verify_correction_reset_frame|-D FORMAL_ESKF_PROOF_STEP_FRAME=1|Runner error: correction reset frame requires the declared same-type producer boundaries
+step_correction_frames|verify_correction_reset_frame|-D FORMAL_ESKF_PROOF_STEP_FRAME=2 -D FORMAL_ESKF_PROOF_FINITE_CONTRACT=1|Runner error: correction reset frame requires the declared same-type producer boundaries
 CASES
     printf 'ESBMC correction step guards: pass (%d incompatible boundaries/aliases rejected)\n' "${COUNT}"
 )
@@ -5017,6 +5135,12 @@ case "${1:-}" in
         FORMAL_ESKF_ESBMC="${ESBMC_COMMAND}" python3 "${TEST_DIR}/startup_proofs.py"
         exit 0
         ;;
+    --codegen)
+        (($# == 1)) || fail '--codegen takes no other arguments'
+        check_pcov_generated_regressions
+        check_generated_routing_regressions
+        exit 0
+        ;;
     --output-feedback|--output-reset)
         (($# == 1)) || fail "${1} takes no other arguments"
         python3 "${TEST_DIR}/output_proofs.py" "${1#--output-}"
@@ -5058,7 +5182,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--output-reset|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -5073,6 +5197,7 @@ case "${1:-}" in
         printf '%s\n' '--session-seed checks native seed witnesses and production semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--startup checks native/solver witnesses and semantic mutations of startup owners.'
         printf '%s\n' '--output-feedback and --output-reset check native source correspondence and semantic mutations, not ESBMC.'
+        printf '%s\n' '--codegen runs real ESBMC negative controls for generated kernel wiring, mirroring and publication.'
         printf '%s\n' '--output-prediction checks positive witnesses and production semantic mutations.'
         printf '%s\n' '--lambdas checks template-local closure identity with positive and negative controls.'
         printf '%s\n' '--references runs only the reference-address tool qualification cases.'
@@ -5148,6 +5273,8 @@ check_height_datum_arguments
 check_power_arguments
 check_scalar_arguments
 check_observations_arguments
+check_aggregate_encoding
+check_sqrt_dependency_arguments
 check_solver_argument_guard
 check_reference_preflight
 check_comparison_preflight
@@ -5157,7 +5284,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (8130 profiles; 529 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (8162 profiles; 531 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

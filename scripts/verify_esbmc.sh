@@ -523,9 +523,9 @@ run_prediction_suite()
         verify verify_prediction_parameters --proof-unwind "${PREDICTION_UNWIND}" -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
         verify verify_prediction_quaternion --proof-unwind "${PREDICTION_UNWIND}" -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" --cvc5
         PROFILE="scalar-contract-binary$((32 + 32 * BINARY64))-actual-ieee"
-        verify verify_sqrt_envelope --proof-unwind "${PREDICTION_UNWIND}" -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
-        verify verify_sqrt_squared_envelope --proof-unwind "${PREDICTION_UNWIND}" -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
-        verify verify_sqrt_special_values --proof-unwind "${PREDICTION_UNWIND}" -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
+        verify verify_sqrt_envelope --proof-unwind "${PREDICTION_UNWIND}" -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" --64 --cvc5
+        verify verify_sqrt_squared_envelope --proof-unwind "${PREDICTION_UNWIND}" -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" --64 --cvc5
+        verify verify_sqrt_special_values --proof-unwind "${PREDICTION_UNWIND}" -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" --64 --cvc5
         PROFILE="scalar-contract-binary$((32 + 32 * BINARY64))-dispatch"
         verify verify_scalar_boundary_dispatch --proof-unwind "${PREDICTION_UNWIND}" \
             -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_SCALAR_BOUNDARY=1
@@ -623,6 +623,8 @@ run_noise_suite()
 
 run_injection_suite()
 {
+    # Exact IEEE bit encoding keeps aggregate copies and coefficient comparisons explicit.
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}" --64 --fp2bv --tuple-node-flattener --z3)
     local BINARY64 ALIAS CONFIGURATION
     SOURCE_FILE="${PROOF_DIR}/injection.cpp"
     # Existing maps/normalization/algebra profiles close these callee summaries
@@ -640,6 +642,7 @@ run_injection_suite()
 
 run_jacobian_suite()
 {
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}" --64 --tuple-node-flattener)
     local BINARY64 BRANCH BASE_PROFILE
     local -a PROFILE_ARGUMENTS
     SOURCE_FILE="${PROOF_DIR}/right_jacobian.cpp"
@@ -652,7 +655,7 @@ run_jacobian_suite()
         verify verify_right_jacobian_boundaries "${PROFILE_ARGUMENTS[@]}" --multi-property
         PROFILE="${BASE_PROFILE}-all-ieee-flow"
         verify verify_right_jacobian "${PROFILE_ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_SQUARED_NORM_CONTRACT=1 \
-            -D FORMAL_ESKF_PROOF_FINITE_CONTRACT=1 --multi-property
+            -D FORMAL_ESKF_PROOF_FINITE_CONTRACT=1 --multi-property --bitwuzla
         # Flow proves eligibility without input restrictions. These two
         # coefficient profiles cover exactly the eligible Taylor/regular paths.
         # Guard solving prunes infeasible paths before encoding FP arithmetic.
@@ -660,15 +663,15 @@ run_jacobian_suite()
             PROFILE="${BASE_PROFILE}-entries-branch${BRANCH}"
             verify verify_right_jacobian "${PROFILE_ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_SQUARED_NORM_CONTRACT=1 \
                 -D FORMAL_ESKF_PROOF_FINITE_CONTRACT=1 -D "FORMAL_ESKF_PROOF_JACOBIAN_BRANCH=${BRANCH}" \
-                --cvc5 --smt-symex-guard
+                --z3 --smt-symex-guard
         done
     done
 }
 
 run_reset_suite()
 {
-    local BINARY64 INS ALIAS APPROX BASE_PROFILE UNWIND
-    local -a PROFILE_ARGUMENTS
+    local BINARY64 INS ALIAS APPROX BASE_PROFILE UNWIND ROW
+    local -a PROFILE_ARGUMENTS FINISH_ARGUMENTS
     SOURCE_FILE="${PROOF_DIR}/reset.cpp"
     for BINARY64 in 0 1; do
         for INS in 0 1; do
@@ -681,8 +684,14 @@ run_reset_suite()
             fi
             PROFILE_ARGUMENTS=(-D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_INS=${INS}")
             if ((INS)); then
+                PROFILE_ARGUMENTS+=(--64 --fp2bv --tuple-node-flattener)
                 PROFILE="${BASE_PROFILE}-actual-storage"
-                verify verify_reset_storage --proof-unwind "${UNWIND}" "${PROFILE_ARGUMENTS[@]}" --multi-property
+                verify verify_reset_storage --proof-unwind "${UNWIND}" "${PROFILE_ARGUMENTS[@]}"
+                for ROW in {0..14}; do
+                    PROFILE="${BASE_PROFILE}-actual-access-row${ROW}"
+                    verify verify_reset_access --proof-unwind "${UNWIND}" "${PROFILE_ARGUMENTS[@]}" \
+                        -D "FORMAL_ESKF_PROOF_RESET_ROW=${ROW}"
+                done
                 PROFILE="${BASE_PROFILE}-actual-entry"
                 verify verify_covariance_entry --proof-unwind "${UNWIND}" "${PROFILE_ARGUMENTS[@]}" \
                     -D FORMAL_ESKF_PROOF_DOT_CONTRACT=1 -D FORMAL_ESKF_PROOF_ACCESS_CONTRACT=1 --multi-property
@@ -697,8 +706,11 @@ run_reset_suite()
             verify verify_reset_finite --proof-unwind "${UNWIND}" "${PROFILE_ARGUMENTS[@]}" --multi-property
             for ALIAS in 0 1; do
                 PROFILE="${BASE_PROFILE}-actual-finalizer-alias${ALIAS}"
+                # Share all constant-cell equations in one INS query; AHRS keeps its small property set.
+                FINISH_ARGUMENTS=(--multi-property)
+                if ((INS)); then FINISH_ARGUMENTS=(); fi
                 verify verify_reset_finish --proof-unwind "${UNWIND}" "${PROFILE_ARGUMENTS[@]}" \
-                    -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" -D FORMAL_ESKF_PROOF_FINITE_CONTRACT=1 --multi-property
+                    -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" -D FORMAL_ESKF_PROOF_FINITE_CONTRACT=1 "${FINISH_ARGUMENTS[@]}"
                 for APPROX in 0 1; do
                     PROFILE="${BASE_PROFILE}-approx${APPROX}-all-ieee-alias${ALIAS}"
                     verify verify_reset --proof-unwind "${UNWIND}" "${PROFILE_ARGUMENTS[@]}" \
@@ -710,19 +722,21 @@ run_reset_suite()
         PROFILE="reset-binary$((32 + 32 * BINARY64))-mean-all-ieee"
         verify verify_covariance_mean -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" --multi-property
         PROFILE="reset-binary$((32 + 32 * BINARY64))-actual-dot"
-        verify verify_covariance_dot --proof-unwind 16 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" --multi-property
+        verify verify_covariance_dot --proof-unwind 16 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" \
+            --64 --tuple-node-flattener --z3 --multi-property
     done
     SOURCE_FILE="${PROOF_DIR}/covariance_storage.cpp"
     for BINARY64 in 0 1; do
         PROFILE="reset-binary$((32 + 32 * BINARY64))-ins-actual-vector-storage"
-        verify verify_covariance_vector_storage --proof-unwind 16 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" --multi-property
+        verify verify_covariance_vector_storage --proof-unwind 16 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" \
+            --64 --tuple-node-flattener --z3 --multi-property
     done
 }
 
 run_pcov_suite()
 {
     local BINARY64 INS ALIAS APPROX BASE_PROFILE UNWIND INS_TIME_LIMIT CALLER_TIME_LIMIT
-    local -a PROFILE_ARGUMENTS
+    local -a PROFILE_ARGUMENTS CALLER_ARGUMENTS
     for BINARY64 in 0 1; do
         INS_TIME_LIMIT=180s
         if ((BINARY64)); then INS_TIME_LIMIT=300s; fi
@@ -735,15 +749,16 @@ run_pcov_suite()
         verify verify_covariance_quaternion_validation "${PROFILE_ARGUMENTS[@]}" --multi-property
         for APPROX in 0 1; do
             PROFILE="${BASE_PROFILE}-approx${APPROX}-actual-transition"
+            # Bit-encoded IEEE operations for coefficient/rollback comparisons.
             verify verify_covariance_transition "${PROFILE_ARGUMENTS[@]}" -D "ESKF_QUAT_APPROX=${APPROX}" \
-                -D FORMAL_ESKF_PROOF_TRANSITION_CONTRACT=1 --multi-property
+                -D FORMAL_ESKF_PROOF_TRANSITION_CONTRACT=1 --64 --fp2bv --tuple-node-flattener --multi-property
         done
         SOURCE_FILE="${PROOF_DIR}/process_noise.cpp"
         PROFILE="${BASE_PROFILE}-ahrs-actual-noise"
         verify verify_ahrs_process_noise "${PROFILE_ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_OPAQUE_MATH=1 --multi-property
         PROFILE="${BASE_PROFILE}-ins-actual-noise-storage"
         verify verify_ins_storage --proof-unwind 145 --proof-timeout 180s "${PROFILE_ARGUMENTS[@]}" \
-            -D FORMAL_ESKF_PROOF_OPAQUE_MATH=1 --multi-property
+            -D FORMAL_ESKF_PROOF_OPAQUE_MATH=1 --64 --fp2bv --tuple-node-flattener
         PROFILE="${BASE_PROFILE}-ins-actual-noise"
         verify verify_ins_process_noise --proof-unwind 145 --proof-timeout "${INS_TIME_LIMIT}" "${PROFILE_ARGUMENTS[@]}" \
             -D FORMAL_ESKF_PROOF_OPAQUE_MATH=1 -D FORMAL_ESKF_PROOF_STORAGE_CONTRACT=1 --cvc5 --multi-property
@@ -751,11 +766,13 @@ run_pcov_suite()
         for INS in 0 1; do
             UNWIND=10
             CALLER_TIME_LIMIT=180s
+            CALLER_ARGUMENTS=()
             BASE_PROFILE="pcov-binary$((32 + 32 * BINARY64))-ahrs"
             if ((INS)); then
                 UNWIND=226
                 CALLER_TIME_LIMIT="${INS_TIME_LIMIT}"
                 BASE_PROFILE="pcov-binary$((32 + 32 * BINARY64))-ins"
+                CALLER_ARGUMENTS=(--64 --fp2bv --tuple-node-flattener)
             fi
             for APPROX in 0 1; do
                 for ALIAS in 0 1; do
@@ -763,7 +780,7 @@ run_pcov_suite()
                     verify verify_predict_covariance --proof-unwind "${UNWIND}" --proof-timeout "${CALLER_TIME_LIMIT}" \
                         "${PROFILE_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_INS=${INS}" \
                         -D "ESKF_QUAT_APPROX=${APPROX}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" \
-                        -D FORMAL_ESKF_PROOF_PCOV_CONTRACT=1 --multi-property
+                        -D FORMAL_ESKF_PROOF_PCOV_CONTRACT=1 "${CALLER_ARGUMENTS[@]}" --multi-property
                 done
             done
         done
@@ -774,8 +791,10 @@ run_pcov_suite()
 run_pcov_generated_suite()
 {
     local BINARY64 APPROX ALIAS BASE_PROFILE
-    # Scoped override: all other suites retain their dense source-proof boundary.
-    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    # Use bit-encoded IEEE operations and flattened aggregate frames for the
+    # generated DAG. Inputs, arithmetic and assertions remain unchanged.
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+        --64 --fp2bv --tuple-node-flattener)
     local -a PROFILE_ARGUMENTS
     for BINARY64 in 0 1; do
         BASE_PROFILE="pcov-generated-binary$((32 + 32 * BINARY64))"
@@ -804,7 +823,8 @@ run_pcov_generated_suite()
 run_reset_generated_suite()
 {
     local BINARY64 APPROX ALIAS BASE_PROFILE
-    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+        --64 --fp2bv --tuple-node-flattener)
     local -a PROFILE_ARGUMENTS
     for BINARY64 in 0 1; do
         BASE_PROFILE="reset-generated-binary$((32 + 32 * BINARY64))"
@@ -828,7 +848,8 @@ run_reset_generated_suite()
 run_correction_generated_suite()
 {
     local BINARY64 MODEL SIZE BOUNDARY KIND ALIAS BASE_PROFILE
-    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+        --64 --fp2bv --tuple-node-flattener)
     local -a ARGUMENTS
     for BINARY64 in 0 1; do
         for MODEL in 1 2 3 4 5; do
@@ -871,7 +892,8 @@ run_correction_generated_suite()
 run_step_generated_suite()
 {
     local BINARY64 MODEL SIZE APPROX ALIAS KIND BASE_PROFILE
-    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+        --64 --fp2bv --tuple-node-flattener)
     local -a ARGUMENTS
     for BINARY64 in 0 1; do
         BASE_PROFILE="step-generated-binary$((32 + 32 * BINARY64))"
@@ -881,10 +903,12 @@ run_step_generated_suite()
         PROFILE="${BASE_PROFILE}-reset-kernel-frame"
         verify verify_generated_reset_frame "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_CORRECTION_MODEL=5
         SOURCE_FILE="${PROOF_DIR}/step_correction_frames.cpp"
+        PROFILE="${BASE_PROFILE}-jacobian-frame"
+        verify verify_correction_jacobian_frame "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_STEP_FRAME=3 --multi-property
         for APPROX in 0 1; do
             PROFILE="${BASE_PROFILE}-reset${APPROX}-frame"
             verify verify_correction_reset_frame "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_STEP_FRAME=2 \
-                -D "ESKF_RESET_APPROX=${APPROX}"
+                -D "ESKF_RESET_APPROX=${APPROX}" -D FORMAL_ESKF_PROOF_JACOBIAN_FRAME_CONTRACT=1 --multi-property
         done
         SOURCE_FILE="${PROOF_DIR}/step_correction.cpp"
         for MODEL in 0 1 2 3 4 5; do
@@ -1001,6 +1025,8 @@ run_step_correction_suite()
 
 run_solve_suite()
 {
+    # Exact IEEE bit encoding keeps aggregate copies and coefficient comparisons explicit.
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}" --64 --fp2bv --tuple-node-flattener --z3)
     local BINARY64 SIZE COLUMNS COLUMN ALIAS BASE_PROFILE
     local -a PROFILE_ARGUMENTS SHAPE_ARGUMENTS
     for BINARY64 in 0 1; do
@@ -1053,6 +1079,9 @@ run_solve_suite()
 
 run_correction_suite()
 {
+    # Flatten aggregates while retaining native floating-point arithmetic.
+    local -a COMMON_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}" --64 --tuple-node-flattener)
+    local -a ESBMC_ARGUMENTS=("${COMMON_ARGUMENTS[@]}" --z3)
     local BINARY64 SIZE MEASUREMENT SHAPE ROWS INNER COLUMNS BASE_PROFILE
     local -a SCALAR_ARGUMENTS SHAPE_ARGUMENTS
     for BINARY64 in 0 1; do
@@ -1088,7 +1117,11 @@ run_correction_suite()
             verify verify_correction_finish "${SCALAR_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_ROWS=${SIZE}" \
                 -D FORMAL_ESKF_PROOF_FINITE_CONTRACT=1
             PROFILE="${BASE_PROFILE}-symmetry${SIZE}"
+            if ((SIZE == 15)); then
+                ESBMC_ARGUMENTS=("${COMMON_ARGUMENTS[@]}" --bitwuzla)
+            fi
             verify verify_correction_symmetry "${SCALAR_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_ROWS=${SIZE}"
+            ESBMC_ARGUMENTS=("${COMMON_ARGUMENTS[@]}" --z3)
             PROFILE="${BASE_PROFILE}-dot${SIZE}"
             verify verify_correction_dot "${SCALAR_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_INNER=${SIZE}"
             PROFILE="${BASE_PROFILE}-add${SIZE}"
@@ -1114,14 +1147,20 @@ run_correction_suite()
             PROFILE="${BASE_PROFILE}-product${SHAPE}"
             verify verify_correction_product "${SHAPE_ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_PRODUCT_BOUNDARY=1
             PROFILE="${BASE_PROFILE}-entry${SHAPE}"
+            # Entry proofs check indexing/forwarding; dot arithmetic is proved separately.
+            ESBMC_ARGUMENTS=("${COMMON_ARGUMENTS[@]}" --bitwuzla)
             verify verify_correction_entry --proof-timeout 300s "${SHAPE_ARGUMENTS[@]}" \
                 -D FORMAL_ESKF_PROOF_PRODUCT_BOUNDARY=2
+            ESBMC_ARGUMENTS=("${COMMON_ARGUMENTS[@]}" --z3)
         done
     done
 }
 
 run_linalg_suite()
 {
+    # Flatten aggregates while retaining native floating-point arithmetic.
+    local -a COMMON_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}" --64 --tuple-node-flattener)
+    local -a ESBMC_ARGUMENTS=("${COMMON_ARGUMENTS[@]}" --z3)
     local BINARY64 BACKEND KIND SHAPE ROWS COLUMNS OFFSET BLOCK_ROWS BLOCK_COLUMNS START_ROW START_COLUMN OTHER_COLUMNS
     local BASE_PROFILE NAME PART TIME_LIMIT
     local -a ARGUMENTS SHAPES SOLVER_ARGUMENTS
@@ -1148,8 +1187,12 @@ run_linalg_suite()
                         continue
                     fi
                     PROFILE="${BASE_PROFILE}-${KIND}-${SHAPE}"
+                    if [[ "${KIND}" == access ]]; then
+                        ESBMC_ARGUMENTS=("${COMMON_ARGUMENTS[@]}" --bitwuzla)
+                    fi
                     verify "verify_linalg_${KIND}" --proof-timeout 300s "${ARGUMENTS[@]}" \
                         -D "FORMAL_ESKF_PROOF_ROWS=${ROWS}" -D "FORMAL_ESKF_PROOF_PRODUCT_COLUMNS=${COLUMNS}"
+                    ESBMC_ARGUMENTS=("${COMMON_ARGUMENTS[@]}" --z3)
                 done
             done
             # Elementwise vector/attitude operations. Large Joseph add/subtract
@@ -2376,6 +2419,7 @@ run_fusion_suite()
 
 run_magnetic_suite()
 {
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}" --64 --tuple-node-flattener --z3)
     local BINARY64 SIZE ALIAS
     local -a ARGUMENTS
     for BINARY64 in 0 1; do
@@ -2416,7 +2460,13 @@ run_bias_suite()
         for SIZE in 1 2 3; do
             ARGUMENTS=(--proof-unwind 226 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
                 -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D "FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE}"
-                -D "FORMAL_ESKF_PROOF_SIZE=${SIZE}" -D FORMAL_ESKF_PROOF_BIAS_CONTROL=1)
+                -D "FORMAL_ESKF_PROOF_SIZE=${SIZE}" -D FORMAL_ESKF_PROOF_BIAS_CONTROL=1
+                --64 --tuple-node-flattener)
+            if ((BINARY64 && SIZE == 3)); then
+                ARGUMENTS+=(--bitwuzla)
+            else
+                ARGUMENTS+=(--z3 --fp2bv)
+            fi
             SOURCE_FILE="${PROOF_DIR}/bias_gain.cpp"
             PROFILE="bias-binary$((32 + 32 * BINARY64))-gain15x${SIZE}"
             verify verify_bias_gain "${ARGUMENTS[@]}"
@@ -2436,7 +2486,12 @@ run_bias_suite()
                 -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D "FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE}"
                 -D "FORMAL_ESKF_PROOF_SIZE=${SIZE}" -D "FORMAL_ESKF_PROOF_OBSERVATION=${MODEL}"
                 -D ESKF_MAG_TILT=0 -D FORMAL_ESKF_PROOF_OBSERVATION_CONTRACT=1 -D FORMAL_ESKF_PROOF_BIAS_CONTROL=1)
-            if ((MODEL >= 4)); then ARGUMENTS+=(-D FORMAL_ESKF_PROOF_OBSERVATION_ROTATION=1); fi
+            ARGUMENTS+=(--64 --tuple-node-flattener)
+            if ((MODEL >= 4)); then
+                ARGUMENTS+=(-D FORMAL_ESKF_PROOF_OBSERVATION_ROTATION=1 --bitwuzla)
+            else
+                ARGUMENTS+=(--z3 --fp2bv)
+            fi
             for ALIAS in 0 1 2 3; do
                 PROFILE="bias-binary$((32 + 32 * BINARY64))-observation${MODEL}-alias${ALIAS}"
                 verify verify_observation "${ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}"
@@ -2634,7 +2689,7 @@ run_scalar_suite()
             PROFILE="scalar-contract-binary$((32 + 32 * BINARY64))-actual-ieee"
             for KIND in envelope squared_envelope special_values; do
                 verify "verify_sqrt_${KIND}" --proof-unwind "$((17 + 16 * BINARY64))" \
-                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
+                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" --64 --cvc5
             done
             PROFILE="scalar-contract-binary$((32 + 32 * BINARY64))-dispatch"
             verify verify_scalar_boundary_dispatch --proof-unwind "$((17 + 16 * BINARY64))" \

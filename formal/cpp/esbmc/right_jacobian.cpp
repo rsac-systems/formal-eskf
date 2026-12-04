@@ -7,6 +7,8 @@
  */
 
 #include "contracts.hpp"
+#include <cstdint>
+#include <type_traits>
 
 #include <formal_eskf/so3/right_jacobian.hpp>
 
@@ -24,6 +26,14 @@ namespace jacobian_proof
 {
 using namespace contract_proof;
 using Matrix3 = formal_eskf::linalg::Matrix<Linalg, 3U, 3U>;
+
+// Same IEEE comparison as E-CORRECT: preserve signed zero and NaN classification.
+// Its arbitrary-scalar equality producer is required for both formats.
+inline bool same_entry(Scalar a, Scalar b)
+{
+    using Bits = std::conditional_t<sizeof(Scalar) == 4U, std::uint32_t, std::uint64_t>;
+    return __builtin_bit_cast(Bits, a) == __builtin_bit_cast(Bits, b) || (std::isnan(a) && std::isnan(b));
+}
 
 // The same actual three-vector reduction is proved in maps.cpp. Its return
 // is arbitrary here: no positivity, finiteness or successful branch is assumed.
@@ -217,13 +227,13 @@ void verify_right_jacobian(Vector3 phi, Matrix3 output, Scalar squared, Scalar r
 
     if (root_call)
     {
-        __ESBMC_assert(same(OpaqueMath::sqrt.argument, squared), "F-JR: root receives the squared norm");
+        __ESBMC_assert(same_entry(OpaqueMath::sqrt.argument, squared), "F-JR: root receives the squared norm");
     }
 
     if (trig_call)
     {
-        __ESBMC_assert(same(OpaqueMath::sin.argument, root * Scalar{0.5}) &&
-                           same(OpaqueMath::cos.argument, root * Scalar{0.5}),
+        __ESBMC_assert(same_entry(OpaqueMath::sin.argument, root * Scalar{0.5}) &&
+                           same_entry(OpaqueMath::cos.argument, root * Scalar{0.5}),
                        "F-JR: both trigonometric functions receive the same half angle");
     }
 
@@ -233,13 +243,13 @@ void verify_right_jacobian(Vector3 phi, Matrix3 output, Scalar squared, Scalar r
         {
 #if FORMAL_ESKF_PROOF_JACOBIAN_BRANCH >= 0
             __ESBMC_assert(FiniteContract::calls == 1U &&
-                               same(FiniteContract::received(row, column), entries(row, column)),
+                               same_entry(FiniteContract::received(row, column), entries(row, column)),
                            "F-JR: each candidate entry matches the ordered branch equations");
 #endif
             __ESBMC_assert(actual != Status::success ||
-                               same(output(row, column), FiniteContract::received(row, column)),
+                               same_entry(output(row, column), FiniteContract::received(row, column)),
                            "F-JR: each successful output entry is the checked candidate");
-            __ESBMC_assert(actual == Status::success || same(output(row, column), before(row, column)),
+            __ESBMC_assert(actual == Status::success || same_entry(output(row, column), before(row, column)),
                            "F-JR: each old output value is preserved on failure");
         }
     }
@@ -271,7 +281,7 @@ void verify_right_jacobian_finite(Matrix3 matrix)
     {
         for (std::size_t column = 0U; column < 3U; ++column)
         {
-            __ESBMC_assert(same(matrix(row, column), before(row, column)),
+            __ESBMC_assert(same_entry(matrix(row, column), before(row, column)),
                            "F-JR dependency: matrix-finite producer preserves every entry");
         }
     }
@@ -297,7 +307,7 @@ void verify_right_jacobian_boundaries()
     {
         for (std::size_t column = 0U; column < 3U; ++column)
         {
-            __ESBMC_assert(same(output(row, column), row == column ? Scalar{1} : Scalar{0}),
+            __ESBMC_assert(same_entry(output(row, column), row == column ? Scalar{1} : Scalar{0}),
                            "F-JR: J_r(0) is identity");
         }
     }
