@@ -55,20 +55,25 @@ FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
 This build provides 64-bit target models. Apply the [execution limits](../../../guides/verification.md#proof-execution-resources) to
 builds and solver runs. Record the upstream commit, patch and binary hashes,
 compiler/LLVM/solver versions and test logs.
-The reference checks require twelve positive properties, seven intentional
+The reference checks require sixteen positive entry points, ten intentional
 failures at their named assertions and GCC/Clang native witnesses at unoptimized
 and optimized settings with warnings treated as errors. They cover live-object
 alias identity,
 write-through behavior, single evaluation, and pointer/array/function references;
 they do not qualify all C++ lifetime rules or the entire modified verifier.
 The additional [conditional-reference.patch](../../../../configs/esbmc/conditional-reference.patch)
-distributes the address of a conditional class lvalue over its selected branch.
+distributes the address of a conditional lvalue over its selected branch. This
+includes scalar fields: leaving a scalar selector inside an address expression can introduce an unversioned
+condition and a spurious write to the other field.
 Implicit call-argument conversion happens after expression adjustment and must
 also preserve that selection. Qualification covers symbolic mutable/const
 references, repeated loop binding, constructor arguments (including constant
 conditions), nested selections, returned references, selected-branch evaluation
-counts and wrong-object rejection. The reference preflight checks both ordinary
-address identity and constructor-argument binding before affected source suites.
+counts and wrong-object rejection. Scalar controls cover bool/integer/double
+identity, adjacent-field preservation, argument/return binding and mixed-type
+conditional temporaries; NaN classification and signed zero are retained. The
+reference preflight checks ordinary address identity, constructor binding and
+scalar conditional writes before affected source suites.
 The `bias-reset`
 selector and `all` check the loop case before execution. This is a verifier fix;
 production reference binding remains unchanged. General aggregate copying and

@@ -4364,7 +4364,7 @@ check_reference_preflight()
     reference_probe()
     {
         local ENTRY
-        for ENTRY in identity constructor; do
+        for ENTRY in identity constructor scalar; do
             if [[ "$*" == "${REPO_DIR}/tests/esbmc/reference_checks.cpp --std c++20 --64 --assign-param-nondet --quiet --unwind 70 --timeout 15s --memlimit 1g --function verify_reference_${ENTRY} --z3" ]]; then
                 printf '%s\n' "${PROBE_OUTPUT}"
                 [[ "${ENTRY}" != "${PROBE_FAIL_ENTRY}" ]] || return 1
@@ -4374,7 +4374,7 @@ check_reference_preflight()
         return 2
     }
     check_reference_support
-    for PROBE_FAIL_ENTRY in identity constructor; do
+    for PROBE_FAIL_ENTRY in identity constructor scalar; do
         if (check_reference_support) >/dev/null 2>&1; then
             fail "unsupported reference ${PROBE_FAIL_ENTRY} passed the preflight"
         fi
@@ -4855,12 +4855,12 @@ check_reference_regressions()
             "${WORK_DIR}/native"
         done
     done
-    for ENTRY in identity write pointer array function conditional loop branch argument constructor return nested_argument; do
+    for ENTRY in identity write pointer array function conditional loop branch argument constructor return nested_argument scalar scalar_argument scalar_return scalar_temporary; do
         PROFILE="reference-${ENTRY}"
         verify "verify_reference_${ENTRY}" --proof-unwind 70 --proof-timeout 30s --proof-memory 1g --z3
     done
     ((FAILED_CHECKS == 0)) || fail 'reference semantics are unsupported; see the verification guide tool patch'
-    for ENTRY in identity write calls conditional argument constructor return; do
+    for ENTRY in identity write calls conditional argument constructor return scalar scalar_argument scalar_return; do
         RESULT=0
         "${ESBMC_COMMAND}" "${SOURCE_FILE}" "${ESBMC_ARGUMENTS[@]}" --unwind 70 --timeout 30s --memlimit 1g \
             --function "verify_negative_${ENTRY}" --z3 >"${LOG}" 2>&1 || RESULT=$?
@@ -4869,7 +4869,7 @@ check_reference_regressions()
             fail "reference negative control ${ENTRY} did not fail at its intended assertion"
         fi
     done
-    printf 'ESBMC reference checks: pass (12 positive; 7 negative; 4 native compiler/profile runs)\n'
+    printf 'ESBMC reference checks: pass (16 positive; 10 negative; 4 native compiler/profile runs)\n'
 )
 
 check_output_prediction_regressions()

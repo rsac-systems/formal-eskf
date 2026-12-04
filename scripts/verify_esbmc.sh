@@ -137,7 +137,7 @@ check_esbmc_version()
 check_reference_support()
 {
     local DETAILS ENTRY
-    for ENTRY in identity constructor; do
+    for ENTRY in identity constructor scalar; do
         if ! DETAILS="$("${ESBMC_COMMAND}" "${REPO_DIR}/tests/esbmc/reference_checks.cpp" \
             --std c++20 --64 --assign-param-nondet --quiet --unwind 70 --timeout 15s --memlimit 1g \
             --function "verify_reference_${ENTRY}" --z3 2>&1)" ||

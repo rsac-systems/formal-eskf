@@ -3,6 +3,7 @@
 // Tool qualification, not an ESKF requirement proof. Exercise address-of
 // reference-returning calls, including argument side effects and writes.
 #include <cstddef>
+#include <cstdint>
 extern void __ESBMC_assume(bool);
 extern void __ESBMC_assert(bool, char const *);
 
@@ -241,6 +242,108 @@ void verify_negative_return(Pair a, Pair b, bool choice)
     __ESBMC_assert(&return_pair(choice, a, b) == (choice ? &b : &a), "negative return");
 }
 
+// Scalar conditional lvalues need the same identity lowering as class lvalues.
+// A byte store through bool& must not corrupt its neighbor or lose its selector.
+template <typename T> struct ScalarPair
+{
+    std::uint64_t before;
+    T left, right;
+    std::uint64_t after;
+};
+
+template <typename T> bool scalar_equal(T a, T b) { return a == b; }
+
+template <> bool scalar_equal(double a, double b)
+{
+    return __builtin_bit_cast(std::uint64_t, a) == __builtin_bit_cast(std::uint64_t, b) ||
+           (__builtin_isnan(a) && __builtin_isnan(b));
+}
+
+template <typename T> void check_scalar_reference(ScalarPair<T> value, bool choice, T replacement)
+{
+    auto const old = value;
+    auto & selected = choice ? value.left : value.right;
+    __ESBMC_assert(&selected == (choice ? &value.left : &value.right), "scalar conditional identity");
+    selected = replacement;
+    __ESBMC_assert(scalar_equal(value.left, choice ? replacement : old.left) &&
+                       scalar_equal(value.right, choice ? old.right : replacement) && value.before == old.before &&
+                       value.after == old.after,
+                   "scalar conditional write and complementary frame");
+}
+
+void verify_reference_scalar(ScalarPair<bool> flags, ScalarPair<int> integers, ScalarPair<double> reals, bool choice,
+                             bool flag, int integer, double real)
+{
+    check_scalar_reference(flags, choice, flag);
+    check_scalar_reference(integers, choice, integer);
+    check_scalar_reference(reals, choice, real);
+}
+
+template <typename T> T * replace_scalar(T & value, T replacement)
+{
+    value = replacement;
+    return &value;
+}
+
+template <typename T> T const & return_scalar(bool choice, T const & left, T const & right)
+{
+    return choice ? left : right;
+}
+
+void verify_reference_scalar_argument(ScalarPair<bool> flags, bool choice, bool replacement)
+{
+    auto const old = flags;
+    auto * selected = replace_scalar(choice ? flags.left : flags.right, replacement);
+    __ESBMC_assert(
+        selected == (choice ? &flags.left : &flags.right) && flags.left == (choice ? replacement : old.left) &&
+            flags.right == (choice ? old.right : replacement) && flags.before == old.before && flags.after == old.after,
+        "scalar argument retains its selected object and other fields");
+}
+
+int & counted_scalar(int & value, unsigned & calls)
+{
+    ++calls;
+    return value;
+}
+
+void verify_reference_scalar_return(int a, int b, int c, bool outer, bool inner)
+{
+    unsigned left_calls = 0, right_calls = 0;
+    auto const & selected =
+        return_scalar(outer, inner ? counted_scalar(a, left_calls) : counted_scalar(b, right_calls), c);
+    __ESBMC_assert(&selected == (outer ? (inner ? &a : &b) : &c) && left_calls == unsigned(inner) &&
+                       right_calls == unsigned(!inner),
+                   "scalar returned reference preserves nested argument identity and evaluation");
+}
+
+void verify_reference_scalar_temporary(bool choice, int integer, double real)
+{
+    // A mixed-type conditional is a value, not an alias of either operand.
+    auto const & value = choice ? integer : real;
+    double const expected = choice ? double(integer) : real;
+    __ESBMC_assert(scalar_equal(value, expected), "scalar conditional temporary retains its converted value");
+    integer = 0;
+    real = -17.;
+    __ESBMC_assert(scalar_equal(value, expected), "scalar conditional temporary is independent of its operands");
+}
+
+void verify_negative_scalar(ScalarPair<bool> value, bool choice)
+{
+    auto & selected = choice ? value.left : value.right;
+    __ESBMC_assert(&selected == (choice ? &value.right : &value.left), "negative scalar");
+}
+
+void verify_negative_scalar_argument(ScalarPair<bool> value, bool choice)
+{
+    auto * selected = replace_scalar(choice ? value.left : value.right, true);
+    __ESBMC_assert(selected == (choice ? &value.right : &value.left), "negative scalar_argument");
+}
+
+void verify_negative_scalar_return(int a, int b, bool choice)
+{
+    __ESBMC_assert(&return_scalar(choice, a, b) == (choice ? &b : &a), "negative scalar_return");
+}
+
 #ifdef FORMAL_ESKF_NATIVE
 #include <cstdio>
 #include <initializer_list>
@@ -268,6 +371,14 @@ int main()
     c.second = 79;
     for (bool choice : {false, true})
     {
+        for (bool flag : {false, true})
+        {
+            verify_reference_scalar({31, true, false, 47}, {53, -7, 11, 59}, {61, -0., 1.25, 67}, choice, flag, -13,
+                                    -0.);
+            verify_reference_scalar_argument({71, false, true, 73}, choice, flag);
+        }
+        verify_reference_scalar_temporary(choice, -19, __builtin_nan(""));
+        verify_reference_scalar_temporary(choice, 23, -0.);
         verify_reference_conditional(a, b, choice, 101);
         verify_reference_branch(a, b, choice);
         verify_reference_argument(a, b, choice, -103);
@@ -275,6 +386,7 @@ int main()
         verify_reference_return(a, b, choice);
         for (bool inner : {false, true})
         {
+            verify_reference_scalar_return(-29, 31, -37, choice, inner);
             verify_reference_nested_argument(a, b, c, choice, inner);
         }
     }

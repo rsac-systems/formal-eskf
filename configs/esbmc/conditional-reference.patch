@@ -5,9 +5,9 @@
    }
 
 +  // Preserve the selected object identity when binding a reference to a
-+  // conditional class lvalue. Pointer analysis must see a conditional of
-+  // addresses, not an address of an aggregate-valued conditional expression.
-+  if (op.id() == "if" && ns.follow(op.type()).is_struct())
++  // conditional lvalue. Pointer analysis must see a conditional of addresses,
++  // not an address whose offset still contains an unrenamed selector.
++  if (op.id() == "if")
 +  {
 +    const locationt location = expr.location();
 +    exprt selected("if", pointer_typet(op.type()));
@@ -28,11 +28,11 @@ index 7be1798b..3ada27e9 100644
        src_type != dest_type &&
        !expr.is_address_of()) // TODO: remove this condition
      {
-+      if (expr.id() == "if" && src_type.is_struct())
++      if (expr.id() == "if")
 +      {
 +        // Argument/return conversion can bind a reference after expression
 +        // adjustment. Keep the selected object's address, not an address of
-+        // an aggregate-valued conditional. Recursion also handles nested arms.
++        // a conditional lvalue. Recursion also handles nested arms.
 +        exprt selected("if", dest_type);
 +        selected.location() = expr.location();
 +        exprt left = expr.op1(), right = expr.op2();
