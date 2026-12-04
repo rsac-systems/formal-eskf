@@ -77,12 +77,42 @@ Before running, check an OS-enforced aggregate memory/wall-time limit and host
 headroom. Internal verifier limits and per-process RSS sampling are not a
 host-wide cap; measure process and aggregate use separately.
 
-The proposed profile for a 16 GB host is a 6 GiB aggregate cap, swap disabled,
-and at least 4 GiB available beyond the cap. This is an execution prerequisite
+The initial execution profile for a 16 GB host is a 6 GiB aggregate cap, per-job
+swap disabled, and at least 4 GiB available beyond the cap. This is an execution prerequisite
 to establish and check, not enforcement supplied by the verifier script or a
 measured worst-case proof cost. Review producer/caller decomposition when a
 query exceeds the budget; never narrow the domain or disable unwinding assertions
 to obtain a pass. Record the enforced limits and measured costs with the run.
+
+On a Linux host with a delegated systemd user manager, run the unchanged canonical
+runner inside a transient service. Set `MemoryMax=6G`, `MemorySwapMax=0`,
+`RuntimeMaxSec` to the reviewed job wall-time, `TimeoutStopSec=5` and
+`KillMode=control-group`. Bind its working directory to the isolated candidate and
+pass the selected `FORMAL_ESKF_ESBMC` explicitly. Keep solver runs sequential;
+do not change global swap settings or launch a concurrent build.
+
+Before an acceptance run:
+
+1. Check at least 10 GiB `MemAvailable` for the 6 GiB cap plus 4 GiB reserve.
+   Verify the actual child cgroup's `memory.max` and `memory.swap.max`, child
+   membership and the service wall-time/kill settings. Declared flags alone do
+   not establish enforcement.
+2. Qualify the enforcement route with isolated small-budget negative controls:
+   an allocation exceeding its own small cgroup cap must report `oom-kill`, and
+   an overlong child must report `timeout`. Retain the expected outcomes and
+   confirm no child remains. Do not exhaust host memory to test the cap.
+3. Retain source/tool identities, canonical inventory and exact selected command.
+   Include required model preflights in the wall-time budget; their duration is
+   additional to the runner's per-query timeout. Missing cgroup support blocks
+   heavy execution through this route, not independent specification/native work.
+4. Record `/usr/bin/time -v` process measurements and cgroup aggregate peak,
+   events and swap usage separately. A multi-query service's `memory.peak` is a
+   batch peak; use a separate service when a per-query aggregate peak is needed.
+   A killed service can leave later profiles unrun, even if earlier results pass.
+
+Keep these records under local/release evidence, not in Git. This is an execution
+procedure, not a new solver profile, target WCET bound or guarantee that every
+proof fits the selected budget.
 
 ## Running the agent review
 
