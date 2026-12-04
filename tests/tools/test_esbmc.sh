@@ -107,6 +107,23 @@ check_bias_stability_arguments()
     [[ "${COUNT}" == 14 ]] || fail 'bias monitor/session registration incomplete'
 )
 
+check_session_handoff_arguments()
+(
+    local COUNT=0
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    verify()
+    {
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/imu_handoff.cpp" && "${PROFILE}" == "session-handoff-binary64-oldest-${COUNT}" &&
+           "$1" == verify_session_imu_handoff ]] || fail 'handoff binding changed'
+        shift
+        [[ "$*" == "--proof-memory 6g --proof-unwind 70 --proof-timeout 120s --64 -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --fp2bv --tuple-node-flattener --array-flattener -D FORMAL_ESKF_PROOF_OLDEST=${COUNT}" ]] || fail 'handoff domain/budget changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'handoff profile changed'
+        COUNT=$((COUNT + 1))
+    }
+    run_session_handoff_suite
+    [[ "${COUNT}" == 64 ]] || fail 'handoff registration incomplete'
+)
+
 check_session_prediction_arguments()
 (
     local COUNT=0
@@ -512,7 +529,8 @@ check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
-    check_count 8162 '^PLAN'
+    check_count 64 'session-handoff-binary64-'
+    check_count 8226 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -767,8 +785,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 531 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8162 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 532 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8226 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -788,6 +806,8 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-control-binary64-/') <("${RUNNER}" session-control --list)
     [[ "$("${RUNNER}" bias-stability --list | wc -l)" == 14 ]] || fail 'bias stability inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^bias-stability-/') <("${RUNNER}" bias-stability --list)
+    [[ "$("${RUNNER}" session-handoff --list | wc -l)" == 64 ]] || fail 'handoff selection changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-handoff-/') <("${RUNNER}" session-handoff --list)
     [[ "$("${RUNNER}" session-prediction --list | wc -l)" == 197 ]] || fail 'prediction inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-prediction-/') <("${RUNNER}" session-prediction --list)
     [[ "$("${RUNNER}" session-selection --list | wc -l)" == 1195 ]] || fail 'session selection inventory changed'
@@ -5081,6 +5101,11 @@ case "${1:-}" in
         python3 "${TEST_DIR}/session_bias_stability_proofs.py"
         exit 0
         ;;
+    --session-handoff)
+        (($# == 1)) || fail '--session-handoff takes no other arguments'
+        python3 "${TEST_DIR}/session_handoff_proofs.py"
+        exit 0
+        ;;
     --session-prediction)
         (($# == 1)) || fail '--session-prediction takes no other arguments'
         python3 "${TEST_DIR}/session_prediction_proofs.py"
@@ -5182,7 +5207,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -5190,6 +5215,7 @@ case "${1:-}" in
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
         printf '%s\n' '--bias-stability checks monitor, session and library native/mutation controls, not ESBMC.'
         printf '%s\n' '--session-reporting checks diagnostic native witnesses and semantic mutations; it does not run ESBMC.'
+        printf '%s\n' '--session-handoff checks actual IMU selection/routing and semantic mutations, not ESBMC.'
         printf '%s\n' '--session-selection and --session-prediction check native witnesses and semantic mutations, not ESBMC.'
         printf '%s\n' '--session-construction checks native cold-state/dependency witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-startup checks native caller/rate/model witnesses and semantic mutations; it does not run ESBMC.'
@@ -5214,6 +5240,7 @@ check_session_resource_arguments
 check_session_control_arguments
 check_session_selection_arguments
 check_bias_stability_arguments
+check_session_handoff_arguments
 check_session_prediction_arguments
 check_session_reporting_arguments
 check_session_startup_arguments
@@ -5284,7 +5311,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (8162 profiles; 531 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (8226 profiles; 532 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

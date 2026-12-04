@@ -6566,6 +6566,10 @@
           {
             "file": "docs/spec/verification/sensor-input-tests.md",
             "symbol": "## IMU source sequence cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "## Actual selected-IMU handoff"
           }
         ],
         "lean": [],
@@ -6731,6 +6735,10 @@
           {
             "file": "formal/cpp/esbmc/session/configuration_history.cpp",
             "symbol": "void verify_session_imu_configuration_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/imu_handoff.cpp",
+            "symbol": "void verify_session_imu_handoff("
           }
         ]
       }
@@ -9436,6 +9444,10 @@
           {
             "file": "docs/spec/verification/proofs/bias-stability.md",
             "symbol": "# Bias stability qualification"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "## Actual selected-IMU handoff"
           }
         ],
         "lean": [
@@ -9886,6 +9898,10 @@
           {
             "file": "formal/cpp/esbmc/session/bias_handoff.cpp",
             "symbol": "void verify_session_bias_handoff("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/imu_handoff.cpp",
+            "symbol": "void verify_session_imu_handoff("
           }
         ]
       }

@@ -6,14 +6,63 @@
 codegen are selected; accumulated IMU and ground effect are outside this scope.
 This boundary does not establish numerical prediction or whole-session acceptance.
 
+## Actual selected-IMU handoff
+
+`session-handoff` executes the unmodified `InsSession::begin_fusion`,
+`ImuHistory::delayed`, ring accessors and fault latch together in this profile.
+The actual history has all 64 physical slots. Every valid length/count/cursor
+tuple is admitted, including an unconfigured zero-length history. The runner partitions the oldest position over all 64 slots. Byte witnesses
+cover every permitted count/length and are widened into the actual `size_t`
+fields. The union covers every valid metadata tuple; no active length or
+physical capacity is reduced. Interval
+times, payloads, settings and prior faults remain arbitrary. Chronological
+admission, equal estimator/covariance epochs, finite inputs and PSD covariance
+are not premises of this handoff property.
+
+The check establishes:
+
+- Prediction is called exactly once only for an idle, non-faulted session with
+  a full, non-faulted history whose oldest interval is newer than its completed
+  fusion cursor. Warmup, completion equality and refusal paths do not predict.
+- The prediction argument is the exact oldest stored interval reference, not
+  a copied value, a newest-slot substitute or an unrelated interval.
+- Before prediction entry, or on return without prediction, complete history
+  metadata, configuration, timing, previous input and every stored interval
+  remain unchanged. Flat scalar snapshots check all 64 physical slots, including
+  inactive slots and original arrival epochs; no physical slot or payload field is sampled. Typed equality
+  preserves signed zero and NaN classification, not NaN payloads or padding.
+- The caller leaves estimator/covariance/completion epochs and phase unchanged
+  before prediction. A refused phase latches one fault; an existing fault retains
+  its original status/operation/counts. Current operation is fusion sequence.
+
+Only the terminal `predict_and_fuse` body is replaced by an entry observer.
+There is no claimed post-state after that call: its body, borrowed-input lifetime,
+numerical effects and subsequent phases retain the obligations below. No history
+or view producer is summarized in this check. Valid metadata remains an owner
+premise supplied by the [history contracts](imu-history.md); this proof does not
+re-establish history admission/induction or the session's common-epoch invariant.
+The single-writer contract excludes concurrent mutation during the call.
+
+`./scripts/verify_esbmc.sh session-handoff` selects this source claim with the
+applicable tool-model preflights. `./tests/tools/test_esbmc.sh --session-handoff`
+runs GCC/Clang debug/optimized witnesses and named source mutations, including
+wrong-slot, copied/duplicate input, completion equality, ignored fault and
+inactive-slot corruption. Each scenario has an independent storage pre-state
+so one mutation cannot contaminate a later oracle. Every oldest-position query
+checks routing, faults and the complete history frame together; all 64 queries
+are mandatory. Fixed positions avoid symbolic aggregate-address expansion.
+The passive frame oracle reads named proof-backend scalar fields, avoiding
+repeated matrix-accessor execution. Its conjunction includes every stored field;
+it does not substitute a producer result or suppress memory-safety checks.
+
 ## Domain and ownership
 
 The entry is idle, not faulted, and has equal state/covariance epochs. Selected
 interval fields, IEEE payloads, settings, counters and producer outcomes are
 otherwise arbitrary. The caller receives a borrowed delayed IMU interval. Its
 arbitrary typed payload is represented by a witness inside the IMU ring owner;
-real selection and borrowed-view producers establish which physical slot it
-represents. The input remains unchanged through the checked sequence. Admission,
+the actual handoff above establishes which physical slot it represents at entry.
+The input remains unchanged through the checked sequence. Admission,
 delayed-slot eligibility and synchronization retain their own contracts.
 
 The ring-storage operation model permits no indexed access, fill or copy by

@@ -455,6 +455,10 @@ session stays idle without inventing a prediction. Prediction remains a terminal
 boundary here. The [direct prediction protocol](ins-prediction.md) separately
 checks its source-bound phases through entry to magnetic preparation. Neither
 query establishes the numerical transition or successful magnetic output phase.
+The [actual selected-IMU handoff](ins-prediction.md#actual-selected-imu-handoff)
+additionally executes the history/view producer with this caller; it replaces
+the abstract selected-pointer premise for that scoped entry boundary, not the
+remaining prediction or completion producer obligations.
 
 Completion assumes that the caller has established a common estimator/covariance
 epoch. It checks magnetic, optional stationary, continuity, output-feedback and
