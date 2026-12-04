@@ -6548,7 +6548,7 @@
     },
     {
       "id": "R-PX4-IMU-HISTORY",
-      "title": "Delayed IMU source transactions, complete storage frames and contract-derived temporal induction; live binding remains separate; IMU source continuation has native coverage; historical mismatch-rejection proofs require migration; T-02 shared-source changes require proof revalidation; aggregate operation has native evidence only",
+      "title": "Direct IMU source transactions, complete current input/storage fields and contract-derived temporal induction; arrival forwarding, clipping availability/defaults and source continuation are explicit obligations; acceptance requires all current binary32/binary64 partitions; downstream session composition and aggregate operation remain separate",
       "references": {
         "spec": [
           {
@@ -6570,6 +6570,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-prediction.md",
             "symbol": "## Actual selected-IMU handoff"
+          },
+          {
+            "file": "docs/spec/verification/proofs/imu-history.md",
+            "symbol": "## Complete input and interval fields"
           }
         ],
         "lean": [],
@@ -6613,6 +6617,10 @@
           {
             "file": "include/formal_eskf/runtime/history/imu_input.hpp",
             "symbol": "bool valid_imu_input("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/imu_input.hpp",
+            "symbol": "ImuInterval<Linalg> imu_interval("
           }
         ],
         "esbmc": [

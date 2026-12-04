@@ -17,8 +17,8 @@ unsigned admission_calls;
 } // namespace
 
 template <>
-bool formal_eskf::runtime::ImuHistory<Backend, 64>::valid_input(input_type const & sample, std::uint64_t now,
-                                                                formal_eskf::runtime::ImuTiming const & timing)
+bool formal_eskf::runtime::valid_imu_input<Backend>(ImuInput<Backend> const & sample, std::uint64_t now,
+                                                    formal_eskf::runtime::ImuTiming const & timing)
 {
     __ESBMC_assert(imu_proof::same_timing(timing, expected_timing),
                    "IMU admission receives the owned timing profile unchanged");
@@ -39,17 +39,19 @@ template <> void formal_eskf::runtime::RingBuffer<Interval, 64>::push(Interval c
     __ESBMC_assert(false, "IMU old view must be rejected before storage");
 }
 
-void verify_imu_borrowed_input(Imu owner, std::uint64_t now, bool admitted)
+void check_imu_borrowed_input(Imu & owner, std::uint64_t now, bool admitted)
 {
     expected_timing = owner.m_timing;
     imu_proof::metadata(owner.m_samples);
-    std::uint64_t integers[imu_proof::capacity][12];
+    std::uint64_t integers[imu_proof::capacity][14];
     imu_proof::Scalar values[imu_proof::capacity][12];
     for (std::size_t i = 0; i < imu_proof::capacity; ++i)
     {
         integers[i][0] = owner.m_samples.m_samples[i].time_us;
         integers[i][1] = owner.m_samples.m_samples[i].start_time_us;
         integers[i][2] = owner.m_samples.m_samples[i].hold_period_us;
+        integers[i][12] = owner.m_samples.m_samples[i].arrival_time_us;
+        integers[i][13] = owner.m_samples.m_samples[i].sample.accelerometer_clipping_available;
         integers[i][3] = owner.m_samples.m_samples[i].sample.time_us;
         integers[i][4] = owner.m_samples.m_samples[i].sample.angular_period_us;
         integers[i][5] = owner.m_samples.m_samples[i].sample.acceleration_period_us;
@@ -110,6 +112,10 @@ void verify_imu_borrowed_input(Imu owner, std::uint64_t now, bool admitted)
                        "IMU owner preserves storage start_time_us");
         __ESBMC_assert(owner.m_samples.m_samples[i].hold_period_us == integers[i][2],
                        "IMU owner preserves storage hold_period_us");
+        __ESBMC_assert(owner.m_samples.m_samples[i].arrival_time_us == integers[i][12],
+                       "IMU owner preserves storage arrival time");
+        __ESBMC_assert(owner.m_samples.m_samples[i].sample.accelerometer_clipping_available == integers[i][13],
+                       "IMU owner preserves storage clipping availability");
         __ESBMC_assert(owner.m_samples.m_samples[i].sample.time_us == integers[i][3],
                        "IMU owner preserves storage sample.time_us");
         __ESBMC_assert(owner.m_samples.m_samples[i].sample.angular_period_us == integers[i][4],
@@ -170,4 +176,10 @@ void verify_imu_borrowed_input(Imu owner, std::uint64_t now, bool admitted)
                             values[i][11]),
             "IMU owner preserves storage coefficient 11");
     }
+}
+
+// Native witnesses exercise these same checks without copying noncopyable owners.
+void verify_imu_borrowed_input(Imu owner, std::uint64_t now, bool admitted)
+{
+    check_imu_borrowed_input(owner, now, admitted);
 }

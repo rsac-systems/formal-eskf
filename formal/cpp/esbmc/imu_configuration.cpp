@@ -25,11 +25,11 @@ Interval expected_slot;
 bool same_interval(Interval const & a, Interval const & b)
 {
     bool equal = a.time_us == b.time_us && a.start_time_us == b.start_time_us && a.hold_period_us == b.hold_period_us &&
-                 same_input(a.sample, b.sample);
+                 a.arrival_time_us == b.arrival_time_us && same_input(a.sample, b.sample);
     for (std::size_t axis = 0; axis < 3; ++axis)
     {
-        equal = same(a.held_rate.specific_force_b(axis), b.held_rate.specific_force_b(axis)) &
-                same(a.held_rate.angular_rate_b(axis), b.held_rate.angular_rate_b(axis)) & equal;
+        equal = static_cast<unsigned>(same(a.held_rate.specific_force_b(axis), b.held_rate.specific_force_b(axis))) &
+                static_cast<unsigned>(same(a.held_rate.angular_rate_b(axis), b.held_rate.angular_rate_b(axis))) & equal;
     }
     return equal;
 }
@@ -73,9 +73,9 @@ template <> void formal_eskf::runtime::RingBuffer<Interval, 64>::reset()
 }
 
 #if FORMAL_ESKF_PROOF_FRAME
-void verify_imu_configuration_frame(Imu owner, TimingParameters parameters)
+void check_imu_configuration_frame(Imu & owner, TimingParameters parameters)
 #else
-void verify_imu_configuration_contract(Imu owner, TimingParameters parameters)
+void check_imu_configuration_contract(Imu & owner, TimingParameters parameters)
 #endif
 {
     imu_proof::metadata(owner.m_samples);
@@ -132,3 +132,17 @@ void verify_imu_configuration_contract(Imu owner, TimingParameters parameters)
                    "IMU configuration caller input frame");
 #endif
 }
+
+// Native witnesses exercise these same checks without copying noncopyable owners.
+#if FORMAL_ESKF_PROOF_FRAME
+void verify_imu_configuration_frame(Imu owner, TimingParameters parameters)
+{
+    check_imu_configuration_frame(owner, parameters);
+}
+#endif
+#if !FORMAL_ESKF_PROOF_FRAME
+void verify_imu_configuration_contract(Imu owner, TimingParameters parameters)
+{
+    check_imu_configuration_contract(owner, parameters);
+}
+#endif

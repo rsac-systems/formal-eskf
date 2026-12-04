@@ -8,16 +8,18 @@ using imu_proof::Input;
 using imu_proof::same_configuration;
 using imu_proof::same_input;
 
-void verify_imu_completion(Imu owner, std::uint64_t time)
+void check_imu_completion(Imu & owner, std::uint64_t time)
 {
     imu_proof::metadata(owner.m_samples);
-    std::uint64_t integers[imu_proof::capacity][12];
+    std::uint64_t integers[imu_proof::capacity][14];
     imu_proof::Scalar values[imu_proof::capacity][12];
     for (std::size_t i = 0; i < imu_proof::capacity; ++i)
     {
         integers[i][0] = owner.m_samples.m_samples[i].time_us;
         integers[i][1] = owner.m_samples.m_samples[i].start_time_us;
         integers[i][2] = owner.m_samples.m_samples[i].hold_period_us;
+        integers[i][12] = owner.m_samples.m_samples[i].arrival_time_us;
+        integers[i][13] = owner.m_samples.m_samples[i].sample.accelerometer_clipping_available;
         integers[i][3] = owner.m_samples.m_samples[i].sample.time_us;
         integers[i][4] = owner.m_samples.m_samples[i].sample.angular_period_us;
         integers[i][5] = owner.m_samples.m_samples[i].sample.acceleration_period_us;
@@ -71,6 +73,10 @@ void verify_imu_completion(Imu owner, std::uint64_t time)
                        "IMU owner preserves storage start_time_us");
         __ESBMC_assert(owner.m_samples.m_samples[i].hold_period_us == integers[i][2],
                        "IMU owner preserves storage hold_period_us");
+        __ESBMC_assert(owner.m_samples.m_samples[i].arrival_time_us == integers[i][12],
+                       "IMU owner preserves storage arrival time");
+        __ESBMC_assert(owner.m_samples.m_samples[i].sample.accelerometer_clipping_available == integers[i][13],
+                       "IMU owner preserves storage clipping availability");
         __ESBMC_assert(owner.m_samples.m_samples[i].sample.time_us == integers[i][3],
                        "IMU owner preserves storage sample.time_us");
         __ESBMC_assert(owner.m_samples.m_samples[i].sample.angular_period_us == integers[i][4],
@@ -133,7 +139,7 @@ void verify_imu_completion(Imu owner, std::uint64_t time)
     }
 }
 
-void verify_imu_reset(Imu owner)
+void check_imu_reset(Imu & owner)
 {
     imu_proof::metadata(owner.m_samples);
     auto const config = owner.m_configuration;
@@ -148,3 +154,8 @@ void verify_imu_reset(Imu owner)
     imu_proof::check_zero_input(owner.m_previous);
     imu_proof::check_zero_storage(owner.m_samples);
 }
+
+// Native witnesses exercise these same checks without copying noncopyable owners.
+void verify_imu_completion(Imu owner, std::uint64_t time) { check_imu_completion(owner, time); }
+
+void verify_imu_reset(Imu owner) { check_imu_reset(owner); }

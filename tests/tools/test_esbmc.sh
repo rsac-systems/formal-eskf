@@ -5171,6 +5171,11 @@ case "${1:-}" in
         python3 "${TEST_DIR}/output_proofs.py" "${1#--output-}"
         exit 0
         ;;
+    --imu-history)
+        (($# == 1)) || fail "--imu-history takes no other arguments"
+        python3 "${TEST_DIR}/imu_history_proofs.py"
+        exit 0
+        ;;
     --output-prediction)
         (($# == 1)) || fail '--output-prediction takes no other arguments'
         check_output_prediction_regressions
@@ -5207,7 +5212,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--imu-history|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -5215,6 +5220,7 @@ case "${1:-}" in
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
         printf '%s\n' '--bias-stability checks monitor, session and library native/mutation controls, not ESBMC.'
         printf '%s\n' '--session-reporting checks diagnostic native witnesses and semantic mutations; it does not run ESBMC.'
+        printf '%s\n' '--imu-history checks current history native witnesses and semantic mutations, not ESBMC.'
         printf '%s\n' '--session-handoff checks actual IMU selection/routing and semantic mutations, not ESBMC.'
         printf '%s\n' '--session-selection and --session-prediction check native witnesses and semantic mutations, not ESBMC.'
         printf '%s\n' '--session-construction checks native cold-state/dependency witnesses and semantic mutations; it does not run ESBMC.'

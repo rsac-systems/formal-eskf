@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "imu_owner_support.hpp"
 
-void verify_imu_storage_reset_owner_frame(imu_proof::Imu owner)
+void check_imu_storage_reset_owner_frame(imu_proof::Imu & owner)
 {
     // reset does not consume indices, so changed-length allocation may invoke it
     // with old indices/count outside the new length. No metadata restriction.
@@ -21,7 +21,7 @@ void verify_imu_storage_reset_owner_frame(imu_proof::Imu owner)
                    "Typed IMU reset clears all ring indices");
 }
 
-void verify_imu_storage_reset(imu_proof::Imu owner)
+void check_imu_storage_reset(imu_proof::Imu & owner)
 {
     // Same unrestricted input domain as the enclosing-owner frame profile.
     auto const length = owner.m_samples.m_length;
@@ -31,3 +31,8 @@ void verify_imu_storage_reset(imu_proof::Imu owner)
                    "Typed IMU reset preserves length and clears indices");
     imu_proof::check_zero_storage(owner.m_samples);
 }
+
+// Native witnesses exercise these same checks without copying noncopyable owners.
+void verify_imu_storage_reset_owner_frame(imu_proof::Imu owner) { check_imu_storage_reset_owner_frame(owner); }
+
+void verify_imu_storage_reset(imu_proof::Imu owner) { check_imu_storage_reset(owner); }

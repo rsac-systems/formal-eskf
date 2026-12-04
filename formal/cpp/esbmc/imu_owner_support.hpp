@@ -92,34 +92,54 @@ inline bool same_configuration(Configuration const & a, Configuration const & b)
 // Keep large homogeneous snapshot arrays directly in the entry-point scope.
 // ESBMC's nested snapshot objects/references expand aliases or exhaust the
 // solver even for a no-op. Explicit field frames preserve the complete domain.
+// Passive predicates inspect the proof backend's complete scalar storage. They
+// establish positive zero directly, without extra accessor paths or NaN cases.
+inline bool zero_vector(formal_eskf::linalg::Matrix<Backend, 3, 1> const & vector)
+{
+#if FORMAL_ESKF_PROOF_BINARY64
+    using Bits = std::uint64_t;
+#else
+    using Bits = std::uint32_t;
+#endif
+    auto const & values = formal_eskf::linalg::detail::MatrixAccess::storage(vector).values;
+    return (__builtin_bit_cast(Bits, values.head) == Bits{0}) &
+           (__builtin_bit_cast(Bits, values.tail.head) == Bits{0}) &
+           (__builtin_bit_cast(Bits, values.tail.tail.head) == Bits{0});
+}
+
+inline bool default_input_metadata(Input const & input)
+{
+    return (input.time_us == 0) & (input.angular_period_us == 0) & (input.acceleration_period_us == 0) &
+           (input.accelerometer_clipping == 0) & (input.gyroscope_clipping == 0) &
+           (input.source.accelerometer_id == 0) & (input.source.gyroscope_id == 0) &
+           (input.source.accelerometer_calibration == 0) & (input.source.gyroscope_calibration == 0) &
+           input.accelerometer_clipping_available;
+}
+
 inline void check_zero_input(Input const & input)
 {
-    __ESBMC_assert(input.time_us == 0 && input.angular_period_us == 0 && input.acceleration_period_us == 0 &&
-                       input.accelerometer_clipping == 0 && input.gyroscope_clipping == 0 &&
-                       input.source.accelerometer_id == 0 && input.source.gyroscope_id == 0 &&
-                       input.source.accelerometer_calibration == 0 && input.source.gyroscope_calibration == 0,
-                   "IMU empty input has zero integer fields");
-    for (std::size_t axis = 0; axis < 3; ++axis)
-    {
-        __ESBMC_assert(same(input.delta_angle_b(axis), Scalar{0}) && same(input.delta_velocity_b(axis), Scalar{0}),
-                       "IMU empty input has positive-zero coefficients");
-    }
+    __ESBMC_assert(default_input_metadata(input), "IMU empty input has zero integer fields");
+    __ESBMC_assert(zero_vector(input.delta_angle_b) && zero_vector(input.delta_velocity_b),
+                   "IMU empty input has positive-zero coefficients");
 }
 
 inline void check_zero_storage(Ring const & ring)
 {
+    unsigned integers = 1, inputs = 1, samples = 1, rates = 1;
     for (std::size_t i = 0; i < capacity; ++i)
     {
         auto const & interval = ring.m_samples[i];
-        __ESBMC_assert(interval.time_us == 0 && interval.start_time_us == 0 && interval.hold_period_us == 0,
-                       "IMU empty interval integers");
-        check_zero_input(interval.sample);
-        for (std::size_t axis = 0; axis < 3; ++axis)
-        {
-            __ESBMC_assert(same(interval.held_rate.specific_force_b(axis), Scalar{0}) &&
-                               same(interval.held_rate.angular_rate_b(axis), Scalar{0}),
-                           "IMU empty interval held-rate coefficients");
-        }
+        integers &= (interval.time_us == 0) & (interval.start_time_us == 0) & (interval.hold_period_us == 0) &
+                    (interval.arrival_time_us == 0);
+        inputs &= default_input_metadata(interval.sample);
+        samples &= static_cast<unsigned>(zero_vector(interval.sample.delta_angle_b)) &
+                   static_cast<unsigned>(zero_vector(interval.sample.delta_velocity_b));
+        rates &= static_cast<unsigned>(zero_vector(interval.held_rate.specific_force_b)) &
+                 static_cast<unsigned>(zero_vector(interval.held_rate.angular_rate_b));
     }
+    __ESBMC_assert(integers, "IMU empty interval integers");
+    __ESBMC_assert(inputs, "IMU empty input has zero integer fields");
+    __ESBMC_assert(samples, "IMU empty input has positive-zero coefficients");
+    __ESBMC_assert(rates, "IMU empty interval held-rate coefficients");
 }
 } // namespace imu_proof

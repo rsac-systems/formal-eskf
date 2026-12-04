@@ -2,6 +2,33 @@
 
 [Proof index](README.md). These are scoped claims and dependencies, not a live pass report.
 
+<a id="arrival-time-coverage-gap"></a>
+## Complete input and interval fields
+
+The source contracts include the original receiver `arrival_time_us` and
+`accelerometer_clipping_available`, together with all existing timestamps,
+periods, source/calibration identifiers, clipping masks and vector coefficients.
+Earlier snapshots omitted these fields; their results cannot be reused as
+complete-current-field evidence. Acceptance requires the current constructor,
+seed, storage, push, configuration, completion, reset and borrowed-input profiles,
+including every registered physical-slot partition and both scalar formats.
+
+| Field obligation | Source boundary |
+|---|---|
+| Original arrival is forwarded, without retiming. | Actual interval construction in the push caller. |
+| Inserted records copy every field; other records retain theirs. | Typed storage and every push/configuration frame partition. |
+| Seed, completion and rejected borrowed input preserve retained records. | Complete physical-history snapshots, including inactive slots. |
+| Reset restores the actual value-initialized record. | Arrival and other integers are zero; all scalar coefficients are positive zero; clipping availability is **true**, its declared default. |
+| Source changes remain admissible to portable history. | Actual push fault/order oracle; session source continuation owns bias/reset coordination. |
+
+The [selected-IMU handoff](ins-prediction.md#actual-selected-imu-handoff) checks
+reference identity and preservation up to prediction entry. Its local frame is
+complementary to these producers, not a replacement for their construction or
+storage obligations. [T-40](../../../roadmap.md#t-40) retains the downstream
+session composition work.
+
+## Input, views, seed and storage
+
 `delayed-input` checks the implemented 250 Hz signed timing configuration,
 capacity/arrival budget, unchanged output on rejection, and binary32/binary64
 input admission using the actual mean-rate and clipping operations. Timing uses
@@ -20,10 +47,10 @@ No producer body is summarized by these checks. Full payload mutation frames, hi
 tracking and module sequencing remain separate obligations.
 
 `delayed-seed` checks actual IMU construction and seed in binary32/binary64 with
-64-bit words and the actual 64-slot storage. Construction initializes every
-field. Seed checks startup guards, exact admission arguments/call order, complete
-external-input publication, failure rollback and unchanged configuration, fault and ring
-metadata. Fieldwise snapshots check every backing slot, including inactive
+64-bit words and the actual 64-slot storage. Construction checks every declared
+field and its actual default. Seed checks startup guards, exact
+admission arguments/call order, complete external-input publication, failure rollback
+and unchanged configuration, fault and ring metadata. Fieldwise snapshots check every backing slot, including inactive
 payloads, without a chronological or finite-value premise. Float frames retain
 values, signed zero and NaN classification; they do not claim NaN-payload identity.
 The admission summary may return either result and supplies no successful-input
@@ -34,8 +61,8 @@ Push, completion, reset and history induction require the `delayed-history`
 and nested array/tuple encoding limitations without narrowing the checked domain.
 
 `delayed-storage` checks the actual `RingBuffer<ImuInterval<Linalg>, 64>::push`
-on the same proof backend and word model. It checks every field of the inserted
-interval, unchanged external input, exact index/count updates and preservation
+on the same proof backend and word model. It checks every declared field of the
+inserted interval, unchanged external input, exact index/count updates and preservation
 of every other backing slot, including inactive storage. Valid allocated ring
 metadata (active length greater than zero) and a non-aliasing external input are
 its premises; payloads and
@@ -58,9 +85,9 @@ The portable history accepts an explicit timing profile; these source/induction
 profiles bind the existing PX4 250 Hz settings and 64-slot capacity. Configuration
 checks publication of those settings, and other operations preserve them. New
 settings/capacities require their own evidence rather than inheriting this claim.
-Typed reset checks all storage values and enclosing-owner frames as separate
-obligations over the same unrestricted metadata domain: allocation changes length
-before reset, so old indices need not fit the new length.
+Typed reset checks all declared storage values and enclosing-owner frames as
+separate obligations over the same unrestricted metadata domain: allocation changes
+length before reset, so old indices need not fit the new length.
 
 Push and configuration execute their actual bodies with proved typed-storage or
 reset boundaries summarized. Behavior profiles check exact eligibility, first
@@ -122,3 +149,25 @@ such a counterexample is a tool limitation, not an estimator defect. The IMU
 contracts use the [model qualification](esbmc-models.md). OOM, timeout and partial property results
 remain gaps; do not rewrite production bodies or reduce history capacity to
 relabel an obligation as proved.
+
+## Harness controls
+
+Verifier entries receive an arbitrary complete owner by value and call the same
+reference-based checker used by native witnesses. This keeps the symbolic root
+explicit without adding a production copy, changing owner layout or narrowing
+payloads. Native witnesses construct each noncopyable owner directly.
+
+Passive frame/default predicates inspect every named scalar backing field. Reset
+combines the complete slot predicates into separate integer, input-metadata,
+sample-vector and held-rate assertions; it does not sample slots or replace the
+actual reset body. This reduces repeated accessor/path encoding while retaining
+positive-zero and declared-Boolean-default obligations.
+
+`./tests/tools/test_esbmc.sh --imu-history` runs GCC/Clang debug/optimized
+witnesses in binary32/binary64. Named mutations corrupt arrival forwarding,
+storage copies, clipping availability/defaults, source continuation, inactive
+seed/completion frames and reset signed zero. Each mutation must reach its
+intended assertion; a compilation/resource failure is not a successful control.
+Sanitizer execution and verifier negative controls remain separately identified
+evidence. These checks establish harness sensitivity, not whole-session or
+deployment-backend acceptance.

@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-// Observe fixed-array scalar fields independently of the production accessors.
-#define private public
-#include <formal_eskf/linalg/matrix.hpp>
-#undef private
-#include "contracts.hpp"
-#include <formal_eskf/runtime/sensors/imu/imu.hpp>
-#include "../../../integrations/px4/module/DeploymentProfile.hpp"
-
-#define private public
-#include <formal_eskf/runtime/history/imu_history.hpp>
-#undef private
+#include "imu_owner_support.hpp"
 
 using Backend = contract_proof::Linalg;
 using Scalar = contract_proof::Scalar;
@@ -41,11 +31,13 @@ enum IntegerField : std::size_t
     interval_time,
     interval_start,
     interval_hold,
+    interval_arrival,
     input_time,
     angular_period,
     acceleration_period,
     accelerometer_clipping,
     gyroscope_clipping,
+    clipping_available,
     accelerometer_id,
     gyroscope_id,
     accelerometer_calibration,
@@ -70,7 +62,8 @@ bool same_stored_scalar(Scalar a, Scalar b)
     using Bits = std::uint32_t;
 #endif
     // Pure predicates: eager Boolean operators avoid path merges in the oracle.
-    return (__builtin_bit_cast(Bits, a) == __builtin_bit_cast(Bits, b)) | (std::isnan(a) & std::isnan(b));
+    return static_cast<unsigned>(__builtin_bit_cast(Bits, a) == __builtin_bit_cast(Bits, b)) |
+           (static_cast<unsigned>(std::isnan(a)) & static_cast<unsigned>(std::isnan(b)));
 }
 
 using TypedRing = formal_eskf::runtime::RingBuffer<Imu::interval_type, capacity>;
@@ -82,7 +75,7 @@ using TypedRing = formal_eskf::runtime::RingBuffer<Imu::interval_type, capacity>
 // ESBMC. Their exhaustive union covers all valid writes, without reducing storage.
 // Homogeneous snapshots avoid copying nested aggregate arrays in the oracle.
 
-void verify_imu_storage(TypedRing ring, Imu::interval_type sample)
+void check_imu_storage(TypedRing & ring, Imu::interval_type sample)
 {
     metadata(ring);
     auto const expected_write = ring.m_write;
@@ -96,11 +89,13 @@ void verify_imu_storage(TypedRing ring, Imu::interval_type sample)
     source_integers[interval_time] = sample.time_us;
     source_integers[interval_start] = sample.start_time_us;
     source_integers[interval_hold] = sample.hold_period_us;
+    source_integers[interval_arrival] = sample.arrival_time_us;
     source_integers[input_time] = sample.sample.time_us;
     source_integers[angular_period] = sample.sample.angular_period_us;
     source_integers[acceleration_period] = sample.sample.acceleration_period_us;
     source_integers[accelerometer_clipping] = sample.sample.accelerometer_clipping;
     source_integers[gyroscope_clipping] = sample.sample.gyroscope_clipping;
+    source_integers[clipping_available] = sample.sample.accelerometer_clipping_available;
     source_integers[accelerometer_id] = sample.sample.source.accelerometer_id;
     source_integers[gyroscope_id] = sample.sample.source.gyroscope_id;
     source_integers[accelerometer_calibration] = sample.sample.source.accelerometer_calibration;
@@ -123,11 +118,13 @@ void verify_imu_storage(TypedRing ring, Imu::interval_type sample)
         integers[index][interval_time] = ring.m_samples[index].time_us;
         integers[index][interval_start] = ring.m_samples[index].start_time_us;
         integers[index][interval_hold] = ring.m_samples[index].hold_period_us;
+        integers[index][interval_arrival] = ring.m_samples[index].arrival_time_us;
         integers[index][input_time] = ring.m_samples[index].sample.time_us;
         integers[index][angular_period] = ring.m_samples[index].sample.angular_period_us;
         integers[index][acceleration_period] = ring.m_samples[index].sample.acceleration_period_us;
         integers[index][accelerometer_clipping] = ring.m_samples[index].sample.accelerometer_clipping;
         integers[index][gyroscope_clipping] = ring.m_samples[index].sample.gyroscope_clipping;
+        integers[index][clipping_available] = ring.m_samples[index].sample.accelerometer_clipping_available;
         integers[index][accelerometer_id] = ring.m_samples[index].sample.source.accelerometer_id;
         integers[index][gyroscope_id] = ring.m_samples[index].sample.source.gyroscope_id;
         integers[index][accelerometer_calibration] = ring.m_samples[index].sample.source.accelerometer_calibration;
@@ -164,6 +161,9 @@ void verify_imu_storage(TypedRing ring, Imu::interval_type sample)
         __ESBMC_assert(ring.m_samples[index].hold_period_us ==
                            (index == write ? source_integers[interval_hold] : integers[index][interval_hold]),
                        "typed push frame hold_period_us");
+        __ESBMC_assert(ring.m_samples[index].arrival_time_us ==
+                           (index == write ? source_integers[interval_arrival] : integers[index][interval_arrival]),
+                       "typed push frame arrival_time_us");
         __ESBMC_assert(ring.m_samples[index].sample.time_us ==
                            (index == write ? source_integers[input_time] : integers[index][input_time]),
                        "typed push frame sample.time_us");
@@ -181,6 +181,9 @@ void verify_imu_storage(TypedRing ring, Imu::interval_type sample)
         __ESBMC_assert(ring.m_samples[index].sample.gyroscope_clipping ==
                            (index == write ? source_integers[gyroscope_clipping] : integers[index][gyroscope_clipping]),
                        "typed push frame sample.gyroscope_clipping");
+        __ESBMC_assert(ring.m_samples[index].sample.accelerometer_clipping_available ==
+                           (index == write ? source_integers[clipping_available] : integers[index][clipping_available]),
+                       "typed push frame sample.accelerometer_clipping_available");
         __ESBMC_assert(ring.m_samples[index].sample.source.accelerometer_id ==
                            (index == write ? source_integers[accelerometer_id] : integers[index][accelerometer_id]),
                        "typed push frame sample.source.accelerometer_id");
@@ -240,6 +243,8 @@ void verify_imu_storage(TypedRing ring, Imu::interval_type sample)
                    "typed push preserves source start_time_us");
     __ESBMC_assert(sample.hold_period_us == source_integers[interval_hold],
                    "typed push preserves source hold_period_us");
+    __ESBMC_assert(sample.arrival_time_us == source_integers[interval_arrival],
+                   "typed push preserves source arrival_time_us");
     __ESBMC_assert(sample.sample.time_us == source_integers[input_time], "typed push preserves source sample.time_us");
     __ESBMC_assert(sample.sample.angular_period_us == source_integers[angular_period],
                    "typed push preserves source sample.angular_period_us");
@@ -249,6 +254,8 @@ void verify_imu_storage(TypedRing ring, Imu::interval_type sample)
                    "typed push preserves source sample.accelerometer_clipping");
     __ESBMC_assert(sample.sample.gyroscope_clipping == source_integers[gyroscope_clipping],
                    "typed push preserves source sample.gyroscope_clipping");
+    __ESBMC_assert(sample.sample.accelerometer_clipping_available == source_integers[clipping_available],
+                   "typed push preserves source sample.accelerometer_clipping_available");
     __ESBMC_assert(sample.sample.source.accelerometer_id == source_integers[accelerometer_id],
                    "typed push preserves source sample.source.accelerometer_id");
     __ESBMC_assert(sample.sample.source.gyroscope_id == source_integers[gyroscope_id],
@@ -301,3 +308,6 @@ void verify_imu_frame_equality(Scalar a, Scalar b)
     __ESBMC_assert(same_stored_scalar(a, b) == contract_proof::same(a, b),
                    "stored frame equality retains values, signed zero and NaN classification");
 }
+
+// Native witnesses exercise these same checks without copying noncopyable owners.
+void verify_imu_storage(TypedRing ring, Imu::interval_type sample) { check_imu_storage(ring, sample); }

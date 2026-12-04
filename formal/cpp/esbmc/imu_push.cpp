@@ -9,7 +9,6 @@ using imu_proof::Interval;
 using imu_proof::same;
 using imu_proof::same_configuration;
 using imu_proof::same_input;
-using imu_proof::same_source;
 using imu_proof::Scalar;
 
 namespace
@@ -40,11 +39,11 @@ Interval expected_slot;
 bool same_interval(Interval const & a, Interval const & b)
 {
     bool equal = a.time_us == b.time_us && a.start_time_us == b.start_time_us && a.hold_period_us == b.hold_period_us &&
-                 same_input(a.sample, b.sample);
+                 a.arrival_time_us == b.arrival_time_us && same_input(a.sample, b.sample);
     for (std::size_t axis = 0; axis < 3; ++axis)
     {
-        equal = same(a.held_rate.specific_force_b(axis), b.held_rate.specific_force_b(axis)) &
-                same(a.held_rate.angular_rate_b(axis), b.held_rate.angular_rate_b(axis)) & equal;
+        equal = static_cast<unsigned>(same(a.held_rate.specific_force_b(axis), b.held_rate.specific_force_b(axis))) &
+                static_cast<unsigned>(same(a.held_rate.angular_rate_b(axis), b.held_rate.angular_rate_b(axis))) & equal;
     }
 
     return equal;
@@ -56,8 +55,8 @@ bool same_interval(Interval const & a, Interval const & b)
 // These are caller contracts, not substitute producer proofs. Acceptance requires
 // matching delayed-input, mean-rate and every delayed-storage producer profile.
 template <>
-bool formal_eskf::runtime::ImuHistory<Backend, 64>::valid_input(input_type const & sample, std::uint64_t now,
-                                                                formal_eskf::runtime::ImuTiming const & timing)
+bool formal_eskf::runtime::valid_imu_input<Backend>(ImuInput<Backend> const & sample, std::uint64_t now,
+                                                    formal_eskf::runtime::ImuTiming const & timing)
 {
     __ESBMC_assert(imu_proof::same_timing(timing, expected_timing),
                    "IMU admission receives the owned timing profile unchanged");
@@ -138,7 +137,7 @@ template <> void formal_eskf::runtime::RingBuffer<Interval, 64>::push(Interval c
 }
 
 #if FORMAL_ESKF_PROOF_FRAME
-void verify_imu_push_frame(Imu owner, Input input, std::uint64_t now, bool admitted, Imu::imu_type rates)
+void check_imu_push_frame(Imu & owner, Input input, std::uint64_t now, bool admitted, Imu::imu_type rates)
 {
     imu_proof::metadata(owner.m_samples);
     // This proof profile binds the deployment's timing; configure publishes it.
@@ -176,7 +175,7 @@ void verify_imu_push_frame(Imu owner, Input input, std::uint64_t now, bool admit
                    "IMU caller preserves the storage producer poststate");
 }
 #else
-void verify_imu_push_contract(Imu owner, Input input, std::uint64_t now, bool admitted, Imu::imu_type rates)
+void check_imu_push_contract(Imu & owner, Input input, std::uint64_t now, bool admitted, Imu::imu_type rates)
 {
     imu_proof::metadata(owner.m_samples);
     // This proof profile binds the deployment's timing; configure publishes it.
@@ -211,7 +210,7 @@ void verify_imu_push_contract(Imu owner, Input input, std::uint64_t now, bool ad
     if (eligible)
     {
         auto const elapsed = input.time_us - previous.time_us;
-        if (elapsed < 3800 || elapsed > 50000 || !same_source(input.source, previous.source))
+        if (elapsed < 3800 || elapsed > 50000)
         {
             expected_fault = Imu::Fault::discontinuity;
             eligible = false;
@@ -274,7 +273,8 @@ void verify_imu_push_contract(Imu owner, Input input, std::uint64_t now, bool ad
                          static_cast<std::int64_t>(input.angular_period_us);
         bool const held = gap > 200;
         __ESBMC_assert(same_input(owner.m_previous, input) && forwarded.time_us == input.time_us &&
-                           forwarded.start_time_us == previous.time_us && same_input(forwarded.sample, input) &&
+                           forwarded.start_time_us == previous.time_us && forwarded.arrival_time_us == now &&
+                           same_input(forwarded.sample, input) &&
                            forwarded.hold_period_us == (held ? static_cast<std::uint32_t>(gap) : 0U) &&
                            rate_calls == (held ? 1U : 0U),
                        "IMU push complete interval forwarding and previous-input publication");
@@ -307,5 +307,19 @@ void verify_imu_push_contract(Imu owner, Input input, std::uint64_t now, bool ad
                            (result && count == length ? (oldest + 1 == length ? 0 : oldest + 1) : oldest) &&
                        owner.m_samples.m_write == (result ? (write + 1 == length ? 0 : write + 1) : write),
                    "IMU push preserves exact storage producer metadata");
+}
+#endif
+
+// Native witnesses exercise these same checks without copying noncopyable owners.
+#if FORMAL_ESKF_PROOF_FRAME
+void verify_imu_push_frame(Imu owner, Input input, std::uint64_t now, bool admitted, Imu::imu_type rates)
+{
+    check_imu_push_frame(owner, input, now, admitted, rates);
+}
+#endif
+#if !FORMAL_ESKF_PROOF_FRAME
+void verify_imu_push_contract(Imu owner, Input input, std::uint64_t now, bool admitted, Imu::imu_type rates)
+{
+    check_imu_push_contract(owner, input, now, admitted, rates);
 }
 #endif

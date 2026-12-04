@@ -26,6 +26,7 @@ void metadata(Imu & owner)
 
 // Homogeneous scalar snapshots keep the oracle independent of conditional
 // aggregate-reference binding. Every physical slot and every field is checked.
+// Passive storage reads avoid re-executing matrix accessors in the oracle.
 // Integer widening is lossless; floating comparisons retain signed zero and
 // NaN classification rather than claiming NaN-payload identity.
 enum IntegerField : std::size_t
@@ -33,11 +34,13 @@ enum IntegerField : std::size_t
     interval_time,
     interval_start,
     interval_hold,
+    interval_arrival,
     input_time,
     angular_period,
     acceleration_period,
     accelerometer_clipping,
     gyroscope_clipping,
+    clipping_available,
     accelerometer_id,
     gyroscope_id,
     accelerometer_calibration,
@@ -69,8 +72,8 @@ std::uint64_t expected_now;
 // Admission may succeed or fail. Its actual coefficient/status/input-frame
 // contract is separately checked by delayed-input for the same scalar format.
 template <>
-bool formal_eskf::runtime::ImuHistory<Backend, 64>::valid_input(input_type const & sample, std::uint64_t now,
-                                                                formal_eskf::runtime::ImuTiming const & timing)
+bool formal_eskf::runtime::valid_imu_input<Backend>(ImuInput<Backend> const & sample, std::uint64_t now,
+                                                    formal_eskf::runtime::ImuTiming const & timing)
 {
     __ESBMC_assert(imu_proof::same_timing(timing, expected_timing),
                    "IMU admission receives the owned timing profile unchanged");
@@ -86,6 +89,7 @@ bool same_input(Imu::input_type const & a, Imu::input_type const & b)
     return a.time_us == b.time_us && a.angular_period_us == b.angular_period_us &&
            a.acceleration_period_us == b.acceleration_period_us &&
            a.accelerometer_clipping == b.accelerometer_clipping && a.gyroscope_clipping == b.gyroscope_clipping &&
+           a.accelerometer_clipping_available == b.accelerometer_clipping_available &&
            a.source.accelerometer_id == b.source.accelerometer_id && a.source.gyroscope_id == b.source.gyroscope_id &&
            a.source.accelerometer_calibration == b.source.accelerometer_calibration &&
            a.source.gyroscope_calibration == b.source.gyroscope_calibration &&
@@ -93,7 +97,7 @@ bool same_input(Imu::input_type const & a, Imu::input_type const & b)
            contract_proof::same_vector(a.delta_velocity_b, b.delta_velocity_b);
 }
 
-void verify_imu_seed(Imu owner, Imu::input_type sample, std::uint64_t now, bool admitted)
+void check_imu_seed(Imu & owner, Imu::input_type sample, std::uint64_t now, bool admitted)
 {
     expected_timing = owner.m_timing;
     metadata(owner);
@@ -104,28 +108,36 @@ void verify_imu_seed(Imu owner, Imu::input_type sample, std::uint64_t now, bool 
         integers[index][interval_time] = owner.m_samples.m_samples[index].time_us;
         integers[index][interval_start] = owner.m_samples.m_samples[index].start_time_us;
         integers[index][interval_hold] = owner.m_samples.m_samples[index].hold_period_us;
+        integers[index][interval_arrival] = owner.m_samples.m_samples[index].arrival_time_us;
         integers[index][input_time] = owner.m_samples.m_samples[index].sample.time_us;
         integers[index][angular_period] = owner.m_samples.m_samples[index].sample.angular_period_us;
         integers[index][acceleration_period] = owner.m_samples.m_samples[index].sample.acceleration_period_us;
         integers[index][accelerometer_clipping] = owner.m_samples.m_samples[index].sample.accelerometer_clipping;
         integers[index][gyroscope_clipping] = owner.m_samples.m_samples[index].sample.gyroscope_clipping;
+        integers[index][clipping_available] = owner.m_samples.m_samples[index].sample.accelerometer_clipping_available;
         integers[index][accelerometer_id] = owner.m_samples.m_samples[index].sample.source.accelerometer_id;
         integers[index][gyroscope_id] = owner.m_samples.m_samples[index].sample.source.gyroscope_id;
         integers[index][accelerometer_calibration] =
             owner.m_samples.m_samples[index].sample.source.accelerometer_calibration;
         integers[index][gyroscope_calibration] = owner.m_samples.m_samples[index].sample.source.gyroscope_calibration;
-        values[index][angle + 0] = owner.m_samples.m_samples[index].sample.delta_angle_b(0);
-        values[index][angle + 1] = owner.m_samples.m_samples[index].sample.delta_angle_b(1);
-        values[index][angle + 2] = owner.m_samples.m_samples[index].sample.delta_angle_b(2);
-        values[index][velocity + 0] = owner.m_samples.m_samples[index].sample.delta_velocity_b(0);
-        values[index][velocity + 1] = owner.m_samples.m_samples[index].sample.delta_velocity_b(1);
-        values[index][velocity + 2] = owner.m_samples.m_samples[index].sample.delta_velocity_b(2);
-        values[index][force + 0] = owner.m_samples.m_samples[index].held_rate.specific_force_b(0);
-        values[index][force + 1] = owner.m_samples.m_samples[index].held_rate.specific_force_b(1);
-        values[index][force + 2] = owner.m_samples.m_samples[index].held_rate.specific_force_b(2);
-        values[index][rate + 0] = owner.m_samples.m_samples[index].held_rate.angular_rate_b(0);
-        values[index][rate + 1] = owner.m_samples.m_samples[index].held_rate.angular_rate_b(1);
-        values[index][rate + 2] = owner.m_samples.m_samples[index].held_rate.angular_rate_b(2);
+        values[index][angle + 0] = owner.m_samples.m_samples[index].sample.delta_angle_b.m_storage.values.head;
+        values[index][angle + 1] = owner.m_samples.m_samples[index].sample.delta_angle_b.m_storage.values.tail.head;
+        values[index][angle + 2] =
+            owner.m_samples.m_samples[index].sample.delta_angle_b.m_storage.values.tail.tail.head;
+        values[index][velocity + 0] = owner.m_samples.m_samples[index].sample.delta_velocity_b.m_storage.values.head;
+        values[index][velocity + 1] =
+            owner.m_samples.m_samples[index].sample.delta_velocity_b.m_storage.values.tail.head;
+        values[index][velocity + 2] =
+            owner.m_samples.m_samples[index].sample.delta_velocity_b.m_storage.values.tail.tail.head;
+        values[index][force + 0] = owner.m_samples.m_samples[index].held_rate.specific_force_b.m_storage.values.head;
+        values[index][force + 1] =
+            owner.m_samples.m_samples[index].held_rate.specific_force_b.m_storage.values.tail.head;
+        values[index][force + 2] =
+            owner.m_samples.m_samples[index].held_rate.specific_force_b.m_storage.values.tail.tail.head;
+        values[index][rate + 0] = owner.m_samples.m_samples[index].held_rate.angular_rate_b.m_storage.values.head;
+        values[index][rate + 1] = owner.m_samples.m_samples[index].held_rate.angular_rate_b.m_storage.values.tail.head;
+        values[index][rate + 2] =
+            owner.m_samples.m_samples[index].held_rate.angular_rate_b.m_storage.values.tail.tail.head;
     }
 
     auto const previous = owner.m_previous;
@@ -155,6 +167,8 @@ void verify_imu_seed(Imu owner, Imu::input_type sample, std::uint64_t now, bool 
                        "seed preserves start_time_us");
         __ESBMC_assert(owner.m_samples.m_samples[index].hold_period_us == integers[index][interval_hold],
                        "seed preserves hold_period_us");
+        __ESBMC_assert(owner.m_samples.m_samples[index].arrival_time_us == integers[index][interval_arrival],
+                       "seed preserves arrival_time_us");
         __ESBMC_assert(owner.m_samples.m_samples[index].sample.time_us == integers[index][input_time],
                        "seed preserves sample.time_us");
         __ESBMC_assert(owner.m_samples.m_samples[index].sample.angular_period_us == integers[index][angular_period],
@@ -168,6 +182,9 @@ void verify_imu_seed(Imu owner, Imu::input_type sample, std::uint64_t now, bool 
         __ESBMC_assert(owner.m_samples.m_samples[index].sample.gyroscope_clipping ==
                            integers[index][gyroscope_clipping],
                        "seed preserves sample.gyroscope_clipping");
+        __ESBMC_assert(owner.m_samples.m_samples[index].sample.accelerometer_clipping_available ==
+                           integers[index][clipping_available],
+                       "seed preserves sample.accelerometer_clipping_available");
         __ESBMC_assert(owner.m_samples.m_samples[index].sample.source.accelerometer_id ==
                            integers[index][accelerometer_id],
                        "seed preserves sample.source.accelerometer_id");
@@ -179,41 +196,49 @@ void verify_imu_seed(Imu owner, Imu::input_type sample, std::uint64_t now, bool 
         __ESBMC_assert(owner.m_samples.m_samples[index].sample.source.gyroscope_calibration ==
                            integers[index][gyroscope_calibration],
                        "seed preserves sample.source.gyroscope_calibration");
+        __ESBMC_assert(imu_proof::same(owner.m_samples.m_samples[index].sample.delta_angle_b.m_storage.values.head,
+                                       values[index][angle + 0]),
+                       "seed preserves sample.delta_angle_b coefficient");
+        __ESBMC_assert(imu_proof::same(owner.m_samples.m_samples[index].sample.delta_angle_b.m_storage.values.tail.head,
+                                       values[index][angle + 1]),
+                       "seed preserves sample.delta_angle_b coefficient");
         __ESBMC_assert(
-            contract_proof::same(owner.m_samples.m_samples[index].sample.delta_angle_b(0), values[index][angle + 0]),
+            imu_proof::same(owner.m_samples.m_samples[index].sample.delta_angle_b.m_storage.values.tail.tail.head,
+                            values[index][angle + 2]),
             "seed preserves sample.delta_angle_b coefficient");
-        __ESBMC_assert(
-            contract_proof::same(owner.m_samples.m_samples[index].sample.delta_angle_b(1), values[index][angle + 1]),
-            "seed preserves sample.delta_angle_b coefficient");
-        __ESBMC_assert(
-            contract_proof::same(owner.m_samples.m_samples[index].sample.delta_angle_b(2), values[index][angle + 2]),
-            "seed preserves sample.delta_angle_b coefficient");
-        __ESBMC_assert(contract_proof::same(owner.m_samples.m_samples[index].sample.delta_velocity_b(0),
-                                            values[index][velocity + 0]),
+        __ESBMC_assert(imu_proof::same(owner.m_samples.m_samples[index].sample.delta_velocity_b.m_storage.values.head,
+                                       values[index][velocity + 0]),
                        "seed preserves sample.delta_velocity_b coefficient");
-        __ESBMC_assert(contract_proof::same(owner.m_samples.m_samples[index].sample.delta_velocity_b(1),
-                                            values[index][velocity + 1]),
-                       "seed preserves sample.delta_velocity_b coefficient");
-        __ESBMC_assert(contract_proof::same(owner.m_samples.m_samples[index].sample.delta_velocity_b(2),
-                                            values[index][velocity + 2]),
-                       "seed preserves sample.delta_velocity_b coefficient");
-        __ESBMC_assert(contract_proof::same(owner.m_samples.m_samples[index].held_rate.specific_force_b(0),
-                                            values[index][force + 0]),
-                       "seed preserves held_rate.specific_force_b coefficient");
-        __ESBMC_assert(contract_proof::same(owner.m_samples.m_samples[index].held_rate.specific_force_b(1),
-                                            values[index][force + 1]),
-                       "seed preserves held_rate.specific_force_b coefficient");
-        __ESBMC_assert(contract_proof::same(owner.m_samples.m_samples[index].held_rate.specific_force_b(2),
-                                            values[index][force + 2]),
-                       "seed preserves held_rate.specific_force_b coefficient");
         __ESBMC_assert(
-            contract_proof::same(owner.m_samples.m_samples[index].held_rate.angular_rate_b(0), values[index][rate + 0]),
+            imu_proof::same(owner.m_samples.m_samples[index].sample.delta_velocity_b.m_storage.values.tail.head,
+                            values[index][velocity + 1]),
+            "seed preserves sample.delta_velocity_b coefficient");
+        __ESBMC_assert(
+            imu_proof::same(owner.m_samples.m_samples[index].sample.delta_velocity_b.m_storage.values.tail.tail.head,
+                            values[index][velocity + 2]),
+            "seed preserves sample.delta_velocity_b coefficient");
+        __ESBMC_assert(
+            imu_proof::same(owner.m_samples.m_samples[index].held_rate.specific_force_b.m_storage.values.head,
+                            values[index][force + 0]),
+            "seed preserves held_rate.specific_force_b coefficient");
+        __ESBMC_assert(
+            imu_proof::same(owner.m_samples.m_samples[index].held_rate.specific_force_b.m_storage.values.tail.head,
+                            values[index][force + 1]),
+            "seed preserves held_rate.specific_force_b coefficient");
+        __ESBMC_assert(
+            imu_proof::same(owner.m_samples.m_samples[index].held_rate.specific_force_b.m_storage.values.tail.tail.head,
+                            values[index][force + 2]),
+            "seed preserves held_rate.specific_force_b coefficient");
+        __ESBMC_assert(imu_proof::same(owner.m_samples.m_samples[index].held_rate.angular_rate_b.m_storage.values.head,
+                                       values[index][rate + 0]),
+                       "seed preserves held_rate.angular_rate_b coefficient");
+        __ESBMC_assert(
+            imu_proof::same(owner.m_samples.m_samples[index].held_rate.angular_rate_b.m_storage.values.tail.head,
+                            values[index][rate + 1]),
             "seed preserves held_rate.angular_rate_b coefficient");
         __ESBMC_assert(
-            contract_proof::same(owner.m_samples.m_samples[index].held_rate.angular_rate_b(1), values[index][rate + 1]),
-            "seed preserves held_rate.angular_rate_b coefficient");
-        __ESBMC_assert(
-            contract_proof::same(owner.m_samples.m_samples[index].held_rate.angular_rate_b(2), values[index][rate + 2]),
+            imu_proof::same(owner.m_samples.m_samples[index].held_rate.angular_rate_b.m_storage.values.tail.tail.head,
+                            values[index][rate + 2]),
             "seed preserves held_rate.angular_rate_b coefficient");
     }
     // Explicit branches avoid the verifier's conditional aggregate-reference limitation.
@@ -240,20 +265,27 @@ void verify_imu_seed(Imu owner, Imu::input_type sample, std::uint64_t now, bool 
                    "seed metadata and completion watermark");
 }
 
+// The verifier supplies an arbitrary complete owner by value. Native witnesses
+// call the same check by reference because production history owners are noncopyable.
+void verify_imu_seed(Imu owner, Imu::input_type sample, std::uint64_t now, bool admitted)
+{
+    check_imu_seed(owner, sample, now, admitted);
+}
+
 bool input_is_zero(Imu::input_type const & input)
 {
     if (input.time_us != 0 || input.angular_period_us != 0 || input.acceleration_period_us != 0 ||
         input.accelerometer_clipping != 0 || input.gyroscope_clipping != 0 || input.source.accelerometer_id != 0 ||
         input.source.gyroscope_id != 0 || input.source.accelerometer_calibration != 0 ||
-        input.source.gyroscope_calibration != 0)
+        input.source.gyroscope_calibration != 0 || !input.accelerometer_clipping_available)
     {
         return false;
     }
 
     for (std::size_t axis = 0; axis < 3; ++axis)
     {
-        if (!contract_proof::same(input.delta_angle_b(axis), Scalar{0}) ||
-            !contract_proof::same(input.delta_velocity_b(axis), Scalar{0}))
+        if (!imu_proof::same(input.delta_angle_b(axis), Scalar{0}) ||
+            !imu_proof::same(input.delta_velocity_b(axis), Scalar{0}))
         {
             return false;
         }
@@ -279,13 +311,13 @@ void verify_imu_initialization()
     {
         auto const & interval = owner.m_samples.m_samples[index];
         __ESBMC_assert(interval.time_us == 0 && interval.start_time_us == 0 && interval.hold_period_us == 0 &&
-                           input_is_zero(interval.sample),
+                           interval.arrival_time_us == 0 && input_is_zero(interval.sample),
                        "IMU construction initializes every retained interval and sample");
 
         for (std::size_t axis = 0; axis < 3; ++axis)
         {
-            __ESBMC_assert(contract_proof::same(interval.held_rate.specific_force_b(axis), Scalar{0}) &&
-                               contract_proof::same(interval.held_rate.angular_rate_b(axis), Scalar{0}),
+            __ESBMC_assert(imu_proof::same(interval.held_rate.specific_force_b(axis), Scalar{0}) &&
+                               imu_proof::same(interval.held_rate.angular_rate_b(axis), Scalar{0}),
                            "IMU construction initializes every held-rate coefficient");
         }
     }
