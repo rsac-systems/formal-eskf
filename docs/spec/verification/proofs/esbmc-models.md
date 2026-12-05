@@ -23,6 +23,7 @@ git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/array-filler.pa
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/direct-construction.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/conditional-reference.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/conditional-pointer-choice.patch"
+git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/conditional-member-object.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/lambda-identity.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/defaulted-equality.patch"
 git -C tools/bootstrap/esbmc-reference apply "$PWD/configs/esbmc/temporary-decay.patch"
@@ -56,7 +57,7 @@ FORMAL_ESKF_ESBMC="$PWD/tools/bootstrap/esbmc-reference/build/src/esbmc/esbmc" \
 This build provides 64-bit target models. Apply the [execution limits](../../../guides/verification.md#proof-execution-resources) to
 builds and solver runs. Record the upstream commit, patch and binary hashes,
 compiler/LLVM/solver versions and test logs.
-The reference checks require twenty positive entry points, eleven intentional
+The reference checks require twenty-six positive entry points, fourteen intentional
 failures at named assertions, one expected array-bounds violation and GCC/Clang native witnesses at unoptimized
 and optimized settings with warnings treated as errors. They cover live-object
 alias identity,
@@ -186,6 +187,25 @@ seed/history case separately; both cases and all physical slots are mandatory.
 The production conditional is unchanged. Proof oracles avoid that unsupported
 aggregate-copy construct. This does not establish general conditional-copy or
 constant-evaluation support for unrelated source.
+
+### Conditional member-object pointers
+
+[conditional-member-object.patch](../../../../configs/esbmc/conditional-member-object.patch)
+preserves the selected subobject when a conditional class glvalue is used directly
+as a member-call object or overloaded-assignment target. Its implicit `this`
+parameter is an ordinary pointer, so reference-parameter qualification alone does
+not cover this conversion. The earlier tool could direct a write to the other
+subobject. Const member calls use the same conversion and need qualification
+as well. The patch distributes this pointer conversion into the selected branch
+without evaluating the other branch.
+
+Reference controls cover mutable and const calls, assignment and its returned
+reference, constant and nested conditions, selector side effects, and a returned
+reference retained after the selector changes. Three named false claims must
+still fail; native GCC/Clang controls compare the same cases. The runner's
+reference preflight includes a direct conditional member call and rejects tools
+without this behavior. Rerun affected source profiles with the qualified tool;
+these checks do not establish arbitrary C++ object-model support.
 
 ### Direct local construction
 

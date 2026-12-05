@@ -111,6 +111,14 @@ struct Pair
 {
     int first{}, second{};
 
+    int & set_first(int value)
+    {
+        first = value;
+        return first;
+    }
+
+    int first_value() const { return first; }
+
     Pair() = default;
     Pair(Pair const &) = default;
 
@@ -417,6 +425,118 @@ void verify_invalid_choice_bounds(bool selection)
     *p = 9;
 }
 
+// Implicit object pointers must select the actual subobject for a direct
+// conditional member call or overloaded assignment, including constant arms.
+struct ImplicitOwner
+{
+    unsigned before{}, after{};
+    Pair left, right;
+};
+
+bool same_pair(Pair const & a, Pair const & b) { return a.first == b.first && a.second == b.second; }
+
+bool choose_object(bool choice, unsigned & calls)
+{
+    ++calls;
+    return choice;
+}
+
+void verify_reference_implicit_member(ImplicitOwner owner, bool choice, int replacement)
+{
+    auto const old = owner;
+    auto & selected = (choice ? owner.left : owner.right).set_first(replacement);
+    __ESBMC_assert(&selected == (choice ? &owner.left.first : &owner.right.first), "implicit member return identity");
+    __ESBMC_assert(owner.left.first == (choice ? replacement : old.left.first) &&
+                       owner.right.first == (choice ? old.right.first : replacement) &&
+                       owner.left.second == old.left.second && owner.right.second == old.right.second &&
+                       owner.before == old.before && owner.after == old.after,
+                   "implicit member writes only selected subobject");
+}
+
+void verify_reference_implicit_const(ImplicitOwner owner, bool choice)
+{
+    auto const before = owner;
+    ImplicitOwner const & observed = owner;
+    auto const value = (choice ? observed.left : observed.right).first_value();
+    __ESBMC_assert(value == (choice ? owner.left.first : owner.right.first) && same_pair(owner.left, before.left) &&
+                       same_pair(owner.right, before.right) && owner.before == before.before &&
+                       owner.after == before.after,
+                   "implicit const member reads selected subobject without mutation");
+}
+
+void verify_reference_implicit_assignment(ImplicitOwner owner, bool choice, Pair replacement)
+{
+    auto const old = owner;
+    Pair & assigned = ((choice ? owner.left : owner.right) = replacement);
+    __ESBMC_assert(&assigned == (choice ? &owner.left : &owner.right) &&
+                       same_pair(owner.left, choice ? replacement : old.left) &&
+                       same_pair(owner.right, choice ? old.right : replacement) && owner.before == old.before &&
+                       owner.after == old.after,
+                   "implicit assignment preserves selected identity and every complementary field");
+}
+
+void verify_reference_implicit_constant(ImplicitOwner owner, Pair replacement)
+{
+    auto const old = owner;
+    (true ? owner.left : owner.right).set_first(replacement.first);
+    (false ? owner.left : owner.right) = replacement;
+    __ESBMC_assert(owner.left.first == replacement.first && owner.left.second == old.left.second &&
+                       same_pair(owner.right, replacement) && owner.before == old.before && owner.after == old.after,
+                   "constant implicit-object conditions select different original subobjects");
+}
+
+void verify_reference_implicit_nested(ImplicitOwner owner, Pair outside, bool outer, bool inner, int replacement)
+{
+    auto const old = owner;
+    auto const prior = outside;
+    unsigned calls = 0;
+    auto & selected =
+        (choose_object(outer, calls) ? (inner ? owner.left : owner.right) : outside).set_first(replacement);
+    __ESBMC_assert(calls == 1 &&
+                       &selected == (outer ? (inner ? &owner.left.first : &owner.right.first) : &outside.first),
+                   "nested implicit object evaluates selector once and retains reference identity");
+    __ESBMC_assert(owner.left.first == (outer && inner ? replacement : old.left.first) &&
+                       owner.right.first == (outer && !inner ? replacement : old.right.first) &&
+                       outside.first == (outer ? prior.first : replacement) && owner.left.second == old.left.second &&
+                       owner.right.second == old.right.second && outside.second == prior.second &&
+                       owner.before == old.before && owner.after == old.after,
+                   "nested implicit object retains all unselected fields");
+}
+
+void verify_reference_implicit_epoch(ImplicitOwner owner, bool choice, int first, int replacement)
+{
+    auto const old = owner;
+    bool const original = choice;
+    auto & selected = (choice ? owner.left : owner.right).set_first(first);
+    choice = !choice;
+    selected = replacement;
+    __ESBMC_assert(choice != original && owner.left.first == (original ? replacement : old.left.first) &&
+                       owner.right.first == (original ? old.right.first : replacement) &&
+                       owner.left.second == old.left.second && owner.right.second == old.right.second &&
+                       owner.before == old.before && owner.after == old.after,
+                   "implicit member reference retains its binding after the selector changes");
+}
+
+void verify_negative_implicit_member(ImplicitOwner owner, bool choice, int replacement)
+{
+    auto const old = owner;
+    (choice ? owner.left : owner.right).set_first(replacement);
+    __ESBMC_assert(same_pair(owner.left, old.left) && same_pair(owner.right, old.right), "negative implicit_member");
+}
+
+void verify_negative_implicit_assignment(ImplicitOwner owner, bool choice, Pair replacement)
+{
+    Pair & assigned = ((choice ? owner.left : owner.right) = replacement);
+    __ESBMC_assert(&assigned == (choice ? &owner.right : &owner.left), "negative implicit_assignment");
+}
+
+void verify_negative_implicit_nested(ImplicitOwner owner, bool choice, int replacement)
+{
+    unsigned calls = 0;
+    (choose_object(choice, calls) ? owner.left : owner.right).set_first(replacement);
+    __ESBMC_assert(calls == 0, "negative implicit_nested");
+}
+
 #ifdef FORMAL_ESKF_NATIVE
 #include <cstdio>
 #include <initializer_list>
@@ -474,6 +594,23 @@ int main()
         {
             verify_reference_scalar_return(-29, 31, -37, choice, inner);
             verify_reference_nested_argument(a, b, c, choice, inner);
+        }
+    }
+    ImplicitOwner owner;
+    owner.before = 31;
+    owner.after = 47;
+    owner.left = a;
+    owner.right = b;
+    for (bool outer : {false, true})
+    {
+        verify_reference_implicit_member(owner, outer, -101);
+        verify_reference_implicit_const(owner, outer);
+        verify_reference_implicit_assignment(owner, outer, c);
+        verify_reference_implicit_constant(owner, c);
+        verify_reference_implicit_epoch(owner, outer, 103, -107);
+        for (bool inner : {false, true})
+        {
+            verify_reference_implicit_nested(owner, c, outer, inner, 109);
         }
     }
     verify_reference_loop(a, b);

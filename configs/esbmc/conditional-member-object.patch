@@ -1,0 +1,23 @@
+--- a/src/util/c_typecast.cpp
++++ b/src/util/c_typecast.cpp
+@@ -743,6 +743,20 @@
+
+     if (src_type.is_struct() || src_type.is_union())
+     {
++      if (expr.id() == "if")
++      {
++        // The implicit this argument is an ordinary pointer, not a reference.
++        // Preserve the selected glvalue's address, including nested choices,
++        // instead of taking the address of an aggregate-valued conditional.
++        exprt selected("if", dest_type);
++        selected.location() = expr.location();
++        exprt left = expr.op1(), right = expr.op2();
++        implicit_typecast(left, dest_type);
++        implicit_typecast(right, dest_type);
++        selected.copy_to_operands(expr.op0(), left, right);
++        expr.swap(selected);
++        return;
++      }
+       // We got a case to convert derived class object to base base class pointer, e.g.:
+       //  Convert from `derived_obj` to `(Base*)&derived_obj`
+       // (probably) as part of function call argument adjustment flow
