@@ -616,3 +616,22 @@ history profiles are complementary obligations, including both legacy scalar
 formats when their shared oracle changes. The rebase transformation itself remains
 a separate frame/transaction producer. No deployed libm or physical observability
 claim follows from these local state-machine properties.
+
+## Accepted source scope and remaining composition
+
+The direct binary64 allocation covers the current IMU handoff and complete
+prediction phases, generated covariance transaction, GNSS velocity/position,
+height, gravity and magnetic caller sequencing, provider request/completion and
+ground-effect event forwarding. Exact session-type quality, filter, reference,
+model, heading and gravity producers accompany the local caller contracts above.
+Every registered phase/row and enabled/disabled forwarding partition is required;
+an inventory or a successful representative query does not close this scope.
+
+The session proof backend intentionally has no Cholesky solver. Its correction
+summaries cannot be joined to another backend's solve proof by matching names.
+Numerical corrections, output feedback/reset, heading/covariance intervention,
+frame/datum and geographic attachment remain named producer obligations under
+P08–P12 and T-47/T-48. The local source results preserve arbitrary failures and
+permitted partial writes; they do not assume that these dependencies succeeded.
+Full producer-graph acceptance, alternate layouts and deployed backends remain
+separate from this source-control and transaction scope.
