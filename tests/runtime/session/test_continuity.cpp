@@ -6,6 +6,50 @@ namespace formal_eskf::testing
 class InsSessionTest
 {
 public:
+    static void heading_provenance(test::Context & test, std::string_view profile)
+    {
+        using namespace ins_test;
+        Fixture f;
+        f.send_gnss = f.send_barometer = false;
+        test.expect(f.session.configure_magnetic({false, true, 0.1}) && f.run(1000), profile,
+                    "real magnetic initialization establishes an explicit saved true-North reference");
+        f.send_magnetic = false;
+        // Drain the 200 ms delayed queue and exceed the heading-guard cadence,
+        // while the previously accepted magnetic source is still recent.
+        auto const drain_steps = (std::uint64_t(ins_test_profile::timing.fusion_delay_ms) * 1000 +
+                                  f.session.m_continuity.parameters().heading_interval_us) /
+                                     ins_test_profile::period_us +
+                                 10;
+        test.expect(f.run(static_cast<unsigned>(drain_steps)) && f.session.navigation_heading_valid(), profile,
+                    "drained source remains qualified before increasing the uncertainty fixture");
+
+        auto & session = f.session;
+        session.m_covariance = Session::covariance_type::identity() * 0.001;
+        session.m_covariance(8, 8) = 0.12;
+        test.expect(!session.navigation_heading_valid(), profile,
+                    "finite PSD fixture exceeds the real heading uncertainty limit");
+        auto const real_heading_time = std::max(session.m_magnetic.lifecycle.state().last_fuse_time_us,
+                                                session.m_magnetic.lifecycle.state().last_reset_time_us);
+        test.expect(f.tick(), profile, "actual delayed completion performs numerical heading protection");
+        auto const cap = session.capabilities(f.imu.time_us);
+        test.expect(session.continuity_state().heading &&
+                        session.rotation_variance_n()(2) < session.m_settings.magnetic.maximum_heading_variance &&
+                        !session.magnetic_heading_valid() && !session.navigation_heading_valid() &&
+                        !cap.heading.available && (cap.heading.reasons & runtime::InsCapabilities::regularized) != 0 &&
+                        std::max(session.m_magnetic.lifecycle.state().last_fuse_time_us,
+                                 session.m_magnetic.lifecycle.state().last_reset_time_us) == real_heading_time,
+                    profile, "numerical protection cannot restore internal or public real-heading qualification");
+        test.expect(session.m_time_us == session.m_covariance_time_us &&
+                        session.m_output.fusion_time_us() == session.m_time_us,
+                    profile, "regression uses actual synchronized estimator and output-history epochs");
+
+        f.send_magnetic = true;
+        test.expect(f.run(1000) && !session.continuity_state().heading && session.navigation_heading_valid() &&
+                        session.capabilities(f.imu.time_us).heading.available &&
+                        session.m_magnetic.lifecycle.state().last_reset_time_us > real_heading_time,
+                    profile, "qualified real magnetic recovery resets heading and restores both admission paths");
+    }
+
     static void force_numerical_prior(ins_test::Session & session)
     {
         for (std::size_t i = 0; i < 6; ++i)
@@ -305,6 +349,7 @@ Continuity::Parameters const parameters{1e6, 1e6, .09, .25, 200000, 100, .966};
 
 void provenance(Context & test, std::string_view profile)
 {
+    formal_eskf::testing::InsSessionTest::heading_provenance(test, profile);
     Continuity policy(parameters);
     test.expect(policy.seed(1000), profile, "one initial numerical epoch");
     test.expect(!policy.seed(1000), profile, "duplicate seed cannot erase intervention history");

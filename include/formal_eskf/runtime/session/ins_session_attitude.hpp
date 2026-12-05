@@ -120,7 +120,7 @@ template <typename Linalg, typename Layout> bool InsSession<Linalg, Layout>::ext
 template <typename Linalg, typename Layout> bool InsSession<Linalg, Layout>::magnetic_heading_valid() const
 {
     auto const & lifecycle = m_magnetic.lifecycle.state();
-    return magnetic_heading_aiding() &&
+    return !m_continuity.state().heading && magnetic_heading_aiding() &&
            recent(std::max(lifecycle.last_fuse_time_us, lifecycle.last_reset_time_us),
                   m_settings.magnetic.maximum_heading_age_us) &&
            rotation_variance_n()(2) < m_settings.magnetic.maximum_heading_variance;

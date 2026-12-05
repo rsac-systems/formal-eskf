@@ -28,7 +28,7 @@ PINS = {
     "include/formal_eskf/runtime/session/ins_diagnostics.hpp": "a7b7b59f034f504949a1b5dcf9841e290dd60224017866d3120a29371a3d08f7",
     "include/formal_eskf/runtime/session/ins_initialization.hpp": "2635228a20947bd3358fc99fe53e2e799db6936c22fa1187607a6aa544602206",
     "include/formal_eskf/runtime/session/ins_session.hpp": "3d165c76915055155695812619029e5377642fe95fa320b685524876b54ad0a4",
-    "include/formal_eskf/runtime/session/ins_session_attitude.hpp": "70e38231fbbed1b518021866bf4fe35e27796cdeb981a21177bbe28bc4e3f152",
+    "include/formal_eskf/runtime/session/ins_session_attitude.hpp": "5506a006c0aaf35dcace296af86acb40d03bfa75ab333d74b9fbb8b8bceec936",
     "include/formal_eskf/runtime/session/ins_session_capabilities.hpp": "528f9f42385917527e960bb15b0e7e3ed5ce9bb3594cd4d53bab54c455dae551",
     "include/formal_eskf/runtime/session/ins_session_configuration.hpp": "89d73ffbadbb813dbc7d0c37a08e59a07b0989142db4ebcb03e961b5100db0e4",
     "include/formal_eskf/runtime/session/ins_session_continuity.hpp": "fe47aafce5fe292784bf958679b03cc35a5de90bda1ca932d507aefde7693bc4",
