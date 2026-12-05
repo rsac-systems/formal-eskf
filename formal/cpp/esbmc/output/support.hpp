@@ -3,13 +3,21 @@
 // Same-type output-owner proof backend; production bodies remain unchanged.
 #pragma once
 #include "../imu_owner_support.hpp"
+#if FORMAL_ESKF_PROOF_SESSION_OUTPUT
+#include "../initialization/support.hpp"
+#endif
 #define private public
 #include <formal_eskf/runtime/session/output_predictor.hpp>
 #undef private
 
 namespace output_proof
 {
+#if FORMAL_ESKF_PROOF_SESSION_OUTPUT
+using startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 == 1);
+#else
 using imu_proof::Backend;
+#endif
 using imu_proof::same;
 using imu_proof::same_configuration;
 using imu_proof::Scalar;
@@ -22,6 +30,22 @@ namespace profile = formal_eskf::px4::profile;
 static_assert(profile::history::imu_capacity == 64);
 
 using Parameters = formal_eskf::runtime::OutputParameters;
+using Input = formal_eskf::runtime::ImuInput<Backend>;
+using Interval = formal_eskf::runtime::ImuInterval<Backend>;
+
+inline bool same_input(Input const & a, Input const & b)
+{
+    bool equal = a.time_us == b.time_us && a.source.matches(b.source) && a.angular_period_us == b.angular_period_us &&
+                 a.acceleration_period_us == b.acceleration_period_us &&
+                 a.accelerometer_clipping == b.accelerometer_clipping && a.gyroscope_clipping == b.gyroscope_clipping &&
+                 a.accelerometer_clipping_available == b.accelerometer_clipping_available;
+    for (unsigned axis = 0; axis < 3; ++axis)
+    {
+        equal = equal && same(a.delta_angle_b(axis), b.delta_angle_b(axis)) &&
+                same(a.delta_velocity_b(axis), b.delta_velocity_b(axis));
+    }
+    return equal;
+}
 
 inline bool same_parameters(Parameters const & a, Parameters const & b)
 {

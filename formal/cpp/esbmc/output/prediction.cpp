@@ -5,7 +5,7 @@
 namespace
 {
 using namespace output_boundary;
-using Interval = imu_proof::Interval;
+using output_proof::Interval;
 using Rates = formal_eskf::ImuSample<Backend>;
 Interval expected_interval;
 Rates mean;
@@ -57,7 +57,7 @@ template <> ImuSample<output_proof::Backend> ImuInput<output_proof::Backend>::me
     check();
     __ESBMC_assert(means == 0 && advances == static_cast<unsigned>(holding),
                    "Output prediction requests mean rates once after successful hold");
-    __ESBMC_assert(imu_proof::same_input(*this, expected_interval.sample),
+    __ESBMC_assert(output_proof::same_input(*this, expected_interval.sample),
                    "Output prediction forwards every integrated input field to mean rates");
 
     ++means;
@@ -216,7 +216,7 @@ void check_output_prediction(Output & object, Interval interval, Sample hold, Sa
     }
 
     check();
-    __ESBMC_assert(imu_proof::same_input(interval.sample, expected_interval.sample) &&
+    __ESBMC_assert(output_proof::same_input(interval.sample, expected_interval.sample) &&
                        interval.time_us == expected_interval.time_us &&
                        interval.start_time_us == expected_interval.start_time_us &&
                        interval.hold_period_us == expected_interval.hold_period_us &&

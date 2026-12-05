@@ -102,13 +102,16 @@ def extractor():
     return MODULE
 
 
-def compile_control(WORK, FRAGMENTS, NAME, COMPILER, OPTIMIZATION, SCALAR, KIND, SUPPORT, OVERLAY=None):
+def compile_control(WORK, FRAGMENTS, NAME, COMPILER, OPTIMIZATION, SCALAR, KIND, SUPPORT, OVERLAY=None, SESSION=False):
     FLAGS = []
     if COMPILER.startswith('clang'):
         GCC_DIR = Path(subprocess.check_output(['g++-11', '-print-file-name=libstdc++.a'], text=True).strip()).parent
         FLAGS = [f'--gcc-install-dir={GCC_DIR}']
     COMMAND = [COMPILER, *FLAGS, '-std=c++20', OPTIMIZATION, '-Wall', '-Wextra', '-Werror',
+               '-fno-fast-math', '-ffp-contract=off',
                '-DFORMAL_ESKF_TEST_NATIVE=1', f'-DFORMAL_ESKF_PROOF_BINARY64={SCALAR}', '-DESKF_CODEGEN=1']
+    if SESSION:
+        COMMAND += ['-DFORMAL_ESKF_PROOF_SESSION_OUTPUT=1']
     if OVERLAY:
         COMMAND += ['-I', str(OVERLAY / 'include')]
     if SUPPORT:
@@ -127,7 +130,12 @@ def compile_control(WORK, FRAGMENTS, NAME, COMPILER, OPTIMIZATION, SCALAR, KIND,
 def main():
     PARSER = argparse.ArgumentParser(description=__doc__)
     PARSER.add_argument('operation', choices=('feedback', 'reset'))
-    KIND = PARSER.parse_args().operation
+    PARSER.add_argument('--session', action='store_true', help='Use the direct-session binary64 feedback backend')
+    ARGS = PARSER.parse_args()
+    KIND = ARGS.operation
+    if ARGS.session and KIND != 'feedback':
+        PARSER.error('The complete reset native control uses its separately identified 64-call math recorder')
+    FORMATS = (1,) if ARGS.session else (0, 1)
     MUTATIONS = FEEDBACK_MUTATIONS if KIND == 'feedback' else RESET_MUTATIONS
     MODULE = extractor()
     with tempfile.TemporaryDirectory(prefix=f'formal-eskf-output-{KIND}-') as TEMP:
@@ -137,12 +145,13 @@ def main():
         MODULE.generate(FRAGMENTS)
         for COMPILER in ('g++-11', 'clang++-18'):
             for OPTIMIZATION in ('-O0', '-O2'):
-                for SCALAR in (0, 1):
+                for SCALAR in FORMATS:
                     NAME = f'{COMPILER}-{OPTIMIZATION[1:]}-{SCALAR}'
-                    CODE, TEXT = compile_control(WORK, FRAGMENTS, NAME, COMPILER, OPTIMIZATION, SCALAR, KIND, SUPPORT)
+                    CODE, TEXT = compile_control(WORK, FRAGMENTS, NAME, COMPILER, OPTIMIZATION, SCALAR, KIND, SUPPORT,
+                                                 SESSION=ARGS.session)
                     if CODE:
                         raise RuntimeError(f'Output {KIND} native correspondence failed: {NAME}: {TEXT}')
-        print(f'Output {KIND} correspondence: pass (8 compiler/scalar/optimization profiles)', flush=True)
+        print(f'Output {KIND} correspondence: pass ({4 * len(FORMATS)} compiler/scalar/optimization profiles)', flush=True)
 
         ORIGINAL = (REPO_DIR / HEADER).read_text()
         for NAME, METHOD, BEFORE, AFTER, PROPERTY in MUTATIONS:
@@ -154,12 +163,13 @@ def main():
             TARGET = OVERLAY / HEADER
             TARGET.parent.mkdir(parents=True)
             TARGET.write_text(ORIGINAL[:START] + BODY.replace(BEFORE, AFTER) + ORIGINAL[END:])
-            for SCALAR in (0, 1):
+            for SCALAR in FORMATS:
                 LABEL = f'{NAME}-{SCALAR}'
-                CODE, TEXT = compile_control(WORK, FRAGMENTS, LABEL, 'g++-11', '-O2', SCALAR, KIND, SUPPORT, OVERLAY)
+                CODE, TEXT = compile_control(WORK, FRAGMENTS, LABEL, 'g++-11', '-O2', SCALAR, KIND, SUPPORT, OVERLAY,
+                                             SESSION=ARGS.session)
                 if CODE == 0 or PROPERTY not in TEXT:
                     raise RuntimeError(f'Output {KIND} mutation missed {LABEL}: {TEXT}')
-        print(f'Output {KIND} semantic controls: pass ({2 * len(MUTATIONS)} mutations)', flush=True)
+        print(f'Output {KIND} semantic controls: pass ({len(FORMATS) * len(MUTATIONS)} mutations)', flush=True)
 
 
 if __name__ == '__main__':

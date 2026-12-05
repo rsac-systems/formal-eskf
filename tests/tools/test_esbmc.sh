@@ -7,6 +7,113 @@ TEST_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${TEST_DIR}/../../scripts/verify_esbmc.sh"
 RUNNER="${REPO_DIR}/scripts/verify_esbmc.sh"
 
+check_session_coordinate_arguments()
+(
+    local COUNT=0 SUFFIX SOURCE ENTRY OPTIONS
+    local -a ORIGINAL=("${ESBMC_ARGUMENTS[@]}")
+    local -A SEEN=()
+    verify()
+    {
+        ENTRY="$1"
+        shift
+        OPTIONS=''
+        SOURCE=coordinate_participants
+        case "${ENTRY}" in
+            verify_coordinate_tilt) SUFFIX=tilt; OPTIONS=' -D FORMAL_ESKF_PROOF_COORDINATE_PARTICIPANT=0' ;;
+            verify_coordinate_heading) SUFFIX=heading; OPTIONS=' -D FORMAL_ESKF_PROOF_COORDINATE_PARTICIPANT=1' ;;
+            *) fail 'unexpected coordinate participant' ;;
+        esac
+        [[ "${PROFILE}" == "session-coordinate-binary64-${SUFFIX}" && "${SOURCE_FILE}" == "${PROOF_DIR}/session/${SOURCE}.cpp" ]] || fail 'coordinate participant source changed'
+        [[ "$*" == '--proof-memory 6g --proof-unwind 330 --proof-timeout 240s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --bitwuzla --multi-property'"${OPTIONS}" ]] || fail 'coordinate participant proof parameters changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'coordinate participant layout changed'
+        [[ -z "${SEEN[${PROFILE}]+x}" ]] || fail 'duplicate coordinate participant'
+        SEEN["${PROFILE}"]=1
+        COUNT=$((COUNT + 1))
+    }
+    run_session_coordinate_suite
+    [[ "${COUNT}" == 2 && "${#SEEN[@]}" == 2 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL[*]}" ]] || fail 'coordinate participant scope changed'
+)
+
+check_session_feedback_arguments()
+(
+    local COUNT=0
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    local -A VISITED=()
+    verify()
+    {
+        local ENTRY="$1" FILE SUFFIX EXTRA='' SOLVER=--bitwuzla UNWIND=230 ZERO_BOUND='' MULTI=' --multi-property' ARRAY='' FP=''
+        shift
+        case "${ENTRY}" in
+            verify_continuity_guard_apply)
+                FILE=guard_apply; SUFFIX="guard-apply-alias${ALIAS}"
+                EXTRA=" -D FORMAL_ESKF_PROOF_GUARD_ALIAS=${ALIAS}" ;;
+            verify_continuity_guard_input) FILE=guard_input; SUFFIX=guard-input ;;
+            verify_continuity_guard_caller)
+                FILE=guard_callers; SUFFIX="guard-${MODE}-alias${ALIAS}"
+                EXTRA=" -D FORMAL_ESKF_PROOF_GUARD_HEADING=${MODE} -D FORMAL_ESKF_PROOF_GUARD_ALIAS=${ALIAS}" ;;
+            verify_covariance_witness) FILE=covariance_witness; SUFFIX=covariance-witness; EXTRA=" -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1" ;;
+            verify_session_heading_admission)
+                FILE=heading_admission; SUFFIX="heading-admission-${MODE}"
+                EXTRA=" -D FORMAL_ESKF_PROOF_HEADING_ADMISSION=${MODE}" ;;
+            verify_session_reset_report)
+                FILE=reset_report; SUFFIX="reset-report-${GROUP}"
+                EXTRA=" -D FORMAL_ESKF_PROOF_RESET_GROUP=${GROUP}" ;;
+            verify_continuity_recovery)
+                FILE=continuity_recovery; SUFFIX="continuity-recovery-${MODE}"
+                EXTRA=" -D FORMAL_ESKF_PROOF_CONTINUITY_RECOVERY=${MODE}"
+                if [[ "${MODE}" == 3 ]]; then
+                    SOLVER=--z3; UNWIND=8; ZERO_BOUND='--proof-zero-unwind 226 '; MULTI=''; ARRAY=' --array-flattener'; FP=' --fp2bv'; SUFFIX+="-mask${MASK}-stop${STOP}"; EXTRA+=" -D FORMAL_ESKF_PROOF_RECOVERY_MASK=${MASK} -D FORMAL_ESKF_PROOF_RECOVERY_STOP=${STOP}"
+                fi ;;
+            verify_continuity_subspace_affected|verify_continuity_subspace_include)
+                FILE=continuity_subspace; SUFFIX="subspace-${KIND}"; SOLVER=--z3; UNWIND=32
+                if [[ "${KIND}" == include ]]; then UNWIND=4; ZERO_BOUND='--proof-zero-unwind 226 '; SUFFIX+="-rank${RANK}"; EXTRA=" -D FORMAL_ESKF_PROOF_SUBSPACE_RANK=${RANK}"; fi ;;
+            verify_continuity_subspace_relation) FILE=continuity_subspace; SUFFIX=subspace-relation; SOLVER=--z3; UNWIND=4; ZERO_BOUND='--proof-zero-unwind 226 ' ;;
+            verify_continuity_norm) FILE=continuity_norm; SUFFIX=continuity-norm; SOLVER=--z3; UNWIND=4; ZERO_BOUND='--proof-zero-unwind 226 ' ;;
+            verify_continuity_subspace_transform) FILE=continuity_transform; SUFFIX=subspace-transform; SOLVER=--z3; UNWIND=4; ZERO_BOUND='--proof-zero-unwind 226 ' ;;
+            verify_continuity_begin) FILE=continuity_heading; SUFFIX=continuity-begin ;;
+            verify_continuity_heading) FILE=continuity_heading; SUFFIX=continuity-heading ;;
+            verify_translation_next_direction) FILE=continuity_translation; SUFFIX=translation-next-direction; EXTRA=" -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1"; SOLVER=--z3; UNWIND=7; ZERO_BOUND='--proof-zero-unwind 226 '; MULTI=''; ARRAY=' --array-flattener' ;;
+            verify_continuity_translation_axis|verify_continuity_loop)
+                SOLVER=--z3; UNWIND=7; ZERO_BOUND='--proof-zero-unwind 226 '; MULTI=''; ARRAY=' --array-flattener'
+                EXTRA=" -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1"
+                if [[ "${ENTRY}" == verify_continuity_loop ]]; then
+                    FILE=continuity_loop; SUFFIX=translation-loop
+                else
+                    FILE=continuity_translation; SUFFIX=translation-axis
+                    EXTRA+=' -D FORMAL_ESKF_PROOF_TRANSLATION_STEP=1'
+                fi ;;
+            verify_session_output_reset) FILE=reset_output; SUFFIX=reset-output ;;
+            verify_session_heading_reset) FILE=heading_reset; SUFFIX=heading-reset; EXTRA=" -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1"; SOLVER=--z3 ;;
+            verify_session_continuity) FILE=continuity_protocol; SUFFIX=continuity-protocol; SOLVER=--z3 ;;
+            verify_session_bias_permissions|verify_session_capabilities|verify_session_output_report|verify_session_limit_velocity)
+                FILE="${ENTRY#verify_session_}"; SUFFIX="${FILE//_/-}" ;;
+            *) fail 'unknown feedback entry' ;;
+        esac
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${FILE}.cpp" && "${PROFILE}" == "session-feedback-binary64-${SUFFIX}" ]] || fail 'feedback source/profile changed'
+        [[ "$*" == "${ZERO_BOUND}--proof-memory 6g --proof-unwind ${UNWIND} --proof-timeout 240s --64 --tuple-node-flattener${ARRAY} -D FORMAL_ESKF_PROOF_BINARY64=1 ${SOLVER}${FP}${MULTI}${EXTRA}" ]] || fail 'feedback argument domain/budget changed'
+        local EXPECTED_ARGS="${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+        if [[ "${SUFFIX}" == translation-axis || "${SUFFIX}" == translation-loop ]]; then
+            EXPECTED_ARGS="-I ${REPO_DIR}/output/esbmc/continuity-steps -I ${PROOF_DIR} ${EXPECTED_ARGS}"
+        fi
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${EXPECTED_ARGS}" ]] || fail 'feedback layout changed'
+        [[ -z "${VISITED[${SUFFIX}]+x}" ]] || fail 'duplicate feedback profile'
+        VISITED[${SUFFIX}]=1
+        COUNT=$((COUNT + 1))
+    }
+    run_session_feedback_suite
+    for SUFFIX in guard-apply-alias{0,1} guard-input guard-{0,1}-alias{0,1} covariance-witness translation-next-direction heading-admission-{0,1,2} reset-report-{0,1,2,3,4} bias-permissions reset-output capabilities output-report limit-velocity continuity-protocol continuity-heading heading-reset translation-axis translation-loop continuity-begin continuity-norm subspace-relation subspace-affected subspace-include-rank{0,1,2,3} subspace-transform continuity-recovery-{0,1,2}; do
+        [[ -n "${VISITED[${SUFFIX}]+x}" ]] || fail 'missing feedback obligation'
+    done
+    local MASK STOP CALLS
+    for ((MASK = 0; MASK < 8; ++MASK)); do
+        CALLS=$((2 * ((MASK & 1) + ((MASK >> 1) & 1) + ((MASK >> 2) & 1))))
+        for ((STOP = 0; STOP <= CALLS; ++STOP)); do
+            [[ -n "${VISITED[continuity-recovery-3-mask${MASK}-stop${STOP}]+x}" ]] || fail 'missing recovery partition'
+        done
+    done
+    [[ "${COUNT}" == 71 ]] || fail 'feedback registration incomplete'
+)
+
 check_session_construction_arguments()
 (
     local COUNT=0
@@ -785,14 +892,14 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 8337 '^PLAN'
+    check_count 9005 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
-    check_count 6 'height-datum-binary64'
+    check_count 6 '[[:space:]]height-datum-binary64'
     check_count 16 'barometric-binary'
-    check_count 28 'frame-helpers-binary'
+    check_count 28 '[[:space:]]frame-helpers-binary'
     check_count 25 'origin-rebase-binary'
-    check_count 13 'geodesy-binary64-'
+    check_count 13 '[[:space:]]geodesy-binary64-'
     for REGION in non-finite axis general; do
         check_count 1 "geodesy-binary64-inverse-${REGION}[[:space:]]"
     done
@@ -813,6 +920,7 @@ check_plan()
     check_count 409 'delayed-history-'
     check_count 2163 'delayed-observations-'
     check_count 1190 'delayed-output-'
+    check_count 595 'session-output-binary64-'
     check_count 4 'step-binary(32|64)-ins-quat[01]-nominal-transaction'
     check_count 36 'accelerometer-binary'
     check_count 1 'accelerometer-double-sample_round'
@@ -1040,8 +1148,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 571 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8337 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 597 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 9005 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -1063,6 +1171,10 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^bias-stability-/') <("${RUNNER}" bias-stability --list)
     [[ "$("${RUNNER}" session-handoff --list | wc -l)" == 64 ]] || fail 'handoff selection changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-handoff-/') <("${RUNNER}" session-handoff --list)
+    [[ "$("${RUNNER}" session-coordinate --list | wc -l)" == 2 ]] || fail 'coordinate inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-coordinate-/') <("${RUNNER}" session-coordinate --list)
+    [[ "$("${RUNNER}" session-feedback --list | wc -l)" == 71 ]] || fail 'feedback inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-feedback-/') <("${RUNNER}" session-feedback --list)
     [[ "$("${RUNNER}" session-prediction --list | wc -l)" == 308 ]] || fail 'prediction inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-prediction-/') <("${RUNNER}" session-prediction --list)
     [[ "$("${RUNNER}" session-selection --list | wc -l)" == 1195 ]] || fail 'session selection inventory changed'
@@ -1081,10 +1193,16 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^delayed-output-binary(32|64)-(feedback-|interval$|translation_step|commit_step|commit_finish)/') <("${RUNNER}" output-feedback --list)
     [[ "$("${RUNNER}" output-reset --list | wc -l)" == 388 ]] || fail 'output reset partitions changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^delayed-output-binary(32|64)-(reset-|transform-)/') <("${RUNNER}" output-reset --list)
+    local OUTPUT_KIND EXPECTED_OUTPUT
+    for OUTPUT_KIND in prediction feedback reset; do
+        case "${OUTPUT_KIND}" in prediction) EXPECTED_OUTPUT=140 ;; feedback) EXPECTED_OUTPUT=261 ;; reset) EXPECTED_OUTPUT=194 ;; esac
+        [[ "$("${RUNNER}" "session-output-${OUTPUT_KIND}" --list | wc -l)" == "${EXPECTED_OUTPUT}" ]] || fail 'session output partitions changed'
+        diff -u <("${RUNNER}" "output-${OUTPUT_KIND}" --list | awk '$3 ~ /^delayed-output-binary64-/ {sub("delayed-output", "session-output", $3); print $1 "\t" $2 "\t" $3 "\t" $4}') <("${RUNNER}" "session-output-${OUTPUT_KIND}" --list)
+    done
     local OUTPUT_PLAN
     OUTPUT_PLAN="$("${RUNNER}" output-prediction --list)"
     [[ "$(printf '%s\n' "${OUTPUT_PLAN}" | wc -l)" == 312 ]] || fail 'output prediction dependency/partition coverage changed'
-    diff -u <(printf '%s\n' "${PLAN}" | awk '($2 ~ /\/algebra\.cpp$/ && $4 == "verify_product") || ($2 ~ /\/normalization\.cpp$/ && $3 ~ /-(actual-producer|actual-constructor|checked-vector-alias0|composition-alias0)$/) || ($2 ~ /\/maps\.cpp$/ && $4 ~ /^verify_(scalar_wrappers|squared_norm_producer|exp_behavior)$/) || $2 ~ /\/output\/(owner|state|seed|advance|rate|storage|configuration|prediction|prediction_frame)\.cpp$/ || $2 ~ /\/imu_producers\.cpp$/ || $3 ~ /^delayed-input-/ || $3 ~ /^step-binary(32|64)-ins-quat0-nominal-(frame|transaction)$/ || $3 ~ /^step-binary(32|64)-ins-rotation-frame$/') \
+    diff -u <(printf '%s\n' "${PLAN}" | awk '($2 ~ /\/algebra\.cpp$/ && $4 == "verify_product") || ($2 ~ /\/normalization\.cpp$/ && $3 ~ /-(actual-producer|actual-constructor|checked-vector-alias0|composition-alias0)$/) || ($2 ~ /\/maps\.cpp$/ && $4 ~ /^verify_(scalar_wrappers|squared_norm_producer|exp_behavior)$/) || ($3 ~ /^delayed-output-/ && $2 ~ /\/output\/(owner|state|seed|advance|rate|storage|configuration|prediction|prediction_frame)\.cpp$/) || $2 ~ /\/imu_producers\.cpp$/ || $3 ~ /^delayed-input-/ || $3 ~ /^step-binary(32|64)-ins-quat0-nominal-(frame|transaction)$/ || $3 ~ /^step-binary(32|64)-ins-rotation-frame$/') \
         <(printf '%s\n' "${OUTPUT_PLAN}")
     [[ "$("${RUNNER}" noise --list | wc -l)" == 6 ]] || fail 'noise configuration/dependency coverage changed'
     [[ "$("${RUNNER}" injection --list | wc -l)" == 8 ]] || fail 'injection configuration/alias coverage changed'
@@ -1673,6 +1791,8 @@ check_delayed_observations_arguments()
 
 check_delayed_output_arguments()
 (
+    local SESSION_OUTPUT="${1:-0}" PREFIX=delayed-output DIVISOR=1 TOTAL=1190
+    if ((SESSION_OUTPUT)); then PREFIX=session-output; DIVISOR=2; TOTAL=595; fi
     local COUNT=0 KEY REST BITS ENTRY EXPECTED_ENTRY FILE SLOT FIRST SEED INCLUDE_PATHS
     local -a EXPECTED ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
     local -A VISITED=() COUNTS=()
@@ -1680,10 +1800,11 @@ check_delayed_output_arguments()
     {
         ENTRY="$1"
         shift
-        [[ "${PROFILE}" =~ ^delayed-output-binary(32|64)- ]] || fail 'invalid output scalar profile'
+        [[ "${PROFILE}" =~ ^${PREFIX}-binary(32|64)- ]] || fail 'invalid output scalar profile'
         BITS=0
         [[ "${BASH_REMATCH[1]}" == 32 ]] || BITS=1
-        REST="${PROFILE#delayed-output-binary*-}"
+        REST="${PROFILE#${PREFIX}-binary*-}"
+        if ((SESSION_OUTPUT)); then [[ "${BITS}" == 1 ]] || fail 'session output scalar changed'; fi
         EXPECTED=(--proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener
                   -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}")
         EXPECTED_ENTRY="verify_output_${REST}"
@@ -1753,6 +1874,7 @@ check_delayed_output_arguments()
         [[ "${ENTRY}" == "${EXPECTED_ENTRY}" && "${SOURCE_FILE}" == "${PROOF_DIR}/output/${FILE}.cpp" &&
            "$*" == "${EXPECTED[*]}" ]] || fail "output source/domain/flags mismatch: ${PROFILE}"
         INCLUDE_PATHS="-I ${PROOF_DIR}"
+        if ((SESSION_OUTPUT)); then INCLUDE_PATHS+=" -D FORMAL_ESKF_PROOF_SESSION_OUTPUT=1"; fi
         case "${FILE}" in
             feedback*|interval|reset*|translation|transform) INCLUDE_PATHS+=" -I ${REPO_DIR}/output/esbmc/output-steps" ;;
         esac
@@ -1763,14 +1885,14 @@ check_delayed_output_arguments()
         COUNTS["${KEY}"]=$((${COUNTS[${KEY}]:-0} + 1))
         COUNT=$((COUNT + 1))
     }
-    run_delayed_output_suite
-    [[ "${COUNT}" == 1190 && "${#VISITED[@]}" == 1190 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]}" ]] ||
+    run_delayed_output_suite "${SESSION_OUTPUT}" all
+    [[ "${COUNT}" == "${TOTAL}" && "${#VISITED[@]}" == "${TOTAL}" && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]}" ]] ||
         fail 'output inventory incomplete or model selection leaked'
     for KEY in initialization:2 session_reset:2 validation:2 seed:2 advance:2 storage:128 storage-reset:2 \
         configuration:8 prediction:2 rate:2 prediction-frame:128 feedback-frame:128 feedback-admission:2 \
         feedback-normalization:2 feedback-numerics:2 feedback-publication:2 interval:2 reset-plan:2 reset-finish:2 reset-frame:128 \
         translation_step:128 commit_step:128 commit_finish:128 transform-seed0:128 transform-seed1:128; do
-        [[ "${COUNTS[${KEY%:*}]:-0}" == "${KEY#*:}" ]] || fail "missing output partitions: ${KEY}"
+        [[ "${COUNTS[${KEY%:*}]:-0}" == "$(( ${KEY#*:} / DIVISOR ))" ]] || fail "missing output partitions: ${KEY}"
     done
 )
 
@@ -5137,11 +5259,12 @@ check_reference_regressions()
 
 check_output_prediction_regressions()
 (
+    local SESSION="${1:-0}"
     select_esbmc
     check_esbmc_version
     # The mutations apply to an isolated production header. Fixed witnesses
     # check oracle sensitivity; the registered symbolic profiles remain required.
-    python3 - "${REPO_DIR}" "${ESBMC_COMMAND}" <<'PYTHON'
+    python3 - "${REPO_DIR}" "${ESBMC_COMMAND}" "${SESSION}" <<'PYTHON'
 from pathlib import Path
 import subprocess
 import sys
@@ -5149,6 +5272,7 @@ import tempfile
 
 ROOT = Path(sys.argv[1])
 TOOL = sys.argv[2]
+SESSION = sys.argv[3] == "1"
 HEADER = Path("include/formal_eskf/runtime/session/output_predictor.hpp")
 SOURCE = (ROOT / HEADER).read_text()
 START = SOURCE.index("::predict(")
@@ -5172,7 +5296,7 @@ CASES = [
 ]
 with tempfile.TemporaryDirectory(prefix="formal-eskf-output-controls-") as DIRECTORY:
     WORK = Path(DIRECTORY)
-    for BITS in (0, 1):
+    for BITS in ((1,) if SESSION else (0, 1)):
         for NAME, FRAME, FAILURE, OLD, NEW, EXPECTED in CASES:
             INCLUDES = []
             if OLD is not None:
@@ -5192,6 +5316,8 @@ with tempfile.TemporaryDirectory(prefix="formal-eskf-output-controls-") as DIREC
                        "-D", "FORMAL_ESKF_PROOF_FRAME_FIRST=0", "-D", "FORMAL_ESKF_PROOF_FRAME_END=0",
                        "-D", "FORMAL_ESKF_PROOF_SLOT=63", "-D", f"FORMAL_ESKF_PROOF_WITNESS_FRAME={FRAME}",
                        "-D", f"FORMAL_ESKF_PROOF_WITNESS_FAILURE={FAILURE}"]
+            if SESSION:
+                COMMAND += ["-D", "FORMAL_ESKF_PROOF_SESSION_OUTPUT=1"]
             RESULT = subprocess.run(COMMAND, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             if EXPECTED is None:
                 OK = RESULT.returncode == 0 and "VERIFICATION SUCCESSFUL" in RESULT.stdout
@@ -5203,7 +5329,7 @@ with tempfile.TemporaryDirectory(prefix="formal-eskf-output-controls-") as DIREC
                 print(RESULT.stdout, file=sys.stderr)
                 raise SystemExit(f"output control failed: binary{32 + 32 * BITS} {NAME}")
             print(f"Output control: binary{32 + 32 * BITS} {NAME}: pass", flush=True)
-print("ESBMC output controls: pass (6 positive; 8 semantic negative controls)")
+print(f"ESBMC output controls: pass ({3 if SESSION else 6} positive; {4 if SESSION else 8} semantic negative controls)")
 PYTHON
 )
 
@@ -5369,6 +5495,17 @@ case "${1:-}" in
         python3 "${TEST_DIR}/session_handoff_proofs.py"
         exit 0
         ;;
+    --session-coordinate)
+        (($# == 1)) || fail '--session-coordinate takes no other arguments'
+        python3 "${TEST_DIR}/coordinate_proofs.py"
+        exit 0
+        ;;
+    --session-feedback)
+        (($# == 1)) || fail '--session-feedback takes no other arguments'
+        python3 "${TEST_DIR}/session_feedback_proofs.py"
+        python3 "${TEST_DIR}/session_guard_proofs.py"
+        python3 "${TEST_DIR}/session_guard_apply_proofs.py"
+        exit ;;
     --magnetic-producers)
         (($# == 1)) || fail '--magnetic-producers takes no other arguments'
         python3 "${TEST_DIR}/magnetic_producer_proofs.py"
@@ -5451,6 +5588,16 @@ case "${1:-}" in
         python3 "${TEST_DIR}/imu_history_proofs.py"
         exit 0
         ;;
+    --session-output-prediction)
+        (($# == 1)) || fail '--session-output-prediction takes no other arguments'
+        check_output_prediction_regressions 1
+        exit 0
+        ;;
+    --session-output-feedback)
+        (($# == 1)) || fail '--session-output-feedback takes no other arguments'
+        python3 "${TEST_DIR}/output_proofs.py" feedback --session
+        exit 0
+        ;;
     --output-prediction)
         (($# == 1)) || fail '--output-prediction takes no other arguments'
         check_output_prediction_regressions
@@ -5487,7 +5634,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -5516,6 +5663,8 @@ esac
 (($# == 0)) || fail 'too many arguments'
 check_property_results
 check_plan
+check_session_coordinate_arguments
+check_session_feedback_arguments
 check_session_construction_arguments
 check_matrix_initialization_unwind
 check_session_resource_arguments
@@ -5548,10 +5697,12 @@ check_delayed_storage_arguments
 check_delayed_history_arguments
 check_delayed_observations_arguments
 check_delayed_output_arguments
+check_delayed_output_arguments 1
 check_output_step_extraction
 check_ring_step_extraction
 check_selection_step_extraction
 python3 "${TEST_DIR}/session_prediction_proofs.py" --source-binding
+python3 "${TEST_DIR}/continuity_proofs.py" --source-binding
 check_navigation_recovery_arguments
 check_navigation_reset_arguments
 check_gnss_lifecycle_arguments
@@ -5593,7 +5744,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (8337 profiles; 571 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (9005 profiles; 597 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

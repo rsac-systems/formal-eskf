@@ -8,6 +8,16 @@
 // An operation boundary, not storage. Startup coordinators never access payloads
 // outside their seed participants. Actual participant proofs own every permitted
 // cell write. No array value, layout, constructor or general refinement is assumed.
+#if FORMAL_ESKF_TEST_NATIVE
+namespace formal_eskf::verification
+{
+// Native fixtures construct an object before entering the caller boundary.
+// Construction is checked separately with physical storage; only fill is
+// permitted during that explicit fixture phase. Payload reads always fail.
+inline bool startup_array_fixture_construction = false;
+} // namespace formal_eskf::verification
+#endif
+
 namespace std
 {
 template <typename Value, size_t Size> class FormalEskfStartupArray
@@ -17,7 +27,16 @@ public:
     FormalEskfStartupArray(FormalEskfStartupArray const &) = delete;
     FormalEskfStartupArray & operator=(FormalEskfStartupArray const &) = delete;
 
-    void fill(Value const &) { __ESBMC_assert(false, "Startup caller must not access history payload storage"); }
+    void fill(Value const &)
+    {
+#if FORMAL_ESKF_TEST_NATIVE
+        if (formal_eskf::verification::startup_array_fixture_construction)
+        {
+            return;
+        }
+#endif
+        __ESBMC_assert(false, "Startup caller must not access history payload storage");
+    }
 
     Value & operator[](size_t)
     {

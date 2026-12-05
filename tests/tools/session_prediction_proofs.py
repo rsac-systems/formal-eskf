@@ -1055,7 +1055,7 @@ def check_covariance_witness(WORK):
     ORIGINAL = HEADER.read_text()
     CONTROLS = [
         ('missing-column', ': row.c14;', ': row.c0;'),
-        ('missing-row', ': selected_column(rows.c14, column);', ': selected_column(rows.c0, column);'),
+        ('missing-row', ': rows.c14;', ': rows.c0;'),
     ]
     for NAME, BEFORE, AFTER in CONTROLS:
         if ORIGINAL.count(BEFORE) != 1:

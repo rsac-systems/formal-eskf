@@ -5,7 +5,7 @@
 namespace
 {
 using namespace output_boundary;
-using Interval = imu_proof::Interval;
+using output_proof::Interval;
 using Rates = formal_eskf::ImuSample<Backend>;
 Interval expected_interval;
 Rates mean;

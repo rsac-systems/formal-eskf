@@ -181,7 +181,8 @@ template <typename Linalg, std::size_t Size, std::size_t MeasurementSize,
 /**
  * Use the same final gain for the error vector and Joseph covariance.
  * Inputs have passed correction validation; K includes all requested constraints.
- * Outputs are separate internal scratch objects, disjoint from inputs.
+ * The correction vector is separate scratch. The covariance output may alias
+ * the prior; both outputs are disjoint from the remaining inputs.
  * Publish both only after every arithmetic check succeeds.
  */
 template <typename Linalg, std::size_t Size, std::size_t MeasurementSize,

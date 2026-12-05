@@ -3678,6 +3678,10 @@
           {
             "file": "docs/spec/requirements/integration/px4/magnetic-model.md",
             "symbol": "# R-PX4-MAGNETIC-MODEL: PX4 module geographic magnetic reference"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-feedback.md",
+            "symbol": "# INS feedback, resets and capabilities"
           }
         ],
         "lean": [
@@ -3800,6 +3804,14 @@
           {
             "file": "formal/cpp/esbmc/magnetic_check.cpp",
             "symbol": "void verify_magnetic_forward_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/heading_reset.cpp",
+            "symbol": "verify_session_heading_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/heading_admission.cpp",
+            "symbol": "verify_session_heading_admission("
           }
         ]
       }
@@ -4047,6 +4059,10 @@
           {
             "file": "formal/cpp/esbmc/magnetic_fusion.cpp",
             "symbol": "void verify_magnetic_fusion("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/coordinate_participants.cpp",
+            "symbol": "verify_coordinate_heading("
           }
         ]
       }
@@ -4822,6 +4838,10 @@
           {
             "file": "formal/cpp/esbmc/initialization/arithmetic.cpp",
             "symbol": "void verify_startup_product("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/coordinate_participants.cpp",
+            "symbol": "verify_coordinate_tilt("
           }
         ]
       }
@@ -5618,6 +5638,10 @@
           {
             "file": "docs/spec/requirements/integration/px4/gnss-quality.md",
             "symbol": "# R-PX4-GNSS-QUALITY: PX4 GNSS integration"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-feedback.md",
+            "symbol": "# INS feedback, resets and capabilities"
           }
         ],
         "lean": [
@@ -5784,6 +5808,14 @@
           {
             "file": "formal/cpp/esbmc/navigation_reset.cpp",
             "symbol": "void verify_navigation_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/reset_report.cpp",
+            "symbol": "verify_session_reset_report("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/reset_output.cpp",
+            "symbol": "verify_session_output_reset("
           }
         ]
       }
@@ -9009,6 +9041,14 @@
           {
             "file": "formal/cpp/esbmc/linalg.cpp",
             "symbol": "void verify_linalg_symmetry("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/coordinate_participants.cpp",
+            "symbol": "verify_coordinate_tilt("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/coordinate_participants.cpp",
+            "symbol": "verify_coordinate_heading("
           }
         ]
       }
@@ -9226,7 +9266,7 @@
     },
     {
       "id": "R-INS-SESSION",
-      "title": "Portable INS session composition: scoped binary64 startup/seed, configuration, selected-input prediction and aiding protocols under explicit producer contracts; full graph acceptance, other profiles and physical/target qualification remain separate.",
+      "title": "Portable INS session composition: scoped direct binary64 startup, prediction/aiding, feedback/reset and reporting contracts; full graph acceptance, other profiles and physical/target qualification remain separate.",
       "references": {
         "spec": [
           {
@@ -9480,6 +9520,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-prediction.md",
             "symbol": "## Complete covariance frame observation"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-feedback.md",
+            "symbol": "# INS feedback, resets and capabilities"
           }
         ],
         "lean": [
@@ -10070,13 +10114,37 @@
           {
             "file": "formal/cpp/esbmc/session/covariance_witness.cpp",
             "symbol": "void verify_session_covariance_witness("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/reset_output.cpp",
+            "symbol": "verify_session_output_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/heading_reset.cpp",
+            "symbol": "verify_session_heading_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_protocol.cpp",
+            "symbol": "verify_session_continuity("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/bias_permissions.cpp",
+            "symbol": "verify_session_bias_permissions("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/output_report.cpp",
+            "symbol": "verify_session_output_report("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/limit_velocity.cpp",
+            "symbol": "verify_session_limit_velocity("
           }
         ]
       }
     },
     {
       "id": "R-INS-DIAGNOSTICS",
-      "title": "Bounded owner diagnostics, source/evaluation epochs, coherent snapshots and event counts; scoped source reporting, capability/operational/target composition remain separate",
+      "title": "Bounded owner diagnostics, source/evaluation epochs, coherent snapshots and event counts; scoped direct binary64 reporting/capability contracts, with full graph and physical/target acceptance separate.",
       "references": {
         "spec": [
           {
@@ -10410,7 +10478,7 @@
     },
     {
       "id": "R-INS-CAPABILITIES",
-      "title": "Independent staged INS capabilities, numerical provenance withdrawal and real-source recovery; complete physical/target acceptance and formal evidence remain separate",
+      "title": "Independent staged INS capabilities, numerical provenance withdrawal and real-source recovery; scoped direct binary64 source contracts, with full graph, other-profile and physical/target acceptance separate.",
       "references": {
         "spec": [
           {
@@ -10428,6 +10496,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/ins-staged.md",
             "symbol": "## Cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-feedback.md",
+            "symbol": "# INS feedback, resets and capabilities"
           }
         ],
         "lean": [],
@@ -10441,12 +10513,25 @@
             "symbol": "InsSession<Linalg, Layout>::capabilities("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/capabilities.cpp",
+            "symbol": "verify_session_capabilities("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/heading_admission.cpp",
+            "symbol": "verify_session_heading_admission("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/output_report.cpp",
+            "symbol": "verify_session_output_report("
+          }
+        ]
       }
     },
     {
       "id": "R-INS-CONTINUITY",
-      "title": "Bounded staged INS numerical continuity, transported intervention provenance and real-source reset recovery; finite native fixtures, formal and target evidence deferred; selectable default-ON ZUPT composition has software tests; physical/target and formal qualification remain open",
+      "title": "Bounded INS numerical continuity, intervention provenance and real-source recovery; scoped caller/producer allocations retain separate numerical, physical and target obligations",
       "references": {
         "spec": [
           {
@@ -10492,6 +10577,10 @@
           {
             "file": "docs/spec/requirements/integration/px4/configuration.md",
             "symbol": "### Stationary-update target"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-feedback.md",
+            "symbol": "# INS feedback, resets and capabilities"
           }
         ],
         "lean": [],
@@ -10521,7 +10610,68 @@
             "symbol": "InsSession<Linalg, Layout>::fuse_height("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/continuity_protocol.cpp",
+            "symbol": "verify_session_continuity("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_heading.cpp",
+            "symbol": "verify_continuity_begin("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_heading.cpp",
+            "symbol": "verify_continuity_heading("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_translation.cpp",
+            "symbol": "verify_continuity_translation_axis("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_subspace.cpp",
+            "symbol": "verify_continuity_subspace_affected("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_subspace.cpp",
+            "symbol": "verify_continuity_subspace_include("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_transform.cpp",
+            "symbol": "verify_continuity_subspace_transform("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_recovery.cpp",
+            "symbol": "verify_continuity_recovery("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/bias_permissions.cpp",
+            "symbol": "verify_session_bias_permissions("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/limit_velocity.cpp",
+            "symbol": "verify_session_limit_velocity("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/guard_input.cpp",
+            "symbol": "verify_continuity_guard_input("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/guard_callers.cpp",
+            "symbol": "verify_continuity_guard_caller("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/guard_apply.cpp",
+            "symbol": "verify_continuity_guard_apply("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_norm.cpp",
+            "symbol": "verify_continuity_norm("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_loop.cpp",
+            "symbol": "verify_continuity_loop("
+          }
+        ]
       }
     },
     {
@@ -11454,6 +11604,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/navigation-output.md",
             "symbol": "## Cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-feedback.md",
+            "symbol": "# INS feedback, resets and capabilities"
           }
         ],
         "lean": [
@@ -11532,7 +11686,12 @@
             "symbol": "InsSession<Linalg, Layout>::geographic_output("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/reset_report.cpp",
+            "symbol": "verify_session_reset_report("
+          }
+        ]
       }
     },
     {

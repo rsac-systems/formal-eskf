@@ -30,7 +30,23 @@ namespace
 {
 using namespace output_proof;
 using namespace output_correspondence;
+#if FORMAL_ESKF_PROOF_SESSION_OUTPUT
+using Math = startup_proof::Math;
+
+void prepare_math(Scalar root)
+{
+    Math::sqrt = {};
+    Math::sqrt.first = root;
+}
+
+Scalar root_argument() { return Math::sqrt.argument0; }
+#else
 using Math = contract_proof::OpaqueMath;
+
+void prepare_math(Scalar root) { Math::prepare(root, Scalar{0}, Scalar{1}, Scalar{0}); }
+
+Scalar root_argument() { return Math::sqrt.argument; }
+#endif
 
 bool composed_feedback(Output & object, State const & state, std::uint64_t time)
 {
@@ -67,13 +83,13 @@ void feedback_witness(Output & input, State const & state, std::uint64_t time, S
     Output original{profile::output_parameters}, composed{profile::output_parameters};
     copy_fixture(input, original);
     copy_fixture(input, composed);
-    Math::prepare(root, Scalar{0}, Scalar{1}, Scalar{0});
+    prepare_math(root);
     auto const expected = original.correct(time, state);
     auto const calls = Math::sqrt.calls;
-    auto const argument = Math::sqrt.argument;
-    Math::prepare(root, Scalar{0}, Scalar{1}, Scalar{0});
+    auto const argument = root_argument();
+    prepare_math(root);
     auto const actual = composed_feedback(composed, state, time);
-    __ESBMC_assert(actual == expected && Math::sqrt.calls == calls && same(Math::sqrt.argument, argument),
+    __ESBMC_assert(actual == expected && Math::sqrt.calls == calls && same(root_argument(), argument),
                    "Composed feedback retains status and actual normalization calls/arguments");
     compare(original, composed);
 }

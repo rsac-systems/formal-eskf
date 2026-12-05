@@ -19,6 +19,7 @@ source/model/harness references, and identified execution reports own results.
 | [Observation history](observation-history.md) | Delayed data/context admission, selection and retirement |
 | [INS observation selection](ins-selection.md) | Actual typed selection, complete storage frames and session routing |
 | [INS direct prediction](ins-prediction.md) | Delayed input/context, optional hold, aiding order and first-failure/partial-commit protocol |
+| [INS feedback and continuity](ins-feedback.md) | Resets, numerical intervention provenance, capability decisions and exact-session output producers |
 | [PX4/replay callers](px4-replay.md) | Source extraction and temporal caller obligations |
 | [ESBMC model qualification](esbmc-models.md) | Reference, IEEE frame and initialization models |
 

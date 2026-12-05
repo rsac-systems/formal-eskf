@@ -24,7 +24,7 @@ void verify_output_prediction_witness()
     object.m_gyro_bias(0) = Scalar{0.125};
     object.m_angular_rate_correction(0) = Scalar{0.25};
 
-    imu_proof::Interval interval;
+    output_proof::Interval interval;
     interval.start_time_us = 100000;
     interval.time_us = interval.sample.time_us = 106000;
     interval.sample.angular_period_us = interval.sample.acceleration_period_us = 4000;

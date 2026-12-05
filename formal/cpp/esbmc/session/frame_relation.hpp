@@ -75,21 +75,26 @@ inline double
 selected_cell(formal_eskf::verification::CovarianceRow<formal_eskf::verification::CovarianceRow<double>> const & rows,
               unsigned row, unsigned column)
 {
-    return row == 0    ? selected_column(rows.c0, column)
-           : row == 1  ? selected_column(rows.c1, column)
-           : row == 2  ? selected_column(rows.c2, column)
-           : row == 3  ? selected_column(rows.c3, column)
-           : row == 4  ? selected_column(rows.c4, column)
-           : row == 5  ? selected_column(rows.c5, column)
-           : row == 6  ? selected_column(rows.c6, column)
-           : row == 7  ? selected_column(rows.c7, column)
-           : row == 8  ? selected_column(rows.c8, column)
-           : row == 9  ? selected_column(rows.c9, column)
-           : row == 10 ? selected_column(rows.c10, column)
-           : row == 11 ? selected_column(rows.c11, column)
-           : row == 12 ? selected_column(rows.c12, column)
-           : row == 13 ? selected_column(rows.c13, column)
-                       : selected_column(rows.c14, column);
+    // Select the row once before reading its column. This preserves the full
+    // 15-by-15 witness domain without expanding fifteen column selectors at
+    // each observation point. Conditional references require the qualified
+    // reference/object-choice model, just like the production session paths.
+    auto const & selected = row == 0    ? rows.c0
+                            : row == 1  ? rows.c1
+                            : row == 2  ? rows.c2
+                            : row == 3  ? rows.c3
+                            : row == 4  ? rows.c4
+                            : row == 5  ? rows.c5
+                            : row == 6  ? rows.c6
+                            : row == 7  ? rows.c7
+                            : row == 8  ? rows.c8
+                            : row == 9  ? rows.c9
+                            : row == 10 ? rows.c10
+                            : row == 11 ? rows.c11
+                            : row == 12 ? rows.c12
+                            : row == 13 ? rows.c13
+                                        : rows.c14;
+    return selected_column(selected, column);
 }
 
 #if FORMAL_ESKF_PROOF_COVARIANCE_WITNESS
