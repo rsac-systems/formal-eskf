@@ -23,19 +23,23 @@ template <unsigned Aliases> void step_fixture(Status nominal_status, Status cova
     Imu imu{};
     Parameters parameters{};
     state_output.q_nb = -state.q_nb;
+#if FORMAL_ESKF_PROOF_SESSION
+    startup_proof::Math::sqrt = {Scalar{1}, Scalar{1}, Scalar{0}, Scalar{0}, 0};
+#else
     OpaqueMath::prepare(Scalar{1}, Scalar{0}, Scalar{1}, Scalar{0});
-    auto const initialization =
-        Quaternion::from_coefficients(Scalar{0}, Scalar{1}, Scalar{0}, Scalar{0}, Scalar{0.125}, results.nominal.q_nb);
+#endif
+    auto const initialization = step_proof::Quaternion::from_coefficients(Scalar{0}, Scalar{1}, Scalar{0}, Scalar{0},
+                                                                          Scalar{0.125}, results.nominal.q_nb);
     __ESBMC_assert(initialization == Status::success, "E-STEP regression: construct distinct nominal output");
     for (std::size_t i = 0U; i < 3U; ++i)
     {
-        error.delta_theta_b(i) = Scalar{4};
-        error_output.delta_theta_b(i) = Scalar{5};
+        error.delta_theta_b(i) = Scalar{4} + Scalar(i);
+        error_output.delta_theta_b(i) = Scalar{5} + Scalar(i);
 #if FORMAL_ESKF_PROOF_INS
-        state.p_n(i) = Scalar{1};
-        state.v_n(i) = Scalar{2};
-        state.b_a(i) = Scalar{3};
-        state.b_g(i) = Scalar{4};
+        state.p_n(i) = Scalar{1} + Scalar(i);
+        state.v_n(i) = Scalar{2} + Scalar(i);
+        state.b_a(i) = Scalar{3} + Scalar(i);
+        state.b_g(i) = Scalar{4} + Scalar(i);
         error.delta_p_n(i) = Scalar{5};
         error.delta_v_n(i) = Scalar{6};
         error.delta_b_a(i) = Scalar{7};
@@ -45,17 +49,21 @@ template <unsigned Aliases> void step_fixture(Status nominal_status, Status cova
 #endif
     }
     for (std::size_t row = 0U; row < Matrix::row_count; ++row)
+    {
         for (std::size_t column = 0U; column < Matrix::column_count; ++column)
         {
-            covariance(row, column) = Scalar{1};
-            covariance_output(row, column) = Scalar{2};
-            results.covariance(row, column) = Scalar{3};
+            auto const index = Scalar(row * Matrix::column_count + column);
+            covariance(row, column) = Scalar{1} + index;
+            covariance_output(row, column) = Scalar{-2} - index;
+            results.covariance(row, column) = Scalar{300} + index;
         }
+    }
     covariance(0U, 0U) = std::numeric_limits<Scalar>::infinity();
+    covariance(0U, 1U) = -Scalar{0};
     results.covariance(Matrix::row_count - 1U, Matrix::column_count - 1U) = std::numeric_limits<Scalar>::quiet_NaN();
     results.nominal_status = nominal_status;
     results.covariance_status = covariance_status;
-    prediction_transaction<(Aliases & 3U)>(state, covariance, imu, Scalar{0}, parameters, state_output,
+    prediction_transaction<(Aliases & 3U)>(state, covariance, imu, Scalar{0.125}, parameters, state_output,
                                            covariance_output, results);
     injection_reset_transaction<Aliases>(state, covariance, error, Scalar{0}, state_output, covariance_output,
                                          error_output, results);
@@ -84,6 +92,7 @@ int main()
 {
     unsigned count = 0U;
     for (unsigned nominal = 0U; nominal < 9U; ++nominal)
+    {
         for (unsigned covariance = 0U; covariance < 9U; ++covariance)
         {
             auto const a = static_cast<Status>(nominal);
@@ -98,6 +107,7 @@ int main()
             step_fixture<7U>(a, b);
             count += 8U;
         }
+    }
     std::printf("E-STEP native witnesses: pass (%u alias/status combinations, both transactions)\n", count);
 }
 #else

@@ -7,6 +7,9 @@
  */
 
 #include "covariance_oracle.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 
 #include <cstdint>
 #include <type_traits>
@@ -20,6 +23,12 @@ namespace generated_pcov_proof
 {
 using namespace contract_proof;
 using namespace covariance_oracle;
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN == 1);
+#else
+using contract_proof::Linalg;
+#endif
 using Matrix = formal_eskf::linalg::Matrix<Linalg, 15U, 15U>;
 using Matrix3 = formal_eskf::linalg::Matrix<Linalg, 3U, 3U>;
 using NoiseMatrix = formal_eskf::linalg::Matrix<Linalg, 12U, 12U>;

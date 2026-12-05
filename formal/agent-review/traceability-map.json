@@ -9222,7 +9222,7 @@
     },
     {
       "id": "R-INS-SESSION",
-      "title": "Portable INS session composition: scoped binary64 startup/seed, configuration, retained-owner/history and begin/completion protocol checks under explicit producer contracts; actual later producer bodies, full graph acceptance and physical/target qualification remain separate. Alternatives do not inherit default-profile evidence.",
+      "title": "Portable INS session composition: scoped binary64 startup/seed, configuration, selected-input prediction and aiding protocols under explicit producer contracts; full graph acceptance, other profiles and physical/target qualification remain separate.",
       "references": {
         "spec": [
           {
@@ -9456,6 +9456,26 @@
           {
             "file": "docs/spec/verification/proofs/ins-prediction.md",
             "symbol": "## Actual selected-IMU handoff"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "## Gravity interval caller"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "## Magnetic observation boundaries"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "## GNSS velocity observation and check-only health"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "## Height session transaction"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "## Complete covariance frame observation"
           }
         ],
         "lean": [
@@ -9544,6 +9564,42 @@
           {
             "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
             "symbol": "InsSession<Linalg, Layout>::predict_and_fuse("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_navigation.hpp",
+            "symbol": "InsSession<Linalg, Layout>::update_gps_quality("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_navigation.hpp",
+            "symbol": "InsSession<Linalg, Layout>::fuse_gps("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_navigation.hpp",
+            "symbol": "InsSession<Linalg, Layout>::fuse_gps_velocity("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_navigation.hpp",
+            "symbol": "InsSession<Linalg, Layout>::fuse_gps_position("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_navigation.hpp",
+            "symbol": "InsSession<Linalg, Layout>::fuse_height("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_attitude.hpp",
+            "symbol": "InsSession<Linalg, Layout>::fuse_gravity("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_attitude.hpp",
+            "symbol": "InsSession<Linalg, Layout>::prepare_magnetic_observation("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_attitude.hpp",
+            "symbol": "InsSession<Linalg, Layout>::fuse_magnetic_observation("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "InsSession<Linalg, Layout>::complete_magnetic("
           }
         ],
         "esbmc": [
@@ -9910,6 +9966,106 @@
           {
             "file": "formal/cpp/esbmc/session/imu_handoff.cpp",
             "symbol": "void verify_session_imu_handoff("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_availability.cpp",
+            "symbol": "void verify_session_gnss_availability("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_feedback.cpp",
+            "symbol": "void verify_session_gnss_feedback("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_fusion.cpp",
+            "symbol": "void verify_session_gnss_fusion("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_fusion.cpp",
+            "symbol": "void verify_session_gnss_frame_relation("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_health.cpp",
+            "symbol": "void verify_session_gnss_health("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_observation.cpp",
+            "symbol": "void verify_session_square("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_observation.cpp",
+            "symbol": "void verify_session_rotated_offset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_observation.cpp",
+            "symbol": "void verify_session_gnss_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_position.cpp",
+            "symbol": "void verify_session_gnss_position("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_quality.cpp",
+            "symbol": "void verify_session_gnss_quality("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_sample.cpp",
+            "symbol": "void verify_session_gnss_sample("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_velocity.cpp",
+            "symbol": "void verify_session_gnss_velocity("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gravity_fusion.cpp",
+            "symbol": "void verify_session_gravity_weight("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gravity_fusion.cpp",
+            "symbol": "void verify_session_gravity_fusion("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_fusion.cpp",
+            "symbol": "void verify_session_height_fusion("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/innovation_reset.cpp",
+            "symbol": "void verify_session_innovation_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/magnetic_completion.cpp",
+            "symbol": "void verify_session_magnetic_completion("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/magnetic_fusion.cpp",
+            "symbol": "void verify_session_magnetic_fusion("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/magnetic_preparation.cpp",
+            "symbol": "void verify_session_magnetic_preparation("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/magnetic_request.cpp",
+            "symbol": "void verify_session_magnetic_request("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/magnetic_request.cpp",
+            "symbol": "void verify_session_magnetic_response("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/magnetic_selection.cpp",
+            "symbol": "void verify_session_magnetic_conditions("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/magnetic_selection.cpp",
+            "symbol": "void verify_session_magnetic_consumption("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/magnetic_selection.cpp",
+            "symbol": "void verify_session_magnetic_begin("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/covariance_witness.cpp",
+            "symbol": "void verify_session_covariance_witness("
           }
         ]
       }
@@ -10617,7 +10773,7 @@
     },
     {
       "id": "R-BARO-GROUND-EFFECT",
-      "title": "Bounded delayed protection events, exact list counting/ordering and native producer-to-correction tests; source composition, target timing and physical tuning remain separate obligations",
+      "title": "Bounded delayed ground-event owner and source-step composition, enabled/disabled session wiring; platform delivery, target timing and physical tuning remain separate obligations",
       "references": {
         "spec": [
           {
@@ -10651,6 +10807,10 @@
           {
             "file": "docs/spec/verification/barometer-ground-effect-tests.md",
             "symbol": "## Target and physical cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "### Delayed-update composition"
           },
           {
             "file": "docs/spec/verification/proofs/math.md",
@@ -10735,9 +10895,66 @@
           {
             "file": "integrations/px4/tests/ModuleTest.cpp",
             "symbol": "static void ground_effect_producer("
+          },
+          {
+            "file": "tests/esbmc/session_ground_effect_checks.cpp",
+            "symbol": "unsigned step_cases("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/ground_effect.cpp",
+            "symbol": "void verify_ground_effect_length("
+          },
+          {
+            "file": "formal/cpp/esbmc/ground_effect.cpp",
+            "symbol": "void verify_ground_effect_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/ground_effect.cpp",
+            "symbol": "void verify_ground_effect_push("
+          },
+          {
+            "file": "formal/cpp/esbmc/ground_effect.cpp",
+            "symbol": "void verify_ground_effect_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/ground_loop.cpp",
+            "symbol": "void verify_ground_initialize("
+          },
+          {
+            "file": "formal/cpp/esbmc/ground_loop.cpp",
+            "symbol": "void verify_ground_count_step("
+          },
+          {
+            "file": "formal/cpp/esbmc/ground_loop.cpp",
+            "symbol": "void verify_ground_policy_finish("
+          },
+          {
+            "file": "formal/cpp/esbmc/ground_loop.cpp",
+            "symbol": "void verify_ground_ring_initialize("
+          },
+          {
+            "file": "formal/cpp/esbmc/ground_loop.cpp",
+            "symbol": "void verify_ground_ring_search("
+          },
+          {
+            "file": "formal/cpp/esbmc/ground_loop.cpp",
+            "symbol": "void verify_ground_ring_retire("
+          },
+          {
+            "file": "formal/cpp/esbmc/ground_loop.cpp",
+            "symbol": "void verify_ground_ring_finish("
+          },
+          {
+            "file": "formal/cpp/esbmc/ground_loop.cpp",
+            "symbol": "void verify_ground_ring_empty("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/ground_effect.cpp",
+            "symbol": "void verify_session_ground_effect("
+          }
+        ]
       }
     },
     {

@@ -11,7 +11,14 @@
 #include <formal_eskf/runtime/history/imu_history.hpp>
 #include <formal_eskf/runtime/sensors/imu/imu.hpp>
 
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+using Linalg = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN == 1,
+              "Session prediction producers bind the direct binary64 generated profile");
+#else
 using contract_proof::Linalg;
+#endif
 using contract_proof::same;
 using contract_proof::Scalar;
 using contract_proof::Status;
@@ -186,9 +193,9 @@ inline Status predict<Linalg>(State const & state, Matrix const & covariance, Im
     __ESBMC_assert(
         Prediction::selections == 1U && Prediction::inhibitions == 1U &&
             Prediction::inhibition_status == Status::success && Prediction::calls++ == 0U && &state == &state_output &&
-            &covariance == &covariance_output && same_state(state, Prediction::before) &&
-            same_matrix(covariance, Prediction::covariance) && same_imu(imu, Prediction::imu) &&
-            same(dt, Prediction::dt) && same_parameters(parameters, expected_parameters),
+            &covariance == &covariance_output && ::same_state(state, Prediction::before) &&
+            same_matrix(covariance, Prediction::covariance) && ::same_imu(imu, Prediction::imu) &&
+            same(dt, Prediction::dt) && ::same_parameters(parameters, expected_parameters),
         "IMU prediction: forward the unchanged prior, IMU, period and selected parameters exactly once in-place");
     if (Prediction::status == Status::success)
     {
@@ -246,10 +253,10 @@ void verify_imu_prediction(State state, Matrix covariance, Imu imu, Scalar dt, P
                        Prediction::calls == (predicted_stage ? 1U : 0U),
                    "IMU prediction: first failure propagation and exact stage admission");
     __ESBMC_assert(result == Status::success
-                       ? same_state(state, candidate) && same_matrix(covariance, candidate_covariance)
-                       : same_state(state, old_state) && same_matrix(covariance, old_covariance),
+                       ? ::same_state(state, candidate) && same_matrix(covariance, candidate_covariance)
+                       : ::same_state(state, old_state) && same_matrix(covariance, old_covariance),
                    "IMU prediction: all failure stages preserve both outputs; success commits the same prediction");
-    __ESBMC_assert(same_imu(imu, old_imu) && same_parameters(parameters, old_parameters),
+    __ESBMC_assert(::same_imu(imu, old_imu) && ::same_parameters(parameters, old_parameters),
                    "IMU prediction: configured noise and borrowed inputs never latch step-specific overrides");
 }
 #endif

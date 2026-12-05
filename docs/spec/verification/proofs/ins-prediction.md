@@ -3,8 +3,9 @@
 [Proof index](README.md). `session-prediction` checks source-bound phases of
 `InsSession::predict_and_fuse` in the direct-input binary64
 [session profile](ins-startup.md#common-seed-transaction). Barometer aiding and
-codegen are selected; accumulated IMU and ground effect are outside this scope.
-This boundary does not establish numerical prediction or whole-session acceptance.
+codegen are selected. Accumulated IMU is outside this scope; enabled ground-effect
+component and wiring profiles are allocated separately below. These source
+boundaries do not establish numerical accuracy or whole-session acceptance.
 
 ## Actual selected-IMU handoff
 
@@ -163,6 +164,153 @@ Current [observation selection](ins-selection.md), IMU/history admission,
 capability policy and numerical producer results remain explicit dependencies.
 Missing or stale dependencies are gaps; a caller result alone does not close them.
 
+## Matching producer profiles
+
+The additional `session-prediction` producer profiles use the session's exact
+binary64 backend type, not an inferred substitution of a different template
+instantiation. They retain the direct layout above. Each local caller claim
+remains conditional on its listed producers; registration or a native result
+alone is not acceptance.
+
+| Source boundary | Property and remaining dependency |
+|---|---|
+| IMU noise and bias policy | Ordered variance validation, clipping/fault variance selection, bias-learning thresholds and complete input/failure frames. The actual runtime prediction wrapper forwards the selected noise into an in-place ESKF step; its step summary permits arbitrary success state/P and failure preservation. |
+| ESKF step | The actual prediction transaction uses the old nominal state for covariance linearization, distinct nominal scratch, matching input/period/parameters and all-or-nothing state/P publication. Same-type nominal input/output and rotation frame profiles complement it; matching covariance and quaternion producer contracts remain required. |
+| GNSS sample conversion | Selected epoch and receiver quality fields, one DOP calculation, optional horizontal displacement from the retained fix, and MSL Down difference with ellipsoid fallback. Projection and scalar returns remain arbitrary; this is routing and representation evidence, not geographic accuracy. |
+| GNSS quality admission | Once-only selected-time consumption, source/generation reset, freshness and metadata admission, independent raw-time datum update, enabled-monitor invocation, diagnostics and first-failure accounting. Monitor and datum summaries permit arbitrary mutable outcomes, including failure; they do not assume qualified data or transaction-wide rollback. |
+| GNSS fusion sequence | Actual three-group lifecycle update before numerical calls; source/heading/frame readiness, numerical-recovery direction routing, check-only velocity health, velocity-before-position order, first failure and retained child state/P. Frame/heading/subspace and numerical correction/reset producers remain separate dependencies. |
+| GNSS availability | Enabled/accepted/current receiver quality and independent position/velocity lifecycle freshness, including future timestamps and inclusive age equality. It does not establish that an admitted receiver measurement is physically accurate. |
+| Gravity interval fusion | Tilt-before-sampling order, independent angle/acceleration periods, accumulated clipping availability, current navigation/rest eligibility, complete-interval correction, first failure and retained correction on later bias-limit failure. Tilt, sampler, numerical correction and bias producers remain required. |
+| Magnetic selection and begin | Actual selected-sample consumption, strict age equality, body-field admission, interrupted-source resets, selected land/vehicle precedence and current generation. Begin captures conditions after source consumption and clears the request before the terminal model entry. All floating input classes remain in scope; preliminary usable input is not a field-health or finite-norm guarantee. |
+| Magnetic completion | Actual completion coordinator and lifecycle update, including partial invalid-call writes, filter clearing, post-feedback reset action, heading revocation, first failure and outcome/reset reporting. Model adoption, observation preparation, filter arithmetic, numerical fusion and numerical reset remain explicit producer boundaries. |
+| Magnetic observation preparation | Source/recovery heading revocation, heading-before-field qualification, optional health-model availability, quality-event publication and unchanged state/P. Heading and field results may fail and retain their own writes; coordinate conversion and numerical field checks remain producer obligations. |
+| Magnetic fusion caller | In-place numerical correction, complete innovation-event routing, actual lifecycle feedback before numerical status handling, first failure and conditional bias limiting. The numerical correction may change state/P on failure; later failure cannot be treated as transaction-wide rollback. |
+| Magnetic request and response | Frame admission before lookup, captured position/origin conditions, coordinate routing, request phase, optional provider delivery, and missing-result bookkeeping. Failed model updates may retain their permitted partial writes. Frame, rotation and model producers retain their own obligations. |
+
+GNSS availability separates receiver quality from position and velocity freshness.
+For each group, disjoint `fusion <= reset` and `fusion > reset` partitions cover
+all unsigned timestamps and age budgets. The latest named event is fixed within
+each partition. An earlier nonfuture event cannot be recent while that later
+event is expired; a future latest event invalidates the group. This reduces the
+independent two-event native oracle to one selected-event predicate without a
+bounded-time or successful-availability premise. All five profiles are mandatory.
+
+Magnetic selection executes the actual lifecycle restart, filter reset and heading
+reset, using the separate innovation-clearing contract. The oracle specifies cleared and retained fields
+independently, including lifecycle clocks/configuration and heading acceleration
+observability. State/P, selected input/context, fusion epochs and correction counts
+are preserved. It does not claim a whole-session/history frame. The begin check
+ends at model-request entry; the separate request/response contracts supply that
+producer's post-state. All three selection profiles are required together.
+
+Magnetic completion executes the actual non-template lifecycle update, with its
+established owner invariant required only on paths reaching that update. Its
+independent transition oracle is shared with the lifecycle producer checks.
+Remaining producer summaries preserve the caller's required frames and admit
+arbitrary numerical state/P and permitted failure-side writes; they do not assume
+finite successful estimates or tick-wide rollback. The checked properties include
+both heading-revocation points and reset selection from the live post-feedback
+lifecycle, plus the actual reset status and post-reset frame in diagnostics.
+Unobserved child-owned fields and complete numerical producer behavior retain
+separate obligations; this is not a whole-session frame or physical fusion claim.
+
+The two `innovation-reset-*` profiles execute the unchanged production
+`clear_innovations` range loop for two and three event slots. They establish every
+Boolean, timestamp and positive-zero coefficient, and preserve surrounding
+storage. GNSS quality and magnetic coordinators use that exact deterministic
+contract; they do not independently re-prove its iterator expansion. Both producer
+sizes are mandatory, with separate native mutation controls. A passing caller
+alone cannot discharge these producers.
+
+GNSS fusion sequencing shares the independent lifecycle oracle with the current
+lifecycle producer. Its invariant and borrowed-condition frame include numerical
+intervention requests; these cannot bypass qualification/readiness/freshness or
+replace a persistent numerical failure. The actual parent executes the real
+lifecycle and recent-quality reset. Projected numerical-child summaries allow
+arbitrary state/P/lifecycle/vertical-evidence writes even when their status or
+boolean return reports failure. Their untouched selected-input/time and
+configuration fields are explicit producer premises. This scope does not assert
+whole-session rollback, a complete reset-history frame or accuracy of prepared
+geographic observations.
+
+GNSS quality admission checks complete result/monitor fields, position/velocity
+event invalidation, retained rejection ratios, reference source identity and
+state/P/epoch frames. It does not claim a complete untouched-session/history
+frame. Its scalar/projection summaries and the magnetic geographic boundary
+belong to the matching geographic producer work, not an assumed numerical result.
+The independent selected-time, raw-time and evaluation-time fields are not
+interchangeable.
+
+## Enabled ground-effect component
+
+The `ground-*` profiles bind the actual 64-slot `GroundEffect` component.
+Capacity arithmetic, configure/reset and admission execute the complete methods.
+Delayed update uses the complete-source decomposition below, including all
+physical fields and inactive slots.
+Configuration/reset consume no previous cursor and impose no valid-metadata
+premise. Push/update require configured ring metadata; update additionally
+requires positive ordered active timestamps and a nonfuture last detection.
+These are owner premises, not assumptions that a particular call succeeds.
+Push/update represent length, oldest position and count with byte witnesses,
+widened into the original `size_t` fields; the write cursor is determined by
+that tuple. Capacity sixty-four makes this representation exhaustive over every
+valid metadata value. All physical payloads remain arbitrary. Native controls
+enumerate every valid tuple and check preservation of noncursor fields; they do
+not replace symbolic checks of the actual ring operations.
+
+The push frame uses an independently quantified physical index over all 64
+slots. It captures and compares every field at that index before and after the
+actual operation; inactive slots remain in the domain. This establishes the
+per-slot frame universally, without copying the whole backing array into an
+additional symbolic array. Native controls compare every projected index with
+the full-storage oracle from independently restored pre-states.
+
+The update oracle scans events in ascending order, independently of the actual
+reverse selection. It distinguishes expired, superseded and selected events,
+strict sample-age exclusion, inclusive hold equality and renewal only by a newly
+selected request. The capacity oracle simplifies the rounded/minimum expression
+to a bounded ceiling while retaining the original arithmetic admission domain.
+Neither oracle reduces capacity or samples a subset of stored fields.
+
+### Delayed-update composition
+
+`ground_steps.py` pins both the ground owner and ring sources. Its four adjacent
+phases reconstruct the complete `update` body: admission/count initialization,
+the count-loop body, the exact ring-selection call with its default age, and
+policy publication. The overlay adds data-free methods and retains every
+original method unchanged. Source or phase-boundary changes fail closed.
+
+The eight step profiles establish initialization, one arbitrary count iteration,
+policy publication, and ring initialization/search/retirement/finalization/empty
+selection. Each checks every event field at an independently quantified physical
+slot, plus the complete policy and metadata frame. The count step admits every
+active index and every reachable eligibility accumulator. Ring retirement and
+finalization permit intermediate cursors that need not satisfy the quiescent
+write/count relation. They do not assume that selection succeeds.
+
+`FormalESKF.GroundEffect` proves the corresponding list-level counter invariant,
+unsigned expired-counter wrap, eligibility bound and equivalence between a
+selected event and a positive eligible count. This establishes the premise for
+`eligible - 1` in the publication suffix. The existing `FormalESKF.RingBuffer`
+search/retirement induction supplies the ring traversal. Ordered admission and
+prefix retirement preserve the ordering needed by subsequent updates: retained
+events precede the last admitted selection epoch, and each new admitted epoch
+is strictly later. Reset establishes an empty history; hold renewal records the
+current evaluation epoch, preserving the nonfuture-detection premise.
+
+The correspondence between these list models, physical ring indices and C++
+step contracts is reviewed; no machine-checked Lean-to-C++ refinement is claimed.
+All eight source profiles, the matching ring/count induction and the complete
+admission/reset producers are required together. Native controls compare the
+composed steps with the unmodified complete update and its independent ascending
+oracle; targeted mutations and stale-source controls check that these bindings
+cannot silently disappear. Native agreement alone does not discharge composition.
+
+This component claim is separate from the default-OFF session profile. Enabled
+session ingress, delayed context/provider provenance and the eventual height
+correction require their own matching caller evidence; component success does
+not close that chain or establish physical ground-effect benefit.
+
 ## Controls
 
 Native GCC/Clang debug and optimized controls use borrowed first/interior/last
@@ -171,3 +319,222 @@ failures, source changes, clipping availability/masks, signed zero and NaNs.
 Named semantic mutations target input routing, clocks, source invalidation,
 retained fields, ordering and first-failure handling. These controls support
 oracle sensitivity; they do not replace symbolic execution.
+
+The separate `ground-wiring-*` profiles check both the base disabled layout and
+the otherwise identical 64-slot enabled layout. For a borrowed event disjoint from the mutable owner, actual session ingress requires
+an initialized, nonfaulted owner and an event matching the latest IMU endpoint.
+It forwards every event field, the observation owner's half-period and the lag
+from the available delayed interval (or current seed horizon). The history and
+common-epoch producers supply a nonnegative lag; the caller does not infer that
+premise from the event itself. Push rejection is consumed without becoming a
+session timing fault. The actual delayed-update wrapper forwards the estimator
+epoch and latches a timing failure once, preserving a prior failure.
+
+These caller queries use explicit latest/delayed view and period producers and
+project the ground-effect owner outcome. Arbitrary visible event/epoch/count
+changes are permitted on success and failure. Physical ring storage is neither
+represented nor claimed here; the actual 64-slot component profiles above own
+that obligation. Producer effects do not change the selected event, state/P or
+prediction/completion epochs. Disabled-layout calls are no-ops. Application event
+freshness and actual provider provenance remain caller evidence, not a property
+inferred from a true ground-effect request.
+
+## Gravity interval caller
+
+The `gravity-fusion` profile executes the actual direct-layout `fuse_gravity`
+body. It checks the current 3x3 attitude-error covariance block passed to tilt
+alignment, acceleration duration and angle-integral preservation when the two
+IMU periods differ, each clipping axis, and source/epoch diagnostics. Runtime
+gravity disablement does not skip tilt or sample maintenance in this layout.
+A partial interval cannot reach correction. The declared observation weight
+remains unnormalized gravity squared; this check does not qualify its tuning.
+
+Tilt, sampler, correction and bias-limit summaries admit arbitrary outcomes and
+writes to their respective participants on either success or failure. The parent
+must retain an earlier correction when later bias limiting fails; it must not
+advance completed-sample accounting on that path. The state/P frame, first fault,
+clipping provenance, mode activity and correction count are distinct properties.
+Matching component and arithmetic evidence is required before composition. The
+borrowed inputs must not alias mutable numerical outputs; this local caller
+boundary does not claim a complete untouched session/history frame or physical
+validity of gravity aiding during motion.
+
+## Magnetic observation boundaries
+
+The `magnetic-preparation` and `magnetic-fusion` profiles execute the corresponding
+session methods. They distinguish the field used for observation from the
+optional field used for health checks. A missing health reference remains a null
+input; a transformed value is not evidence that a model is available. The
+preparation boundary checks the source/calibration and flight/aiding conditions
+that revoke heading qualification, and preserves the event when no new source
+can be identified. The sample-selection producer still owns freshness and
+preliminary usability.
+
+The fusion boundary executes actual lifecycle feedback, including rejected,
+failed, invalid-decision and stale-authority paths. Feedback precedes handling of
+the correction status. Bias limiting runs only after both feedback and numerical
+fusion succeed. Complete state/P effects, all three innovation events, diagnostic
+epochs and the first latched fault are checked independently. An existing fault
+does not change the local method's return convention; its public caller owns the
+entry guard. This scope does not claim a complete untouched session/history frame.
+
+Reference transforms, heading/field arithmetic, numerical correction and bias
+limiting retain matching producer obligations. The summaries preserve each
+declared input and permit arbitrary participant writes and status outcomes. No
+finite-success or successful-observation premise closes those dependencies.
+
+## GNSS velocity observation and check-only health
+
+The `gnss-observation` profile executes the actual session preparation body.
+Frame preparation must succeed before receiver-offset/model construction; the
+original IMU reaches the offset producer. Receiver velocity uses the rotated
+lever-arm offset in the measurement axes. The noise floor is squared and its
+vertical multiplier affects the Down variance. Every covariance entry is checked,
+including IEEE nonfinite scaling of nominally zero off-diagonal entries. Model
+failure remains visible even though local noise/condition preparation continues.
+Frame construction, lever-arm rotation and frame-model producers retain their
+matching obligations; this does not establish the physical accuracy of GNSS.
+
+The `gnss-health` profile executes check-only velocity evidence handling. It calls
+the gate with the original state/P, observation and noise, without correction.
+Diagnostics distinguish a check from a fusion attempt and retain independent
+reset evidence. Failed checks preserve prior vertical evidence and ratios;
+successful checks use the negative Down residual, with unavailable ratios marked
+NaN. State/P, selected inputs and prediction epochs remain unchanged. The gate
+summary permits every status and diagnostic result; actual gate arithmetic is a
+separate producer obligation. Neither boundary assumes valid floating inputs or
+claims a complete untouched session/history frame.
+
+The `gnss-feedback` profile executes actual lifecycle feedback before handling
+numerical status and bias limiting. It checks group-specific rejection state,
+first-failure precedence, conditional counts and limiter effects retained on
+failure. It does not invoke correction or advance estimator epochs. The
+independent lifecycle oracle is shared with the component property; native
+controls distinguish timestamp substitution, reversed failure precedence,
+ignored limiter failure and incorrect group routing. Bias limiting remains a
+matching numerical producer, not an assumed successful operation.
+
+Feedback, velocity and position each use a full-domain profile. All declared and
+other underlying group/action values remain symbolic, as do timestamps, numerical
+inputs, producer outcomes and failures. These are not selected successful scenarios.
+
+The `gnss-velocity` caller boundary distinguishes full velocity reset, normal
+correction and subsequent Down-only recovery. A reset stages main state/P,
+continuity and, for full recovery, lifecycle acknowledgment. Output synchronization
+must succeed before those staged owners become live. A later reset failure retains
+any earlier correction/feedback effects. Full reset updates the velocity seed and
+clears rejection/ratios; Down-only recovery preserves the current correction's
+innovation evidence. Diagnostic epochs, reset outcome, first-failure provenance
+and prediction clocks are checked independently.
+
+Numerical correction/reset, continuity recovery, height recovery selection,
+feedback and output synchronization remain producer contracts. Their summaries
+allow arbitrary result/status and permitted partial effects, including writes to
+failed scratch transactions. This caller property does not establish output-history
+rollback, complete unrelated session frames, geographic accuracy or numerical
+error bounds. Matching output/continuity and geographic producers are required
+before a composed claim; native controls alone do not close them.
+
+The `gnss-position` boundary checks the corresponding horizontal-position
+transaction: rotated receiver offset, two observation rows, bounded noise before
+squaring, staged horizontal reset and current-source diagnostic epochs. A reset
+must complete continuity recovery, lifecycle acknowledgment and output
+synchronization before publishing state/P. Correction and its feedback retain
+their permitted earlier writes on later failure. Neither this boundary nor the
+velocity boundary supplies output-history or geographic producer evidence.
+
+## Height session transaction
+
+The `height-fusion` caller boundary covers selected GNSS/barometer preparation,
+conditional establishment of the MSL reference, the staged `HeightAiding` update,
+Down continuity recovery and output synchronization. Receiver correction uses
+the Down component of the rotated sensor offset. Source selection time, identity,
+generation, quality and independent receipt clocks remain distinct. Height
+fusion, reference-only GNSS and disabled GNSS are separate authorities.
+
+When a new MSL reference is needed in an attached frame, the caller prepares both
+current position and working origin, checks their statuses in order and converts
+their ellipsoid heights through the held datum. Geographic values and producer
+statuses remain arbitrary. These checks establish routing and units, not the
+accuracy of Earth or altitude models.
+
+Height owner, main state/P, continuity, publication origin, MSL readiness and
+innovation events commit only after the entire transaction succeeds. Attempt
+evidence is reported even if the transaction is discarded. The output-reset
+producer may have its separately permitted effects; whole-session rollback is
+not assumed. Numerical update, datum/reference changes, continuity, output
+history and reporting need their matching producer contracts. The caller alone
+does not close those dependencies.
+
+The height caller uses the existing two-element storage model for both the
+producer's diagnostics and the receiving session field. The pinned overlay
+changes exactly that receiving type declaration; it retains both typed slots,
+assignment, caller expressions and owner layout responsibilities. Original-array
+and modeled native paths run the same complete fixtures. This is reviewed
+value-operation correspondence, not a target-layout or general STL refinement.
+
+The GNSS velocity-observation, position and height callers check their ordered noise arguments at the
+`square` boundary and accept an arbitrary scalar result, including nonfinite
+and negative values. Each checks every required variance/covariance coefficient. A
+separate binary64 producer query executes the actual `InsSession::square` body
+against its IEEE multiplication contract. Both are required; the arbitrary
+caller result alone does not prove the numerical square operation.
+
+## Navigation library binding
+
+The pinned navigation overlay changes only qualified `std::min`/`std::max`
+callee names to the existing scoped standard-library contracts. It retains every
+body, expression, type and evaluation order; reverse substitution must reproduce
+the original source exactly. These contracts select the first operand on equal
+or unordered comparisons and preserve its type. The verifier's embedded double
+overloads do not implement those semantics reliably.
+
+Native GCC/Clang controls execute both the original and bound preparation paths.
+Matching library producer results and source correspondence are required for
+acceptance. This is a scoped verification model, not a change to deployed C++ or
+a proof of every target standard-library implementation.
+
+The rotated receiver offset has a separate binary64 matrix-vector producer
+boundary. Three mandatory row profiles check the actual session backend's
+ordered dot product for every row and preserve both complete inputs. Native
+floating-point theory is used for these arithmetic profiles; the IEEE relation,
+including signed zero and NaN classification, is unchanged. The observation, position and height callers bind the
+rotation and lever-arm operands, accept any returned vector, and check its
+subtraction, negation or Down-component addition in the measurement. The height
+caller also covers the identity frame before geographic initialization and
+preserves arbitrary producer outputs through the reference transaction.
+Composition requires this producer result;
+the substitution alone does not establish numerical equivalence.
+
+Gravity observation weighting likewise separates the actual ordered binary64
+squared-norm producer from its caller. The caller binds both dot-product
+arguments to the configured gravity vector, permits any scalar result, and
+checks all nine scaled noise coefficients. Both producer and caller results
+are required; no finite, positive, or calibrated-noise assumption is introduced.
+
+## Complete covariance frame observation
+
+The GNSS velocity/position/coordinator, height and magnetic-completion profiles
+retain the complete 15x15 storage and actual assignment operations. Their passive
+frame observer quantifies an independent row and column over all 225 coefficients.
+Production control flow and summarized producer outcomes never depend on this
+selection. Therefore each successful universal assertion establishes its frame
+relation for every coefficient, rather than for a representative sampled cell.
+The relation distinguishes signed zero and preserves NaN classification; it does
+not claim NaN payload or padding preservation.
+
+The opt-in observer requires one initialized, in-range selection. Other profiles
+and native transaction controls retain the complete comparison. The mandatory
+`covariance-witness` qualification profile proves the selector against the actual
+matrix accessor over all coordinates. Native controls exercise every coordinate
+with IEEE boundary values; missing/repeated/invalid selection and omitted-row or
+omitted-column mutations must fail at their intended assertions.
+
+These caller profiles retain ordinary memory-safety and unwinding assertions.
+The runner obtains loop IDs from the same source/configuration/tool's loop
+inventory and grants only proof-backend `set_zero` loops a 226 bound, sufficient
+for 225 cells and termination. Other loops retain the profile's lower bound.
+Unrecognized sources or malformed inventories fail before verification; dynamic
+loop IDs are not copied between builds. The inventory and resolved bounds are
+recorded with the result. This affects proof execution only, not matrix storage,
+production capacities or deployment behavior.

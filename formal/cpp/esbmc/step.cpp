@@ -7,6 +7,9 @@
  */
 
 #include "covariance_oracle.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 
 #include <cstdint>
 #include <type_traits>
@@ -31,6 +34,15 @@ namespace step_proof
 {
 using namespace contract_proof;
 using namespace covariance_oracle;
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && FORMAL_ESKF_PROOF_INS && ESKF_CODEGEN == 1,
+              "Session transaction uses the direct binary64 generated INS profile");
+#else
+using contract_proof::Linalg;
+#endif
+using Quaternion = formal_eskf::so3::UnitQuaternion<Linalg>;
+using Vector3 = formal_eskf::linalg::Vector<Linalg, 3>;
 static_assert(FORMAL_ESKF_PROOF_INS == 0 || FORMAL_ESKF_PROOF_INS == 1);
 using Configuration =
     std::conditional_t<FORMAL_ESKF_PROOF_INS, formal_eskf::configuration::Ins, formal_eskf::configuration::Ahrs>;
@@ -104,7 +116,9 @@ bool zero_error(Error const & error)
 // callee uses its proved public failure-atomic contract and may alias old P.
 // No success, finite, unit, PSD or numerical-result assumption is made.
 // Matching input-purity evidence: verify_nominal_prediction_frame, E-PCOV,
-// E-INJECT and E-RESET, all with contract_proof::Linalg and actual storage.
+// E-INJECT and E-RESET, all with the selected backend and actual storage.
+// A session-typed caller requires matching producer evidence; generic-backend
+// results do not automatically establish that instantiation.
 struct Results
 {
     State nominal;
@@ -132,19 +146,22 @@ struct Calls
 
 void check_unpublished()
 {
-    __ESBMC_assert(same_state(*Calls::state_target, *Calls::state_before) &&
+    __ESBMC_assert(step_proof::same_state(*Calls::state_target, *Calls::state_before) &&
                        same_matrix(*Calls::covariance_target, *Calls::covariance_before),
                    "E-STEP: no state or covariance publication before both callees succeed");
     if (Calls::error_target)
+    {
         __ESBMC_assert(same_error(*Calls::error_target, *Calls::error_before),
                        "E-STEP: no error mean reset before both callees succeed");
+    }
 }
 
 void nominal_request(State const & state, State & output)
 {
     __ESBMC_assert(Calls::nominal++ == 0U && Calls::covariance_calls == 0U,
                    "E-STEP: nominal callee executes first and exactly once");
-    __ESBMC_assert(same_state(state, *Calls::state), "E-STEP: nominal callee receives the complete old state");
+    __ESBMC_assert(step_proof::same_state(state, *Calls::state),
+                   "E-STEP: nominal callee receives the complete old state");
     __ESBMC_assert(&output != &state && &output != Calls::state_target,
                    "E-STEP: nominal callee writes a separate scratch object");
     check_unpublished();
@@ -168,22 +185,21 @@ constexpr bool boundaries_clear = !FORMAL_ESKF_PROOF_CONSTRUCTOR_CONTRACT && !FO
 namespace formal_eskf
 {
 template <>
-inline Status predict_nominal<contract_proof::Linalg>(step_proof::State const & state, step_proof::Imu const & imu,
-                                                      contract_proof::Scalar dt,
-                                                      step_proof::Parameters const & parameters,
-                                                      step_proof::State & output)
+inline Status predict_nominal<step_proof::Linalg>(step_proof::State const & state, step_proof::Imu const & imu,
+                                                  contract_proof::Scalar dt, step_proof::Parameters const & parameters,
+                                                  step_proof::State & output)
 {
     using namespace step_proof;
     nominal_request(state, output);
-    __ESBMC_assert(same_imu(imu, *Calls::imu) && same_parameters(parameters, *Calls::parameters) &&
-                       same(dt, Calls::scalar),
+    __ESBMC_assert(step_proof::same_imu(imu, *Calls::imu) &&
+                       step_proof::same_parameters(parameters, *Calls::parameters) && same(dt, Calls::scalar),
                    "E-STEP: nominal prediction receives unchanged IMU, parameters and dt");
     output = Calls::results->nominal;
     return Calls::results->nominal_status;
 }
 
 template <>
-inline Status predict_covariance<contract_proof::Linalg>(
+inline Status predict_covariance<step_proof::Linalg>(
 #if FORMAL_ESKF_PROOF_INS
     step_proof::State const & state,
 #endif
@@ -193,10 +209,11 @@ inline Status predict_covariance<contract_proof::Linalg>(
     using namespace step_proof;
     covariance_request(covariance, output);
 #if FORMAL_ESKF_PROOF_INS
-    __ESBMC_assert(same_state(state, *Calls::state), "E-STEP: INS covariance prediction receives OLD state");
+    __ESBMC_assert(step_proof::same_state(state, *Calls::state),
+                   "E-STEP: INS covariance prediction receives OLD state");
 #endif
-    __ESBMC_assert(same_imu(imu, *Calls::imu) && same_parameters(parameters, *Calls::parameters) &&
-                       same(dt, Calls::scalar),
+    __ESBMC_assert(step_proof::same_imu(imu, *Calls::imu) &&
+                       step_proof::same_parameters(parameters, *Calls::parameters) && same(dt, Calls::scalar),
                    "E-STEP: covariance prediction receives the same IMU, parameters and dt");
     // E-PCOV/E-RESET prove this frame for the same backend and alias modes.
     if (Calls::results->covariance_status == Status::success)
@@ -207,8 +224,8 @@ inline Status predict_covariance<contract_proof::Linalg>(
 }
 
 template <>
-inline Status inject_nominal<contract_proof::Linalg>(step_proof::State const & state, step_proof::Error const & error,
-                                                     contract_proof::Scalar minimum, step_proof::State & output)
+inline Status inject_nominal<step_proof::Linalg>(step_proof::State const & state, step_proof::Error const & error,
+                                                 contract_proof::Scalar minimum, step_proof::State & output)
 {
     using namespace step_proof;
     nominal_request(state, output);
@@ -219,9 +236,8 @@ inline Status inject_nominal<contract_proof::Linalg>(step_proof::State const & s
 }
 
 template <>
-inline Status reset_covariance<contract_proof::Linalg>(step_proof::Error const & error,
-                                                       step_proof::Matrix const & covariance,
-                                                       step_proof::Matrix & output)
+inline Status reset_covariance<step_proof::Linalg>(step_proof::Error const & error,
+                                                   step_proof::Matrix const & covariance, step_proof::Matrix & output)
 {
     using namespace step_proof;
     covariance_request(covariance, output);
@@ -252,36 +268,34 @@ inline LeafResults const * leaves = nullptr;
 namespace formal_eskf::so3
 {
 // Leaf summaries need only output-local writes, not mathematical correctness.
-// Normalization/Exp/composition and verify_nominal_rotation_frame establish the
-// required input frames with the same backend. Numeric returns remain arbitrary;
+// Normalization/Exp/composition and verify_nominal_rotation_frame must establish
+// the required input frames with this backend. Numeric returns remain arbitrary;
 // the actual nominal wrapper, attitude helper and validation still execute.
 template <>
-inline contract_proof::Vector3 rotate<contract_proof::Linalg>(contract_proof::Quaternion const &,
-                                                              contract_proof::Vector3 const &)
+inline step_proof::Vector3 rotate<step_proof::Linalg>(step_proof::Quaternion const &, step_proof::Vector3 const &)
 {
     return step_proof::leaves->rotation;
 }
 
 template <>
-inline Status UnitQuaternion<contract_proof::Linalg>::from_coefficients(vector4_type const &, value_type,
-                                                                        UnitQuaternion & output)
+inline Status UnitQuaternion<step_proof::Linalg>::from_coefficients(vector4_type const &, value_type,
+                                                                    UnitQuaternion & output)
 {
     output = step_proof::leaves->constructor;
     return step_proof::leaves->constructor_status;
 }
 
 template <>
-inline Status exp<contract_proof::Linalg>(contract_proof::Vector3 const &, contract_proof::Scalar,
-                                          contract_proof::Quaternion & output)
+inline Status exp<step_proof::Linalg>(step_proof::Vector3 const &, contract_proof::Scalar,
+                                      step_proof::Quaternion & output)
 {
     output = step_proof::leaves->exponential;
     return step_proof::leaves->exponential_status;
 }
 
 template <>
-inline Status compose_normalized<contract_proof::Linalg>(contract_proof::Quaternion const &,
-                                                         contract_proof::Quaternion const &, contract_proof::Scalar,
-                                                         contract_proof::Quaternion & output)
+inline Status compose_normalized<step_proof::Linalg>(step_proof::Quaternion const &, step_proof::Quaternion const &,
+                                                     contract_proof::Scalar, step_proof::Quaternion & output)
 {
     output = step_proof::leaves->composition;
     return step_proof::leaves->composition_status;
@@ -301,7 +315,9 @@ void prediction_transaction(State state, Matrix covariance, Imu imu, Scalar dt, 
     constexpr bool configured = FORMAL_ESKF_PROOF_STEP_CONTRACT && !FORMAL_ESKF_PROOF_STEP_FRAME && boundaries_clear;
     __ESBMC_assert(configured, "Runner error: step caller requires only component summaries");
     if constexpr (!configured)
+    {
         return;
+    }
     auto const old_state = state;
     auto const old_covariance = covariance;
     auto const old_imu = imu;
@@ -311,9 +327,13 @@ void prediction_transaction(State state, Matrix covariance, Imu imu, Scalar dt, 
     State * state_pointer = &state_output;
     Matrix * covariance_pointer = &covariance_output;
     if (state_alias)
+    {
         state_pointer = &state;
+    }
     if (covariance_alias)
+    {
         covariance_pointer = &covariance;
+    }
     State & target_state = *state_pointer;
     Matrix & target_covariance = *covariance_pointer;
     auto const before_state = target_state;
@@ -339,21 +359,36 @@ void prediction_transaction(State state, Matrix covariance, Imu imu, Scalar dt, 
                        Calls::covariance_calls == (results.nominal_status == Status::success ? 1U : 0U),
                    "E-STEP: prediction calls neither skip nor repeat a stage");
     if (expected == Status::success)
-        __ESBMC_assert(same_state(target_state, results.nominal) && same_matrix(target_covariance, results.covariance),
+    {
+        __ESBMC_assert(step_proof::same_state(target_state, results.nominal) &&
+                           same_matrix(target_covariance, results.covariance),
                        "E-STEP: prediction publishes every state and covariance coefficient on success");
+    }
     else
-        __ESBMC_assert(same_state(target_state, before_state) && same_matrix(target_covariance, before_covariance),
+    {
+        __ESBMC_assert(step_proof::same_state(target_state, before_state) &&
+                           same_matrix(target_covariance, before_covariance),
                        "E-STEP: prediction preserves every output on either failure");
+    }
     if (state_alias)
-        __ESBMC_assert(same_state(state_output, old_state_output), "E-STEP: unused state output is unchanged");
+    {
+        __ESBMC_assert(step_proof::same_state(state_output, old_state_output),
+                       "E-STEP: unused state output is unchanged");
+    }
     else
-        __ESBMC_assert(same_state(state, old_state), "E-STEP: distinct input state is unchanged");
+    {
+        __ESBMC_assert(step_proof::same_state(state, old_state), "E-STEP: distinct input state is unchanged");
+    }
     if (covariance_alias)
+    {
         __ESBMC_assert(same_matrix(covariance_output, old_covariance_output),
                        "E-STEP: unused covariance output is unchanged");
+    }
     else
+    {
         __ESBMC_assert(same_matrix(covariance, old_covariance), "E-STEP: distinct input covariance is unchanged");
-    __ESBMC_assert(same_imu(imu, old_imu) && same_parameters(parameters, old_parameters),
+    }
+    __ESBMC_assert(step_proof::same_imu(imu, old_imu) && step_proof::same_parameters(parameters, old_parameters),
                    "E-STEP: prediction preserves every IMU and parameter field");
 }
 
@@ -368,7 +403,9 @@ void injection_reset_transaction(State state, Matrix covariance, Error error, Sc
     constexpr bool configured = FORMAL_ESKF_PROOF_STEP_CONTRACT && !FORMAL_ESKF_PROOF_STEP_FRAME && boundaries_clear;
     __ESBMC_assert(configured, "Runner error: step caller requires only component summaries");
     if constexpr (!configured)
+    {
         return;
+    }
     auto const old_state = state;
     auto const old_covariance = covariance;
     auto const old_error = error;
@@ -378,14 +415,20 @@ void injection_reset_transaction(State state, Matrix covariance, Error error, Sc
     State * state_pointer = &state_output;
     Matrix * covariance_pointer = &covariance_output;
     if (state_alias)
+    {
         state_pointer = &state;
+    }
     if (covariance_alias)
+    {
         covariance_pointer = &covariance;
+    }
     State & target_state = *state_pointer;
     Matrix & target_covariance = *covariance_pointer;
     Error * error_pointer = &error_output;
     if (error_alias)
+    {
         error_pointer = &error;
+    }
     Error & target_error = *error_pointer;
     auto const before_state = target_state;
     auto const before_covariance = target_covariance;
@@ -412,27 +455,44 @@ void injection_reset_transaction(State state, Matrix covariance, Error error, Sc
                        Calls::covariance_calls == (results.nominal_status == Status::success ? 1U : 0U),
                    "E-STEP: injection/reset calls neither skip nor repeat a stage");
     if (expected == Status::success)
+    {
         __ESBMC_assert(
-            same_state(target_state, results.nominal) && same_matrix(target_covariance, results.covariance) &&
-                zero_error(target_error),
+            step_proof::same_state(target_state, results.nominal) &&
+                same_matrix(target_covariance, results.covariance) && zero_error(target_error),
             "E-STEP: injection/reset publishes every state/covariance coefficient and zeros every error mean");
+    }
     else
-        __ESBMC_assert(same_state(target_state, before_state) && same_matrix(target_covariance, before_covariance) &&
-                           same_error(target_error, before_error),
+    {
+        __ESBMC_assert(step_proof::same_state(target_state, before_state) &&
+                           same_matrix(target_covariance, before_covariance) && same_error(target_error, before_error),
                        "E-STEP: injection/reset preserves all three outputs on either failure");
+    }
     if (state_alias)
-        __ESBMC_assert(same_state(state_output, old_state_output), "E-STEP: unused state output is unchanged");
+    {
+        __ESBMC_assert(step_proof::same_state(state_output, old_state_output),
+                       "E-STEP: unused state output is unchanged");
+    }
     else
-        __ESBMC_assert(same_state(state, old_state), "E-STEP: distinct input state is unchanged");
+    {
+        __ESBMC_assert(step_proof::same_state(state, old_state), "E-STEP: distinct input state is unchanged");
+    }
     if (covariance_alias)
+    {
         __ESBMC_assert(same_matrix(covariance_output, old_covariance_output),
                        "E-STEP: unused covariance output is unchanged");
+    }
     else
+    {
         __ESBMC_assert(same_matrix(covariance, old_covariance), "E-STEP: distinct input covariance is unchanged");
+    }
     if (error_alias)
+    {
         __ESBMC_assert(same_error(error_output, old_error_output), "E-STEP: unused error output is unchanged");
+    }
     else
+    {
         __ESBMC_assert(same_error(error, old_error), "E-STEP: distinct input error is unchanged");
+    }
 }
 
 void verify_prediction_step(State state, Matrix covariance, Imu imu, Scalar dt, Parameters parameters,
@@ -459,15 +519,17 @@ void verify_nominal_prediction_frame(State state, Imu imu, Scalar dt, Parameters
     constexpr bool configured = FORMAL_ESKF_PROOF_STEP_FRAME && !FORMAL_ESKF_PROOF_STEP_CONTRACT && boundaries_clear;
     __ESBMC_assert(configured, "Runner error: nominal frame producer requires only quaternion leaf summaries");
     if constexpr (!configured)
+    {
         return;
+    }
 #if FORMAL_ESKF_PROOF_STEP_FRAME
     auto const old_state = state;
     auto const old_imu = imu;
     auto const old_parameters = parameters;
     leaves = &leaf_results;
     (void)formal_eskf::predict_nominal(state, imu, dt, parameters, output);
-    __ESBMC_assert(same_state(state, old_state) && same_imu(imu, old_imu) &&
-                       same_parameters(parameters, old_parameters),
+    __ESBMC_assert(step_proof::same_state(state, old_state) && step_proof::same_imu(imu, old_imu) &&
+                       step_proof::same_parameters(parameters, old_parameters),
                    "E-STEP producer: actual same-type nominal prediction preserves every input field");
 #else
     (void)state;
@@ -481,7 +543,7 @@ void verify_nominal_prediction_frame(State state, Imu imu, Scalar dt, Parameters
 
 // Actual rotation, with no arithmetic/body substitution. Only input purity is
 // needed by the nominal frame proof; formula/numerical accuracy is separate.
-void verify_nominal_rotation_frame(Quaternion quaternion, Vector3 vector)
+void verify_nominal_rotation_frame(step_proof::Quaternion quaternion, step_proof::Vector3 vector)
 {
     constexpr bool configured = !FORMAL_ESKF_PROOF_STEP_FRAME && !FORMAL_ESKF_PROOF_STEP_CONTRACT && boundaries_clear;
     __ESBMC_assert(configured, "Runner error: rotation frame requires its actual body");
@@ -537,7 +599,7 @@ void verify_nominal_prediction_transaction(State state, Imu imu, Scalar dt, Para
     }
 #endif
 #undef NOMINAL_FRAME
-    __ESBMC_assert(same_imu(imu, old_imu) && same_parameters(parameters, old_parameters),
+    __ESBMC_assert(step_proof::same_imu(imu, old_imu) && step_proof::same_parameters(parameters, old_parameters),
                    "Output prediction dependency: same-type nominal prediction preserves IMU and parameters");
 #else
     (void)state;

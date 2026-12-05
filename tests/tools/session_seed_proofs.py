@@ -114,7 +114,7 @@ def invoke(COMMAND, LOG, TIMEOUT):
     return RESULT.returncode, LOG.read_text(errors='replace')
 
 
-def compile_witness(COMPILER, OPTIMIZATION, KIND, DEFINES, WORK, NAME, OVERLAY=None):
+def compile_witness(COMPILER, OPTIMIZATION, KIND, DEFINES, WORK, NAME, OVERLAY=None, SOURCE=None):
     FLAGS = []
     if COMPILER.startswith('clang'):
         GCC_DIR = Path(subprocess.check_output(['g++-11', '-print-file-name=libstdc++.a'], text=True).strip()).parent
@@ -126,8 +126,9 @@ def compile_witness(COMPILER, OPTIMIZATION, KIND, DEFINES, WORK, NAME, OVERLAY=N
                '-DFORMAL_ESKF_TEST_NATIVE=1', *SCALAR, '-DESKF_CODEGEN=1', *DEFINES]
     if OVERLAY:
         COMMAND += ['-I', str(OVERLAY / 'include')]
-    COMMAND += ['-I', str(REPO_DIR / 'include'), str(REPO_DIR / f'tests/esbmc/session_{KIND}_checks.cpp'),
-                '-o', str(BINARY)]
+    if SOURCE is None:
+        SOURCE = REPO_DIR / f'tests/esbmc/session_{KIND}_checks.cpp'
+    COMMAND += ['-I', str(REPO_DIR / 'include'), str(SOURCE), '-o', str(BINARY)]
     CODE, TEXT = invoke(COMMAND, WORK / f'{NAME}.build.log', 90)
     if CODE:
         raise RuntimeError(f'control compile failed: {NAME}\n{TEXT}')

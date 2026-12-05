@@ -310,12 +310,58 @@ run_verifier()
     return "${RESULT}"
 }
 
+matrix_initialization_unwind()
+{
+    local BOUND="$1" LOG RESULT=0
+    shift
+    local ARGUMENT
+    local -a INVENTORY_ARGUMENTS=()
+    for ARGUMENT in "$@"; do
+        [[ "${ARGUMENT}" == --quiet ]] || INVENTORY_ARGUMENTS+=("${ARGUMENT}")
+    done
+    LOG="$(mktemp)"
+    "${ESBMC_COMMAND}" "${INVENTORY_ARGUMENTS[@]}" --show-loops >"${LOG}" 2>&1 || RESULT=$?
+    if ((RESULT != 6)); then
+        cat "${LOG}" >&2
+        rm -f -- "${LOG}"
+        printf 'error: matrix initialization loop inventory failed (status %s)\n' "${RESULT}" >&2
+        return 1
+    fi
+    # IDs are obtained from this exact source/configuration/tool, never fixed ordinals.
+    # The larger bound applies only to proof-backend matrix initialization.
+    python3 - "${LOG}" "${PROOF_DIR}/support.hpp" "${BOUND}" <<'PYTHON'
+from pathlib import Path
+import re
+import sys
+
+LINES = Path(sys.argv[1]).read_text().splitlines()
+SOURCE = Path(sys.argv[2]).resolve()
+BOUND = int(sys.argv[3])
+MATCHES = []
+for INDEX, LINE in enumerate(LINES):
+    LOOP = re.fullmatch(r'goto-loop Loop (\d+) \((.*):\d+\):', LINE)
+    if not LOOP or 'FixedArrayLinalg' not in LOOP[2] or '@set_zero<' not in LOOP[2]:
+        continue
+    LOCATION = re.fullmatch(r' file (.+) line \d+ column \d+ function set_zero', LINES[INDEX + 1]) if INDEX + 1 < len(LINES) else None
+    if LOCATION is None or Path(LOCATION[1]).resolve() != SOURCE:
+        raise SystemExit('error: unrecognized matrix initialization loop source')
+    MATCHES.append(int(LOOP[1]))
+if not MATCHES or len(MATCHES) != len(set(MATCHES)) or BOUND != 226:
+    raise SystemExit('error: incomplete matrix initialization loop inventory')
+print(','.join(f'{LOOP}:{BOUND}' for LOOP in MATCHES))
+PYTHON
+    RESULT=$?
+    cat "${LOG}" >&2
+    rm -f -- "${LOG}"
+    return "${RESULT}"
+}
+
 verify()
 {
     local FUNCTION_NAME="$1"
     local UNWIND_COUNT=10
     local TIME_LIMIT=120s
-    local MEMORY_LIMIT=4g
+    local MEMORY_LIMIT=4g ZERO_UNWIND=0
     shift
 
     PLANNED_CHECKS=$((PLANNED_CHECKS + 1))
@@ -328,6 +374,7 @@ verify()
             --proof-unwind) UNWIND_COUNT="$2" ; shift 2 ;;
             --proof-timeout) TIME_LIMIT="$2" ; shift 2 ;;
             --proof-memory) MEMORY_LIMIT="$2" ; shift 2 ;;
+            --proof-zero-unwind) ZERO_UNWIND="$2" ; shift 2 ;;
             *) break ;;
         esac
     done
@@ -339,8 +386,19 @@ verify()
 
     local RESULT=0
     printf '==> %s [%s]\n' "${FUNCTION_NAME}" "${PROFILE}"
-    run_verifier "${SOURCE_FILE}" "${ESBMC_ARGUMENTS[@]}" --unwind "${UNWIND_COUNT}" --timeout "${TIME_LIMIT}" --memlimit "${MEMORY_LIMIT}" \
-        --function "${FUNCTION_NAME}" "$@" || RESULT=$?
+    local -a ARGUMENTS=("${SOURCE_FILE}" "${ESBMC_ARGUMENTS[@]}" --unwind "${UNWIND_COUNT}"
+                        --timeout "${TIME_LIMIT}" --memlimit "${MEMORY_LIMIT}" --function "${FUNCTION_NAME}" "$@")
+    if ((ZERO_UNWIND)); then
+        local BOUNDS
+        BOUNDS="$(matrix_initialization_unwind "${ZERO_UNWIND}" "${ARGUMENTS[@]}")" || RESULT=$?
+        if ((RESULT == 0)); then
+            printf 'LOOP-BOUNDS\t%s\t%s\n' "${PROFILE}" "${BOUNDS}"
+            ARGUMENTS+=(--unwindset "${BOUNDS}")
+        fi
+    fi
+    if ((RESULT == 0)); then
+        run_verifier "${ARGUMENTS[@]}" || RESULT=$?
+    fi
     # Machine-readable execution evidence in the same log as the verifier.
     # A symbol in the traceability map is not evidence that it was executed.
     printf 'RESULT\t%s\t%s\t%s\t%d\n' "${SOURCE_FILE#"${REPO_DIR}/"}" "${PROFILE}" "${FUNCTION_NAME}" "${RESULT}"
@@ -2961,6 +3019,220 @@ run_session_prediction_suite()
     PROFILE=session-prediction-binary64-mean-rates
     verify verify_session_mean_rates --proof-memory 6g --proof-unwind 230 --proof-timeout 240s --64 \
         --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --multi-property --cvc5
+
+    # Reuse the producer oracles with the exact session backend and generated
+    # profile. This does not substitute a numerical E-STEP result.
+    SOURCE_FILE="${PROOF_DIR}/imu_prediction.cpp"
+    local KIND CALLER ENTRY
+    for KIND in noise bias prediction; do
+        CALLER=0
+        ENTRY="verify_prediction_${KIND}"
+        if [[ "${KIND}" == prediction ]]; then CALLER=1; ENTRY=verify_imu_prediction; fi
+        PROFILE="session-prediction-binary64-producer-${KIND}"
+        verify "${ENTRY}" --proof-memory 4g --proof-unwind 230 --proof-timeout 240s --64 \
+            --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 \
+            -D "FORMAL_ESKF_PROOF_IMU_PREDICTION_CALLER=${CALLER}" --z3 --fp2bv --multi-property
+    done
+    for KIND in gnss_sample gnss_quality gnss_fusion magnetic_request magnetic_response; do
+        SOURCE_FILE="${PROOF_DIR}/session/magnetic_request.cpp"
+        if [[ "${KIND}" == gnss_* ]]; then SOURCE_FILE="${PROOF_DIR}/session/${KIND}.cpp"; fi
+        PROFILE="session-prediction-binary64-${KIND//_/-}"
+        local AIDING_SOLVER=(--z3 --fp2bv --multi-property) AIDING_UNWIND=320
+        local AIDING_BOUNDS=() AIDING_TIMEOUT=240s
+        if [[ "${KIND}" == gnss_fusion ]]; then
+            AIDING_SOLVER=(-D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 --bitwuzla --multi-property)
+            AIDING_UNWIND=16
+            AIDING_BOUNDS=(--proof-zero-unwind 226)
+            AIDING_TIMEOUT=600s
+        fi
+        verify "verify_session_${KIND}" --proof-memory 4g --proof-unwind "${AIDING_UNWIND}" --proof-timeout "${AIDING_TIMEOUT}" "${AIDING_BOUNDS[@]}" --64 \
+            --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+            "${AIDING_SOLVER[@]}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/step.cpp"
+    local STEP_CONTRACT STEP_FRAME
+    for KIND in caller nominal nominal_transaction rotation; do
+        STEP_CONTRACT=0; STEP_FRAME=0
+        case "${KIND}" in
+            caller) ENTRY=verify_prediction_step; STEP_CONTRACT=1 ;;
+            nominal) ENTRY=verify_nominal_prediction_frame; STEP_FRAME=1 ;;
+            nominal_transaction) ENTRY=verify_nominal_prediction_transaction; STEP_FRAME=1 ;;
+            rotation) ENTRY=verify_nominal_rotation_frame ;;
+        esac
+        PROFILE="session-prediction-binary64-step-${KIND//_/-}"
+        verify "${ENTRY}" --proof-memory 4g --proof-unwind 230 --proof-timeout 240s --64 \
+            --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 \
+            -D FORMAL_ESKF_PROOF_INS=1 -D FORMAL_ESKF_PROOF_STEP_ALIAS=3 \
+            -D "FORMAL_ESKF_PROOF_STEP_CONTRACT=${STEP_CONTRACT}" -D "FORMAL_ESKF_PROOF_STEP_FRAME=${STEP_FRAME}" \
+            --z3 --fp2bv --multi-property
+    done
+    # Exact 64-slot component used by the enabled 250 Hz ground-effect profile.
+    # Session wiring and provider provenance retain separate caller obligations.
+    SOURCE_FILE="${PROOF_DIR}/ground_effect.cpp"
+    for KIND in length configuration push reset; do
+        PROFILE="session-prediction-binary64-ground-${KIND}"
+        local GROUND_ARRAY=(--array-flattener) GROUND_SOLVER=--z3
+        # Keep symbolic indexed storage as SMT arrays for mutating operations.
+        # Flattening all 64 payloads duplicates selections across every write.
+        if [[ "${KIND}" == push ]]; then GROUND_ARRAY=(); fi
+        if [[ "${KIND}" == push ]]; then GROUND_SOLVER=--bitwuzla; fi
+        verify "verify_ground_effect_${KIND}" --proof-memory 4g --proof-unwind 70 --proof-timeout 240s --64 \
+            --tuple-node-flattener "${GROUND_ARRAY[@]}" "${GROUND_SOLVER}" --multi-property
+    done
+    ESBMC_ARGUMENTS=(-I "${REPO_DIR}/output/esbmc/ground-steps/include" "${BASE_ARGUMENTS[@]}")
+    SOURCE_FILE="${PROOF_DIR}/ground_loop.cpp"
+    local GROUND_UNWIND
+    for KIND in initialize count_step policy_finish ring_initialize ring_search ring_retire ring_finish ring_empty; do
+        PROFILE="session-prediction-binary64-ground-${KIND//_/-}"
+        GROUND_UNWIND=70
+        # Empty history enters neither loop; retain the unwinding assertions.
+        if [[ "${KIND}" == ring_empty ]]; then GROUND_UNWIND=1; fi
+        verify "verify_ground_${KIND}" --proof-memory 4g --proof-unwind "${GROUND_UNWIND}" --proof-timeout 120s --64 \
+            --tuple-node-flattener --array-flattener --bitwuzla --multi-property
+    done
+    ESBMC_ARGUMENTS=("${BASE_ARGUMENTS[@]}")
+    SOURCE_FILE="${PROOF_DIR}/session/gnss_availability.cpp"
+    local GROUP ORDER
+    for GROUP in 0 1 2; do
+        for ORDER in 0 1; do
+            if [[ "${GROUP}" == 0 && "${ORDER}" == 1 ]]; then continue; fi
+            PROFILE="session-prediction-binary64-gnss-availability-group${GROUP}-order${ORDER}"
+            verify verify_session_gnss_availability --proof-memory 4g --proof-unwind 320 --proof-timeout 240s --64 \
+                --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+                -D "FORMAL_ESKF_PROOF_GNSS_GROUP=${GROUP}" -D "FORMAL_ESKF_PROOF_GNSS_ORDER=${ORDER}" \
+                --z3 --fp2bv --multi-property
+        done
+    done
+    SOURCE_FILE="${PROOF_DIR}/session/magnetic_selection.cpp"
+    for KIND in conditions consumption begin; do
+        PROFILE="session-prediction-binary64-magnetic-${KIND}"
+        verify "verify_session_magnetic_${KIND}" --proof-memory 4g --proof-unwind 320 --proof-timeout 240s --64 \
+            --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+            --z3 --fp2bv --multi-property
+    done
+    SOURCE_FILE="${PROOF_DIR}/session/magnetic_completion.cpp"
+    PROFILE=session-prediction-binary64-magnetic-completion
+    verify verify_session_magnetic_completion --proof-memory 4g --proof-unwind 16 --proof-timeout 240s --proof-zero-unwind 226 --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+        -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 --z3 --fp2bv --multi-property
+    local ENABLED EVENT_COUNT
+    SOURCE_FILE="${PROOF_DIR}/session/ground_effect.cpp"
+    for ENABLED in 0 1; do
+        PROFILE="session-prediction-binary64-ground-wiring-${ENABLED}"
+        verify verify_session_ground_effect --proof-memory 4g --proof-unwind 320 --proof-timeout 240s --64 \
+            --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+            -D "FORMAL_ESKF_PROOF_GROUND_ENABLED=${ENABLED}" --z3 --fp2bv --multi-property
+    done
+    SOURCE_FILE="${PROOF_DIR}/session/innovation_reset.cpp"
+    for EVENT_COUNT in 2 3; do
+        PROFILE="session-prediction-binary64-innovation-reset-${EVENT_COUNT}"
+        verify verify_session_innovation_reset --proof-memory 4g --proof-unwind 8 --proof-timeout 120s --64 \
+            --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+            -D "FORMAL_ESKF_PROOF_EVENT_COUNT=${EVENT_COUNT}" --z3 --fp2bv --multi-property
+    done
+    SOURCE_FILE="${PROOF_DIR}/session/gravity_fusion.cpp"
+    PROFILE=session-prediction-binary64-gravity-fusion
+    verify verify_session_gravity_fusion --proof-memory 4g --proof-unwind 320 --proof-timeout 240s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+        -D FORMAL_ESKF_PROOF_GRAVITY_WEIGHT_CONTRACT=1 --z3 --fp2bv --multi-property
+    PROFILE=session-prediction-binary64-gravity-weight
+    verify verify_session_gravity_weight --proof-memory 4g --proof-unwind 8 --proof-timeout 120s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+        --z3 --multi-property
+
+    SOURCE_FILE="${PROOF_DIR}/session/magnetic_preparation.cpp"
+    PROFILE=session-prediction-binary64-magnetic-preparation
+    verify verify_session_magnetic_preparation --proof-memory 4g --proof-unwind 320 --proof-timeout 240s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+        --z3 --fp2bv --multi-property
+
+    SOURCE_FILE="${PROOF_DIR}/session/magnetic_fusion.cpp"
+    PROFILE=session-prediction-binary64-magnetic-fusion
+    verify verify_session_magnetic_fusion --proof-memory 4g --proof-unwind 320 --proof-timeout 240s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+        --z3 --fp2bv --multi-property
+
+    local ALIAS
+    SOURCE_FILE="${PROOF_DIR}/covariance_prediction.cpp"
+    for ALIAS in 0 1; do
+        PROFILE="session-prediction-binary64-covariance-caller-${ALIAS}"
+        verify verify_predict_covariance --proof-memory 4g --proof-unwind 226 --proof-timeout 300s --64 \
+            --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 \
+            -D FORMAL_ESKF_PROOF_INS=1 -D FORMAL_ESKF_PROOF_PCOV_CONTRACT=1 -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" \
+            --z3 --fp2bv --multi-property
+    done
+    SOURCE_FILE="${PROOF_DIR}/covariance_generated.cpp"
+    PROFILE=session-prediction-binary64-covariance-kernel
+    # As in pcov-generated, one query shares the DAG across all mirror claims.
+    verify verify_generated_covariance --proof-memory 4g --proof-unwind 226 --proof-timeout 300s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 \
+        --z3 --fp2bv
+    for ALIAS in 0 1; do
+        PROFILE="session-prediction-binary64-covariance-publisher-${ALIAS}"
+        verify verify_publish_covariance --proof-memory 4g --proof-unwind 226 --proof-timeout 300s --64 \
+            --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 \
+            -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" --z3 --fp2bv --multi-property
+    done
+
+    SOURCE_FILE="${PROOF_DIR}/session/gnss_health.cpp"
+    PROFILE=session-prediction-binary64-gnss-health
+    verify verify_session_gnss_health --proof-memory 4g --proof-unwind 320 --proof-timeout 240s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+        --z3 --fp2bv --multi-property
+    ESBMC_ARGUMENTS=(-I "${REPO_DIR}/output/esbmc/navigation-library/include" "${BASE_ARGUMENTS[@]}")
+    SOURCE_FILE="${PROOF_DIR}/session/gnss_observation.cpp"
+    PROFILE=session-prediction-binary64-square
+    verify verify_session_square --proof-memory 4g --proof-unwind 8 --proof-timeout 120s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+        --z3 --fp2bv --multi-property
+    PROFILE=session-prediction-binary64-gnss-observation
+    verify verify_session_gnss_observation --proof-memory 4g --proof-unwind 320 --proof-timeout 240s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+        -D FORMAL_ESKF_PROOF_SQUARE_CONTRACT=1 -D FORMAL_ESKF_PROOF_OFFSET_CONTRACT=1 --bitwuzla --multi-property
+    local OFFSET_ROW
+    for OFFSET_ROW in 0 1 2; do
+        PROFILE="session-prediction-binary64-rotated-offset-${OFFSET_ROW}"
+        verify verify_session_rotated_offset --proof-memory 4g --proof-unwind 8 --proof-timeout 120s --64 \
+            --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+            -D "FORMAL_ESKF_PROOF_OFFSET_ROW=${OFFSET_ROW}" --z3 --multi-property
+    done
+    ESBMC_ARGUMENTS=("${BASE_ARGUMENTS[@]}")
+    SOURCE_FILE="${PROOF_DIR}/session/covariance_witness.cpp"
+    PROFILE=session-prediction-binary64-covariance-witness
+    verify verify_session_covariance_witness --proof-memory 4g --proof-unwind 16 --proof-timeout 240s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+        -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 --z3 --fp2bv --multi-property
+    SOURCE_FILE="${PROOF_DIR}/session/gnss_fusion.cpp"
+    PROFILE=session-prediction-binary64-gnss-frame-relation
+    verify verify_session_gnss_frame_relation --proof-memory 4g --proof-unwind 320 --proof-timeout 240s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+        --z3 --fp2bv --multi-property
+    SOURCE_FILE="${PROOF_DIR}/session/gnss_feedback.cpp"
+    PROFILE=session-prediction-binary64-gnss-feedback
+    verify verify_session_gnss_feedback --proof-memory 4g --proof-unwind 320 --proof-timeout 240s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+        --z3 --fp2bv --multi-property
+    for KIND in velocity position; do
+        local ARITHMETIC_FLAGS=()
+        ESBMC_ARGUMENTS=("${BASE_ARGUMENTS[@]}")
+        if [[ "${KIND}" == position ]]; then
+            ARITHMETIC_FLAGS=(-D FORMAL_ESKF_PROOF_SQUARE_CONTRACT=1 -D FORMAL_ESKF_PROOF_OFFSET_CONTRACT=1)
+            ESBMC_ARGUMENTS=(-I "${REPO_DIR}/output/esbmc/navigation-library/include" "${BASE_ARGUMENTS[@]}")
+        fi
+        SOURCE_FILE="${PROOF_DIR}/session/gnss_${KIND}.cpp"
+        PROFILE="session-prediction-binary64-gnss-${KIND}"
+        verify "verify_session_gnss_${KIND}" --proof-memory 4g --proof-unwind 16 --proof-timeout 240s --proof-zero-unwind 226 --64 \
+            --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+            -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 "${ARITHMETIC_FLAGS[@]}" --z3 --fp2bv --multi-property
+    done
+    ESBMC_ARGUMENTS=(-I "${REPO_DIR}/output/esbmc/height-transaction/include" "${BASE_ARGUMENTS[@]}")
+    SOURCE_FILE="${PROOF_DIR}/session/height_fusion.cpp"
+    PROFILE=session-prediction-binary64-height-fusion
+    verify verify_session_height_fusion --proof-memory 4g --proof-unwind 16 --proof-timeout 240s --proof-zero-unwind 226 --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 \
+        -D FORMAL_ESKF_PROOF_HEIGHT_ARRAY=1 -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 \
+        -D FORMAL_ESKF_PROOF_SQUARE_CONTRACT=1 -D FORMAL_ESKF_PROOF_OFFSET_CONTRACT=1 --bitwuzla --multi-property
+
 }
 
 run_session_selection_suite()
@@ -3284,6 +3556,9 @@ main()
         fi
         if [[ "${SUITE}" == session-prediction || "${SUITE}" == all ]]; then
             python3 "${PROOF_DIR}/session/prediction_steps.py" "${REPO_DIR}/output/esbmc/prediction-steps"
+            python3 "${PROOF_DIR}/session/prediction_steps.py" "${REPO_DIR}/output/esbmc/navigation-library" --navigation-library
+            python3 "${PROOF_DIR}/session/prediction_steps.py" "${REPO_DIR}/output/esbmc/height-transaction" --height-transaction
+            python3 "${PROOF_DIR}/ground_steps.py" "${REPO_DIR}/output/esbmc/ground-steps/include"
             check_prediction_storage_support
         fi
         if [[ "${SUITE}" == session-selection || "${SUITE}" == all ]]; then

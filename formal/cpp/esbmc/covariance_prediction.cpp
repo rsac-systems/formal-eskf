@@ -7,6 +7,9 @@
  */
 
 #include "covariance_oracle.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 
 #include <type_traits>
 
@@ -23,6 +26,15 @@ namespace pcov_proof
 {
 using namespace contract_proof;
 using namespace covariance_oracle;
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && FORMAL_ESKF_PROOF_INS && ESKF_CODEGEN == 1);
+#else
+using contract_proof::Linalg;
+#endif
+using Quaternion = formal_eskf::so3::UnitQuaternion<Linalg>;
+using Vector3 = formal_eskf::linalg::Vector<Linalg, 3>;
+using Math = typename Linalg::scalar_math_type;
 static_assert(FORMAL_ESKF_PROOF_INS == 0 || FORMAL_ESKF_PROOF_INS == 1);
 static_assert(FORMAL_ESKF_PROOF_ALIAS == 0 || FORMAL_ESKF_PROOF_ALIAS == 1);
 using Configuration =
@@ -88,9 +100,9 @@ Status parameter_status(Scalar dt, Parameters const & p)
     return dt < p.dt_min || dt > p.dt_max ? Status::out_of_range : Status::success;
 }
 
-// Pure same-type summaries, paired with covariance_transition.cpp,
-// process_noise.cpp (OpaqueMath), maps.cpp, F-LINALG scaling and E-RESET
-// matrix producers.
+// Pure summaries require the matching selected-type transition, process-noise,
+// quaternion and matrix producers. Legacy OpaqueMath results alone do not
+// establish the session instantiation selected above.
 // Every return/status is arbitrary; no finite/PSD/success premise is assumed.
 // Check arguments AT the call boundary, before control-flow joins duplicate
 // floating-point expressions. This is not an assumption or a mocked success.
@@ -209,11 +221,12 @@ void check_transition(Matrix const & actual)
 #if FORMAL_ESKF_PROOF_PCOV_CONTRACT
 namespace formal_eskf::verification
 {
-// Same-type E-NOISE storage producer closes this initialization postcondition.
+// The selected-type E-NOISE storage producer must close this postcondition.
 template <>
 template <>
-inline void FixedArrayLinalg<contract_proof::Scalar, NoNormObserver<contract_proof::Scalar>,
-                             contract_proof::OpaqueMath>::set_zero<12U, 12U>(storage_type<12U, 12U> & matrix)
+inline void
+FixedArrayLinalg<contract_proof::Scalar, NoNormObserver<contract_proof::Scalar>, pcov_proof::Math>::set_zero<12U, 12U>(
+    storage_type<12U, 12U> & matrix)
 {
     matrix = {};
 }
@@ -223,8 +236,8 @@ inline void FixedArrayLinalg<contract_proof::Scalar, NoNormObserver<contract_pro
 namespace formal_eskf::detail
 {
 template <>
-inline Status validate_prediction_quaternion<contract_proof::Linalg>(contract_proof::Quaternion const & q,
-                                                                     contract_proof::Scalar tolerance)
+inline Status validate_prediction_quaternion<pcov_proof::Linalg>(pcov_proof::Quaternion const & q,
+                                                                 contract_proof::Scalar tolerance)
 {
     using namespace pcov_proof;
     __ESBMC_assert(Calls::quaternion++ == 0U, "E-PCOV contract: one prior quaternion check");
@@ -236,9 +249,9 @@ inline Status validate_prediction_quaternion<contract_proof::Linalg>(contract_pr
 }
 
 template <>
-inline Status
-attitude_error_transition<contract_proof::Linalg>(contract_proof::Vector3 const & omega, contract_proof::Scalar dt,
-                                                  contract_proof::Scalar minimum, pcov_proof::Matrix3 & output)
+inline Status attitude_error_transition<pcov_proof::Linalg>(pcov_proof::Vector3 const & omega,
+                                                            contract_proof::Scalar dt, contract_proof::Scalar minimum,
+                                                            pcov_proof::Matrix3 & output)
 {
     using namespace pcov_proof;
     __ESBMC_assert(Calls::transition++ == 0U, "E-PCOV contract: one attitude transition");
@@ -255,7 +268,9 @@ attitude_error_transition<contract_proof::Linalg>(contract_proof::Vector3 const 
     }
 
     if (Calls::result->transition_status == Status::success)
+    {
         output = Calls::result->transition;
+    }
     return Calls::result->transition_status;
 }
 #if ESKF_CODEGEN && FORMAL_ESKF_PROOF_INS
@@ -318,9 +333,8 @@ inline pcov_proof::Matrix ins_covariance(pcov_proof::Matrix const & F, pcov_proo
 namespace formal_eskf
 {
 template <>
-inline Status discretize_process_noise<contract_proof::Linalg>(pcov_proof::Noise const & noise,
-                                                               contract_proof::Scalar dt,
-                                                               pcov_proof::NoiseMatrix & output)
+inline Status discretize_process_noise<pcov_proof::Linalg>(pcov_proof::Noise const & noise, contract_proof::Scalar dt,
+                                                           pcov_proof::NoiseMatrix & output)
 {
     using namespace pcov_proof;
     __ESBMC_assert(Calls::noise++ == 0U, "E-PCOV contract: one process noise discretization");
@@ -328,14 +342,16 @@ inline Status discretize_process_noise<contract_proof::Linalg>(pcov_proof::Noise
                    "E-PCOV: every process noise group and actual dt reach discretization");
 
     if (Calls::result->noise_status == Status::success)
+    {
         output = Calls::result->noise;
+    }
     return Calls::result->noise_status;
 }
 } // namespace formal_eskf
 
 namespace formal_eskf::so3
 {
-template <> inline pcov_proof::Matrix3 to_rotation_matrix(contract_proof::Quaternion const & q)
+template <> inline pcov_proof::Matrix3 to_rotation_matrix(pcov_proof::Quaternion const & q)
 {
     using namespace pcov_proof;
     __ESBMC_assert(Calls::rotation++ == 0U, "E-PCOV contract: one old-state rotation");
@@ -349,10 +365,10 @@ template <> inline pcov_proof::Matrix3 to_rotation_matrix(contract_proof::Quater
 namespace formal_eskf::linalg
 {
 #if FORMAL_ESKF_PROOF_INS && !ESKF_CODEGEN
-// The same-type F-LINALG 3x3 elementwise producer proves actual addition.
+// The selected-type F-LINALG 3x3 addition producer is a required dependency.
 // Bind every operand here; arbitrary returned cells include overflow and NaNs.
 template <>
-inline pcov_proof::Matrix3 Matrix<contract_proof::Linalg, 3U, 3U>::operator+(pcov_proof::Matrix3 const & right) const
+inline pcov_proof::Matrix3 Matrix<pcov_proof::Linalg, 3U, 3U>::operator+(pcov_proof::Matrix3 const & right) const
 {
     using namespace pcov_proof;
     unsigned const block = Calls::add++;
@@ -390,7 +406,7 @@ template <> inline bool all_finite(pcov_proof::Matrix const & matrix)
 
 template <>
 template <>
-inline pcov_proof::Matrix3 Matrix<contract_proof::Linalg, 3U, 3U>::operator*
+inline pcov_proof::Matrix3 Matrix<pcov_proof::Linalg, 3U, 3U>::operator*
     <3U>([[maybe_unused]] pcov_proof::Matrix3 const & right) const
 {
     using namespace pcov_proof;
@@ -406,18 +422,20 @@ inline pcov_proof::Matrix3 Matrix<contract_proof::Linalg, 3U, 3U>::operator*
     flatten(*this, a);
     flatten(right, b);
     for (std::size_t i = 0U; i < 9U; ++i)
+    {
         __ESBMC_assert(same(a[i], -r[i]) && same(b[i], hat[i]),
                        "E-PCOV: force product operands are negative OLD R and hat(a_m-b_a)");
+    }
 #endif
     return Calls::result->force_product;
 }
 
 #if FORMAL_ESKF_PROOF_INS
-// Actual same-type 3x3 scaling is covered by F-LINALG. The two unconstrained
+// Actual selected-type 3x3 scaling requires F-LINALG evidence. The two unconstrained
 // returned blocks avoid duplicating raw IEEE multiplications in caller flow.
 // The fixed identity/dt block retains the production backend operation.
 template <>
-inline pcov_proof::Matrix3 Matrix<contract_proof::Linalg, 3U, 3U>::operator*(contract_proof::Scalar scalar) const
+inline pcov_proof::Matrix3 Matrix<pcov_proof::Linalg, 3U, 3U>::operator*(contract_proof::Scalar scalar) const
 {
     using namespace pcov_proof;
     unsigned const call = Calls::scale++;
@@ -434,7 +452,7 @@ inline pcov_proof::Matrix3 Matrix<contract_proof::Linalg, 3U, 3U>::operator*(con
         }
 
         Matrix result;
-        Linalg::template scale<3U, 3U>(m_storage, scalar, result.m_storage);
+        pcov_proof::Linalg::template scale<3U, 3U>(m_storage, scalar, result.m_storage);
         return result;
     }
     if (call == 1U)
@@ -483,9 +501,13 @@ template <> inline pcov_proof::Matrix3 sandwich(pcov_proof::Matrix3 const & tran
     flatten(p, actual);
     flatten(Calls::result->noise, noise);
     for (std::size_t row = 0U; row < 3U; ++row)
+    {
         for (std::size_t column = 0U; column < 3U; ++column)
+        {
             __ESBMC_assert(same(actual[row * 3U + column], noise[row * 12U + column]),
                            "E-PCOV: rotate the entire body acceleration noise block without assuming isotropy");
+        }
+    }
 
     return Calls::result->rotated_noise;
 }
@@ -560,8 +582,10 @@ void verify_predict_covariance(State state, Matrix covariance, Imu imu, Scalar d
     {
         bool finite = true;
         for (std::size_t i = 0U; i < 3U; ++i)
+        {
             finite = std::isfinite(imu_before.angular_rate_b(i) - state_before.b_g(i)) &&
                      std::isfinite(imu_before.specific_force_b(i) - state_before.b_a(i)) && finite;
+        }
         if (!finite)
         {
             expected = Status::non_finite_result;
@@ -645,7 +669,7 @@ void verify_predict_covariance(State state, Matrix covariance, Imu imu, Scalar d
 #if !FORMAL_ESKF_PROOF_ALIAS
     __ESBMC_assert(same_matrix(covariance, covariance_before), "E-PCOV: distinct input covariance is unchanged");
 #endif
-    __ESBMC_assert(same_state(state, state_before) && same_parameters(parameters, parameters_before) &&
+    __ESBMC_assert(pcov_proof::same_state(state, state_before) && same_parameters(parameters, parameters_before) &&
                        same_vector(imu.specific_force_b, imu_before.specific_force_b) &&
                        same_vector(imu.angular_rate_b, imu_before.angular_rate_b),
                    "E-PCOV: complete nominal state, parameters and IMU frame, including unused IEEE fields");

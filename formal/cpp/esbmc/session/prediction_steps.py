@@ -14,6 +14,7 @@ import sys
 REPO_DIR = Path(__file__).resolve().parents[4]
 HEADER = 'include/formal_eskf/runtime/session/ins_session.hpp'
 STEPS = 'include/formal_eskf/runtime/session/ins_session_steps.hpp'
+NAVIGATION = 'include/formal_eskf/runtime/session/ins_session_navigation.hpp'
 PINS = {
     'include/formal_eskf/runtime/session/ins_session_navigation.hpp': 'e504c988ef06d5fc52802fb83fe7acb5bb0f67729e35f9e10d9615717d78c4a9',
     HEADER: '3d165c76915055155695812619029e5377642fe95fa320b685524876b54ad0a4',
@@ -23,6 +24,73 @@ PINS = {
 
 def digest(DATA):
     return hashlib.sha256(DATA).hexdigest()
+
+
+def navigation_models(TEXT):
+    """Bind only qualified standard min/max calls, leaving limits and bodies intact."""
+    ORIGINAL = TEXT
+    RENAMES = (('std::max', 'std::formal_eskf_proof_max', 7),
+               ('std::min', 'std::formal_eskf_proof_min', 1))
+    for BEFORE, AFTER, COUNT in RENAMES:
+        if TEXT.count(BEFORE) != COUNT or AFTER in TEXT:
+            raise ValueError(f'navigation library binding requires review: {BEFORE}')
+        TEXT = TEXT.replace(BEFORE, AFTER)
+    REVERSED = TEXT
+    for BEFORE, AFTER, _ in RENAMES:
+        REVERSED = REVERSED.replace(AFTER, BEFORE)
+    if REVERSED != ORIGINAL:
+        raise ValueError('navigation library binding changed another source token')
+    return TEXT
+
+
+def publish(OUTPUT, OVERLAYS, MANIFEST_NAME, MANIFEST):
+    TARGETS = [OUTPUT / NAME for NAME in (*OVERLAYS, MANIFEST_NAME)]
+    for TARGET in TARGETS:
+        if TARGET.is_symlink() or (TARGET.exists() and TARGET.stat().st_nlink != 1):
+            raise ValueError('verification output must not use symlinks or hardlinks')
+        if any(TARGET.resolve().is_relative_to((REPO_DIR / NAME).resolve())
+               for NAME in ('include', 'formal', 'tests', 'scripts', 'configs', 'integrations')):
+            raise ValueError('verification overlay must not replace source')
+    for NAME, TEXT in OVERLAYS.items():
+        TARGET = OUTPUT / NAME
+        TARGET.parent.mkdir(parents=True, exist_ok=True)
+        TARGET.write_text(TEXT)
+    MANIFEST['generator_sha256'] = digest(Path(__file__).read_bytes())
+    MANIFEST['overlay_sha256'] = {NAME: digest(TEXT.encode()) for NAME, TEXT in OVERLAYS.items()}
+    (OUTPUT / MANIFEST_NAME).write_text(json.dumps(MANIFEST, indent=2) + '\n')
+
+
+def generate_navigation(OUTPUT):
+    ORIGINAL = (REPO_DIR / NAVIGATION).read_bytes()
+    if digest(ORIGINAL) != PINS[NAVIGATION]:
+        raise ValueError(f'source correspondence requires review: {NAVIGATION}')
+    publish(OUTPUT, {NAVIGATION: navigation_models(ORIGINAL.decode())}, 'navigation-library.json', {
+        'source_sha256': {NAVIGATION: PINS[NAVIGATION]},
+        'transformation': 'Only qualified std::min/max names bind to the scoped standard-library contracts. No numerical expression, body, type or evaluation order changes.',
+        'claim': 'Actual session source under separately qualified library contracts; not a target STL proof.',
+    })
+
+
+def generate_height(OUTPUT):
+    """Keep the two diagnostic slots in the same qualified value model as their producer."""
+    SOURCES = {NAME: (REPO_DIR / NAME).read_bytes() for NAME in (HEADER, NAVIGATION)}
+    for NAME, DATA in SOURCES.items():
+        if digest(DATA) != PINS[NAME]:
+            raise ValueError(f'source correspondence requires review: {NAME}')
+    ORIGINAL = SOURCES[HEADER].decode()
+    BEFORE = 'std::array<typename height_type::DiagnosticUpdate, 2> height{};'
+    AFTER = 'std::FormalEskfHeightSessions<typename height_type::DiagnosticUpdate, 2> height{};'
+    if ORIGINAL.count(BEFORE) != 1 or AFTER in ORIGINAL:
+        raise ValueError('height diagnostic storage binding requires review')
+    ADAPTED = ORIGINAL.replace(BEFORE, AFTER)
+    if ADAPTED.replace(AFTER, BEFORE) != ORIGINAL:
+        raise ValueError('height storage binding changed another source token')
+    publish(OUTPUT, {HEADER: ADAPTED, NAVIGATION: navigation_models(SOURCES[NAVIGATION].decode())},
+            'height-transaction.json', {
+                'source_sha256': {NAME: PINS[NAME] for NAME in SOURCES},
+                'transformation': 'Use the existing two-element value-storage model for the receiving height diagnostic array as well as HeightAiding; retain both slots, element types, assignment and every caller expression. Bind only qualified std::min/max names.',
+                'claim': 'Actual height transaction under reviewed value-storage and library correspondence; not a target layout or STL proof.',
+            })
 
 
 def body(TEXT):
@@ -108,35 +176,29 @@ def generate(OUTPUT):
     if (OVERLAYS[HEADER].replace(DECLARATIONS + '\n', '') != ORIGINAL_HEADER or
             OVERLAYS[STEPS].replace(DEFINITIONS, '') != ORIGINAL_STEPS):
         raise ValueError('original session source changed during extraction')
-    # Validate every destination before publishing anything, including the manifest.
-    TARGETS = [OUTPUT / NAME for NAME in (*OVERLAYS, 'prediction-steps.json')]
-    for TARGET in TARGETS:
-        if TARGET.is_symlink() or (TARGET.exists() and TARGET.stat().st_nlink != 1):
-            raise ValueError('verification output must not use symlinks or hardlinks')
-        if any(TARGET.resolve().is_relative_to((REPO_DIR / NAME).resolve())
-               for NAME in ('include', 'formal', 'tests', 'scripts', 'configs', 'integrations')):
-            raise ValueError('verification overlay must not replace source')
-    for NAME, TEXT in OVERLAYS.items():
-        TARGET = OUTPUT / NAME
-        TARGET.parent.mkdir(parents=True, exist_ok=True)
-        TARGET.write_text(TEXT)
     MANIFEST = {
         'source_sha256': PINS,
-        'generator_sha256': digest(Path(__file__).read_bytes()),
         'phase_sha256': [digest(PART.encode()) for PART in PARTS],
-        'overlay_sha256': {NAME: digest(TEXT.encode()) for NAME, TEXT in OVERLAYS.items()},
         'transformation': 'Complete adjacent source phases, original members/types/branches unchanged; void return maps to stop=false, fallthrough to continue=true; boundary locals are retained in an explicit typed record.',
         'claim': 'Phase contracts plus reviewed composition; not automatic C++ refinement.',
     }
-    (OUTPUT / 'prediction-steps.json').write_text(json.dumps(MANIFEST, indent=2) + '\n')
+    publish(OUTPUT, OVERLAYS, 'prediction-steps.json', MANIFEST)
 
 
 def main():
     PARSER = argparse.ArgumentParser(description=__doc__)
     PARSER.add_argument('output_dir', type=Path)
+    MODE = PARSER.add_mutually_exclusive_group()
+    MODE.add_argument('--navigation-library', action='store_true')
+    MODE.add_argument('--height-transaction', action='store_true')
     ARGS = PARSER.parse_args()
     try:
-        generate(ARGS.output_dir)
+        if ARGS.height_transaction:
+            generate_height(ARGS.output_dir)
+        elif ARGS.navigation_library:
+            generate_navigation(ARGS.output_dir)
+        else:
+            generate(ARGS.output_dir)
     except (OSError, ValueError, IndexError) as ERROR:
         print(f'error: {ERROR}', file=sys.stderr)
         return 1

@@ -49,6 +49,35 @@ check_session_construction_arguments()
     [[ "${COUNT}" == 18 ]] || fail 'constructor/producer coverage incomplete'
 )
 
+check_matrix_initialization_unwind()
+(
+    local ESBMC_COMMAND=mock_loop_inventory CASE=valid RESULT BOUND=226
+    mock_loop_inventory()
+    {
+        [[ "$*" == 'sentinel --show-loops' ]] || return 2
+        [[ "${CASE}" != tool_failure ]] || return 1
+        [[ "${CASE}" != missing ]] || return 6
+        printf 'goto-loop Loop 8 (N@formal_eskf@S@FixedArrayLinalg@set_zero<:0):\n file %s line 178 column 9 function set_zero\n' "${PROOF_DIR}/support.hpp"
+        if [[ "${CASE}" == duplicate ]]; then
+            printf 'goto-loop Loop 8 (N@formal_eskf@S@FixedArrayLinalg@set_zero<:0):\n file %s line 178 column 9 function set_zero\n' "${PROOF_DIR}/support.hpp"
+        elif [[ "${CASE}" == source ]]; then
+            printf 'goto-loop Loop 9 (N@formal_eskf@S@FixedArrayLinalg@set_zero<:0):\n file /unknown/support.hpp line 178 column 9 function set_zero\n'
+        else
+            printf 'goto-loop Loop 42 (N@formal_eskf@S@FixedArrayLinalg@set_zero<:0):\n file %s line 178 column 9 function set_zero\n' "${PROOF_DIR}/support.hpp"
+            printf 'goto-loop Loop 9 (unrelated:0):\n file /unrelated.cpp line 5 column 2 function other\n'
+        fi
+        return 6
+    }
+    RESULT="$(matrix_initialization_unwind 226 --quiet sentinel 2>/dev/null)" || fail 'matrix loop binding failed'
+    [[ "${RESULT}" == 8:226,42:226 ]] || fail 'matrix loop inventory selected the wrong IDs'
+    for CASE in missing duplicate source tool_failure bound; do
+        [[ "${CASE}" != bound ]] || BOUND=0
+        if matrix_initialization_unwind "${BOUND}" sentinel >/dev/null 2>&1; then
+            fail "matrix loop inventory accepted ${CASE}"
+        fi
+    done
+)
+
 check_session_resource_arguments()
 (
     local COUNT=0 PLANNED_CHECKS=0 LIST_ONLY=0 SHARD_INDEX=1 SHARD_COUNT=1
@@ -128,11 +157,12 @@ check_session_prediction_arguments()
 (
     local COUNT=0
     local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
-    local -A VISITED=()
+    local -A VISITED=() PRODUCERS=()
     verify()
     {
-        local ENTRY="$1" FILE PROFILE_SUFFIX EXTRA PREFIX='' EXPECTED_LIMIT=240s
+        local ENTRY="$1" FILE PROFILE_SUFFIX EXTRA PREFIX='' EXPECTED_LIMIT=240s MEMORY=6g DIRECTORY=session/ UNWIND=230
         shift
+        local ZERO_BOUND=''
         case "${ENTRY}" in
             verify_session_prediction_phase)
                 if [[ "${PHASE}" != 0 ]]; then EXPECTED_LIMIT=600s; fi
@@ -144,11 +174,153 @@ check_session_prediction_arguments()
             verify_session_mean_rates)
                 FILE=input_rates; PROFILE_SUFFIX=mean-rates
                 EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --multi-property --cvc5' ;;
+            verify_prediction_noise|verify_prediction_bias|verify_imu_prediction)
+                FILE=imu_prediction; DIRECTORY=''; MEMORY=4g; PROFILE_SUFFIX="producer-${KIND}"
+                [[ "${ENTRY}" == "verify_prediction_${KIND}" || ( "${KIND}" == prediction && "${ENTRY}" == verify_imu_prediction ) ]] || fail 'prediction producer binding changed'
+                [[ "${CALLER}" == 0 || "${KIND}" == prediction ]] || fail 'wrong prediction producer summary'
+                [[ "${KIND}" != prediction || "${CALLER}" == 1 ]] || fail 'missing prediction caller summary'
+                [[ -z "${PRODUCERS[${KIND}]+x}" ]] || fail 'duplicate prediction producer'
+                PRODUCERS[${KIND}]=1
+                EXTRA="--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 -D FORMAL_ESKF_PROOF_IMU_PREDICTION_CALLER=${CALLER} --z3 --fp2bv --multi-property" ;;
+            verify_session_gnss_sample|verify_session_gnss_quality|verify_session_gnss_fusion|verify_session_magnetic_request|verify_session_magnetic_response)
+                MEMORY=4g; UNWIND=320; FILE=magnetic_request; PROFILE_SUFFIX="${KIND//_/-}"
+                if [[ "${KIND}" == gnss_* ]]; then FILE="${KIND}"; fi
+                [[ "${ENTRY}" == "verify_session_${KIND}" && -z "${PRODUCERS[${KIND}]+x}" ]] || fail 'aiding producer binding changed'
+                PRODUCERS[${KIND}]=1
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 --z3 --fp2bv'
+                if [[ "${KIND}" == gnss_fusion ]]; then
+                    EXPECTED_LIMIT=600s; UNWIND=16; ZERO_BOUND=' --proof-zero-unwind 226'
+                    EXTRA="${EXTRA/ --z3 --fp2bv/ -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 --bitwuzla}"
+                fi
+                EXTRA+=' --multi-property' ;;
+            verify_session_gnss_availability)
+                MEMORY=4g; UNWIND=320; FILE=gnss_availability; PROFILE_SUFFIX="gnss-availability-group${GROUP}-order${ORDER}"
+                [[ "${GROUP}" =~ ^[012]$ && "${ORDER}" =~ ^[01]$ && ! ( "${GROUP}" == 0 && "${ORDER}" == 1 ) && -z "${PRODUCERS[gnss-${GROUP}-${ORDER}]+x}" ]] || fail 'GNSS partition changed'
+                PRODUCERS[gnss-${GROUP}-${ORDER}]=1
+                EXTRA="--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 -D FORMAL_ESKF_PROOF_GNSS_GROUP=${GROUP} -D FORMAL_ESKF_PROOF_GNSS_ORDER=${ORDER} --z3 --fp2bv --multi-property" ;;
+            verify_session_ground_effect)
+                MEMORY=4g; UNWIND=320; FILE=ground_effect; PROFILE_SUFFIX="ground-wiring-${ENABLED}"
+                [[ "${ENABLED}" =~ ^[01]$ && -z "${PRODUCERS[ground-wiring-${ENABLED}]+x}" ]] || fail 'ground wiring profile changed'
+                PRODUCERS[ground-wiring-${ENABLED}]=1
+                EXTRA="--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 -D FORMAL_ESKF_PROOF_GROUND_ENABLED=${ENABLED} --z3 --fp2bv --multi-property" ;;
+            verify_session_innovation_reset)
+                MEMORY=4g; UNWIND=8; EXPECTED_LIMIT=120s; FILE=innovation_reset; PROFILE_SUFFIX="innovation-reset-${EVENT_COUNT}"
+                [[ "${EVENT_COUNT}" =~ ^[23]$ && -z "${PRODUCERS[innovation-reset-${EVENT_COUNT}]+x}" ]] || fail 'innovation extent changed'
+                PRODUCERS[innovation-reset-${EVENT_COUNT}]=1
+                EXTRA="--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 -D FORMAL_ESKF_PROOF_EVENT_COUNT=${EVENT_COUNT} --z3 --fp2bv --multi-property" ;;
+            verify_session_covariance_witness)
+                MEMORY=4g; UNWIND=16; FILE=covariance_witness; PROFILE_SUFFIX=covariance-witness
+                [[ -z "${PRODUCERS[covariance-witness]+x}" ]] || fail 'duplicate covariance witness'
+                PRODUCERS[covariance-witness]=1
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 --z3 --fp2bv --multi-property' ;;
+            verify_session_gnss_frame_relation)
+                MEMORY=4g; UNWIND=320; FILE=gnss_fusion; PROFILE_SUFFIX=gnss-frame-relation
+                [[ -z "${PRODUCERS[gnss-frame-relation]+x}" ]] || fail 'duplicate frame relation'
+                PRODUCERS[gnss-frame-relation]=1
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 --z3 --fp2bv --multi-property' ;;
+            verify_session_square|verify_session_rotated_offset|verify_session_gravity_weight)
+                MEMORY=4g; UNWIND=8; EXPECTED_LIMIT=120s; FILE=gnss_observation
+                PROFILE_SUFFIX="${ENTRY#verify_session_}"; PROFILE_SUFFIX="${PROFILE_SUFFIX//_/-}"
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1'
+                if [[ "${ENTRY}" == verify_session_rotated_offset ]]; then
+                    [[ "${OFFSET_ROW}" =~ ^[012]$ ]] || fail 'offset row partition changed'
+                    PROFILE_SUFFIX+="-${OFFSET_ROW}"
+                    EXTRA+=" -D FORMAL_ESKF_PROOF_OFFSET_ROW=${OFFSET_ROW}"
+                fi
+                [[ -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'duplicate arithmetic producer'
+                PRODUCERS[${PROFILE_SUFFIX}]=1
+                if [[ "${ENTRY}" == verify_session_gravity_weight ]]; then FILE=gravity_fusion; else PREFIX="-I ${REPO_DIR}/output/esbmc/navigation-library/include "; fi
+                EXTRA+=' --z3'
+                if [[ "${ENTRY}" == verify_session_square ]]; then EXTRA+=' --fp2bv'; fi
+                EXTRA+=' --multi-property' ;;
+            verify_session_gnss_health|verify_session_gnss_observation|verify_session_gnss_feedback|verify_session_gnss_velocity|verify_session_gnss_position|verify_session_height_fusion)
+                MEMORY=4g; UNWIND=320; FILE="${ENTRY#verify_session_}"; PROFILE_SUFFIX="${FILE//_/-}"
+                [[ -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'duplicate GNSS health boundary'
+                PRODUCERS[${PROFILE_SUFFIX}]=1
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 --z3 --fp2bv --multi-property'
+                if [[ "${FILE}" == gnss_observation || "${FILE}" == gnss_position ]]; then PREFIX="-I ${REPO_DIR}/output/esbmc/navigation-library/include "; fi
+                if [[ "${FILE}" == gnss_observation ]]; then EXTRA="${EXTRA/ --z3/ -D FORMAL_ESKF_PROOF_SQUARE_CONTRACT=1 -D FORMAL_ESKF_PROOF_OFFSET_CONTRACT=1 --z3}"; fi
+                if [[ "${FILE}" == height_fusion ]]; then
+                    PREFIX="-I ${REPO_DIR}/output/esbmc/height-transaction/include "
+                    EXTRA="${EXTRA/ --z3/ -D FORMAL_ESKF_PROOF_HEIGHT_ARRAY=1 --z3}"
+                fi
+                if [[ "${FILE}" == gnss_observation ]]; then EXTRA="${EXTRA/ --z3 --fp2bv/ --bitwuzla}"; fi
+                if [[ "${FILE}" == gnss_velocity || "${FILE}" == gnss_position || "${FILE}" == height_fusion ]]; then
+                    UNWIND=16; ZERO_BOUND=' --proof-zero-unwind 226'
+                    EXTRA="${EXTRA/ --z3/ -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 --z3}"
+                fi
+                if [[ "${FILE}" == gnss_position || "${FILE}" == height_fusion ]]; then
+                    EXTRA="${EXTRA/ --z3/ -D FORMAL_ESKF_PROOF_SQUARE_CONTRACT=1 -D FORMAL_ESKF_PROOF_OFFSET_CONTRACT=1 --z3}"
+                fi
+                if [[ "${FILE}" == height_fusion ]]; then EXTRA="${EXTRA/ --z3 --fp2bv/ --bitwuzla}"; fi ;;
+            verify_session_gravity_fusion)
+                MEMORY=4g; UNWIND=320; FILE=gravity_fusion; PROFILE_SUFFIX=gravity-fusion
+                [[ -z "${PRODUCERS[gravity-fusion]+x}" ]] || fail 'duplicate gravity fusion'
+                PRODUCERS[gravity-fusion]=1
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 -D FORMAL_ESKF_PROOF_GRAVITY_WEIGHT_CONTRACT=1 --z3 --fp2bv --multi-property' ;;
+            verify_session_magnetic_completion|verify_session_magnetic_preparation|verify_session_magnetic_fusion)
+                MEMORY=4g; UNWIND=320; FILE="${ENTRY#verify_session_}"; PROFILE_SUFFIX="${FILE//_/-}"
+                [[ -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'duplicate magnetic observation boundary'
+                PRODUCERS[${PROFILE_SUFFIX}]=1
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 --z3 --fp2bv --multi-property'
+                if [[ "${FILE}" == magnetic_completion ]]; then
+                    UNWIND=16; ZERO_BOUND=' --proof-zero-unwind 226'
+                    EXTRA="${EXTRA/ --z3/ -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 --z3}"
+                fi ;;
+            verify_session_magnetic_conditions|verify_session_magnetic_consumption|verify_session_magnetic_begin)
+                MEMORY=4g; UNWIND=320; FILE=magnetic_selection; PROFILE_SUFFIX="magnetic-${KIND}"
+                [[ "${ENTRY}" == "verify_session_magnetic_${KIND}" && -z "${PRODUCERS[magnetic-${KIND}]+x}" ]] || fail 'magnetic selection binding changed'
+                PRODUCERS[magnetic-${KIND}]=1
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_STARTUP_ARRAY=1 --z3 --fp2bv --multi-property' ;;
+            verify_predict_covariance|verify_generated_covariance|verify_publish_covariance)
+                MEMORY=4g; UNWIND=226; EXPECTED_LIMIT=300s; DIRECTORY=''
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1'
+                case "${ENTRY}" in
+                    verify_predict_covariance)
+                        FILE=covariance_prediction; PROFILE_SUFFIX="covariance-caller-${ALIAS}"
+                        EXTRA+=" -D FORMAL_ESKF_PROOF_INS=1 -D FORMAL_ESKF_PROOF_PCOV_CONTRACT=1 -D FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" ;;
+                    verify_generated_covariance) FILE=covariance_generated; PROFILE_SUFFIX=covariance-kernel ;;
+                    verify_publish_covariance)
+                        FILE=covariance_generated; PROFILE_SUFFIX="covariance-publisher-${ALIAS}"
+                        EXTRA+=" -D FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" ;;
+                esac
+                [[ -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'duplicate covariance session producer'
+                PRODUCERS[${PROFILE_SUFFIX}]=1
+                EXTRA+=' --z3 --fp2bv'
+                if [[ "${ENTRY}" != verify_generated_covariance ]]; then EXTRA+=' --multi-property'; fi ;;
+            verify_prediction_step|verify_nominal_prediction_frame|verify_nominal_prediction_transaction|verify_nominal_rotation_frame)
+                FILE=step; DIRECTORY=''; MEMORY=4g; PROFILE_SUFFIX="step-${KIND//_/-}"
+                [[ -z "${PRODUCERS[step-${KIND}]+x}" ]] || fail 'duplicate same-type step producer'
+                PRODUCERS[step-${KIND}]=1
+                case "${KIND}" in
+                    caller) [[ "${ENTRY}" == verify_prediction_step && "${STEP_CONTRACT}-${STEP_FRAME}" == 1-0 ]] || fail 'step caller binding changed' ;;
+                    nominal) [[ "${ENTRY}" == verify_nominal_prediction_frame && "${STEP_CONTRACT}-${STEP_FRAME}" == 0-1 ]] || fail 'nominal frame binding changed' ;;
+                    nominal_transaction) [[ "${ENTRY}" == verify_nominal_prediction_transaction && "${STEP_CONTRACT}-${STEP_FRAME}" == 0-1 ]] || fail 'nominal transaction binding changed' ;;
+                    rotation) [[ "${ENTRY}" == verify_nominal_rotation_frame && "${STEP_CONTRACT}-${STEP_FRAME}" == 0-0 ]] || fail 'rotation frame binding changed' ;;
+                    *) fail 'unknown same-type step producer' ;;
+                esac
+                EXTRA="--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 -D FORMAL_ESKF_PROOF_INS=1 -D FORMAL_ESKF_PROOF_STEP_ALIAS=3 -D FORMAL_ESKF_PROOF_STEP_CONTRACT=${STEP_CONTRACT} -D FORMAL_ESKF_PROOF_STEP_FRAME=${STEP_FRAME} --z3 --fp2bv --multi-property" ;;
+            verify_ground_effect_length|verify_ground_effect_configuration|verify_ground_effect_push|verify_ground_effect_reset)
+                FILE=ground_effect; DIRECTORY=''; MEMORY=4g; UNWIND=70; PROFILE_SUFFIX="ground-${KIND}"
+                [[ "${ENTRY}" == "verify_ground_effect_${KIND}" && -z "${PRODUCERS[ground-${KIND}]+x}" ]] || fail 'ground-effect producer binding changed'
+                PRODUCERS[ground-${KIND}]=1
+                EXTRA='--tuple-node-flattener'
+                if [[ "${KIND}" != push ]]; then EXTRA+=' --array-flattener'; fi
+                if [[ "${KIND}" == push ]]; then EXTRA+=' --bitwuzla'; else EXTRA+=' --z3'; fi
+                EXTRA+=' --multi-property' ;;
+            verify_ground_initialize|verify_ground_count_step|verify_ground_policy_finish|verify_ground_ring_initialize|verify_ground_ring_search|verify_ground_ring_retire|verify_ground_ring_finish|verify_ground_ring_empty)
+                FILE=ground_loop; DIRECTORY=''; MEMORY=4g; UNWIND=70; EXPECTED_LIMIT=120s
+                if [[ "${KIND}" == ring_empty ]]; then UNWIND=1; fi
+                PROFILE_SUFFIX="ground-${KIND//_/-}"
+                [[ "${ENTRY}" == "verify_ground_${KIND}" && -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'ground-effect source-step binding changed'
+                PRODUCERS[${PROFILE_SUFFIX}]=1
+                PREFIX="-I ${REPO_DIR}/output/esbmc/ground-steps/include "
+                EXTRA='--tuple-node-flattener --array-flattener --bitwuzla --multi-property' ;;
             *) fail 'prediction entry changed' ;;
         esac
-        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${FILE}.cpp" &&
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/${DIRECTORY}${FILE}.cpp" &&
            "${PROFILE}" == "session-prediction-binary64-${PROFILE_SUFFIX}" ]] || fail 'prediction source/profile changed'
-        [[ "$*" == "--proof-memory 6g --proof-unwind 230 --proof-timeout ${EXPECTED_LIMIT} --64 ${EXTRA}" ]] || fail 'prediction arguments changed'
+        [[ "$*" == "--proof-memory ${MEMORY} --proof-unwind ${UNWIND} --proof-timeout ${EXPECTED_LIMIT}${ZERO_BOUND} --64 ${EXTRA}" ]] || fail 'prediction arguments changed'
         [[ "${ESBMC_ARGUMENTS[*]}" == "${PREFIX}${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'prediction layout changed'
         COUNT=$((COUNT + 1))
     }
@@ -160,7 +332,10 @@ check_session_prediction_arguments()
             [[ -n "${VISITED[${KEY}-${ROW}]+x}" ]] || fail 'missing prediction phase/failure/row'
         done
     done
-    [[ "${COUNT}" == 197 && "${#VISITED[@]}" == 196 ]] || fail 'prediction registration incomplete'
+    for KEY in noise bias prediction gnss-0-0 gnss-1-0 gnss-1-1 gnss-2-0 gnss-2-1 gnss_sample gnss_quality gnss_fusion magnetic_request magnetic_response step-caller step-nominal step-nominal_transaction step-rotation ground-length ground-configuration ground-push ground-initialize ground-count-step ground-policy-finish ground-ring-initialize ground-ring-search ground-ring-retire ground-ring-finish ground-ring-empty ground-reset magnetic-conditions magnetic-consumption magnetic-begin magnetic-completion ground-wiring-0 ground-wiring-1 innovation-reset-2 innovation-reset-3 gravity-fusion gravity-weight magnetic-preparation magnetic-fusion covariance-caller-0 covariance-caller-1 covariance-kernel covariance-publisher-0 covariance-publisher-1 gnss-health square rotated-offset-0 rotated-offset-1 rotated-offset-2 gnss-observation gnss-frame-relation covariance-witness gnss-feedback gnss-velocity gnss-position height-fusion; do
+        [[ -n "${PRODUCERS[${KEY}]+x}" ]] || fail 'missing prediction producer'
+    done
+    [[ "${COUNT}" == 255 && "${#VISITED[@]}" == 196 ]] || fail 'prediction registration incomplete'
 )
 
 check_session_selection_arguments()
@@ -530,7 +705,7 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 8226 '^PLAN'
+    check_count 8284 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -785,8 +960,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 532 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8226 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 570 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8284 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -808,7 +983,7 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^bias-stability-/') <("${RUNNER}" bias-stability --list)
     [[ "$("${RUNNER}" session-handoff --list | wc -l)" == 64 ]] || fail 'handoff selection changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-handoff-/') <("${RUNNER}" session-handoff --list)
-    [[ "$("${RUNNER}" session-prediction --list | wc -l)" == 197 ]] || fail 'prediction inventory changed'
+    [[ "$("${RUNNER}" session-prediction --list | wc -l)" == 255 ]] || fail 'prediction inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-prediction-/') <("${RUNNER}" session-prediction --list)
     [[ "$("${RUNNER}" session-selection --list | wc -l)" == 1195 ]] || fail 'session selection inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-selection-/') <("${RUNNER}" session-selection --list)
@@ -5250,6 +5425,7 @@ esac
 check_property_results
 check_plan
 check_session_construction_arguments
+check_matrix_initialization_unwind
 check_session_resource_arguments
 check_session_control_arguments
 check_session_selection_arguments
@@ -5325,7 +5501,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (8226 profiles; 532 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (8284 profiles; 570 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions
