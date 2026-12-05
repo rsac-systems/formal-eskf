@@ -3233,6 +3233,66 @@ run_session_prediction_suite()
         -D FORMAL_ESKF_PROOF_HEIGHT_ARRAY=1 -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 \
         -D FORMAL_ESKF_PROOF_SQUARE_CONTRACT=1 -D FORMAL_ESKF_PROOF_OFFSET_CONTRACT=1 --bitwuzla --multi-property
 
+    ESBMC_ARGUMENTS=("${BASE_ARGUMENTS[@]}")
+    local BOUNDARY CONTRACT
+    local PRODUCER_ARGUMENTS=(--proof-memory 4g --proof-unwind 16 --proof-timeout 240s --64
+                              --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1
+                              -D FORMAL_ESKF_PROOF_SESSION=1 --bitwuzla --multi-property)
+    SOURCE_FILE="${PROOF_DIR}/gnss_quality.cpp"
+    for KIND in initialization validation health norm motion_frame motion transition; do
+        BOUNDARY=0
+        [[ "${KIND}" != motion_frame && "${KIND}" != motion ]] || BOUNDARY=1
+        [[ "${KIND}" != transition ]] || BOUNDARY=2
+        PROFILE="session-prediction-binary64-quality-${KIND//_/-}"
+        verify "verify_gnss_${KIND}" "${PRODUCER_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_GNSS_BOUNDARY=${BOUNDARY}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/magnetometer_filter.cpp"
+    for KIND in initialization update; do
+        PROFILE="session-prediction-binary64-filter-${KIND}"
+        verify "verify_magnetic_filter_${KIND}" "${PRODUCER_ARGUMENTS[@]}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/magnetic_reference.cpp"
+    for KIND in trig initialization validation adoption_frame coefficients update; do
+        CONTRACT=0
+        case "${KIND}" in
+            adoption_frame) CONTRACT=1 ;;
+            update) CONTRACT=2 ;;
+            coefficients) CONTRACT=3 ;;
+        esac
+        PROFILE="session-prediction-binary64-reference-${KIND//_/-}"
+        verify "verify_reference_${KIND}" "${PRODUCER_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_MAG_REFERENCE_CONTRACT=${CONTRACT}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/magnetic_model.cpp"
+    for KIND in initialization update; do
+        PROFILE="session-prediction-binary64-model-${KIND}"
+        verify "verify_model_${KIND}" "${PRODUCER_ARGUMENTS[@]}"
+    done
+    for ALIAS in 0 1 2; do
+        PROFILE="session-prediction-binary64-model-initialize-alias${ALIAS}"
+        verify verify_model_initialize "${PRODUCER_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_MODEL_LEVEL_ALIAS=${ALIAS}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/imu_policies.cpp"
+    PROFILE=session-prediction-binary64-bias-limits
+    verify verify_bias_limits "${PRODUCER_ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_STATE_SIZE=15
+    SOURCE_FILE="${PROOF_DIR}/accelerometer_sample.cpp"
+    for KIND in initialization inverse_frame integration division; do
+        CONTRACT=0
+        [[ "${KIND}" != integration ]] || CONTRACT=1
+        PROFILE="session-prediction-binary64-gravity-sample-${KIND//_/-}"
+        verify "verify_sample_${KIND}" "${PRODUCER_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_SAMPLE_CONTRACT=${CONTRACT}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/accelerometer_sample_timing.cpp"
+    PROFILE=session-prediction-binary64-gravity-clear
+    verify verify_sample_clear "${PRODUCER_ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/accelerometer_sample_owner.cpp"
+    PROFILE=session-prediction-binary64-gravity-owner
+    verify verify_sample_transition "${PRODUCER_ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/accelerometer_runtime.cpp"
+    for KIND in magnitude_initialization magnitude conditions; do
+        PROFILE="session-prediction-binary64-gravity-${KIND//_/-}"
+        verify "verify_accelerometer_${KIND}" "${PRODUCER_ARGUMENTS[@]}"
+    done
+
 }
 
 run_session_selection_suite()

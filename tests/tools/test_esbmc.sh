@@ -316,6 +316,61 @@ check_session_prediction_arguments()
                 PRODUCERS[${PROFILE_SUFFIX}]=1
                 PREFIX="-I ${REPO_DIR}/output/esbmc/ground-steps/include "
                 EXTRA='--tuple-node-flattener --array-flattener --bitwuzla --multi-property' ;;
+            verify_gnss_initialization|verify_gnss_validation|verify_gnss_health|verify_gnss_norm|verify_gnss_motion_frame|verify_gnss_motion|verify_gnss_transition|verify_magnetic_filter_initialization|verify_magnetic_filter_update|verify_reference_trig|verify_reference_initialization|verify_reference_validation|verify_reference_adoption_frame|verify_reference_coefficients|verify_reference_update|verify_model_initialization|verify_model_update|verify_model_initialize)
+                MEMORY=4g; UNWIND=16; DIRECTORY=''
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 --bitwuzla --multi-property'
+                case "${ENTRY}" in
+                    verify_gnss_*)
+                        FILE=gnss_quality; PROFILE_SUFFIX="quality-${KIND//_/-}"
+                        [[ "${ENTRY}" == "verify_gnss_${KIND}" ]] || fail 'quality producer entry changed'
+                        local EXPECTED_BOUNDARY=0
+                        [[ "${KIND}" != motion_frame && "${KIND}" != motion ]] || EXPECTED_BOUNDARY=1
+                        [[ "${KIND}" != transition ]] || EXPECTED_BOUNDARY=2
+                        [[ "${BOUNDARY}" == "${EXPECTED_BOUNDARY}" ]] || fail 'quality producer boundary changed'
+                        EXTRA+=" -D FORMAL_ESKF_PROOF_GNSS_BOUNDARY=${BOUNDARY}" ;;
+                    verify_magnetic_filter_*)
+                        FILE=magnetometer_filter; PROFILE_SUFFIX="filter-${KIND}"
+                        [[ "${ENTRY}" == "verify_magnetic_filter_${KIND}" ]] || fail 'filter producer entry changed' ;;
+                    verify_reference_*)
+                        FILE=magnetic_reference; PROFILE_SUFFIX="reference-${KIND//_/-}"
+                        [[ "${ENTRY}" == "verify_reference_${KIND}" ]] || fail 'reference producer entry changed'
+                        local EXPECTED_CONTRACT=0
+                        case "${KIND}" in adoption_frame) EXPECTED_CONTRACT=1 ;; update) EXPECTED_CONTRACT=2 ;; coefficients) EXPECTED_CONTRACT=3 ;; esac
+                        [[ "${CONTRACT}" == "${EXPECTED_CONTRACT}" ]] || fail 'reference producer boundary changed'
+                        EXTRA+=" -D FORMAL_ESKF_PROOF_MAG_REFERENCE_CONTRACT=${CONTRACT}" ;;
+                    verify_model_initialize)
+                        FILE=magnetic_model; PROFILE_SUFFIX="model-initialize-alias${ALIAS}"
+                        [[ "${ALIAS}" =~ ^[012]$ ]] || fail 'model alias boundary changed'
+                        EXTRA+=" -D FORMAL_ESKF_PROOF_MODEL_LEVEL_ALIAS=${ALIAS}" ;;
+                    verify_model_*)
+                        FILE=magnetic_model; PROFILE_SUFFIX="model-${KIND}"
+                        [[ "${ENTRY}" == "verify_model_${KIND}" ]] || fail 'model producer entry changed' ;;
+                esac
+                [[ -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'duplicate same-type aiding producer'
+                PRODUCERS[${PROFILE_SUFFIX}]=1 ;;
+            verify_bias_limits)
+                FILE=imu_policies; DIRECTORY=''; MEMORY=4g; UNWIND=16; PROFILE_SUFFIX=bias-limits
+                [[ -z "${PRODUCERS[bias-limits]+x}" ]] || fail 'duplicate session bias-limits producer'
+                PRODUCERS[bias-limits]=1
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 --bitwuzla --multi-property -D FORMAL_ESKF_PROOF_STATE_SIZE=15' ;;
+            verify_sample_initialization|verify_sample_inverse_frame|verify_sample_integration|verify_sample_division|verify_sample_clear|verify_sample_transition|verify_accelerometer_magnitude_initialization|verify_accelerometer_magnitude|verify_accelerometer_conditions)
+                MEMORY=4g; UNWIND=16; DIRECTORY=''
+                EXTRA='--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 --bitwuzla --multi-property'
+                case "${ENTRY}" in
+                    verify_sample_clear) FILE=accelerometer_sample_timing; PROFILE_SUFFIX=gravity-clear ;;
+                    verify_sample_transition) FILE=accelerometer_sample_owner; PROFILE_SUFFIX=gravity-owner ;;
+                    verify_accelerometer_*) FILE=accelerometer_runtime; PROFILE_SUFFIX="gravity-${KIND//_/-}"
+                        [[ "${ENTRY}" == "verify_accelerometer_${KIND}" ]] || fail 'gravity magnitude entry changed' ;;
+                    verify_sample_*)
+                        FILE=accelerometer_sample; PROFILE_SUFFIX="gravity-sample-${KIND//_/-}"
+                        [[ "${ENTRY}" == "verify_sample_${KIND}" ]] || fail 'gravity sample entry changed'
+                        local EXPECTED_CONTRACT=0
+                        [[ "${KIND}" != integration ]] || EXPECTED_CONTRACT=1
+                        [[ "${CONTRACT}" == "${EXPECTED_CONTRACT}" ]] || fail 'gravity integration boundary changed'
+                        EXTRA+=" -D FORMAL_ESKF_PROOF_SAMPLE_CONTRACT=${CONTRACT}" ;;
+                esac
+                [[ -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'duplicate gravity producer'
+                PRODUCERS[${PROFILE_SUFFIX}]=1 ;;
             *) fail 'prediction entry changed' ;;
         esac
         [[ "${SOURCE_FILE}" == "${PROOF_DIR}/${DIRECTORY}${FILE}.cpp" &&
@@ -332,10 +387,10 @@ check_session_prediction_arguments()
             [[ -n "${VISITED[${KEY}-${ROW}]+x}" ]] || fail 'missing prediction phase/failure/row'
         done
     done
-    for KEY in noise bias prediction gnss-0-0 gnss-1-0 gnss-1-1 gnss-2-0 gnss-2-1 gnss_sample gnss_quality gnss_fusion magnetic_request magnetic_response step-caller step-nominal step-nominal_transaction step-rotation ground-length ground-configuration ground-push ground-initialize ground-count-step ground-policy-finish ground-ring-initialize ground-ring-search ground-ring-retire ground-ring-finish ground-ring-empty ground-reset magnetic-conditions magnetic-consumption magnetic-begin magnetic-completion ground-wiring-0 ground-wiring-1 innovation-reset-2 innovation-reset-3 gravity-fusion gravity-weight magnetic-preparation magnetic-fusion covariance-caller-0 covariance-caller-1 covariance-kernel covariance-publisher-0 covariance-publisher-1 gnss-health square rotated-offset-0 rotated-offset-1 rotated-offset-2 gnss-observation gnss-frame-relation covariance-witness gnss-feedback gnss-velocity gnss-position height-fusion; do
+    for KEY in noise bias prediction gnss-0-0 gnss-1-0 gnss-1-1 gnss-2-0 gnss-2-1 gnss_sample gnss_quality gnss_fusion magnetic_request magnetic_response step-caller step-nominal step-nominal_transaction step-rotation ground-length ground-configuration ground-push ground-initialize ground-count-step ground-policy-finish ground-ring-initialize ground-ring-search ground-ring-retire ground-ring-finish ground-ring-empty ground-reset magnetic-conditions magnetic-consumption magnetic-begin magnetic-completion ground-wiring-0 ground-wiring-1 innovation-reset-2 innovation-reset-3 gravity-fusion gravity-weight magnetic-preparation magnetic-fusion covariance-caller-0 covariance-caller-1 covariance-kernel covariance-publisher-0 covariance-publisher-1 gnss-health square rotated-offset-0 rotated-offset-1 rotated-offset-2 gnss-observation gnss-frame-relation covariance-witness gnss-feedback gnss-velocity gnss-position height-fusion quality-initialization quality-validation quality-health quality-norm quality-motion-frame quality-motion quality-transition filter-initialization filter-update reference-trig reference-initialization reference-validation reference-adoption-frame reference-coefficients reference-update model-initialization model-update model-initialize-alias0 model-initialize-alias1 model-initialize-alias2 bias-limits gravity-sample-initialization gravity-sample-inverse-frame gravity-sample-integration gravity-sample-division gravity-clear gravity-owner gravity-magnitude-initialization gravity-magnitude gravity-conditions; do
         [[ -n "${PRODUCERS[${KEY}]+x}" ]] || fail 'missing prediction producer'
     done
-    [[ "${COUNT}" == 255 && "${#VISITED[@]}" == 196 ]] || fail 'prediction registration incomplete'
+    [[ "${COUNT}" == 285 && "${#VISITED[@]}" == 196 ]] || fail 'prediction registration incomplete'
 )
 
 check_session_selection_arguments()
@@ -705,7 +760,7 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 8284 '^PLAN'
+    check_count 8314 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -960,8 +1015,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 570 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8284 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 571 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8314 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -983,7 +1038,7 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^bias-stability-/') <("${RUNNER}" bias-stability --list)
     [[ "$("${RUNNER}" session-handoff --list | wc -l)" == 64 ]] || fail 'handoff selection changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-handoff-/') <("${RUNNER}" session-handoff --list)
-    [[ "$("${RUNNER}" session-prediction --list | wc -l)" == 255 ]] || fail 'prediction inventory changed'
+    [[ "$("${RUNNER}" session-prediction --list | wc -l)" == 285 ]] || fail 'prediction inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-prediction-/') <("${RUNNER}" session-prediction --list)
     [[ "$("${RUNNER}" session-selection --list | wc -l)" == 1195 ]] || fail 'session selection inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-selection-/') <("${RUNNER}" session-selection --list)
@@ -5289,6 +5344,14 @@ case "${1:-}" in
         python3 "${TEST_DIR}/session_handoff_proofs.py"
         exit 0
         ;;
+    --gravity-producers)
+        (($# == 1)) || fail '--gravity-producers takes no other arguments'
+        python3 "${REPO_DIR}/tests/tools/gravity_producer_proofs.py"
+        exit ;;
+    --aiding-producers)
+        (($# == 1)) || fail '--aiding-producers takes no other arguments'
+        python3 "${TEST_DIR}/aiding_producer_proofs.py"
+        exit 0 ;;
     --session-prediction)
         (($# == 1)) || fail '--session-prediction takes no other arguments'
         python3 "${TEST_DIR}/session_prediction_proofs.py"
@@ -5395,7 +5458,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--imu-history|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -5501,7 +5564,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (8284 profiles; 570 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (8314 profiles; 571 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

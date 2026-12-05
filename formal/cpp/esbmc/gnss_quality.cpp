@@ -6,6 +6,9 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #include <algorithm>
 #include <formal_eskf/linalg/operations.hpp>
 #define private public
@@ -16,12 +19,18 @@
 #define FORMAL_ESKF_PROOF_GNSS_BOUNDARY 0
 #endif
 using contract_proof::finite_vector;
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN == 1,
+              "GNSS quality producers bind the direct binary64 session type");
+#else
 using contract_proof::Linalg;
+#endif
 using contract_proof::same;
 using contract_proof::same_vector;
 using contract_proof::Scalar;
 using contract_proof::Status;
-using contract_proof::Vector3;
+using Vector3 = formal_eskf::linalg::Vector<Linalg, 3U>;
 using Monitor = formal_eskf::runtime::GnssQuality<Linalg>;
 using Parameters = Monitor::parameters_type;
 using Sample = Monitor::sample_type;
@@ -320,10 +329,21 @@ inline Status GnssQuality<Linalg>::update_motion_checks(Sample const & sample, M
 void verify_gnss_norm(Vector2 vector, Scalar root)
 {
     auto const old = vector;
+#if FORMAL_ESKF_PROOF_SESSION
+    startup_proof::Math::sqrt = {root, root, 0, 0, 0};
+#else
     contract_proof::OpaqueMath::prepare(root, Scalar{0}, Scalar{0}, Scalar{0});
+#endif
     auto const result = formal_eskf::linalg::norm(vector);
-    __ESBMC_assert(same(result, root) && same_vector(vector, old) && contract_proof::OpaqueMath::sqrt.calls == 1U &&
-                       same(contract_proof::OpaqueMath::sqrt.argument, contract_proof::ordered_squared_norm(old)),
+#if FORMAL_ESKF_PROOF_SESSION
+    auto const calls = startup_proof::Math::sqrt.calls;
+    auto const argument = startup_proof::Math::sqrt.argument0;
+#else
+    auto const calls = contract_proof::OpaqueMath::sqrt.calls;
+    auto const argument = contract_proof::OpaqueMath::sqrt.argument;
+#endif
+    __ESBMC_assert(same(result, root) && same_vector(vector, old) && calls == 1U &&
+                       same(argument, contract_proof::ordered_squared_norm(old)),
                    "GNSS motion: actual same-type norm reduction and pure scalar-return boundary");
 }
 #endif
@@ -572,4 +592,6 @@ void verify_gnss_motion(Monitor monitor, Sample sample, Parameters p, Motion mot
                    "mode/reset/retained flags and raw speed limits");
 }
 #endif
+#ifndef FORMAL_ESKF_TEST_NATIVE
 int main() { return 0; }
+#endif

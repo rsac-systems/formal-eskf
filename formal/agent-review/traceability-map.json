@@ -4948,6 +4948,10 @@
           {
             "file": "formal/cpp/esbmc/linalg.cpp",
             "symbol": "void verify_linalg_elementwise("
+          },
+          {
+            "file": "formal/cpp/esbmc/accelerometer_sample.cpp",
+            "symbol": "void verify_sample_division"
           }
         ]
       }

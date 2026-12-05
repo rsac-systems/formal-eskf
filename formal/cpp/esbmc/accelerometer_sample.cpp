@@ -6,6 +6,9 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #include "algorithm_support.hpp"
 #include <formal_eskf/eskf/accelerometer.hpp>
 #include <formal_eskf/eskf/types.hpp>
@@ -21,8 +24,13 @@
 namespace sample_proof
 {
 using contract_proof::finite_vector;
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN == 1);
+#else
 using contract_proof::Linalg;
-using contract_proof::Quaternion;
+#endif
+using Quaternion = formal_eskf::so3::UnitQuaternion<Linalg>;
 using contract_proof::same;
 using contract_proof::same_vector;
 using contract_proof::Scalar;
@@ -127,6 +135,19 @@ void verify_sample_inverse_frame(sample_proof::Quaternion q, sample_proof::Vecto
                    "R-ACCELEROMETER-FUSION: actual inverse action preserves both inputs for every IEEE representation");
 }
 
+void verify_sample_division(sample_proof::Vector vector, sample_proof::Scalar divisor)
+{
+    using namespace sample_proof;
+    auto const before = vector;
+    auto const result = vector / divisor;
+    for (unsigned axis = 0; axis < 3; ++axis)
+    {
+        __ESBMC_assert(same(result(axis), before(axis) / divisor),
+                       "Gravity sample division keeps every ordered IEEE coefficient");
+    }
+    __ESBMC_assert(same_vector(vector, before), "Gravity sample division preserves the complete input");
+}
+
 void verify_sample_integration(sample_proof::Sampler history, sample_proof::Imu imu, sample_proof::Scalar dt,
                                sample_proof::Scalar minimum, sample_proof::Vector output, sample_proof::Quaternion q,
                                sample_proof::Status exp_status, sample_proof::Vector rotated_prior,
@@ -171,4 +192,6 @@ void verify_sample_integration(sample_proof::Sampler history, sample_proof::Imu 
                    "R-ACCELEROMETER-FUSION: integration preserves all sample history and both IMU vectors");
 }
 
+#ifndef FORMAL_ESKF_TEST_NATIVE
 int main() { return 0; }
+#endif

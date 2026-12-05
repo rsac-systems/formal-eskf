@@ -7,9 +7,30 @@
  */
 
 #include "step_correction_support.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #include <formal_eskf/runtime/sensors/imu/imu.hpp>
 
-using namespace step_correction_proof;
+using step_correction_proof::boundaries_clear;
+using step_correction_proof::same;
+using step_correction_proof::same_matrix;
+using step_correction_proof::Scalar;
+using step_correction_proof::state_size;
+using step_correction_proof::Status;
+#if FORMAL_ESKF_PROOF_SESSION
+using Backend = startup_proof::Backend;
+using State = startup_proof::State;
+using Covariance = startup_proof::Covariance;
+using startup_proof::same_state;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN == 1 && state_size == 15U,
+              "Bias bounds bind the direct binary64 session type");
+#else
+using step_correction_proof::Backend;
+using step_correction_proof::Covariance;
+using step_correction_proof::same_state;
+using step_correction_proof::State;
+#endif
 using ProcessNoise = formal_eskf::configuration::Ins::ProcessNoise<Backend>;
 using Conditions = formal_eskf::runtime::ImuNoiseConditions;
 using Limits = formal_eskf::runtime::BiasLimits<Scalar>;
@@ -180,4 +201,6 @@ void verify_bias_limits(State state, Limits limits)
                    "R-BIAS-LIMITS: caller limits are unchanged");
 }
 
+#ifndef FORMAL_ESKF_TEST_NATIVE
 int main() { return 0; }
+#endif

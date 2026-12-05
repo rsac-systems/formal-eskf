@@ -512,6 +512,65 @@ arguments to the configured gravity vector, permits any scalar result, and
 checks all nine scaled noise coefficients. Both producer and caller results
 are required; no finite, positive, or calibrated-noise assumption is introduced.
 
+## Exact-type aiding owner producers
+
+The `quality-*`, `filter-*`, `reference-*` and `model-*` profiles in
+`session-prediction` instantiate the existing component oracles with the exact
+binary64 session backend. Different legacy backend results are not substituted
+for these profiles.
+
+- GNSS quality covers construction/reset, parameter and sample validation,
+  strict initial/recovery health timing, ordered motion filters and the update
+  transaction. Its norm producer checks the actual argument and publication
+  around arbitrary scalar-root results. Motion failures and nonfinite diagnostic
+  values remain in the caller domain.
+- Magnetic filtering covers complete construction/reset and first-sample,
+  reseed and running-filter updates, with finite-input and overflow failures.
+- Magnetic reference covers checked trigonometry, model admission, atomic
+  adoption, all three NED coefficients and increasing-clock update. Successful
+  checked-trig coefficients and failure publication are complementary profiles;
+  neither assumes numerical accuracy of the raw trigonometric functions.
+- Magnetic model covers lookup scheduling, source priority, optional results,
+  failed/unchanged adoption, complete owner frames and counter invariants.
+  Initialization checks independent level input and both permitted owner-field
+  aliases. Observation reference and health-model revisions remain distinct.
+
+The `bias-limits` profile checks the actual in-place six-coefficient limiter
+with this same session type: complete consumed-input validation before mutation,
+first-error precedence, symmetric per-axis bounds and preservation of non-bias
+state, including its nonfinite values. Failure preserves the entire state.
+
+The model composes the reference's clock, finite-field and revision contracts;
+all matching reference profiles are required. Raw scalar returns stay arbitrary,
+including nonfinite values. These results do not establish WMM accuracy, sensor
+calibration, deployment libm behavior or whole-session correctness.
+
+`./tests/tools/test_esbmc.sh --aiding-producers` executes the component fixtures
+for both legacy and session types with GCC/Clang at debug and optimized settings.
+Named mutations check threshold equality, stale-sample admission, source-history
+reset, filter publication, reference revision/Down sign and model source priority.
+Each mutation must reach its designated assertion; a compilation failure is not
+accepted as a detected semantic defect.
+
+The `gravity-sample-*`, `gravity-clear`, `gravity-owner` and
+`gravity-magnitude*`/`gravity-conditions` profiles bind the rotation-aware
+10 ms sampler, its magnitude filter and fusion eligibility to the same session
+type. They cover construction/reset, ordered integration, complete input frames,
+all three division coefficients, interval readiness, accumulated clipping,
+clear/publication order and retained state on failure. The owner starts from the
+inductive finite-history/timing invariant established by construction and its
+component producers. Its numerical replies admit every result allowed by those
+contracts; neither a ready interval nor a successful magnitude check is assumed.
+
+The existing binary64 round producer supplies the interval-clear rule. Exp and
+inverse rotation retain their declared producer boundaries; raw scalar-library
+accuracy and physical gravity eligibility are not established here.
+`./tests/tools/test_esbmc.sh --gravity-producers` checks both backend types with
+GCC/Clang debug/optimized fixtures and named semantic mutations. Native owner
+fixture construction supplies only the separately checked initial clear result;
+the checked update installs its actual receiver and all call observers before
+execution. That fixture setup is absent from source-verification profiles.
+
 ## Complete covariance frame observation
 
 The GNSS velocity/position/coordinator, height and magnetic-completion profiles

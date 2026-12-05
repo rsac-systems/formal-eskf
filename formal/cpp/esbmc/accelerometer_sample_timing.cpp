@@ -7,6 +7,9 @@
  */
 
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #include "algorithm_support.hpp"
 #include <formal_eskf/eskf/accelerometer.hpp>
 #include <formal_eskf/eskf/types.hpp>
@@ -37,7 +40,13 @@ inline double formal_eskf_proof_round(double value)
 #undef round
 #undef max
 #undef private
-using Sampler = formal_eskf::runtime::AccelerometerSample<contract_proof::Linalg, 10000U>;
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN == 1);
+#else
+using Linalg = contract_proof::Linalg;
+#endif
+using Sampler = formal_eskf::runtime::AccelerometerSample<Linalg, 10000U>;
 
 void verify_sample_clear(Sampler history, double rounded)
 {
@@ -93,4 +102,6 @@ void verify_sample_round(double ratio)
     __ESBMC_assert(rounded - ratio <= 0.5 && ratio - rounded <= 0.5, "sample: round differs by at most half a sample");
 }
 
+#ifndef FORMAL_ESKF_TEST_NATIVE
 int main() { return 0; }
+#endif

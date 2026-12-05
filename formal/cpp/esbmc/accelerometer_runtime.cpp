@@ -6,6 +6,9 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -20,7 +23,12 @@
 
 namespace accel_proof
 {
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN == 1);
+#else
 using contract_proof::Linalg;
+#endif
 using contract_proof::same;
 using contract_proof::Scalar;
 using formal_eskf::Status;
@@ -100,7 +108,12 @@ void verify_accelerometer_magnitude(accel_proof::Magnitude history, accel_proof:
                    "R-ACCELEROMETER-MAGNITUDE: accessor identity and sample purity");
 }
 
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN == 1);
+#else
 using contract_proof::Linalg;
+#endif
 using contract_proof::same;
 using formal_eskf::Status;
 using Conditions = formal_eskf::runtime::AccelerometerFusionConditions;
@@ -136,4 +149,6 @@ void verify_accelerometer_conditions(Conditions conditions, Magnitude magnitude)
                    "R-ACCELEROMETER-CONDITIONS: every input, including unused diagnostics, remains unchanged");
 }
 
+#ifndef FORMAL_ESKF_TEST_NATIVE
 int main() { return 0; }
+#endif

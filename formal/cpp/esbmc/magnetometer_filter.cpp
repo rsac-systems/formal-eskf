@@ -6,6 +6,9 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "solve_support.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #include <formal_eskf/eskf/magnetometer.hpp>
 #include <formal_eskf/runtime/sensors/magnetic/magnetic_field.hpp>
 #include <formal_eskf/runtime/fusion/measurement_fusion.hpp>
@@ -20,7 +23,12 @@ using contract_proof::same;
 using contract_proof::same_vector;
 using contract_proof::Scalar;
 using formal_eskf::Status;
+#if FORMAL_ESKF_PROOF_SESSION
+using Backend = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN == 1);
+#else
 using solve_proof::Backend;
+#endif
 using Filter = formal_eskf::runtime::MagnetometerFilter<Backend>;
 using Vector = Filter::vector_type;
 } // namespace magnetic_filter_proof
@@ -76,4 +84,6 @@ void verify_magnetic_filter_update(magnetic_filter_proof::Filter filter, magneti
                    "R-MAGNETOMETER-FILTER: finite field history is an initialized inductive invariant");
 }
 
+#ifndef FORMAL_ESKF_TEST_NATIVE
 int main() { return 0; }
+#endif

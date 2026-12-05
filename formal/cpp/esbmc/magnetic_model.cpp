@@ -6,6 +6,9 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #ifndef FORMAL_ESKF_PROOF_MODEL_LEVEL_ALIAS
 #define FORMAL_ESKF_PROOF_MODEL_LEVEL_ALIAS 0
 #endif
@@ -23,6 +26,7 @@ using contract_proof::same_vector;
 using contract_proof::Scalar;
 using formal_eskf::Status;
 
+#if !FORMAL_ESKF_PROOF_SESSION
 // The selected scalar boundary keeps all raw returns arbitrary. The independently
 // checked reference wrapper uses the same inherited checked-math contract.
 struct ModelMath : contract_proof::Linalg::scalar_math_type
@@ -50,6 +54,10 @@ struct ModelMath : contract_proof::Linalg::scalar_math_type
 
 using Linalg =
     formal_eskf::verification::FixedArrayLinalg<Scalar, formal_eskf::verification::NoNormObserver<Scalar>, ModelMath>;
+#else
+using Linalg = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN == 1);
+#endif
 using Reference = formal_eskf::runtime::MagneticReference<Linalg>;
 using Sample = Reference::Sample;
 using Vector = Reference::vector_type;
@@ -89,6 +97,9 @@ struct Calls
     inline static Result result;
     inline static std::uint64_t now;
     inline static bool position, origin;
+#if FORMAL_ESKF_PROOF_SESSION
+    inline static bool initializing;
+#endif
     inline static Scalar horizontal, sine, cosine, declination;
     inline static unsigned references, roots, sines, cosines;
 };
@@ -133,6 +144,11 @@ inline model_proof::Result MagneticReference<model_proof::Linalg>::update(std::u
                                                                           bool position, bool origin)
 {
     using namespace model_proof;
+#if FORMAL_ESKF_PROOF_SESSION
+    __ESBMC_assert(startup_proof::Math::hypot.calls == unsigned(Calls::initializing) &&
+                       startup_proof::Math::sin.calls == 0 && startup_proof::Math::cos.calls == 0,
+                   "Magnetic model: reference lookup follows seed norm and precedes fallback trigonometry");
+#endif
     __ESBMC_assert(Calls::references++ == 0U && same_reference(*this, Calls::before) &&
                        same_sample(sample, Calls::sample) && now == Calls::now && position == Calls::position &&
                        origin == Calls::origin && valid_reference(*this) && now > m_update_time_us,
@@ -145,6 +161,7 @@ inline model_proof::Result MagneticReference<model_proof::Linalg>::update(std::u
 // Arbitrary pure scalar returns; no numerical accuracy assumptions.
 namespace model_proof
 {
+#if !FORMAL_ESKF_PROOF_SESSION
 inline Scalar ModelMath::Hypot::operator()(Scalar x, Scalar y) const
 {
     using namespace model_proof;
@@ -169,6 +186,7 @@ inline Scalar ModelMath::Sine::operator()(Scalar value) const
                    "Magnetic model: selected declination reaches sine");
     return Calls::sine;
 }
+#endif
 } // namespace model_proof
 
 #define private public
@@ -229,8 +247,33 @@ inline void prepare(Reference const & before, Sample sample, Result result, Vect
     Calls::position = position;
     Calls::origin = origin;
     Calls::references = Calls::roots = Calls::sines = Calls::cosines = 0U;
+#if FORMAL_ESKF_PROOF_SESSION
+    Calls::initializing = false;
+    startup_proof::Math::hypot = {};
+    startup_proof::Math::sin = {};
+    startup_proof::Math::cos = {};
+#endif
     constrain_result(before, sample, result, field);
 }
+
+#if FORMAL_ESKF_PROOF_SESSION
+inline void observe_scalar_calls()
+{
+    auto const & root = startup_proof::Math::hypot;
+    auto const & sine = startup_proof::Math::sin;
+    auto const & cosine = startup_proof::Math::cos;
+    Calls::roots = root.calls;
+    Calls::sines = sine.calls;
+    Calls::cosines = cosine.calls;
+    __ESBMC_assert(root.calls <= 1 &&
+                       (!root.calls || (same(root.y0, Calls::level(0)) && same(root.x0, Calls::level(1)))),
+                   "Magnetic model: horizontal norm consumes the original level field once");
+    __ESBMC_assert(sine.calls <= 1 && cosine.calls <= 1 &&
+                       (!sine.calls || (root.calls == 1 && same(sine.argument0, Calls::declination))) &&
+                       (!cosine.calls || (root.calls == 1 && same(cosine.argument0, Calls::declination))),
+                   "Magnetic model: selected declination reaches each primitive with one horizontal norm");
+}
+#endif
 
 inline bool same_result(Result a, Result b)
 {
@@ -252,9 +295,9 @@ void verify_model_initialization(std::uint64_t interval)
 }
 
 void verify_model_initialize(model_proof::Model model, std::uint64_t now, model_proof::Settings settings,
-                             model_proof::Vector independent_level, bool has_model, model_proof::Sample sample,
-                             model_proof::Result reply, model_proof::Vector field, model_proof::Scalar horizontal,
-                             model_proof::Scalar sine, model_proof::Scalar cosine)
+                             [[maybe_unused]] model_proof::Vector independent_level, bool has_model,
+                             model_proof::Sample sample, model_proof::Result reply, model_proof::Vector field,
+                             model_proof::Scalar horizontal, model_proof::Scalar sine, model_proof::Scalar cosine)
 {
     using namespace model_proof;
     static_assert(FORMAL_ESKF_PROOF_MODEL_LEVEL_ALIAS < 3);
@@ -321,7 +364,16 @@ void verify_model_initialize(model_proof::Model model, std::uint64_t now, model_
     {
         supplied = sample;
     }
+#if FORMAL_ESKF_PROOF_SESSION
+    Calls::initializing = true;
+    startup_proof::Math::hypot = {horizontal, horizontal, 0, 0, 0, 0, 0};
+    startup_proof::Math::sin = {sine, sine, 0, 0, 0};
+    startup_proof::Math::cos = {cosine, cosine, 0, 0, 0};
+#endif
     auto const status = model.initialize(now, settings, level, supplied);
+#if FORMAL_ESKF_PROOF_SESSION
+    observe_scalar_calls();
+#endif
     __ESBMC_assert(supplied.has_value() == has_model && (!has_model || same_sample(*supplied, old_sample)),
                    "Magnetic model: borrowed optional presence and sample remain unchanged");
     __ESBMC_assert(status == wanted && same_model(model, expected) && Calls::roots == (valid ? 1U : 0U) &&
@@ -396,6 +448,9 @@ void verify_model_update(model_proof::Model model, std::uint64_t now, bool has_m
         supplied = sample;
     }
     auto const actual = model.update(now, supplied, position, origin);
+#if FORMAL_ESKF_PROOF_SESSION
+    observe_scalar_calls();
+#endif
     __ESBMC_assert(supplied.has_value() == has_model && (!has_model || same_sample(*supplied, old_sample)),
                    "Magnetic model: borrowed optional presence and sample remain unchanged");
     __ESBMC_assert(same_result(actual, wanted) && same_model(model, expected) &&
@@ -409,4 +464,6 @@ void verify_model_update(model_proof::Model model, std::uint64_t now, bool has_m
                    "fabricate a model");
 }
 
+#ifndef FORMAL_ESKF_TEST_NATIVE
 int main() { return 0; }
+#endif

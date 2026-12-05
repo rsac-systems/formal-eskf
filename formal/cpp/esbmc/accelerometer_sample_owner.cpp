@@ -10,6 +10,9 @@
 // interval-clear and vector-division contracts. Replies admit every failure and
 // every IEEE quotient; no successful result or finite quotient is assumed.
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #include "algorithm_support.hpp"
 #include <formal_eskf/eskf/accelerometer.hpp>
 #include <formal_eskf/eskf/types.hpp>
@@ -22,7 +25,12 @@
 
 namespace owner_proof
 {
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN == 1);
+#else
 using contract_proof::Linalg;
+#endif
 using contract_proof::Scalar;
 using Bits = std::conditional_t<sizeof(Scalar) == 4, std::uint32_t, std::uint64_t>;
 
@@ -115,8 +123,11 @@ namespace formal_eskf::verification
 {
 template <>
 template <>
-inline void owner_proof::Linalg::divide<3U, 1U>(storage_type<3U, 1U> const & value, owner_proof::Scalar divisor,
-                                                storage_type<3U, 1U> & out)
+inline void
+FixedArrayLinalg<owner_proof::Scalar, NoNormObserver<owner_proof::Scalar>,
+                 typename owner_proof::Linalg::scalar_math_type>::divide<3U, 1U>(storage_type<3U, 1U> const & value,
+                                                                                 owner_proof::Scalar divisor,
+                                                                                 storage_type<3U, 1U> & out)
 {
     using namespace owner_proof;
     __ESBMC_assert(Calls::quotients++ == 0U && Calls::integrations == 1U && Calls::magnitudes == 0U &&
@@ -179,6 +190,20 @@ AccelerometerMagnitude<owner_proof::Linalg>::update(owner_proof::Vector const & 
 template <> inline void AccelerometerSample<owner_proof::Linalg, 10000U>::clear_interval()
 {
     using namespace owner_proof;
+#ifdef FORMAL_ESKF_TEST_NATIVE
+    // Native fixtures need an initial object before the update contract is
+    // installed. Construction has its separate actual-body producer profile.
+    // The checked update always installs a non-null Calls::owner first.
+    if (Calls::owner == nullptr)
+    {
+        __ESBMC_assert(m_average_period_us == 5000. && m_interval_us == 0 && m_samples == 0,
+                       "Native sample fixture starts from constructor defaults");
+        m_required_samples = 2;
+        m_target_period_us = 10000.;
+        m_minimum_period_us = 5000.;
+        return;
+    }
+#endif
     __ESBMC_assert(this == Calls::owner && Calls::clears++ == 0 && Calls::magnitudes == 1 &&
                        Calls::replies.magnitude.status == Status::success &&
                        same_double(m_average_period_us, Calls::average),
@@ -329,4 +354,6 @@ void verify_sample_transition(owner_proof::Sampler history, owner_proof::Imu imu
                    "sample owner: input frame");
 }
 
+#ifndef FORMAL_ESKF_TEST_NATIVE
 int main() { return 0; }
+#endif

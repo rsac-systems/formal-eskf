@@ -6,6 +6,9 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #include <cstdint>
 #include <limits>
 #define private public
@@ -17,8 +20,14 @@
 namespace reference_proof
 {
 using contract_proof::finite_vector;
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+using OpaqueMath = startup_proof::Math;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN == 1);
+#else
 using contract_proof::Linalg;
 using contract_proof::OpaqueMath;
+#endif
 using contract_proof::same;
 using contract_proof::same_vector;
 using contract_proof::Scalar;
@@ -144,7 +153,12 @@ void verify_reference_trig(reference_proof::Scalar angle, reference_proof::Pair 
     __ESBMC_assert(FORMAL_ESKF_PROOF_MAG_REFERENCE_CONTRACT == 0, "Runner error: check actual scalar producer");
 
     auto const before = output;
+#if FORMAL_ESKF_PROOF_SESSION
+    OpaqueMath::sin = {pair.sine, pair.sine, 0, 0, 0};
+    OpaqueMath::cos = {pair.cosine, pair.cosine, 0, 0, 0};
+#else
     OpaqueMath::prepare(Scalar{0}, pair.sine, pair.cosine, Scalar{0});
+#endif
     auto const actual = formal_eskf::scalar::sin_cos<OpaqueMath>(angle, output);
     auto const expected = pair_status(angle, pair);
     __ESBMC_assert(actual == expected && same(output.sine, actual == Status::success ? pair.sine : before.sine) &&
@@ -152,8 +166,15 @@ void verify_reference_trig(reference_proof::Scalar angle, reference_proof::Pair 
                    "R-MAGNETIC-REFERENCE: actual trig wrapper status and two-coefficient atomic publication");
 
     unsigned const count = std::isfinite(angle) ? 1U : 0U;
+#if FORMAL_ESKF_PROOF_SESSION
+    auto const sine_argument = OpaqueMath::sin.argument0;
+    auto const cosine_argument = OpaqueMath::cos.argument0;
+#else
+    auto const sine_argument = OpaqueMath::sin.argument;
+    auto const cosine_argument = OpaqueMath::cos.argument;
+#endif
     __ESBMC_assert(OpaqueMath::sin.calls == count && OpaqueMath::cos.calls == count &&
-                       (!count || (same(OpaqueMath::sin.argument, angle) && same(OpaqueMath::cos.argument, angle))),
+                       (!count || (same(sine_argument, angle) && same(cosine_argument, angle))),
                    "R-MAGNETIC-REFERENCE: validated angle reaches each primitive exactly once");
 }
 
@@ -333,4 +354,6 @@ void verify_reference_update(reference_proof::Reference reference, std::uint64_t
                    "R-MAGNETIC-REFERENCE: revision never wraps and sample remains unchanged");
 }
 
+#ifndef FORMAL_ESKF_TEST_NATIVE
 int main() { return 0; }
+#endif
