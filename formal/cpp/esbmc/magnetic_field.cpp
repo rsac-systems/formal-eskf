@@ -6,6 +6,9 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #include <limits>
 #include <formal_eskf/runtime/sensors/magnetic/magnetic_field.hpp>
 #ifndef FORMAL_ESKF_PROOF_MAG_GEOMETRY_MODE
@@ -14,16 +17,31 @@
 namespace geometry_proof
 {
 using contract_proof::finite_vector;
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+using OpaqueMath = startup_proof::Math;
+using Quaternion = formal_eskf::so3::UnitQuaternion<Linalg>;
+#else
 using contract_proof::Linalg;
 using contract_proof::OpaqueMath;
 using contract_proof::Quaternion;
+#endif
 using contract_proof::same;
 using contract_proof::same_vector;
 using contract_proof::Scalar;
 using formal_eskf::Status;
-using Vector = contract_proof::Vector3;
+using Vector = formal_eskf::linalg::Vector<Linalg, 3>;
 using Geometry = formal_eskf::runtime::detail::MagneticFieldGeometry<Scalar>;
 using Parameters = formal_eskf::runtime::MagneticFieldParameters<Scalar>;
+
+inline Scalar root_argument()
+{
+#if FORMAL_ESKF_PROOF_SESSION
+    return OpaqueMath::sqrt.argument0;
+#else
+    return OpaqueMath::sqrt.argument;
+#endif
+}
 
 inline Status root_status(Scalar input, Scalar value)
 {
@@ -132,13 +150,16 @@ void verify_magnetic_root(geometry_proof::Scalar input, geometry_proof::Scalar o
     using namespace geometry_proof;
     __ESBMC_assert(FORMAL_ESKF_PROOF_MAG_GEOMETRY_MODE == 0, "Runner error: actual checked root required");
     auto const before = output;
+#if FORMAL_ESKF_PROOF_SESSION
+    OpaqueMath::sqrt = {root, 0, 0, 0, 0};
+#else
     OpaqueMath::prepare(root, Scalar{0}, Scalar{0}, Scalar{0});
+#endif
     auto const status = formal_eskf::scalar::sqrt<OpaqueMath>(input, output);
     auto const expected = root_status(input, root);
     bool const called = std::isfinite(input) && input >= Scalar{0};
     __ESBMC_assert(status == expected && same(output, status == Status::success ? root : before) &&
-                       OpaqueMath::sqrt.calls == (called ? 1U : 0U) &&
-                       (!called || same(OpaqueMath::sqrt.argument, input)),
+                       OpaqueMath::sqrt.calls == (called ? 1U : 0U) && (!called || same(root_argument(), input)),
                    "R-MAGNETIC-FIELD: actual checked root domain, argument, result and atomic output contract");
 }
 
@@ -148,13 +169,23 @@ void verify_magnetic_angle(geometry_proof::Scalar y, geometry_proof::Scalar x, g
     using namespace geometry_proof;
     __ESBMC_assert(FORMAL_ESKF_PROOF_MAG_GEOMETRY_MODE == 0, "Runner error: actual checked atan2 required");
     auto const before = output;
+#if FORMAL_ESKF_PROOF_SESSION
+    OpaqueMath::atan2 = {angle, 0, 0, 0, 0, 0, 0};
+#else
     OpaqueMath::prepare(Scalar{0}, Scalar{0}, Scalar{0}, angle);
+#endif
     auto const status = formal_eskf::scalar::atan2<OpaqueMath>(y, x, output);
     bool const called = std::isfinite(y) && std::isfinite(x) && (y != Scalar{0} || x != Scalar{0});
     __ESBMC_assert(
         status == angle_status(y, x, angle) && same(output, status == Status::success ? angle : before) &&
             OpaqueMath::atan2.calls == (called ? 1U : 0U) &&
-            (!called || (same(OpaqueMath::atan2.y, y) && same(OpaqueMath::atan2.x, x))),
+            (!called ||
+#if FORMAL_ESKF_PROOF_SESSION
+             (same(OpaqueMath::atan2.y0, y) && same(OpaqueMath::atan2.x0, x))
+#else
+             (same(OpaqueMath::atan2.y, y) && same(OpaqueMath::atan2.x, x))
+#endif
+                 ),
         "R-MAGNETIC-FIELD: actual atan2 origin/finite checks, argument order, result and atomic output contract");
 }
 
@@ -309,4 +340,6 @@ void verify_magnetic_validation(geometry_proof::Quaternion q, geometry_proof::Ve
                    "R-MAGNETIC-FIELD: validation preserves all input fields and parameters");
 }
 
+#ifndef FORMAL_ESKF_TEST_NATIVE
 int main() { return 0; }
+#endif

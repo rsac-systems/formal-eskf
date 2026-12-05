@@ -371,6 +371,31 @@ check_session_prediction_arguments()
                 esac
                 [[ -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'duplicate gravity producer'
                 PRODUCERS[${PROFILE_SUFFIX}]=1 ;;
+            verify_magnetic_root|verify_magnetic_angle|verify_magnetic_validation|verify_magnetic_geometry|verify_magnetic_heading_error|verify_magnetic_heading_value)
+                FILE=magnetic_field; DIRECTORY=''; MEMORY=4g; UNWIND=16; PROFILE_SUFFIX="field-${KIND//_/-}"
+                [[ -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'duplicate magnetic producer'
+                PRODUCERS[${PROFILE_SUFFIX}]=1
+                EXTRA="--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 --bitwuzla --multi-property -D FORMAL_ESKF_PROOF_MAG_GEOMETRY_MODE=${MODE}" ;;
+            verify_magnetic_forward_frame)
+                FILE=magnetic_check; DIRECTORY=''; MEMORY=4g; UNWIND=16; PROFILE_SUFFIX="field-forward"
+                [[ -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'duplicate magnetic producer'
+                PRODUCERS[${PROFILE_SUFFIX}]=1
+                EXTRA="--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 --bitwuzla --multi-property" ;;
+            verify_magnetic_check)
+                FILE=magnetic_check; DIRECTORY=''; MEMORY=4g; UNWIND=16; PROFILE_SUFFIX="field-check-alias${ALIAS}-values${VALUES}"
+                [[ -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'duplicate magnetic producer'
+                PRODUCERS[${PROFILE_SUFFIX}]=1
+                EXTRA="--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 --bitwuzla --multi-property -D FORMAL_ESKF_PROOF_MAG_CHECK_CONTRACT=1 -D FORMAL_ESKF_PROOF_MAG_HEALTH_ALIAS=${ALIAS} -D FORMAL_ESKF_PROOF_MAG_CHECK_VALUES=${VALUES}" ;;
+            verify_heading_initialization|verify_heading_norm|verify_heading_validation|verify_heading_acceleration)
+                FILE=magnetic_heading; DIRECTORY=''; MEMORY=4g; UNWIND=16; PROFILE_SUFFIX="heading-${KIND}"
+                [[ -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'duplicate magnetic producer'
+                PRODUCERS[${PROFILE_SUFFIX}]=1
+                EXTRA="--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 --bitwuzla --multi-property" ;;
+            verify_heading_update)
+                FILE=magnetic_heading; DIRECTORY=''; MEMORY=4g; UNWIND=16; PROFILE_SUFFIX="heading-update-mode${MODE}"
+                [[ -z "${PRODUCERS[${PROFILE_SUFFIX}]+x}" ]] || fail 'duplicate magnetic producer'
+                PRODUCERS[${PROFILE_SUFFIX}]=1
+                EXTRA="--tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1 --bitwuzla --multi-property -D FORMAL_ESKF_PROOF_HEADING_CALLER=1 -D FORMAL_ESKF_PROOF_HEADING_MODE=${MODE}" ;;
             *) fail 'prediction entry changed' ;;
         esac
         [[ "${SOURCE_FILE}" == "${PROOF_DIR}/${DIRECTORY}${FILE}.cpp" &&
@@ -387,10 +412,10 @@ check_session_prediction_arguments()
             [[ -n "${VISITED[${KEY}-${ROW}]+x}" ]] || fail 'missing prediction phase/failure/row'
         done
     done
-    for KEY in noise bias prediction gnss-0-0 gnss-1-0 gnss-1-1 gnss-2-0 gnss-2-1 gnss_sample gnss_quality gnss_fusion magnetic_request magnetic_response step-caller step-nominal step-nominal_transaction step-rotation ground-length ground-configuration ground-push ground-initialize ground-count-step ground-policy-finish ground-ring-initialize ground-ring-search ground-ring-retire ground-ring-finish ground-ring-empty ground-reset magnetic-conditions magnetic-consumption magnetic-begin magnetic-completion ground-wiring-0 ground-wiring-1 innovation-reset-2 innovation-reset-3 gravity-fusion gravity-weight magnetic-preparation magnetic-fusion covariance-caller-0 covariance-caller-1 covariance-kernel covariance-publisher-0 covariance-publisher-1 gnss-health square rotated-offset-0 rotated-offset-1 rotated-offset-2 gnss-observation gnss-frame-relation covariance-witness gnss-feedback gnss-velocity gnss-position height-fusion quality-initialization quality-validation quality-health quality-norm quality-motion-frame quality-motion quality-transition filter-initialization filter-update reference-trig reference-initialization reference-validation reference-adoption-frame reference-coefficients reference-update model-initialization model-update model-initialize-alias0 model-initialize-alias1 model-initialize-alias2 bias-limits gravity-sample-initialization gravity-sample-inverse-frame gravity-sample-integration gravity-sample-division gravity-clear gravity-owner gravity-magnitude-initialization gravity-magnitude gravity-conditions; do
+    for KEY in noise bias prediction gnss-0-0 gnss-1-0 gnss-1-1 gnss-2-0 gnss-2-1 gnss_sample gnss_quality gnss_fusion magnetic_request magnetic_response step-caller step-nominal step-nominal_transaction step-rotation ground-length ground-configuration ground-push ground-initialize ground-count-step ground-policy-finish ground-ring-initialize ground-ring-search ground-ring-retire ground-ring-finish ground-ring-empty ground-reset magnetic-conditions magnetic-consumption magnetic-begin magnetic-completion ground-wiring-0 ground-wiring-1 innovation-reset-2 innovation-reset-3 gravity-fusion gravity-weight magnetic-preparation magnetic-fusion covariance-caller-0 covariance-caller-1 covariance-kernel covariance-publisher-0 covariance-publisher-1 gnss-health square rotated-offset-0 rotated-offset-1 rotated-offset-2 gnss-observation gnss-frame-relation covariance-witness gnss-feedback gnss-velocity gnss-position height-fusion quality-initialization quality-validation quality-health quality-norm quality-motion-frame quality-motion quality-transition filter-initialization filter-update reference-trig reference-initialization reference-validation reference-adoption-frame reference-coefficients reference-update model-initialization model-update model-initialize-alias0 model-initialize-alias1 model-initialize-alias2 bias-limits gravity-sample-initialization gravity-sample-inverse-frame gravity-sample-integration gravity-sample-division gravity-clear gravity-owner gravity-magnitude-initialization gravity-magnitude gravity-conditions field-root field-angle field-validation field-geometry field-heading-error field-heading-value field-heading-range field-forward field-check-alias0-values0 field-check-alias0-values1 field-check-alias1-values0 field-check-alias1-values1 field-check-alias2-values0 field-check-alias2-values1 field-check-alias3-values0 field-check-alias3-values1 heading-initialization heading-norm heading-validation heading-acceleration heading-update-mode0 heading-update-mode1 heading-update-mode2; do
         [[ -n "${PRODUCERS[${KEY}]+x}" ]] || fail 'missing prediction producer'
     done
-    [[ "${COUNT}" == 285 && "${#VISITED[@]}" == 196 ]] || fail 'prediction registration incomplete'
+    [[ "${COUNT}" == 308 && "${#VISITED[@]}" == 196 ]] || fail 'prediction registration incomplete'
 )
 
 check_session_selection_arguments()
@@ -760,7 +785,7 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 8314 '^PLAN'
+    check_count 8337 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 'height-datum-binary64'
@@ -1016,7 +1041,7 @@ check_plan()
         done
     done
     [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 571 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8314 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 8337 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -1038,7 +1063,7 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^bias-stability-/') <("${RUNNER}" bias-stability --list)
     [[ "$("${RUNNER}" session-handoff --list | wc -l)" == 64 ]] || fail 'handoff selection changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-handoff-/') <("${RUNNER}" session-handoff --list)
-    [[ "$("${RUNNER}" session-prediction --list | wc -l)" == 285 ]] || fail 'prediction inventory changed'
+    [[ "$("${RUNNER}" session-prediction --list | wc -l)" == 308 ]] || fail 'prediction inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-prediction-/') <("${RUNNER}" session-prediction --list)
     [[ "$("${RUNNER}" session-selection --list | wc -l)" == 1195 ]] || fail 'session selection inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-selection-/') <("${RUNNER}" session-selection --list)
@@ -5344,6 +5369,10 @@ case "${1:-}" in
         python3 "${TEST_DIR}/session_handoff_proofs.py"
         exit 0
         ;;
+    --magnetic-producers)
+        (($# == 1)) || fail '--magnetic-producers takes no other arguments'
+        python3 "${TEST_DIR}/magnetic_producer_proofs.py"
+        exit ;;
     --gravity-producers)
         (($# == 1)) || fail '--gravity-producers takes no other arguments'
         python3 "${REPO_DIR}/tests/tools/gravity_producer_proofs.py"
@@ -5458,7 +5487,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -5564,7 +5593,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (8314 profiles; 571 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (8337 profiles; 571 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

@@ -6,6 +6,9 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #ifndef FORMAL_ESKF_PROOF_MAG_SOLVE_BACKEND
 #define FORMAL_ESKF_PROOF_MAG_SOLVE_BACKEND 0
 #endif
@@ -26,7 +29,10 @@
 namespace field_proof
 {
 using contract_proof::finite_vector;
-#if FORMAL_ESKF_PROOF_MAG_SOLVE_BACKEND
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+using Quaternion = formal_eskf::so3::UnitQuaternion<Linalg>;
+#elif FORMAL_ESKF_PROOF_MAG_SOLVE_BACKEND
 using Linalg = solve_proof::Backend;
 using Quaternion = formal_eskf::so3::UnitQuaternion<Linalg>;
 #else
@@ -85,8 +91,9 @@ struct Calls
 };
 } // namespace field_proof
 #if FORMAL_ESKF_PROOF_MAG_CHECK_CONTRACT
-// Scalar/geometry/heading frames are proved in magnetic_field.cpp for this
-// exact backend. Forward-action input purity is checked below on its actual body.
+// Scalar/geometry/heading frames require matching magnetic_field.cpp profiles.
+// A different backend result does not close this dependency automatically.
+// Forward-action input purity is checked below on its actual body.
 namespace formal_eskf::so3
 {
 template <>
@@ -397,4 +404,6 @@ void verify_magnetic_check(field_proof::Quaternion q, field_proof::Vector body, 
                    "R-MAGNETIC-FIELD: every borrowed input and all pointer alias modes remain unchanged");
 }
 
+#ifndef FORMAL_ESKF_TEST_NATIVE
 int main() { return 0; }
+#endif

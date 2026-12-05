@@ -3293,6 +3293,41 @@ run_session_prediction_suite()
         verify "verify_accelerometer_${KIND}" "${PRODUCER_ARGUMENTS[@]}"
     done
 
+    local MODE VALUES ENTRY
+    SOURCE_FILE="${PROOF_DIR}/magnetic_field.cpp"
+    for KIND in root angle validation geometry heading_error heading_value heading_range; do
+        MODE=0
+        ENTRY="verify_magnetic_${KIND}"
+        case "${KIND}" in
+            geometry) MODE=1 ;;
+            heading_error) MODE=2 ;;
+            heading_value) MODE=3 ;;
+            heading_range) MODE=4; ENTRY=verify_magnetic_heading_value ;;
+        esac
+        PROFILE="session-prediction-binary64-field-${KIND//_/-}"
+        verify "${ENTRY}" "${PRODUCER_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_MAG_GEOMETRY_MODE=${MODE}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/magnetic_check.cpp"
+    PROFILE=session-prediction-binary64-field-forward
+    verify verify_magnetic_forward_frame "${PRODUCER_ARGUMENTS[@]}"
+    for ALIAS in 0 1 2 3; do
+        for VALUES in 0 1; do
+            PROFILE="session-prediction-binary64-field-check-alias${ALIAS}-values${VALUES}"
+            verify verify_magnetic_check "${PRODUCER_ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_MAG_CHECK_CONTRACT=1 \
+                -D "FORMAL_ESKF_PROOF_MAG_HEALTH_ALIAS=${ALIAS}" -D "FORMAL_ESKF_PROOF_MAG_CHECK_VALUES=${VALUES}"
+        done
+    done
+    SOURCE_FILE="${PROOF_DIR}/magnetic_heading.cpp"
+    for KIND in initialization norm validation acceleration; do
+        PROFILE="session-prediction-binary64-heading-${KIND}"
+        verify "verify_heading_${KIND}" "${PRODUCER_ARGUMENTS[@]}"
+    done
+    for MODE in 0 1 2; do
+        PROFILE="session-prediction-binary64-heading-update-mode${MODE}"
+        verify verify_heading_update "${PRODUCER_ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_HEADING_CALLER=1 \
+            -D "FORMAL_ESKF_PROOF_HEADING_MODE=${MODE}"
+    done
+
 }
 
 run_session_selection_suite()

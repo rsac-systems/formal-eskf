@@ -6,6 +6,9 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #include <formal_eskf/eskf/configuration/ahrs.hpp>
 #include <formal_eskf/eskf/configuration/ins.hpp>
 #include <formal_eskf/eskf/magnetometer.hpp>
@@ -24,9 +27,15 @@
 namespace heading_proof
 {
 using contract_proof::finite_vector;
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+using OpaqueMath = startup_proof::Math;
+using Quaternion = formal_eskf::so3::UnitQuaternion<Linalg>;
+#else
 using contract_proof::Linalg;
 using contract_proof::OpaqueMath;
 using contract_proof::Quaternion;
+#endif
 using contract_proof::same;
 using contract_proof::same_vector;
 using contract_proof::Scalar;
@@ -36,6 +45,15 @@ using State = Heading::State;
 using Parameters = Heading::Parameters;
 using Vector = Heading::vector_type;
 using Horizontal = Heading::horizontal_type;
+
+inline Scalar root_argument()
+{
+#if FORMAL_ESKF_PROOF_SESSION
+    return OpaqueMath::sqrt.argument0;
+#else
+    return OpaqueMath::sqrt.argument;
+#endif
+}
 
 inline bool same_state(State const & a, State const & b)
 {
@@ -158,20 +176,22 @@ void verify_heading_initialization(heading_proof::Heading heading, unsigned acti
     using namespace heading_proof;
     Heading fresh;
     State zero;
-    Horizontal zero_acceleration;
+    Vector zero_acceleration;
     __ESBMC_assert(same_state(fresh.state(), zero) && same_vector(fresh.m_acceleration, zero_acceleration) &&
-                       finite_acceleration(fresh) && bounded_heading(fresh.state()),
+                       finite_acceleration(fresh) && bounded_heading(fresh.state()) && !fresh.m_heading_seed_pending,
                    "R-MAGNETIC-HEADING: construction establishes zero history and both inductive domains");
 
     __ESBMC_assume(action < 3U);
     auto const before = heading;
     auto expected = before.m_state;
     auto acceleration = before.m_acceleration;
+    bool pending = before.m_heading_seed_pending;
     if (action == 0U)
     {
         heading.reset();
         expected = zero;
         acceleration = zero_acceleration;
+        pending = false;
     }
     else if (action == 1U)
     {
@@ -187,11 +207,12 @@ void verify_heading_initialization(heading_proof::Heading heading, unsigned acti
         expected.filtered_innovation = Scalar{0};
         expected.innovation_valid = false;
         expected.consistent = true;
+        pending = false;
     }
 
     auto const & state = heading.state();
     __ESBMC_assert(same_state(state, expected) && same_vector(heading.m_acceleration, acceleration) &&
-                       &state == &heading.m_state,
+                       &state == &heading.m_state && heading.m_heading_seed_pending == pending,
                    "R-MAGNETIC-HEADING: full, IMU-gap and successful-alignment resets have distinct complete frames");
     __ESBMC_assert((!finite_acceleration(before) || finite_acceleration(heading)) &&
                        (!bounded_heading(before.state()) || bounded_heading(heading.state())),
@@ -205,9 +226,13 @@ void verify_heading_norm(heading_proof::Horizontal value, heading_proof::Scalar 
 
     auto const before = value;
     Scalar const squared = (Scalar{0} + value(0U) * value(0U)) + value(1U) * value(1U);
+#if FORMAL_ESKF_PROOF_SESSION
+    OpaqueMath::sqrt = {root, 0, 0, 0, 0};
+#else
     OpaqueMath::prepare(root, Scalar{0}, Scalar{0}, Scalar{0});
+#endif
     Scalar const result = formal_eskf::linalg::norm(value);
-    __ESBMC_assert(OpaqueMath::sqrt.calls == 1U && same(OpaqueMath::sqrt.argument, squared) && same(result, root) &&
+    __ESBMC_assert(OpaqueMath::sqrt.calls == 1U && same(root_argument(), squared) && same(result, root) &&
                        same_vector(value, before),
                    "R-MAGNETIC-HEADING: actual 2D norm binds ordered squared sum, arbitrary root and pure input");
 }
@@ -236,9 +261,9 @@ void verify_heading_acceleration(heading_proof::Heading heading, heading_proof::
     auto const before = heading;
     auto const old_input = acceleration;
     auto expected = before.m_state;
-    Horizontal candidate;
+    Vector candidate;
     Scalar const alpha = dt / (Scalar{1} + dt);
-    for (std::size_t axis = 0U; axis < 2U; ++axis)
+    for (std::size_t axis = 0U; axis < 3U; ++axis)
     {
         candidate(axis) = before.m_acceleration(axis) + (acceleration(axis) - before.m_acceleration(axis)) * alpha;
     }
@@ -255,10 +280,14 @@ void verify_heading_acceleration(heading_proof::Heading heading, heading_proof::
                                    std::isfinite(squared) && squared >= Scalar{0}
                                ? 1U
                                : 0U;
+#if FORMAL_ESKF_PROOF_SESSION
+    OpaqueMath::sqrt = {root, 0, 0, 0, 0};
+#else
     OpaqueMath::prepare(root, Scalar{0}, Scalar{0}, Scalar{0});
+#endif
     Status const status = heading.update_acceleration(acceleration, dt);
     __ESBMC_assert(status == wanted && OpaqueMath::sqrt.calls == calls &&
-                       (calls == 0U || same(OpaqueMath::sqrt.argument, squared)),
+                       (calls == 0U || same(root_argument(), squared)),
                    "R-MAGNETIC-HEADING: actual vector LPF and squared norm preserve exact guards and root request");
 
     if (status == Status::success)
@@ -266,7 +295,7 @@ void verify_heading_acceleration(heading_proof::Heading heading, heading_proof::
         expected.horizontal_acceleration = root;
         expected.observable = false;
         __ESBMC_assert(same_vector(heading.m_acceleration, candidate),
-                       "R-MAGNETIC-HEADING: opposing N/E accelerations cancel before norm; Down is not filtered");
+                       "R-MAGNETIC-HEADING: all three force axes are filtered; only N/E contribute to the magnitude");
     }
     else
     {
@@ -274,7 +303,8 @@ void verify_heading_acceleration(heading_proof::Heading heading, heading_proof::
                        "R-MAGNETIC-HEADING: acceleration failure preserves vector history");
     }
 
-    __ESBMC_assert(same_state(heading.state(), expected) && same_vector(acceleration, old_input),
+    __ESBMC_assert(same_state(heading.state(), expected) && same_vector(acceleration, old_input) &&
+                       heading.m_heading_seed_pending == before.m_heading_seed_pending,
                    "R-MAGNETIC-HEADING: acceleration update preserves heading history/latch and borrowed input");
     __ESBMC_assert(!finite_acceleration(before) || finite_acceleration(heading),
                    "R-MAGNETIC-HEADING: every acceleration update preserves initialized finite history");
@@ -339,8 +369,10 @@ void verify_heading_update(heading_proof::Heading heading, heading_proof::Quater
                     expected.innovation_valid = true;
                     constexpr Scalar interval = static_cast<Scalar>(0.01), time_constant = static_cast<Scalar>(0.09);
                     expected.filtered_innovation =
-                        before.m_state.filtered_innovation +
-                        (innovation - before.m_state.filtered_innovation) * (interval / (time_constant + interval));
+                        before.m_heading_seed_pending
+                            ? innovation
+                            : before.m_state.filtered_innovation + (innovation - before.m_state.filtered_innovation) *
+                                                                       (interval / (time_constant + interval));
                     if (std::fabs(expected.filtered_innovation) >= parameters.heading_noise)
                     {
                         expected.consistent = false;
@@ -380,6 +412,9 @@ void verify_heading_update(heading_proof::Heading heading, heading_proof::Quater
         bounded_heading(heading.state()),
         "R-MAGNETIC-HEADING: principal innovations preserve initialized bounded heading history for every transition");
 #endif
+    __ESBMC_assert(heading.m_heading_seed_pending ==
+                       ((status == Status::success && headings == 1U) ? false : before.m_heading_seed_pending),
+                   "R-MAGNETIC-HEADING: only a complete angular update consumes the post-rebase seed request");
     __ESBMC_assert(same_vector(heading.m_acceleration, before.m_acceleration) &&
                        same(heading.state().horizontal_acceleration, before.state().horizontal_acceleration) &&
                        same_vector(q.coefficients(), old_q.coefficients()) && same_vector(body, old_body) &&
@@ -387,4 +422,6 @@ void verify_heading_update(heading_proof::Heading heading, heading_proof::Quater
                    "R-MAGNETIC-HEADING: heading update preserves acceleration history and all borrowed inputs");
 }
 
+#ifndef FORMAL_ESKF_TEST_NATIVE
 int main() { return 0; }
+#endif

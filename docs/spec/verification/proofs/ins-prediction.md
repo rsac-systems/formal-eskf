@@ -597,3 +597,22 @@ Unrecognized sources or malformed inventories fail before verification; dynamic
 loop IDs are not copied between builds. The inventory and resolved bounds are
 recorded with the result. This affects proof execution only, not matrix storage,
 production capacities or deployment behavior.
+
+### Heading and magnetic geometry producers
+
+The selected-session field and heading profiles bind the actual binary64 backend
+to checked scalar routing, field geometry, optional health-reference handling and
+heading state transitions. Geometry success establishes finite published components;
+the principal-angle range profile separately requires bounded atan2 results.
+Arbitrary finite scalar returns alone do not establish a physical angle or field.
+
+Heading history includes all three filtered force components, even though only
+North/East enter the maneuver magnitude. Reset, acceleration update and heading
+update preserve or consume the post-rebase seed request according to their
+individual contracts. The first complete angular update after rebase seeds its
+filtered innovation directly; unaligned, weak-field and failed updates do not
+consume that request. Initialization, status/frame, successful-value and bounded-
+history profiles are complementary obligations, including both legacy scalar
+formats when their shared oracle changes. The rebase transformation itself remains
+a separate frame/transaction producer. No deployed libm or physical observability
+claim follows from these local state-machine properties.
