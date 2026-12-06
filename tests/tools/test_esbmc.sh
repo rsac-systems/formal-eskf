@@ -7,9 +7,125 @@ TEST_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${TEST_DIR}/../../scripts/verify_esbmc.sh"
 RUNNER="${REPO_DIR}/scripts/verify_esbmc.sh"
 
+check_session_frames_arguments()
+(
+    local COUNT=0
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    local -A VISITED=()
+    verify()
+    {
+        local ENTRY="$1" FILE SUFFIX EXTRA='' SOLVER=--bitwuzla
+        shift
+        case "${ENTRY}" in
+            verify_navigation_initialize) FILE=navigation_initialize ;;
+            verify_navigation_commit) FILE=navigation_commit ;;
+            verify_navigation_prepare) FILE=navigation_prepare ;;
+            verify_navigation_geographic) FILE=navigation_geometry ;;
+            verify_navigation_directions) FILE=navigation_geometry; SOLVER=--z3 ;;
+            verify_navigation_attachment) FILE=navigation_attachment; SOLVER=--z3 ;;
+            verify_session_geographic_construction) FILE=geographic_construction ;;
+            verify_session_height_datum_update) FILE=height_datum_update ;;
+            verify_session_gnss_frame) FILE=gnss_frame ;;
+            verify_session_frame_admission) FILE=frame_admission ;;
+            verify_session_frame_angle) FILE=frame_angle ;;
+            verify_session_output_frame_supported) FILE=frame_angle ;;
+            verify_session_navigation_variance)
+                FILE=navigation_variance
+                EXTRA=" -D FORMAL_ESKF_PROOF_VARIANCE_FRAME=${MODE} -D FORMAL_ESKF_PROOF_VARIANCE_BLOCK=${BLOCK}"; SOLVER=--z3 ;;
+            verify_session_frame_lookup)
+                FILE=frame_lookup
+                EXTRA=" -D FORMAL_ESKF_PROOF_FRAME_LOOKUP=${MODE}" ;;
+            verify_session_body_geometry) FILE=body_geometry ;;
+            verify_session_geographic_output) FILE=geographic_output ;;
+            verify_session_frame_publication)
+                FILE=frame_publication
+                EXTRA=" -D FORMAL_ESKF_PROOF_FRAME_PUBLICATION=${MODE}" ;;
+            *) fail 'unknown geographic frame entry' ;;
+        esac
+        SUFFIX="${ENTRY#verify_}"
+        SUFFIX="${SUFFIX#session_}"
+        SUFFIX="${SUFFIX//_/-}"
+        if [[ -n "${EXTRA}" ]]; then SUFFIX="${SUFFIX}-${MODE}"; fi
+        if [[ "${FILE}" == navigation_variance ]]; then SUFFIX+="-block-${BLOCK}"; fi
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/${FILE}.cpp" && "${PROFILE}" == "session-frames-binary64-${SUFFIX}" ]] || fail 'frame source/profile changed'
+        [[ "$*" == '--proof-memory 6g --proof-unwind 330 --proof-timeout 240s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 '"${SOLVER} --multi-property${EXTRA}" ]] || fail 'frame arguments changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'frame layout changed'
+        [[ -z "${VISITED[${PROFILE}]+x}" ]] || fail 'duplicate frame entry'
+        VISITED[${PROFILE}]=1
+        COUNT=$((COUNT + 1))
+    }
+    run_session_frames_suite
+    [[ "${COUNT}" == 46 ]] || fail 'frame registration incomplete'
+)
+
+check_session_geography_arguments()
+(
+    local RECORD=1 COUNT=0 KEY ENTRY OPTIONS
+    local -A EXPECTED=() SEEN=()
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    verify()
+    {
+        ENTRY="$1"
+        shift
+        OPTIONS=" $* "
+        if ((RECORD)); then
+            [[ "${OPTIONS}" == *' -D FORMAL_ESKF_PROOF_BINARY64=1 '* ]] || return 0
+            if [[ "${SOURCE_FILE}" == "${PROOF_DIR}/geodesy.cpp" && "${ENTRY}" != verify_ned_initialization && "${ENTRY}" != verify_ned_rotation && "${ENTRY}" != verify_ned_position ]]; then return 0; fi
+            KEY="${SOURCE_FILE}|${ENTRY}|$*"
+            EXPECTED["${KEY}"]=1
+        else
+            KEY="${SOURCE_FILE}|${ENTRY}|$*"
+            [[ -n "${EXPECTED[${KEY}]:-}" && -z "${SEEN[${KEY}]:-}" ]] || fail 'session geographic domain or source differs from reviewed producer'
+            [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1} -D FORMAL_ESKF_PROOF_SESSION_GEOGRAPHY=1" ]] || fail 'session geographic backend/profile binding changed'
+            SEEN["${KEY}"]=1
+            COUNT=$((COUNT + 1))
+        fi
+    }
+    run_frame_helpers_suite
+    run_height_datum_suite
+    run_geodesy_suite
+    RECORD=0
+    run_session_geography_suite
+    [[ "${COUNT}" == 29 && "${#EXPECTED[@]}" == 29 && "${#SEEN[@]}" == 29 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]}" ]] || fail 'session geographic producer coverage missing or leaked'
+)
+
+check_output_rebase_arguments()
+(
+    local COUNT=0
+    local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
+    local -A VISITED=()
+    verify()
+    {
+        local ENTRY="$1" SUFFIX="${PROFILE#session-output-rebase-binary64-}" FILE EXTRA=''
+        shift
+        case "${SUFFIX}" in
+            sample) FILE=rebase_sample; EXTRA=' --multi-property' ;;
+            plan) FILE=rebase_plan; EXTRA=' --multi-property' ;;
+            step-*)
+                [[ "${SUFFIX}" == "step-${SLOT}" && "${SLOT}" -lt 64 ]] || fail 'invalid rebase position'
+                FILE=rebase_transform
+                EXTRA=" -D FORMAL_ESKF_PROOF_REBASE_FINISH=0 -D FORMAL_ESKF_PROOF_SLOT=${SLOT}" ;;
+            finish) FILE=rebase_transform; EXTRA=' -D FORMAL_ESKF_PROOF_REBASE_FINISH=1 -D FORMAL_ESKF_PROOF_SLOT=0' ;;
+            commit) FILE=rebase_commit; EXTRA=' -D FORMAL_ESKF_PROOF_REBASE_FRAME=0' ;;
+            commit-frame-*)
+                [[ "${SUFFIX}" == "commit-frame-${SLOT}" && "${SLOT}" -lt 64 ]] || fail 'invalid rebase frame position'
+                FILE=rebase_commit; EXTRA=" -D FORMAL_ESKF_PROOF_REBASE_FRAME=1 -D FORMAL_ESKF_PROOF_SLOT=${SLOT}" ;;
+            *) fail 'unknown rebase source contract' ;;
+        esac
+        [[ "${ENTRY}" == "verify_output_${FILE}" && "${SOURCE_FILE}" == "${PROOF_DIR}/output/${FILE}.cpp" ]] || fail 'rebase source binding changed'
+        [[ "$*" == "--proof-memory 6g --proof-unwind 70 --proof-timeout 240s --64 -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --tuple-node-flattener${EXTRA}" ]] || fail 'rebase domain or budget changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1} -I ${PROOF_DIR} -I ${REPO_DIR}/output/esbmc/output-steps -D FORMAL_ESKF_PROOF_SESSION_OUTPUT=1" ]] || fail 'rebase backend changed'
+        [[ -z "${VISITED[${PROFILE}]+x}" ]] || fail 'duplicate rebase profile'
+        VISITED[${PROFILE}]=1
+        COUNT=$((COUNT + 1))
+    }
+    run_output_rebase_suite
+    [[ "${COUNT}" == 132 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]}" ]] || fail 'rebase profile set incomplete or arguments leaked'
+)
+
 check_session_coordinate_arguments()
 (
-    local COUNT=0 SUFFIX SOURCE ENTRY OPTIONS
+    local COUNT=0 SUFFIX SOURCE ENTRY OPTIONS EXPECTED
     local -a ORIGINAL=("${ESBMC_ARGUMENTS[@]}")
     local -A SEEN=()
     verify()
@@ -17,21 +133,26 @@ check_session_coordinate_arguments()
         ENTRY="$1"
         shift
         OPTIONS=''
+        EXPECTED='--proof-memory 6g --proof-unwind 330 --proof-timeout 240s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --bitwuzla --multi-property'
         SOURCE=coordinate_participants
         case "${ENTRY}" in
             verify_coordinate_tilt) SUFFIX=tilt; OPTIONS=' -D FORMAL_ESKF_PROOF_COORDINATE_PARTICIPANT=0' ;;
             verify_coordinate_heading) SUFFIX=heading; OPTIONS=' -D FORMAL_ESKF_PROOF_COORDINATE_PARTICIPANT=1' ;;
+            verify_origin_candidate) SUFFIX=origin-candidate; SOURCE=origin_candidate ;;
+            verify_coordinate_height_reference)
+                SUFFIX=height-reference; SOURCE=height_reference
+                EXPECTED='--proof-memory 6g --proof-unwind 16 --proof-timeout 240s --64 --tuple-node-flattener --array-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3' ;;
             *) fail 'unexpected coordinate participant' ;;
         esac
         [[ "${PROFILE}" == "session-coordinate-binary64-${SUFFIX}" && "${SOURCE_FILE}" == "${PROOF_DIR}/session/${SOURCE}.cpp" ]] || fail 'coordinate participant source changed'
-        [[ "$*" == '--proof-memory 6g --proof-unwind 330 --proof-timeout 240s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --bitwuzla --multi-property'"${OPTIONS}" ]] || fail 'coordinate participant proof parameters changed'
+        [[ "$*" == "${EXPECTED}${OPTIONS}" ]] || fail 'coordinate participant proof parameters changed'
         [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'coordinate participant layout changed'
         [[ -z "${SEEN[${PROFILE}]+x}" ]] || fail 'duplicate coordinate participant'
         SEEN["${PROFILE}"]=1
         COUNT=$((COUNT + 1))
     }
     run_session_coordinate_suite
-    [[ "${COUNT}" == 2 && "${#SEEN[@]}" == 2 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL[*]}" ]] || fail 'coordinate participant scope changed'
+    [[ "${COUNT}" == 4 && "${#SEEN[@]}" == 4 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL[*]}" ]] || fail 'coordinate participant scope changed'
 )
 
 check_session_feedback_arguments()
@@ -892,7 +1013,7 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 9005 '^PLAN'
+    check_count 9214 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 '[[:space:]]height-datum-binary64'
@@ -1148,8 +1269,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 597 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 9005 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 620 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 9214 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -1171,7 +1292,13 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^bias-stability-/') <("${RUNNER}" bias-stability --list)
     [[ "$("${RUNNER}" session-handoff --list | wc -l)" == 64 ]] || fail 'handoff selection changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-handoff-/') <("${RUNNER}" session-handoff --list)
-    [[ "$("${RUNNER}" session-coordinate --list | wc -l)" == 2 ]] || fail 'coordinate inventory changed'
+    [[ "$("${RUNNER}" session-frames --list | wc -l)" == 46 ]] || fail 'frame inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-frames-/') <("${RUNNER}" session-frames --list)
+    [[ "$("${RUNNER}" session-geography --list | wc -l)" == 29 ]] || fail 'session geographic producer inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-(frame-helpers|height-datum|geodesy)-/') <("${RUNNER}" session-geography --list)
+    [[ "$("${RUNNER}" session-output-rebase --list | wc -l)" == 132 ]] || fail 'output rebase inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-output-rebase-/') <("${RUNNER}" session-output-rebase --list)
+    [[ "$("${RUNNER}" session-coordinate --list | wc -l)" == 4 ]] || fail 'coordinate inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-coordinate-/') <("${RUNNER}" session-coordinate --list)
     [[ "$("${RUNNER}" session-feedback --list | wc -l)" == 71 ]] || fail 'feedback inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-feedback-/') <("${RUNNER}" session-feedback --list)
@@ -5495,6 +5622,21 @@ case "${1:-}" in
         python3 "${TEST_DIR}/session_handoff_proofs.py"
         exit 0
         ;;
+    --session-frames)
+        (($# == 1)) || fail '--session-frames takes no other arguments'
+        python3 "${TEST_DIR}/navigation_frame_proofs.py"
+        exit 0
+        ;;
+    --session-geography)
+        (($# == 1)) || fail '--session-geography takes no other arguments'
+        python3 "${TEST_DIR}/geographic_leaf_proofs.py"
+        exit 0
+        ;;
+    --output-rebase)
+        (($# == 1)) || fail '--output-rebase takes no other arguments'
+        python3 "${TEST_DIR}/output_rebase_proofs.py"
+        exit 0
+        ;;
     --session-coordinate)
         (($# == 1)) || fail '--session-coordinate takes no other arguments'
         python3 "${TEST_DIR}/coordinate_proofs.py"
@@ -5634,7 +5776,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -5663,6 +5805,9 @@ esac
 (($# == 0)) || fail 'too many arguments'
 check_property_results
 check_plan
+check_session_frames_arguments
+check_session_geography_arguments
+check_output_rebase_arguments
 check_session_coordinate_arguments
 check_session_feedback_arguments
 check_session_construction_arguments
@@ -5744,7 +5889,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (9005 profiles; 597 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (9214 profiles; 620 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

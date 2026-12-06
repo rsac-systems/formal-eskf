@@ -7,6 +7,9 @@
 #pragma once
 
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION_GEOGRAPHY
+#include "initialization/support.hpp"
+#endif
 #include <cstdint>
 
 extern double nondet_double();
@@ -79,8 +82,13 @@ struct Math : formal_eskf::scalar::StandardMath<double>
     }
 };
 
+#if FORMAL_ESKF_PROOF_SESSION_GEOGRAPHY
+// Only the registered non-transcendental NED/transform producers use this binding.
+using Backend = startup_proof::Backend;
+#else
 using Backend =
     formal_eskf::verification::FixedArrayLinalg<double, formal_eskf::verification::NoNormObserver<double>, Math>;
+#endif
 using Vector = formal_eskf::linalg::Vector<Backend, 3U>;
 using Matrix = formal_eskf::linalg::Matrix<Backend, 3U, 3U>;
 } // namespace geodesy_proof
@@ -134,8 +142,10 @@ struct InverseMath : Math
             __ESBMC_assert(index < 9U && Math::atan2.count == index + 1U && Math::sqrt.count == index + 1U,
                            "inverse protocol: sine after each latitude");
             if (index == 0U)
+            {
                 __ESBMC_assert(std::isfinite(Math::sqrt.results[0U]) && std::isfinite(Math::atan2.results[0U]),
                                "inverse protocol: initial latitude is validated before refinement");
+            }
             __ESBMC_assert(same(value, Math::atan2.results[index]), "inverse protocol: sine latitude argument");
             return Math::sin(value);
         }
@@ -363,7 +373,9 @@ inline Status geodetic_to_ecef<geodesy_proof::Backend>(GeodeticPosition const & 
     ++ForwardContract::calls;
     ForwardContract::received = position;
     if (ForwardContract::status == Status::success)
+    {
         output = ForwardContract::produced;
+    }
     return ForwardContract::status;
 }
 } // namespace formal_eskf::geodesy

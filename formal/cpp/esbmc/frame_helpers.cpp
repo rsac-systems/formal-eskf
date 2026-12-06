@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION_GEOGRAPHY
+#include "initialization/support.hpp"
+#endif
 #include <formal_eskf/runtime/frames/precision.hpp>
 #include <formal_eskf/runtime/fusion/frame_observations.hpp>
 
@@ -18,8 +21,14 @@ namespace frame_proof
 using contract_proof::Scalar;
 using formal_eskf::Status;
 namespace runtime = formal_eskf::runtime;
+#if FORMAL_ESKF_PROOF_SESSION_GEOGRAPHY
+using Local = startup_proof::Backend;
+using Geographic = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 == 1);
+#else
 using Local = formal_eskf::verification::FixedArrayLinalg<Scalar>;
 using Geographic = formal_eskf::verification::FixedArrayLinalg<double>;
+#endif
 constexpr unsigned rows = FORMAL_ESKF_PROOF_ROWS;
 constexpr unsigned columns = FORMAL_ESKF_PROOF_COLUMNS;
 constexpr unsigned alias = FORMAL_ESKF_PROOF_ALIAS;

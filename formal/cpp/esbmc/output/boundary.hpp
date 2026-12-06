@@ -88,6 +88,7 @@ void restore_outer()
     owner->m_filter_interval_s = values[field::interval_mean];
     owner->m_tracking = tracking;
     owner->m_fault = fault;
+#if FORMAL_ESKF_PROOF_FRAME_FIRST < FORMAL_ESKF_PROOF_FRAME_END
     for (std::size_t i = FORMAL_ESKF_PROOF_FRAME_FIRST; i < FORMAL_ESKF_PROOF_FRAME_END; ++i)
     {
         owner->m_staged[i].time_us = staged_integers[i][0];
@@ -104,10 +105,12 @@ void restore_outer()
         owner->m_staged[i].p_n.m_storage.values.tail.head = staged_values[i][8];
         owner->m_staged[i].p_n.m_storage.values.tail.tail.head = staged_values[i][9];
     }
+#endif
 }
 
 void capture_storage()
 {
+#if FORMAL_ESKF_PROOF_FRAME_FIRST < FORMAL_ESKF_PROOF_FRAME_END
     for (std::size_t i = FORMAL_ESKF_PROOF_FRAME_FIRST; i < FORMAL_ESKF_PROOF_FRAME_END; ++i)
     {
         history_integers[i][0] = owner->m_history.m_samples[i].time_us;
@@ -124,6 +127,7 @@ void capture_storage()
         history_values[i][8] = owner->m_history.m_samples[i].p_n.m_storage.values.tail.head;
         history_values[i][9] = owner->m_history.m_samples[i].p_n.m_storage.values.tail.tail.head;
     }
+#endif
 }
 
 void expect_current(Sample const & s)

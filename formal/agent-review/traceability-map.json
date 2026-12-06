@@ -6489,6 +6489,10 @@
           {
             "file": "formal/cpp/esbmc/session/height_timing.cpp",
             "symbol": "void verify_session_height_timing_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_reference.cpp",
+            "symbol": "verify_coordinate_height_reference("
           }
         ]
       }
@@ -6823,6 +6827,10 @@
           {
             "file": "docs/spec/requirements/integration/px4/publication.md",
             "symbol": "## Navigation output binding"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-geography.md",
+            "symbol": "# INS geographic frames and datum producers"
           }
         ],
         "lean": [
@@ -7289,6 +7297,22 @@
           {
             "file": "formal/cpp/esbmc/session/configuration_history.cpp",
             "symbol": "void verify_session_output_configuration_history("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/rebase_plan.cpp",
+            "symbol": "verify_output_rebase_plan("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/rebase_transform.cpp",
+            "symbol": "verify_output_rebase_transform("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/rebase_commit.cpp",
+            "symbol": "verify_output_rebase_commit("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/rebase_sample.cpp",
+            "symbol": "void verify_output_rebase_sample"
           }
         ]
       }
@@ -8815,6 +8839,10 @@
           {
             "file": "docs/spec/verification/proofs/math.md",
             "symbol": "## Cartesian origin rebasing"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-geography.md",
+            "symbol": "# INS geographic frames and datum producers"
           }
         ],
         "lean": [
@@ -9043,12 +9071,44 @@
             "symbol": "void verify_linalg_symmetry("
           },
           {
+            "file": "formal/cpp/esbmc/session/navigation_initialize.cpp",
+            "symbol": "verify_navigation_initialize("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/navigation_attachment.cpp",
+            "symbol": "verify_navigation_attachment("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/navigation_prepare.cpp",
+            "symbol": "verify_navigation_prepare("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/navigation_commit.cpp",
+            "symbol": "verify_navigation_commit("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/navigation_geometry.cpp",
+            "symbol": "verify_navigation_geographic("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/navigation_geometry.cpp",
+            "symbol": "verify_navigation_directions("
+          },
+          {
             "file": "formal/cpp/esbmc/session/coordinate_participants.cpp",
             "symbol": "verify_coordinate_tilt("
           },
           {
             "file": "formal/cpp/esbmc/session/coordinate_participants.cpp",
             "symbol": "verify_coordinate_heading("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/origin_candidate.cpp",
+            "symbol": "verify_origin_candidate("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_reference.cpp",
+            "symbol": "verify_coordinate_height_reference("
           }
         ]
       }
@@ -9061,6 +9121,10 @@
           {
             "file": "docs/spec/requirements/runtime/height-datum.md",
             "symbol": "# R-HEIGHT-DATUM: Ellipsoid and MSL height separation"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-geography.md",
+            "symbol": "# INS geographic frames and datum producers"
           }
         ],
         "lean": [
@@ -9147,6 +9211,14 @@
           {
             "file": "formal/cpp/esbmc/height_datum.cpp",
             "symbol": "void verify_datum_conversion("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_datum_update.cpp",
+            "symbol": "verify_session_height_datum_update("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/geographic_construction.cpp",
+            "symbol": "verify_session_geographic_construction("
           }
         ]
       }
@@ -9159,6 +9231,10 @@
           {
             "file": "docs/spec/requirements/runtime/frame-observations.md",
             "symbol": "# R-FRAME-OBSERVATIONS: Observations across Cartesian navigation frames"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-geography.md",
+            "symbol": "# INS geographic frames and datum producers"
           }
         ],
         "lean": [],
@@ -9224,6 +9300,14 @@
           {
             "file": "formal/cpp/esbmc/height_datum.cpp",
             "symbol": "void verify_datum_conversion("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gnss_frame.cpp",
+            "symbol": "verify_session_gnss_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/frame_lookup.cpp",
+            "symbol": "verify_session_frame_lookup("
           }
         ]
       }
@@ -11269,6 +11353,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/navigation-precision.md",
             "symbol": "## Implemented software profile"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-geography.md",
+            "symbol": "# INS geographic frames and datum producers"
           }
         ],
         "lean": [],
@@ -11306,6 +11394,26 @@
           {
             "file": "formal/cpp/esbmc/origin_precision.cpp",
             "symbol": "void verify_transform_precision("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/frame_admission.cpp",
+            "symbol": "verify_session_frame_admission("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/frame_angle.cpp",
+            "symbol": "verify_session_frame_angle("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/frame_angle.cpp",
+            "symbol": "verify_session_output_frame_supported("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/frame_lookup.cpp",
+            "symbol": "verify_session_frame_lookup("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/navigation_variance.cpp",
+            "symbol": "verify_session_navigation_variance("
           }
         ]
       }
@@ -11608,6 +11716,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-feedback.md",
             "symbol": "# INS feedback, resets and capabilities"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-geography.md",
+            "symbol": "# INS geographic frames and datum producers"
           }
         ],
         "lean": [
@@ -11690,6 +11802,18 @@
           {
             "file": "formal/cpp/esbmc/session/reset_report.cpp",
             "symbol": "verify_session_reset_report("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/body_geometry.cpp",
+            "symbol": "verify_session_body_geometry("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/geographic_output.cpp",
+            "symbol": "verify_session_geographic_output("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/frame_publication.cpp",
+            "symbol": "verify_session_frame_publication("
           }
         ]
       }

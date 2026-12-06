@@ -24,8 +24,8 @@ PINS = {
     "integrations/px4/module/DeploymentProfile.hpp": "61fa67602ec6352f763487905ee7f76b63befc718395a97370f9dba80ca8ed7a",
     "integrations/px4/module/DeploymentConfig.hpp": "4872f9c2b0b72811d16b21f3b48075e3a2e80cb8abfd030986c43fcab1693394",
     "formal/cpp/esbmc/output/support.hpp": "7f3009da699ce123b705d2691f2629e8db10fceb63d166167fe7d85062f4811c",
-    "formal/cpp/esbmc/output/frames.hpp": "832a23bd094798986c3e1e074c42138b8fd7e6154f47fceab0a70e91e512989b",
-    "formal/cpp/esbmc/output/boundary.hpp": "0b1925744e85c7507347feba5249b1f34790925e40a45a4c6db63e44eef168d1",
+    "formal/cpp/esbmc/output/frames.hpp": "437590c4dce4636bc65ec63260481b063a17125778e99bb0ce394208890876ae",
+    "formal/cpp/esbmc/output/boundary.hpp": "f4577a744a151cccf6778780774ecfac635fbd823fce4c3632bc82e1a0bc9a3f",
     "formal/cpp/esbmc/output/selected_frame.hpp": "99b73c2477b841c91b0282bc18b36c3330c2b0f145557eef077b7e2626f1987b"
 }
 HEADER = '''// Verification-only extracted source; production methods are unchanged.
@@ -202,6 +202,44 @@ def generate_feedback(TEXT):
     return HEADER + OUTPUT + FOOTER, HEADER + INTERVAL_OUTPUT + FOOTER, PARTS
 
 
+def generate_rebase(TEXT):
+    PREPARE = body(TEXT, 'bool OutputPredictor<Linalg, Capacity, Integrated>::prepare_rebase(')
+    COMMIT = body(TEXT, 'void OutputPredictor<Linalg, Capacity, Integrated>::commit_rebase()')
+    LOOP = 'for (std::size_t count = 0; count < m_history.entries(); ++count)'
+    START, END = body_range(PREPARE, LOOP)
+    PREFIX = PREPARE[:PREPARE.index(LOOP)]
+    STEP = PREPARE[START:END]
+    SUFFIX = PREPARE[END + 1:]
+    PARTS = dict(prepare=PREPARE, prefix=PREFIX, loop=PREPARE[PREPARE.index(LOOP):END + 1],
+                 step=STEP, suffix=SUFFIX, commit=COMMIT)
+    if PREFIX + PARTS['loop'] + SUFFIX != PREPARE:
+        raise ValueError('rebase decomposition does not cover the original body')
+
+    PLAN = replace_once(PREFIX, 'valid_quaternion(q_new_old)', 'owner.valid_quaternion(q_new_old)')
+    PLAN = replace_once(PLAN, 'auto const A =', 'A =')
+    PLAN = replace_once(PLAN, 'auto index =', 'index =')
+    OUTPUT = function('inline bool rebase_plan(Output & owner, Quaternion const & q_new_old,\n'
+                      '                        Vector const & translation,\n'
+                      '                        linalg::Matrix<Backend, 3, 3> & A, std::size_t & index)',
+                      PLAN + '\n    return true;')
+    OUTPUT += function('inline bool rebase_step(Output & owner, std::size_t & index,\n'
+                       '                        Quaternion const & q_new_old,\n'
+                       '                        linalg::Matrix<Backend, 3, 3> const & A, Vector const & translation)',
+                       replace_once(STEP, 'rebase_sample(', 'owner.rebase_sample(') + '\n    return true;')
+    OUTPUT += function('inline bool rebase_finish(Output & owner, Quaternion const & q_new_old,\n'
+                       '                          linalg::Matrix<Backend, 3, 3> const & A, Vector const & translation)',
+                       replace_once(SUFFIX, 'rebase_sample(', 'owner.rebase_sample('))
+    OUTPUT += function('inline void rebase_commit(Output & owner)',
+                       replace_once(COMMIT, 'commit_history();', 'owner.commit_history();'))
+    SAMPLE = body(TEXT, 'bool OutputPredictor<Linalg, Capacity, Integrated>::rebase_sample(')
+    PARTS['sample'] = SAMPLE
+    SAMPLE = replace_once(SAMPLE, 'static_cast<value_type>(m_parameters.minimum_quaternion_norm)', 'minimum')
+    OUTPUT += function('inline bool rebase_sample(Sample & sample, Quaternion const & q_new_old,\n'
+                       '                          linalg::Matrix<Backend, 3, 3> const & rotation,\n'
+                       '                          Vector const & translation, Scalar minimum)', SAMPLE)
+    return HEADER + 'namespace so3 = formal_eskf::so3;\n' + OUTPUT + FOOTER, PARTS
+
+
 def generate(OUTPUT_DIR):
     check_sources()
     for DIRECTORY in ('include', 'integrations', 'formal', 'tests', 'scripts', 'configs'):
@@ -210,7 +248,8 @@ def generate(OUTPUT_DIR):
     TEXT = (REPO_DIR / 'include/formal_eskf/runtime/session/output_predictor.hpp').read_text()
     HISTORY, HISTORY_PARTS = generate_history(TEXT)
     FEEDBACK, INTERVAL, FEEDBACK_PARTS = generate_feedback(TEXT)
-    OUTPUTS = dict(source_steps=HISTORY, feedback_steps=FEEDBACK, interval_step=INTERVAL)
+    REBASE, REBASE_PARTS = generate_rebase(TEXT)
+    OUTPUTS = dict(source_steps=HISTORY, feedback_steps=FEEDBACK, interval_step=INTERVAL, rebase_steps=REBASE)
     # Check the complete destination set before the first write. Resolving the
     # directory alone misses a pre-existing linked header or manifest.
     TARGETS = [OUTPUT_DIR / (NAME + '.hpp') for NAME in OUTPUTS]
@@ -230,6 +269,7 @@ def generate(OUTPUT_DIR):
         'generator_sha256': sha256(Path(__file__).read_bytes()),
         'history_fragments': {NAME: sha256(BODY.encode()) for NAME, BODY in HISTORY_PARTS.items()},
         'feedback_fragments': {NAME: sha256(BODY.encode()) for NAME, BODY in FEEDBACK_PARTS.items()},
+        'rebase_fragments': {NAME: sha256(BODY.encode()) for NAME, BODY in REBASE_PARTS.items()},
         'generated_sha256': {NAME + '.hpp': sha256(CONTENT.encode()) for NAME, CONTENT in OUTPUTS.items()},
         'transformation': 'Bind original members by reference and member calls by explicit receiver; pass boundary locals as proof-only parameters; step fallthrough returns true. Original loops, guards and publication order require correspondence review. No numerical or branch expressions are replaced.',
     }

@@ -9,10 +9,19 @@ from session_seed_proofs import REPO_DIR, compile_witness, invoke
 CASES = (
     ('coordinate_tilt', ['-DFORMAL_ESKF_PROOF_COORDINATE_PARTICIPANT=0']),
     ('coordinate_heading', ['-DFORMAL_ESKF_PROOF_COORDINATE_PARTICIPANT=1']),
+    ('origin_candidate', []),
+    ('height_reference', []),
 )
 TILT = 'include/formal_eskf/runtime/session/tilt_alignment.hpp'
 HEADING = 'include/formal_eskf/runtime/sensors/magnetic/magnetometer.hpp'
+CANDIDATE = 'include/formal_eskf/runtime/frames/origin_rebase.hpp'
 MUTATIONS = (
+    ('height-reference-sign', 'height_reference', 'include/formal_eskf/runtime/sensors/height/height_observation.hpp', 'offset_old - (height_new - height_old)', 'offset_old + (height_new - height_old)', 'Height reference transports only initialized offsets'),
+    ('height-reference-empty-validation', 'height_reference', 'include/formal_eskf/runtime/sensors/height/height_aiding.hpp', 'transport_height_offset<typename Geography::scalar_math_type>(height_old, height_new, 0, shift)', '(static_cast<void>(shift), Status::success)', 'Height reference preserves admission'),
+    ('height-reference-early-publication', 'height_reference', 'include/formal_eskf/runtime/sensors/height/height_aiding.hpp', 'status = local_height(offset, aid.bias.value);', 'status = local_height(offset, aid.bias.value);\n                m_sessions = sessions;', 'Height reference transports only initialized offsets'),
+    ('height-reference-variance', 'height_reference', 'include/formal_eskf/runtime/sensors/height/height_aiding.hpp', 'm_origin_altitude = new_origin_altitude;', 'm_origin_altitude = new_origin_altitude;\n        m_sessions[0].bias.variance = 999.;', 'Height reference transports only initialized offsets'),
+    ('height-reference-inactive-source', 'height_reference', 'include/formal_eskf/runtime/sensors/height/height_aiding.hpp', 'if (aid.sample_time == 0)\n            {\n                continue;', 'if (false)\n            {\n                continue;', 'Height reference'),
+    ('height-reference-origin', 'height_reference', 'include/formal_eskf/runtime/sensors/height/height_aiding.hpp', 'm_origin_altitude = new_origin_altitude;', 'm_origin_altitude = new_origin_altitude + 1.;', 'Height reference transports only initialized offsets'),
     ('tilt-acquire', 'coordinate_tilt', TILT, '    return update_variance(q_nb, P_theta_b);',
      '    m_aligned = true;\n    return update_variance(q_nb, P_theta_b);',
      'Coordinate tilt neither acquires nor clears'),
@@ -34,12 +43,39 @@ MUTATIONS = (
      'auto const candidate = so3::rotate(q_new_old, m_acceleration);\n    auto const horizontal = candidate.template segment<0U, 2U>();',
      'auto const candidate = so3::rotate(q_new_old, m_acceleration);\n    auto const horizontal = candidate.template segment<1U, 2U>();',
      'Coordinate heading norm uses only transformed North and East'),
-
+    ('candidate-transform-direction', 'origin_candidate', CANDIDATE,
+     'status = working.transform_to(frame, geographic);',
+     'status = frame.transform_to(working, geographic);',
+     'Origin candidate requests the old-working to new-working transform'),
+    ('candidate-norm', 'origin_candidate', CANDIDATE,
+     'status = rebase_origin(prior, P, transform, minimum_norm, state, covariance);',
+     'status = rebase_origin(prior, P, transform, minimum_norm + 1., state, covariance);',
+     'Origin candidate transforms the borrowed main state'),
+    ('candidate-failed-scratch', 'origin_candidate', CANDIDATE,
+     '        linalg::Vector<Geography, 3> ecef;',
+     '        covariance(0, 0) = 919.;\n        linalg::Vector<Geography, 3> ecef;',
+     'Origin candidate retains earlier successful scratch stages'),
+    ('candidate-borrowed-state', 'origin_candidate', CANDIDATE,
+     '        linalg::Vector<Geography, 3> ecef;',
+     '        const_cast<state_type &>(prior).p_n(0) = 919.;\n        linalg::Vector<Geography, 3> ecef;',
+     'Origin candidate never publishes into borrowed frame'),
+    ('candidate-borrowed-precision', 'origin_candidate', CANDIDATE,
+     '        linalg::Vector<Geography, 3> ecef;',
+     '        const_cast<GeographicPrecision &>(precision).rotation = 919.;\n        linalg::Vector<Geography, 3> ecef;',
+     'Origin candidate never publishes into borrowed frame'),
+    ('candidate-skip-final-producer', 'origin_candidate', CANDIDATE,
+     '        return frame_rotation(transform.rotation, rotation);',
+     '        return Status::success;',
+     'Origin candidate retains earlier successful scratch stages'),
 )
 
 
 def run(WORK, NAME, KIND, COMPILER='g++-11', OPTIMIZATION='-O2', OVERLAY=None):
-    DEFINES = dict(CASES)[KIND]
+    DEFINES = list(dict(CASES)[KIND])
+    if KIND == 'height_reference' and OVERLAY:
+        HEADER = OVERLAY / 'include/formal_eskf/runtime/sensors/height/height_aiding.hpp'
+        if HEADER.exists():
+            DEFINES.append(f'-DFORMAL_ESKF_PROOF_HEIGHT_HEADER="{HEADER}"')
     BINARY = compile_witness(COMPILER, OPTIMIZATION, KIND,
                              ['-fno-fast-math', '-ffp-contract=off', *DEFINES], WORK, NAME, OVERLAY)
     return invoke([str(BINARY)], WORK / f'{NAME}.run.log', 30)
@@ -55,7 +91,7 @@ def main():
                     CODE, TEXT = run(WORK, NAME, KIND, COMPILER, OPTIMIZATION)
                     if CODE:
                         raise RuntimeError(f'{NAME}: {TEXT}')
-        print('Coordinate participant controls: pass (8 compiler/profile runs)', flush=True)
+        print(f'Coordinate participant controls: pass ({4 * len(CASES)} compiler/profile runs)', flush=True)
         for NAME, KIND, FILE, BEFORE, AFTER, PROPERTY in MUTATIONS:
             ORIGINAL = (REPO_DIR / FILE).read_text()
             if ORIGINAL.count(BEFORE) != 1:

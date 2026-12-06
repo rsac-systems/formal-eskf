@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#if FORMAL_ESKF_PROOF_SESSION_GEOGRAPHY
+#include "initialization/support.hpp"
+#endif
 #include "scalar_support.hpp"
 #include <cstdint>
 
@@ -15,11 +18,15 @@ using scalar_proof::same;
 using scalar_proof::Scalar;
 static_assert(sizeof(Scalar) == 8);
 
+#if FORMAL_ESKF_PROOF_SESSION_GEOGRAPHY
+using Backend = startup_proof::Backend;
+#else
 struct Backend
 {
     using value_type = Scalar;
     using scalar_math_type = scalar_proof::Math;
 };
+#endif
 
 using Datum = formal_eskf::runtime::HeightDatum<Backend>;
 

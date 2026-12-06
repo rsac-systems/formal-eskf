@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-selection|session-prediction|session-handoff|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-selection|session-prediction|session-handoff|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -1887,6 +1887,37 @@ run_delayed_observations_suite()
 
 # Output contracts retain the actual 64-slot storage. Behavior/frame partitions
 # are complementary obligations, never substitutes for each other or producers.
+run_output_rebase_suite()
+{
+    local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+                          -I "${PROOF_DIR}" -I "${REPO_DIR}/output/esbmc/output-steps"
+                          -D FORMAL_ESKF_PROOF_SESSION_OUTPUT=1)
+    # Separate numerical equalities; share the arithmetic-free caller conjunction.
+    local ARGUMENTS=(--proof-memory 6g --proof-unwind 70 --proof-timeout 240s --64
+                     -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --tuple-node-flattener)
+    local SLOT
+    SOURCE_FILE="${PROOF_DIR}/output/rebase_sample.cpp"
+    PROFILE=session-output-rebase-binary64-sample
+    verify verify_output_rebase_sample "${ARGUMENTS[@]}" --multi-property
+    SOURCE_FILE="${PROOF_DIR}/output/rebase_plan.cpp"
+    PROFILE=session-output-rebase-binary64-plan
+    verify verify_output_rebase_plan "${ARGUMENTS[@]}" --multi-property
+    SOURCE_FILE="${PROOF_DIR}/output/rebase_transform.cpp"
+    for ((SLOT = 0; SLOT < 64; ++SLOT)); do
+        PROFILE="session-output-rebase-binary64-step-${SLOT}"
+        verify verify_output_rebase_transform "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_REBASE_FINISH=0 -D "FORMAL_ESKF_PROOF_SLOT=${SLOT}"
+    done
+    PROFILE=session-output-rebase-binary64-finish
+    verify verify_output_rebase_transform "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_REBASE_FINISH=1 -D FORMAL_ESKF_PROOF_SLOT=0
+    SOURCE_FILE="${PROOF_DIR}/output/rebase_commit.cpp"
+    PROFILE=session-output-rebase-binary64-commit
+    verify verify_output_rebase_commit "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_REBASE_FRAME=0
+    for ((SLOT = 0; SLOT < 64; ++SLOT)); do
+        PROFILE="session-output-rebase-binary64-commit-frame-${SLOT}"
+        verify verify_output_rebase_commit "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_REBASE_FRAME=1 -D "FORMAL_ESKF_PROOF_SLOT=${SLOT}"
+    done
+}
+
 run_delayed_output_suite()
 {
     local BINARY64 KIND FILE SLOT FIRST SEED_ONLY
@@ -2627,28 +2658,36 @@ run_origin_rebase_suite()
 run_frame_helpers_suite()
 {
     local BINARY64 ALIAS COLUMNS ROWS VELOCITY
+    local SESSION_GEOGRAPHY="${1:-0}" PREFIX=frame-helpers
+    local FORMATS=(0 1)
+    local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}")
+    if ((SESSION_GEOGRAPHY)); then
+        FORMATS=(1)
+        PREFIX=session-frame-helpers
+        ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" -D FORMAL_ESKF_PROOF_SESSION_GEOGRAPHY=1)
+    fi
     local -a ARGUMENTS=(--proof-unwind 50 --proof-timeout 180s --64 --z3 --array-flattener --tuple-sym-flattener)
     SOURCE_FILE="${PROOF_DIR}/frame_helpers.cpp"
-    for BINARY64 in 0 1; do
+    for BINARY64 in "${FORMATS[@]}"; do
         for ((ALIAS = 0; ALIAS <= BINARY64; ++ALIAS)); do
-            PROFILE="frame-helpers-binary$((32 + 32 * BINARY64))-scalar-alias${ALIAS}"
+            PROFILE="${PREFIX}-binary$((32 + 32 * BINARY64))-scalar-alias${ALIAS}"
             verify verify_precision_scalar "${ARGUMENTS[@]}" \
                 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}"
             for COLUMNS in 1 3; do
-                PROFILE="frame-helpers-binary$((32 + 32 * BINARY64))-matrix3x${COLUMNS}-alias${ALIAS}"
+                PROFILE="${PREFIX}-binary$((32 + 32 * BINARY64))-matrix3x${COLUMNS}-alias${ALIAS}"
                 verify verify_precision_matrix "${ARGUMENTS[@]}" \
                     -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" \
                     -D "FORMAL_ESKF_PROOF_COLUMNS=${COLUMNS}"
             done
         done
         for COLUMNS in 1 3; do
-            PROFILE="frame-helpers-binary$((32 + 32 * BINARY64))-widen3x${COLUMNS}"
+            PROFILE="${PREFIX}-binary$((32 + 32 * BINARY64))-widen3x${COLUMNS}"
             verify verify_precision_widening "${ARGUMENTS[@]}" \
                 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_COLUMNS=${COLUMNS}"
         done
         for ROWS in 1 2 3; do
             for VELOCITY in 0 1; do
-                PROFILE="frame-helpers-binary$((32 + 32 * BINARY64))-observation${ROWS}-velocity${VELOCITY}"
+                PROFILE="${PREFIX}-binary$((32 + 32 * BINARY64))-observation${ROWS}-velocity${VELOCITY}"
                 verify verify_frame_observation "${ARGUMENTS[@]}" \
                     -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_ROWS=${ROWS}" \
                     -D "FORMAL_ESKF_PROOF_VELOCITY=${VELOCITY}"
@@ -2657,11 +2696,11 @@ run_frame_helpers_suite()
     done
     SOURCE_FILE="${PROOF_DIR}/frame_geography.cpp"
     for ALIAS in 0 1; do
-        PROFILE="frame-helpers-binary64-transform-alias${ALIAS}"
+        PROFILE="${PREFIX}-binary64-transform-alias${ALIAS}"
         verify verify_ned_transform "${ARGUMENTS[@]}" --multi-property \
             -D FORMAL_ESKF_PROOF_BINARY64=1 -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}"
     done
-    PROFILE=frame-helpers-binary64-msl-caller
+    PROFILE="${PREFIX}-binary64-msl-caller"
     verify verify_msl_observation "${ARGUMENTS[@]}" \
         -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_MSL_CONTRACT=1
 }
@@ -2694,15 +2733,21 @@ run_barometric_altitude_suite()
 run_height_datum_suite()
 {
     local REVERSE ALIAS
+    local SESSION_GEOGRAPHY="${1:-0}" PREFIX=height-datum
+    local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}")
+    if ((SESSION_GEOGRAPHY)); then
+        PREFIX=session-height-datum
+        ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" -D FORMAL_ESKF_PROOF_SESSION_GEOGRAPHY=1)
+    fi
     local -a ARGUMENTS=(--proof-timeout 180s --64 --z3 -D FORMAL_ESKF_PROOF_BINARY64=1)
     SOURCE_FILE="${PROOF_DIR}/height_datum.cpp"
-    PROFILE=height-datum-binary64-reset
+    PROFILE="${PREFIX}-binary64-reset"
     verify verify_datum_reset "${ARGUMENTS[@]}"
-    PROFILE=height-datum-binary64-update
+    PROFILE="${PREFIX}-binary64-update"
     verify verify_datum_update "${ARGUMENTS[@]}"
     for REVERSE in 0 1; do
         for ALIAS in 0 1; do
-            PROFILE="height-datum-binary64-reverse${REVERSE}-alias${ALIAS}"
+            PROFILE="${PREFIX}-binary64-reverse${REVERSE}-alias${ALIAS}"
             verify verify_datum_conversion "${ARGUMENTS[@]}" \
                 -D "FORMAL_ESKF_PROOF_REVERSE=${REVERSE}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}"
         done
@@ -2994,6 +3039,95 @@ run_session_handoff_suite()
     done
 }
 
+run_session_frames_suite()
+{
+    local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    local ARGUMENTS=(--proof-memory 6g --proof-unwind 330 --proof-timeout 240s --64
+                     --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --bitwuzla --multi-property)
+    SOURCE_FILE="${PROOF_DIR}/session/navigation_initialize.cpp"
+    PROFILE=session-frames-binary64-navigation-initialize
+    verify verify_navigation_initialize "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/navigation_commit.cpp"
+    PROFILE=session-frames-binary64-navigation-commit
+    verify verify_navigation_commit "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/navigation_prepare.cpp"
+    PROFILE=session-frames-binary64-navigation-prepare
+    verify verify_navigation_prepare "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/navigation_geometry.cpp"
+    PROFILE=session-frames-binary64-navigation-geographic
+    verify verify_navigation_geographic "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/navigation_geometry.cpp"
+    PROFILE=session-frames-binary64-navigation-directions
+    verify verify_navigation_directions "${ARGUMENTS[@]/--bitwuzla/--z3}"
+    SOURCE_FILE="${PROOF_DIR}/session/navigation_attachment.cpp"
+    PROFILE=session-frames-binary64-navigation-attachment
+    # Native floating-point terms preserve congruence across the optional axes branch.
+    verify verify_navigation_attachment "${ARGUMENTS[@]/--bitwuzla/--z3}"
+    SOURCE_FILE="${PROOF_DIR}/session/geographic_construction.cpp"
+    PROFILE=session-frames-binary64-geographic-construction
+    verify verify_session_geographic_construction "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/height_datum_update.cpp"
+    PROFILE=session-frames-binary64-height-datum-update
+    verify verify_session_height_datum_update "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/gnss_frame.cpp"
+    PROFILE=session-frames-binary64-gnss-frame
+    verify verify_session_gnss_frame "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/frame_admission.cpp"
+    PROFILE=session-frames-binary64-frame-admission
+    verify verify_session_frame_admission "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/frame_angle.cpp"
+    PROFILE=session-frames-binary64-frame-angle
+    verify verify_session_frame_angle "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/frame_angle.cpp"
+    PROFILE=session-frames-binary64-output-frame-supported
+    verify verify_session_output_frame_supported "${ARGUMENTS[@]}"
+    local MODE BLOCK
+    SOURCE_FILE="${PROOF_DIR}/session/navigation_variance.cpp"
+    for MODE in 0 1; do
+        for ((BLOCK = 0; BLOCK <= 12; ++BLOCK)); do
+            PROFILE="session-frames-binary64-navigation-variance-${MODE}-block-${BLOCK}"
+            verify verify_session_navigation_variance "${ARGUMENTS[@]/--bitwuzla/--z3}" -D "FORMAL_ESKF_PROOF_VARIANCE_FRAME=${MODE}" -D "FORMAL_ESKF_PROOF_VARIANCE_BLOCK=${BLOCK}"
+        done
+    done
+    SOURCE_FILE="${PROOF_DIR}/session/frame_lookup.cpp"
+    for MODE in 0 1 2; do
+        PROFILE="session-frames-binary64-frame-lookup-${MODE}"
+        verify verify_session_frame_lookup "${ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_FRAME_LOOKUP=${MODE}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/session/body_geometry.cpp"
+    PROFILE=session-frames-binary64-body-geometry
+    verify verify_session_body_geometry "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/geographic_output.cpp"
+    PROFILE=session-frames-binary64-geographic-output
+    verify verify_session_geographic_output "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/frame_publication.cpp"
+    for MODE in 0 1 2; do
+        PROFILE="session-frames-binary64-frame-publication-${MODE}"
+        verify verify_session_frame_publication "${ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_FRAME_PUBLICATION=${MODE}"
+    done
+}
+
+run_session_geography_suite()
+{
+    run_frame_helpers_suite 1
+    run_height_datum_suite 1
+    local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" -D FORMAL_ESKF_PROOF_SESSION_GEOGRAPHY=1)
+    local ARGUMENTS=(--proof-unwind 14 --proof-timeout 300s --proof-memory 1500m --64
+                    -D FORMAL_ESKF_PROOF_BINARY64=1 --z3 --array-flattener --tuple-sym-flattener --multi-property)
+    local KIND REVERSE ALIAS
+    SOURCE_FILE="${PROOF_DIR}/geodesy.cpp"
+    for KIND in initialization rotation; do
+        PROFILE="session-geodesy-binary64-${KIND}"
+        verify "verify_ned_${KIND}" "${ARGUMENTS[@]}"
+    done
+    for REVERSE in 0 1; do
+        for ALIAS in 0 1; do
+            PROFILE="session-geodesy-binary64-position-reverse${REVERSE}-alias${ALIAS}"
+            verify verify_ned_position "${ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_REVERSE=${REVERSE}" -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}"
+        done
+    done
+}
+
 run_session_coordinate_suite()
 {
     local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
@@ -3004,6 +3138,13 @@ run_session_coordinate_suite()
     verify verify_coordinate_tilt "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_COORDINATE_PARTICIPANT=0
     PROFILE=session-coordinate-binary64-heading
     verify verify_coordinate_heading "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_COORDINATE_PARTICIPANT=1
+    SOURCE_FILE="${PROOF_DIR}/session/origin_candidate.cpp"
+    PROFILE=session-coordinate-binary64-origin-candidate
+    verify verify_origin_candidate "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/height_reference.cpp"
+    PROFILE=session-coordinate-binary64-height-reference
+    verify verify_coordinate_height_reference --proof-memory 6g --proof-unwind 16 --proof-timeout 240s --64 \
+        --tuple-node-flattener --array-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3
 }
 
 run_session_feedback_suite()
@@ -3777,7 +3918,7 @@ main()
         fi
         select_esbmc
         check_esbmc_version
-        if [[ "${SUITE}" == all || "${SUITE}" == delayed-views || "${SUITE}" == delayed-seed || "${SUITE}" == delayed-storage || "${SUITE}" == delayed-history || "${SUITE}" == delayed-observations || "${SUITE}" == delayed-output || "${SUITE}" == output-prediction || "${SUITE}" == output-feedback || "${SUITE}" == output-reset || "${SUITE}" == session-output-feedback || "${SUITE}" == session-output-reset || "${SUITE}" == session-output-prediction ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == delayed-views || "${SUITE}" == delayed-seed || "${SUITE}" == delayed-storage || "${SUITE}" == delayed-history || "${SUITE}" == delayed-observations || "${SUITE}" == delayed-output || "${SUITE}" == output-prediction || "${SUITE}" == output-feedback || "${SUITE}" == output-reset || "${SUITE}" == session-output-feedback || "${SUITE}" == session-output-reset || "${SUITE}" == session-output-prediction || "${SUITE}" == session-output-rebase ]]; then
             check_reference_support
             check_frame_support
         fi
@@ -3788,7 +3929,7 @@ main()
             check_lambda_support
             check_initialization_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == delayed-output || "${SUITE}" == output-feedback || "${SUITE}" == output-reset || "${SUITE}" == session-output-feedback || "${SUITE}" == session-output-reset || "${SUITE}" == session-output-prediction ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == delayed-output || "${SUITE}" == output-feedback || "${SUITE}" == output-reset || "${SUITE}" == session-output-feedback || "${SUITE}" == session-output-reset || "${SUITE}" == session-output-prediction || "${SUITE}" == session-output-rebase ]]; then
             check_lambda_support
             check_initialization_support
             python3 "${PROOF_DIR}/output_steps.py" "${REPO_DIR}/output/esbmc/output-steps"
@@ -3813,16 +3954,16 @@ main()
         if [[ "${SUITE}" == session-selection || "${SUITE}" == all ]]; then
             python3 "${PROOF_DIR}/ring_steps.py" "${REPO_DIR}/output/esbmc/selection-steps" --selection
         fi
-        if [[ "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control || "${SUITE}" == session-construction || "${SUITE}" == session-coordinate ]]; then
+        if [[ "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control || "${SUITE}" == session-construction || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-coordinate ]]; then
             check_reference_support
             check_frame_support
             check_initialization_support
             check_lambda_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == session-coordinate ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-coordinate ]]; then
             check_array_copy_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == session-control || "${SUITE}" == session-construction || "${SUITE}" == session-coordinate ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == session-control || "${SUITE}" == session-construction || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-coordinate ]]; then
             check_comparison_support
         fi
         if [[ "${SUITE}" == all || "${SUITE}" == session-construction ]]; then
@@ -4037,6 +4178,15 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-reporting ]]; then
         run_session_reporting_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == session-frames ]]; then
+        run_session_frames_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == session-geography ]]; then
+        run_session_geography_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == session-output-rebase ]]; then
+        run_output_rebase_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-coordinate ]]; then
         run_session_coordinate_suite

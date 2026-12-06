@@ -195,6 +195,7 @@ void capture()
     values[field::interval_mean] = owner->m_filter_interval_s;
     tracking = owner->m_tracking;
     fault = owner->m_fault;
+#if FORMAL_ESKF_PROOF_FRAME_FIRST < FORMAL_ESKF_PROOF_FRAME_END
     for (std::size_t i = FORMAL_ESKF_PROOF_FRAME_FIRST; i < FORMAL_ESKF_PROOF_FRAME_END; ++i)
     {
         history_integers[i][0] = owner->m_history.m_samples[i].time_us;
@@ -224,6 +225,7 @@ void capture()
         staged_values[i][8] = owner->m_staged[i].p_n.m_storage.values.tail.head;
         staged_values[i][9] = owner->m_staged[i].p_n.m_storage.values.tail.tail.head;
     }
+#endif
 }
 
 void check()
@@ -353,6 +355,7 @@ void check()
                    "Output complete owner frame: m_filter_interval_s");
     __ESBMC_assert(owner->m_tracking == tracking && owner->m_fault == fault, "Output complete tracking/fault frame");
 
+#if FORMAL_ESKF_PROOF_FRAME_FIRST < FORMAL_ESKF_PROOF_FRAME_END
     for (std::size_t i = FORMAL_ESKF_PROOF_FRAME_FIRST; i < FORMAL_ESKF_PROOF_FRAME_END; ++i)
     {
         __ESBMC_assert(owner->m_history.m_samples[i].time_us == history_integers[i][0],
@@ -407,5 +410,6 @@ void check()
         __ESBMC_assert(same(owner->m_staged[i].p_n.m_storage.values.tail.tail.head, staged_values[i][9]),
                        "Output complete staged frame: p_n.m_storage.values.tail.tail.head");
     }
+#endif
 }
 } // namespace output_frames

@@ -98,14 +98,20 @@ void verify_geodetic_inverse(InverseVector input, Position output)
 {
     constexpr auto region = static_cast<InverseRegion>(FORMAL_ESKF_PROOF_INVERSE_REGION);
     if constexpr (region == InverseRegion::non_finite)
+    {
         __ESBMC_assume(!all_finite_values(input));
+    }
     else
     {
         __ESBMC_assume(all_finite_values(input));
         if constexpr (region == InverseRegion::axis)
+        {
             __ESBMC_assume(input(0U) == 0.0 && input(1U) == 0.0);
+        }
         else
+        {
             __ESBMC_assume(input(0U) != 0.0 || input(1U) != 0.0);
+        }
     }
 
     Math::initialize();
@@ -125,26 +131,36 @@ void verify_geodetic_inverse(InverseVector input, Position output)
     bool const outside = std::fabs(x) > maximum || std::fabs(y) > maximum || std::fabs(z) > maximum ||
                          radius_squared < minimum * minimum || radius_squared > maximum * maximum;
     if constexpr (region == InverseRegion::non_finite)
+    {
         __ESBMC_assert(actual == Status::non_finite_input && no_calls,
                        "F-GEO-ECEF: reject non-finite coordinates before math");
+    }
 
     else if constexpr (region == InverseRegion::axis)
     {
         __ESBMC_assert(no_calls, "F-GEO-ECEF: axial inverse needs no transcendental call");
 
         if (z == 0.0)
+        {
             __ESBMC_assert(actual == Status::domain_error, "F-GEO-ECEF: reject Earth center");
+        }
 
         else if (outside)
+        {
             __ESBMC_assert(actual == Status::out_of_range,
                            "F-GEO-ECEF: reject axial coordinates outside near-surface shell");
+        }
 
         else
+        {
             inverse_candidate(actual, output, {z > 0.0 ? 90.0 : -90.0, 0.0, std::fabs(z) - semi_minor_axis_m});
+        }
     }
     else if (no_calls)
+    {
         __ESBMC_assert(actual == Status::out_of_range && outside,
                        "F-GEO-ECEF: general inverse can stop before math only outside near-surface shell");
+    }
 
     else if (Math::atan2.count == 10U)
     {
@@ -157,7 +173,9 @@ void verify_geodetic_inverse(InverseVector input, Position output)
                            Math::sqrt.results[0U] * Math::cos.results[0U] + z * Math::sin.results[8U] -
                                semi_major_axis_m * Math::sqrt.results[9U]};
         if (candidate.longitude_deg >= 180.0)
+        {
             candidate.longitude_deg -= 360.0;
+        }
         inverse_candidate(actual, output, candidate);
     }
     else
@@ -192,7 +210,9 @@ void verify_geodetic_inverse(InverseVector input, Position output)
     }
 
     if (actual != Status::success)
+    {
         __ESBMC_assert(same(output, before), "F-GEO-ECEF: every inverse failure preserves all output fields");
+    }
     __ESBMC_assert(same_matrix(input, original), "F-GEO-ECEF: inverse preserves input");
 }
 
@@ -207,7 +227,9 @@ void verify_ned_initialization(Matrix output)
         __ESBMC_assert(same(frame.m_origin_e(row), 0.0), "F-GEO-NED: constructor zeros origin");
 
         for (unsigned col = 0U; col < 3U; ++col)
+        {
             __ESBMC_assert(same(frame.m_C_ne(row, col), 0.0), "F-GEO-NED: constructor zeros cached basis");
+        }
     }
 
     __ESBMC_assert(frame.rotation_from_ecef(output) == Status::domain_error && same_matrix(output, before),
@@ -222,7 +244,9 @@ void verify_ned_copy(Frame frame)
     {
         before[row] = frame.m_origin_e(row);
         for (unsigned col = 0U; col < 3U; ++col)
+        {
             before[3U + row * 3U + col] = frame.m_C_ne(row, col);
+        }
     }
 
     Frame copy = frame;
@@ -243,9 +267,11 @@ void verify_ned_copy(Frame frame)
                        "F-GEO-NED: replacing a copy preserves both original positions");
 
         for (unsigned col = 0U; col < 3U; ++col)
+        {
             __ESBMC_assert(same(frame.m_C_ne(row, col), before[3U + row * 3U + col]) &&
                                same(assigned.m_C_ne(row, col), before[3U + row * 3U + col]),
                            "F-GEO-NED: replacing a copy preserves both original bases");
+        }
     }
 }
 
@@ -293,8 +319,10 @@ void verify_ned_origin(Frame frame, Position origin, Vector produced, Status pro
             __ESBMC_assert(same(frame.m_origin_e(row), position(row)), "F-GEO-NED: publish each origin coefficient");
 
             for (unsigned col = 0U; col < 3U; ++col)
+            {
                 __ESBMC_assert(same(frame.m_C_ne(row, col), rotation(row, col)),
                                "F-GEO-NED: publish each cached basis coefficient");
+            }
         }
 
         __ESBMC_assert(all_finite_values(frame.m_origin_e) && all_finite_values(frame.m_C_ne),
@@ -324,7 +352,7 @@ void verify_ned_rotation(Frame frame, Matrix output)
     __ESBMC_assert(same(frame, original), "F-GEO-NED: basis retrieval preserves frame");
 }
 
-void verify_ned_position(Frame frame, Vector input, Vector output)
+void verify_ned_position(Frame frame, Vector input, [[maybe_unused]] Vector output)
 {
     auto const original = frame;
     auto const input_before = input;
