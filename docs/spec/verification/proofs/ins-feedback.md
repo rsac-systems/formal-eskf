@@ -48,6 +48,23 @@ single-cell production backend.
 A witness result is accepted only with the complete row/column domain and its
 actual canonical arguments.
 
+## Exact covariance-protection mathematics
+
+[CovarianceGuard.lean](../../../../formal/lean/FormalESKF/CovarianceGuard.lean)
+connects the direct projected covariance column to the transformed-basis gain.
+The orthogonal basis and mask premises are explicit. A retained selected axis
+with `R = 10s` has posterior variance `10s/11`. Every protected row group with
+zero effective gain retains its entire principal covariance block; cross blocks
+are not discarded. A zero residual gives zero correction. PSD follows from the
+existing Joseph theorem for PSD prior and noise, with the actual constrained gain.
+
+The Down-only heading gain has the declared scalar effect for unit Down and
+zero effect on orthogonal tilt rows and zero-supported translation/bias rows.
+The same protected-block theorem applies. These are exact algebraic properties,
+not physical aiding, heading alignment, IEEE PSD guarantees or evidence that
+runtime provenance has been cleared correctly. Subspace insertion/recovery,
+bounded sweep composition and owner publication retain their separate claims.
+
 ## Complete partitions
 
 Subspace insertion covers each of the four admitted ranks, with arbitrary basis

@@ -10598,7 +10598,28 @@
             "symbol": "# INS startup"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Initialization.lean",
+            "symbol": "theorem tiltQuaternion_unit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Initialization.lean",
+            "symbol": "theorem startup_tilt_aligns_force"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Initialization.lean",
+            "symbol": "theorem startupCovariance_blocks"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Initialization.lean",
+            "symbol": "theorem tilt_seed_covariance_psd"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Initialization.lean",
+            "symbol": "theorem startupEstimate_valid"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_startup.hpp",
@@ -10888,7 +10909,40 @@
             "symbol": "# INS feedback, resets and capabilities"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/CovarianceGuard.lean",
+            "symbol": "theorem guardCross_basis"
+          },
+          {
+            "file": "formal/lean/FormalESKF/CovarianceGuard.lean",
+            "symbol": "theorem guardCross_protected"
+          },
+          {
+            "file": "formal/lean/FormalESKF/CovarianceGuard.lean",
+            "symbol": "theorem guard_protected_covariance"
+          },
+          {
+            "file": "formal/lean/FormalESKF/CovarianceGuard.lean",
+            "symbol": "theorem guard_zero_correction"
+          },
+          {
+            "file": "formal/lean/FormalESKF/CovarianceGuard.lean",
+            "symbol": "theorem guard_mask_selected"
+          },
+          {
+            "file": "formal/lean/FormalESKF/CovarianceGuard.lean",
+            "symbol": "theorem translation_guard_selected_marginal"
+          },
+          {
+            "file": "formal/lean/FormalESKF/CovarianceGuard.lean",
+            "symbol": "theorem headingGuardGain_protected"
+          },
+          {
+            "file": "formal/lean/FormalESKF/CovarianceGuard.lean",
+            "symbol": "theorem heading_guard_selected"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/fusion/covariance_guard.hpp",
@@ -11463,7 +11517,16 @@
             "symbol": "## Cases"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Initialization.lean",
+            "symbol": "theorem startupCovariance_blocks"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Initialization.lean",
+            "symbol": "theorem startupEstimate_valid"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_startup.hpp",

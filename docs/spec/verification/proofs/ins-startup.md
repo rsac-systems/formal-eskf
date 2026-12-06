@@ -36,6 +36,24 @@ configuration, collection, transport, seed and publication logic. A mutation
 must fail at its intended assertion. A parse error or timeout is not detection.
 These controls test oracle sensitivity and do not replace arbitrary-input proofs.
 
+## Exact seed mathematics
+
+[Initialization.lean](../../../../formal/lean/FormalESKF/Initialization.lean)
+models the actual roll/pitch half-angle coefficients and exact atan2 convention,
+including the vertical-pitch zero-roll gauge. The constructed quaternion is unit
+and rotates the supplied force to navigation negative Down. This establishes
+alignment of that vector, not that the measured force is gravity or that heading
+has been observed.
+
+The complete covariance equation is block diagonal in position, velocity,
+body-angle, accelerometer bias and gyro bias, with attitude block `R^T D R`.
+Nonnegative configured variances imply PSD. The tilt-only seed explicitly has
+zero navigation-Down attitude variance; the claim is PSD, not strict positive
+definiteness or qualified yaw. Supplied unit attitudes use the same construction.
+Zero state fields and seed P establish the exact core unit-attitude/PSD invariant.
+Later heading/navigation attachment, source transactions, floating-point norms
+and covariance error remain separate obligations.
+
 ## Cold construction
 
 `session-construction` checks the actual constructor under the same direct-input
