@@ -1014,6 +1014,14 @@
           {
             "file": "formal/lean/FormalESKF/RotationVector.lean",
             "symbol": "def firstQuadrantAtan2"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LogRoundTrip.lean",
+            "symbol": "theorem quaternionExp_quaternionLog"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LogRoundTrip.lean",
+            "symbol": "theorem rotationMatrix_exp_log"
           }
         ],
         "cpp": [
@@ -12053,7 +12061,7 @@
     },
     {
       "id": "E-PRED-AGGREGATE",
-      "title": "Integrated INS nominal and truncated local-error covariance: independent native algebra/status/alias tests; formal and physical qualification pending",
+      "title": "Exact endpoint nominal and separate truncated covariance model; unit attitude and PSD under explicit noise premises; optional aggregate C++ profile qualification remains separate",
       "references": {
         "spec": [
           {
@@ -12065,7 +12073,44 @@
             "symbol": "## Core cases"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/AggregatePrediction.lean",
+            "symbol": "theorem predictAggregateNominal_unit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/AggregatePrediction.lean",
+            "symbol": "theorem predictAggregateNominal_biases"
+          },
+          {
+            "file": "formal/lean/FormalESKF/AggregatePrediction.lean",
+            "symbol": "theorem aggregateAttitude_normalized"
+          },
+          {
+            "file": "formal/lean/FormalESKF/AggregatePrediction.lean",
+            "symbol": "theorem aggregate_position_increment"
+          },
+          {
+            "file": "formal/lean/FormalESKF/AggregatePrediction.lean",
+            "symbol": "theorem aggregateTransition_action"
+          },
+          {
+            "file": "formal/lean/FormalESKF/AggregatePrediction.lean",
+            "symbol": "theorem aggregateDrivenNoise_posSemidef"
+          },
+          {
+            "file": "formal/lean/FormalESKF/AggregatePrediction.lean",
+            "symbol": "theorem aggregateDrivenNoise_blocks"
+          },
+          {
+            "file": "formal/lean/FormalESKF/AggregatePrediction.lean",
+            "symbol": "theorem predictAggregateCovariance_posSemidef"
+          },
+          {
+            "file": "formal/lean/FormalESKF/AggregatePrediction.lean",
+            "symbol": "theorem predictAggregate_valid"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/eskf/aggregate_prediction.hpp",
@@ -12085,7 +12130,7 @@
     },
     {
       "id": "R-IMU-ACCUMULATION",
-      "title": "Bounded integrated-IMU accumulation and two-rate session: native component/session/PX4 fixtures; source proof, physical-noise and target qualification pending",
+      "title": "Exact ordered rotation/velocity accumulation, independent period sums, contiguous elapsed time and Log emission; floating-point, admission and optional source qualification remain separate",
       "references": {
         "spec": [
           {
@@ -12101,7 +12146,60 @@
             "symbol": "## Runtime cases"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/ImuAccumulation.lean",
+            "symbol": "theorem accumulate_unit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuAccumulation.lean",
+            "symbol": "theorem accumulate_normalized"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuAccumulation.lean",
+            "symbol": "theorem accumulateMany_unit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuAccumulation.lean",
+            "symbol": "theorem accumulate_two_order"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuAccumulation.lean",
+            "symbol": "theorem accumulate_global_velocity"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuAccumulation.lean",
+            "symbol": "theorem accumulateMany_global_velocity"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuAccumulation.lean",
+            "symbol": "theorem accumulateMany_periods"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuAccumulation.lean",
+            "symbol": "theorem accumulateMany_travel"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuAccumulation.lean",
+            "symbol": "theorem emitted_rotation"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuAccumulation.lean",
+            "symbol": "theorem emitted_angle_range"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuAccumulation.lean",
+            "symbol": "theorem chain_elapsed"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LogRoundTrip.lean",
+            "symbol": "theorem quaternionExp_quaternionLog"
+          },
+          {
+            "file": "formal/lean/FormalESKF/LogRoundTrip.lean",
+            "symbol": "theorem rotationMatrix_exp_log"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/sensors/imu/accumulator.hpp",

@@ -344,3 +344,29 @@ antipode, and radial distance equal to sphere radius times central angle. This
 map is not rigid NED and does not establish ellipsoid distortion, float-output
 accuracy or a current-time covariance. The published covariance remains its
 specified delayed-state proxy.
+
+## Optional aggregate prediction and accumulation
+
+[AggregatePrediction.lean](../../../../formal/lean/FormalESKF/AggregatePrediction.lean)
+models endpoint-attitude delta velocity, trapezoidal position and held biases.
+It proves the unit-attitude invariant, the actual truncated transition's action
+on all five error blocks, the rotated accelerometer/gyroscope noise blocks,
+and covariance PSD for nonnegative effective variances and elapsed time. Angular,
+acceleration and elapsed intervals remain distinct; the covariance uses the
+mean angular/acceleration interval and transports the gyro-bias term by Gamma.
+It is not the full derivative of the nominal endpoint integrator. The existing
+committed-operation invariant includes this separate prediction transition.
+
+[ImuAccumulation.lean](../../../../formal/lean/FormalESKF/ImuAccumulation.lean)
+proves ordered quaternion composition, transport of accumulated delta velocity
+into the endpoint body frame, and its equality to a sum of endpoint-averaged
+increments in a common frame. Independent angular/acceleration periods and angle
+travel add; wall elapsed time telescopes only for a contiguous chronological
+chain. [LogRoundTrip.lean](../../../../formal/lean/FormalESKF/LogRoundTrip.lean)
+proves exact Exp(Log(q)) recovers the selected unit-quaternion representative,
+including zero and pi; emission preserves the accumulated rotation. These are
+exact discrete relations, not continuous-motion or sensor-noise claims. Taylor
+and rounding errors, metadata/admission, source-event policy, emission scheduling
+and the optional aggregate C++ profile remain their allocated source/numerical
+obligations under T-25/T-48; direct-profile acceptance is not extended by these
+mathematical results.

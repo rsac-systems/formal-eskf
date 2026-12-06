@@ -4,8 +4,9 @@ import FormalESKF.CovarianceGuard
 import FormalESKF.BiasReset
 import FormalESKF.OriginRebase
 import FormalESKF.MagneticReset
+import FormalESKF.AggregatePrediction
 
-/-! Successful direct-INS operation composition. These transitions describe
+/-! Successful INS operation composition for the distinct direct and aggregate models. These transitions describe
 committed mathematical state/P changes, not callbacks or exception handling.
 Eligibility, histories, field frames, source binding and rounded execution need
 separate evidence. A failed callback may already contain a committed prefix. -/
@@ -68,13 +69,16 @@ theorem resetInsHeading_valid {x : InsEstimate} (hx : ValidInsEstimate x) (angle
     ValidInsEstimate (resetInsHeading x angle variance) :=
   ⟨magneticResetAttitude_unit hx.1 angle, insHeadingResetCovariance_posSemidef _ _ variance hx.2⟩
 
-/-- Actual kinds of committed direct-model operations. Local algebraic
+/-- Actual kinds of committed operations; the two prediction models remain distinct. Local algebraic
 premises replace a circular assumption that the whole session preserves PSD.
 Successful source admission does not, by itself, discharge these premises. -/
 inductive InsTransition : InsEstimate → InsEstimate → Prop where
   | predict (x : InsEstimate) (mode : AttitudeMode) (f w g : Vector3 ℝ)
       (noise : InsNoise) (dt : ℝ) (hn : ValidInsNoise noise) (ht : 0 ≤ dt) :
       InsTransition x (predictInsStep mode x f w g noise dt)
+  | aggregate (x : InsEstimate) (u : IntegratedIncrement) (g : Vector3 ℝ)
+      (noise : InsNoise) (hn : ValidInsNoise noise) (he : 0 ≤ u.elapsedTime) :
+      InsTransition x (predictAggregateNominal x.1 u g, predictAggregateCovariance x.1 u noise x.2)
   | correct (x : InsEstimate) (m : ℕ) (mode : ResetMode) (r : Fin m → ℝ)
       (H : Matrix (Fin m) (Fin 15) ℝ) (V : Covariance m) (K : Matrix (Fin 15) (Fin m) ℝ)
       (hV : V.PosSemidef) : InsTransition x (correctInsEffective mode x r H V K)
@@ -103,6 +107,7 @@ theorem InsTransition.preserves {x y : InsEstimate} (h : InsTransition x y)
     (hx : ValidInsEstimate x) : ValidInsEstimate y := by
   cases h with
   | predict mode f w g noise dt hn ht => exact predictInsStep_valid mode hx f w g hn ht
+  | aggregate u g noise hn he => exact predictAggregate_valid hx u g hn he
   | correct m mode r H V K hV => exact correctInsEffective_valid mode hx r H hV K
   | guard m H V K hV => exact ⟨hx.1, josephCovariance_posSemidef H K hx.2 hV⟩
   | biasReset reset hr => exact resetBiases_invariants hr hx.1 hx.2
