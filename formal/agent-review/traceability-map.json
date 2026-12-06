@@ -6339,6 +6339,10 @@
           {
             "file": "docs/spec/verification/proofs/height-aiding.md",
             "symbol": "## Session source processing and height covariance"
+          },
+          {
+            "file": "docs/spec/verification/proofs/height-aiding.md",
+            "symbol": "## Current session height transaction"
           }
         ],
         "lean": [
@@ -6709,6 +6713,10 @@
           {
             "file": "formal/cpp/esbmc/session/frame_reset.cpp",
             "symbol": "void verify_frame_navigation_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_update.cpp",
+            "symbol": "void verify_session_height_update("
           }
         ]
       }

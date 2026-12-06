@@ -180,6 +180,38 @@ phases and named mutations. Legacy flat binary32/binary64 controls exercise the
 shared oracle. These are source-binding controls, not numerical-height accuracy,
 PSD or physical-observability guarantees.
 
+## Current session height transaction
+
+The `session-height-update` profiles execute the current `HeightAiding::update`
+body for GNSS fusion, reference-only and disabled authority. They check time,
+receipt and health admission before processing; the receipt generation and
+previous source result determine exactly which barometer/GNSS processing calls
+occur. Context, settings, geometry and numerical-reset permissions are forwarded
+to their declared producers. Reference-only GNSS can establish missing height or
+retain an established local height; it cannot perform continuous GNSS correction.
+
+Child processing and reference resets may return arbitrary partial candidate
+writes, including failure. The outer transaction retains the original owner,
+state and every covariance coefficient on failure. Only attempt evidence survives;
+success/reset reporting is cleared. Successful state and covariance publication
+must equal the last accepted source/reset candidate, or the original values when
+no producer changed them. Publication requires both finite bias records and
+advances the filter epoch. The samples and bias permissions are
+borrowed read-only. These profiles do not assume calibrated noise, positive
+covariance or numerical convergence.
+
+The actual stop/admission bodies remain in this caller. Bias prediction, source
+processing, reference height prediction and reference reset retain matching
+producer obligations. Conditional postconditions connect the published chronology,
+control domain and unchanged configuration to the consumed source/bias contracts
+under the fixed deployment settings. No successful-child or valid-result premise
+is added to the arbitrary summaries. Initial owner validity and matching producer
+evidence are still required for induction across calls. This check does not
+establish numerical accuracy or the enclosing session output/history transaction.
+Native controls target receipt clocks, missing or premature publication, repeated
+numerical-reset permission and GNSS authority. They support oracle sensitivity,
+not exhaustive source verification.
+
 ## Source binding and remaining composition
 
 The pinned [`height_source.py`](../../../../formal/cpp/esbmc/height_source.py)
@@ -191,10 +223,10 @@ source revisions fail generation. Scoped storage models preserve logical values;
 they do not qualify target STL layout or ABI.
 
 The historical `height` public-update/selection extraction retains its separate
-pin and conditional-reference boundary. It remains fail-closed until the outer
-caller is migrated. Source processing does not establish barometer-before-GNSS
-composition, whole-update rollback, geographic observations/resets, session output
-notification or adapter publication. Those remain separate
+pin and remains fail-closed. The current direct-session public update, geographic
+preparation and source processing are allocated above; no legacy result is
+silently promoted to those contracts. Enclosing session output notification and
+adapter publication require their matching
 [runtime composition obligations](../runtime-composition.md#p04-height-source-processing).
 Base/transition invariants are conditional on their producer contracts; reviewed
 source correspondence is not machine-checked Lean-to-C++ refinement. Retain
