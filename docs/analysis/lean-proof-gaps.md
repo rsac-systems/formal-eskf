@@ -243,8 +243,9 @@ Existing model: [Step.lean](../../formal/lean/FormalESKF/Step.lean).
   results; no new Kalman derivation is required. Its physical rest premise and
   eligibility/clocks require their own evidence.
 - Bind structured generated kernels to the current F/H/A/J producers and generic
-  step model. Existing entrywise algebra need not be regenerated merely to increase
-  coverage counts. Preserve dense fallback and approximation-profile distinctions.
+  step model using T-46's existing composition results. Reuse the completed
+  `RuntimeInvariant` composition; do not repeat unchanged kernel/source work.
+  Preserve dense fallback and approximation-profile distinctions.
 - Review every affected requirement-to-theorem link, assumption and dependency;
   record source-only obligations explicitly. Do not assert a Lean-to-C++ refinement
   or a fully atomic callback from a collection of exact lemmas.
