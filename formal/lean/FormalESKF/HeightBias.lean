@@ -65,5 +65,77 @@ theorem heightOffset_reset_innovation (origin measurement bias position delta : 
     (origin - (measurement - (bias + delta))) - (position + delta) =
       (origin - (measurement - bias)) - position := by ring
 
+/-- Ordered finite clamp used by prediction and admitted offset updates. -/
+def heightVarianceClamp (lower upper value : ℝ) : ℝ := min (max value lower) upper
+
+theorem heightVarianceClamp_bounds {lower upper : ℝ} (h : lower ≤ upper) (value : ℝ) :
+    lower ≤ heightVarianceClamp lower upper value ∧ heightVarianceClamp lower upper value ≤ upper := by
+  exact ⟨le_min (le_max_right _ _) h, min_le_right _ _⟩
+
+theorem heightVarianceClamp_fixed {lower upper value : ℝ}
+    (hl : lower ≤ value) (hu : value ≤ upper) : heightVarianceClamp lower upper value = value := by
+  simp [heightVarianceClamp, max_eq_left hl, min_eq_left hu]
+
+def heightBiasPrediction (p density dt multiplier lower upper : ℝ) : ℝ :=
+  heightVarianceClamp lower upper (p + density * dt * multiplier)
+
+theorem heightBiasPrediction_growth {p density dt multiplier lower upper : ℝ}
+    (hp : lower ≤ p ∧ p ≤ upper) (hq : 0 ≤ density) (ht : 0 ≤ dt) (hm : 0 ≤ multiplier) :
+    p ≤ heightBiasPrediction p density dt multiplier lower upper ∧
+      heightBiasPrediction p density dt multiplier lower upper ≤ upper := by
+  have hqdt := mul_nonneg (mul_nonneg hq ht) hm
+  refine ⟨le_min ?_ hp.2, min_le_right _ _⟩
+  exact le_trans (by linarith : p ≤ p + density * dt * multiplier) (le_max_left _ _)
+
+def boundedHeightBiasVariance (p measurementVariance sensorVariance floor lower : ℝ) : ℝ :=
+  heightVarianceClamp lower (max sensorVariance floor)
+    (heightBiasVariance p (max measurementVariance floor))
+
+theorem boundedHeightBiasVariance_bounds {p measurementVariance sensorVariance floor lower : ℝ}
+    (hf : lower ≤ floor) :
+    lower ≤ boundedHeightBiasVariance p measurementVariance sensorVariance floor lower ∧
+      boundedHeightBiasVariance p measurementVariance sensorVariance floor lower ≤ max sensorVariance floor :=
+  heightVarianceClamp_bounds (hf.trans (le_max_right _ _)) _
+
+/-- A lower floor can increase a covariance below that floor. For a prior
+already above it, an admitted update cannot increase prior variance, even when
+its new sensor-dependent upper cap differs from the previous cap. -/
+theorem boundedHeightBiasVariance_le_prior {p measurementVariance sensorVariance floor lower : ℝ}
+    (hp : 0 ≤ p) (hl : lower ≤ p) (hf : 0 < floor) :
+    boundedHeightBiasVariance p measurementVariance sensorVariance floor lower ≤ p := by
+  have hr : 0 < max measurementVariance floor := hf.trans_le (le_max_right _ _)
+  exact le_trans (min_le_left _ _) (max_le (heightBiasVariance_bounds hp hr).2 hl)
+
+/-- Applied to the innovation AFTER acceleration-fault limiting. The gate,
+eligibility and its pre-deadzone diagnostics are separate source obligations. -/
+def heightDeadzone (innovation width : ℝ) : ℝ :=
+  if 0 < innovation then max (innovation - width) 0 else innovation
+
+theorem heightDeadzone_nonpositive {innovation width : ℝ} (h : innovation ≤ 0) :
+    heightDeadzone innovation width = innovation := by
+  simp [heightDeadzone, not_lt.mpr h]
+
+theorem heightDeadzone_positive {innovation width : ℝ} (hi : 0 < innovation) (hw : 0 ≤ width) :
+    0 ≤ heightDeadzone innovation width ∧ heightDeadzone innovation width ≤ innovation := by
+  rw [heightDeadzone, if_pos hi]
+  exact ⟨le_max_right _ _, max_le (by linarith) hi.le⟩
+
+theorem heightDeadzone_identity (innovation : ℝ) : heightDeadzone innovation 0 = innovation := by
+  unfold heightDeadzone
+  split_ifs with h
+  · simp [max_eq_left h.le]
+  · rfl
+
+theorem heightDeadzone_within {innovation width : ℝ} (hi : 0 ≤ innovation) (hw : innovation ≤ width) :
+    heightDeadzone innovation width = 0 := by
+  unfold heightDeadzone
+  split_ifs with h
+  · exact max_eq_right (sub_nonpos.mpr hw)
+  · exact le_antisymm (le_of_not_gt h) hi
+
+theorem heightDeadzone_remainder {innovation width : ℝ} (hi : 0 < innovation) (hw : width < innovation) :
+    heightDeadzone innovation width = innovation - width := by
+  simp [heightDeadzone, hi, max_eq_left (sub_nonneg.mpr hw.le)]
+
 end
 end FormalESKF.ESKF

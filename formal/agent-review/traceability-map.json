@@ -6257,6 +6257,26 @@
           {
             "file": "formal/lean/FormalESKF/Timing.lean",
             "symbol": "theorem observationCount_half_up"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem heightVarianceClamp_bounds"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem heightVarianceClamp_fixed"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem heightBiasPrediction_growth"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem boundedHeightBiasVariance_bounds"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem boundedHeightBiasVariance_le_prior"
           }
         ],
         "cpp": [
@@ -7045,6 +7065,30 @@
           {
             "file": "formal/lean/FormalESKF/RingBuffer.lean",
             "symbol": "theorem forward_mem_rank"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem rate_feedback_default"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem rate_feedback_disabled"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem filtered_period_default"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem pi_translation_nonnegative"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem pi_translation_linear"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem pi_translation_default"
           }
         ],
         "cpp": [
@@ -11241,6 +11285,26 @@
           {
             "file": "formal/lean/FormalESKF/GroundEffect.lean",
             "symbol": "theorem newest_first_order"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem heightDeadzone_nonpositive"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem heightDeadzone_positive"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem heightDeadzone_identity"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem heightDeadzone_within"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem heightDeadzone_remainder"
           }
         ],
         "cpp": [

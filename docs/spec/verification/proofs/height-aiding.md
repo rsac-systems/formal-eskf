@@ -2,6 +2,18 @@
 
 [Proof index](README.md). These are scoped claims and dependencies, not a live pass report.
 
+## Exact scalar policy
+
+[HeightBias.lean](../../../../formal/lean/FormalESKF/HeightBias.lean) models
+ordered variance clamping, nonnegative process-noise growth and the
+sensor-dependent upper cap on admitted offset updates. An update cannot increase
+a prior already above its lower floor; a floor is allowed to raise a smaller
+prior. The deadzone leaves nonpositive innovations unchanged and reduces positive
+innovations by at most its nonnegative width, including zero and equality cases.
+It models the residual after acceleration-fault limiting. Source eligibility,
+gate/diagnostic ordering, elapsed-time policy, floating-point error and physical
+ground-effect benefit are separate obligations.
+
 [BarometricAltitude.lean](../../../../formal/lean/FormalESKF/BarometricAltitude.lean)
 proves the first-layer pressure model's exact domain, monotonicity, inverses,
 envelope and derivative using positive-base real power from `Scalar.lean`.

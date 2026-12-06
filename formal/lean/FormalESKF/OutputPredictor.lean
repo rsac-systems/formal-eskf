@@ -356,37 +356,81 @@ theorem attitude_error_negation (q0 component : ℝ) (h : q0 ≠ 0) :
   · simp [attitudeError, hn, not_lt.mpr (le_of_lt (neg_pos.mpr hn))]
   · simp [attitudeError, not_lt.mpr (le_of_lt hp), neg_lt_zero.mpr hp]
 
-noncomputable def rateFeedback (error lag : ℝ) : ℝ := error * ((1 / 2) / lag)
+/-- The gain is explicit; the deployment's 1/2 is a specialization. -/
+noncomputable def rateFeedback (error lag gain : ℝ) : ℝ := error * (gain / lag)
 
-theorem rate_feedback_over_lag (error lag : ℝ) (h : lag ≠ 0) :
-    rateFeedback error lag * lag = error / 2 := by
+theorem rate_feedback_over_lag (error lag gain : ℝ) (h : lag ≠ 0) :
+    rateFeedback error lag gain * lag = error * gain := by
   unfold rateFeedback
   field_simp
 
-noncomputable def filteredPeriod (previous sample : ℝ) : ℝ := (4 / 5) * previous + (1 / 5) * sample
+theorem rate_feedback_default (error lag : ℝ) :
+    rateFeedback error lag (1 / 2) = error * ((1 / 2) / lag) := rfl
 
-theorem filtered_period_fixed (period : ℝ) : filteredPeriod period period = period := by
+theorem rate_feedback_disabled (error lag : ℝ) : rateFeedback error lag 0 = 0 := by
+  simp [rateFeedback]
+
+/-- These are the two separately configured weights, not an assumed complement.
+Their exact-real sum premise is separate from a rounded C++ sum check. -/
+noncomputable def filteredPeriod (previous sample historyWeight sampleWeight : ℝ) : ℝ :=
+  historyWeight * previous + sampleWeight * sample
+
+theorem filtered_period_fixed (period historyWeight sampleWeight : ℝ)
+    (hw : historyWeight + sampleWeight = 1) :
+    filteredPeriod period period historyWeight sampleWeight = period := by
   unfold filteredPeriod
-  ring
+  rw [← add_mul, hw, one_mul]
 
-theorem filtered_period_bounds (previous sample lower upper : ℝ)
+theorem filtered_period_bounds (previous sample lower upper historyWeight sampleWeight : ℝ)
+    (hh : 0 ≤ historyWeight) (hsw : 0 ≤ sampleWeight) (hw : historyWeight + sampleWeight = 1)
     (hp : lower ≤ previous ∧ previous ≤ upper) (hs : lower ≤ sample ∧ sample ≤ upper) :
-    lower ≤ filteredPeriod previous sample ∧ filteredPeriod previous sample ≤ upper := by
+    lower ≤ filteredPeriod previous sample historyWeight sampleWeight ∧
+      filteredPeriod previous sample historyWeight sampleWeight ≤ upper := by
   unfold filteredPeriod
-  constructor <;> linarith
+  have hl := congrArg (fun x : ℝ => x * lower) hw
+  have hu := congrArg (fun x : ℝ => x * upper) hw
+  constructor <;> nlinarith [mul_nonneg hh (sub_nonneg.mpr hp.1),
+    mul_nonneg hh (sub_nonneg.mpr hp.2), mul_nonneg hsw (sub_nonneg.mpr hs.1),
+    mul_nonneg hsw (sub_nonneg.mpr hs.2)]
 
-/-- Per-axis PI translation uses the updated integral, not its previous value.
-This is algebra, not a closed-loop stability or floating-point error theorem. -/
-noncomputable def piTranslation (error previousSum interval tau : ℝ) : ℝ :=
+theorem filtered_period_default (previous sample : ℝ) :
+    filteredPeriod previous sample (4 / 5) (1 / 5) = (4 / 5) * previous + (1 / 5) * sample := rfl
+
+/-- Per-axis PI uses the updated integral. No closed-loop stability claim. -/
+noncomputable def piTranslation (error previousSum interval tau integralGain : ℝ) : ℝ :=
   let gain := interval / tau
-  error * gain + (previousSum + error) * (gain * gain * (1 / 10))
+  error * gain + (previousSum + error) * (gain * gain * integralGain)
 
-theorem pi_translation_zero_error (previousSum interval tau : ℝ) :
-    piTranslation 0 previousSum interval tau = previousSum * ((interval / tau) ^ 2 / 10) := by
+theorem pi_translation_zero_error (previousSum interval tau integralGain : ℝ) :
+    piTranslation 0 previousSum interval tau integralGain =
+      previousSum * ((interval / tau) ^ 2 * integralGain) := by
   unfold piTranslation
   ring
 
-theorem pi_translation_zero_memory (interval tau : ℝ) : piTranslation 0 0 interval tau = 0 := by
-  simp [piTranslation]
+theorem pi_translation_zero_memory (interval tau integralGain : ℝ) :
+    piTranslation 0 0 interval tau integralGain = 0 := by simp [piTranslation]
+
+theorem pi_translation_nonnegative {error previousSum interval tau integralGain : ℝ}
+    (he : 0 ≤ error) (hs : 0 ≤ previousSum) (hi : 0 ≤ interval)
+    (ht : 0 < tau) (hk : 0 ≤ integralGain) :
+    0 ≤ piTranslation error previousSum interval tau integralGain := by
+  have hg := div_nonneg hi ht.le
+  exact add_nonneg (mul_nonneg he hg)
+    (mul_nonneg (add_nonneg hs he) (mul_nonneg (mul_nonneg hg hg) hk))
+
+/-- Each vector component is linear in its error and integral. This identity
+makes coordinate transport valid for an arbitrary linear map, including rebase. -/
+theorem pi_translation_linear (a b e₁ e₂ s₁ s₂ interval tau integralGain : ℝ) :
+    piTranslation (a * e₁ + b * e₂) (a * s₁ + b * s₂) interval tau integralGain =
+      a * piTranslation e₁ s₁ interval tau integralGain +
+      b * piTranslation e₂ s₂ interval tau integralGain := by
+  unfold piTranslation
+  ring
+
+theorem pi_translation_default (error previousSum interval tau : ℝ) :
+    piTranslation error previousSum interval tau (1 / 10) =
+      error * (interval / tau) + (previousSum + error) * ((interval / tau) ^ 2 / 10) := by
+  unfold piTranslation
+  ring
 
 end FormalESKF.Runtime.Output

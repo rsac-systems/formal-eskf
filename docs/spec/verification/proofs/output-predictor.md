@@ -2,6 +2,19 @@
 
 [Proof index](README.md). These are scoped claims and dependencies, not a live pass report.
 
+## Exact tracking algebra
+
+[OutputPredictor.lean](../../../../formal/lean/FormalESKF/OutputPredictor.lean)
+parameterizes the attitude rate gain, both period-filter weights and the
+translation integral gain. Its fixed-period/bounds theorems require nonnegative
+weights whose **exact-real** sum is one. The C++ rounded sum check alone does not
+establish that premise. The original deployed constants remain specializations.
+The PI equation uses the updated integral; its linearity permits coordinate
+transport with a common linear map. These identities do not establish nonlinear
+tracking stability, rounded error bounds or complete history/rebase composition.
+
+## Source contracts
+
 The portable predictor copies explicit numerical/tracking parameters. Existing
 source profiles bind the deployed values and 64-slot history, including complete
 parameter and rebase-candidate preservation/cancellation frames in ordinary
