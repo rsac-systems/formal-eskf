@@ -82,27 +82,34 @@ inline void bind_parameters(Manager & owner)
 
 inline bool same_parameters(Manager::Parameters const & a, Manager::Parameters const & b)
 {
-    return same(a.minimum_quaternion_norm, b.minimum_quaternion_norm) && a.fusion_timeout_us == b.fusion_timeout_us &&
-           same(a.minimum_altitude_m, b.minimum_altitude_m) && same(a.maximum_altitude_m, b.maximum_altitude_m) &&
-           a.barometer_timeout_us == b.barometer_timeout_us && a.gnss_timeout_us == b.gnss_timeout_us &&
-           a.barometer_maximum_age_us == b.barometer_maximum_age_us && a.gnss_maximum_age_us == b.gnss_maximum_age_us &&
-           same(a.barometer_lpf_gain, b.barometer_lpf_gain) &&
-           a.barometer_warmup_samples == b.barometer_warmup_samples &&
-           same(a.reset_velocity_variance, b.reset_velocity_variance) &&
-           same(a.maximum_aided_gnss_variance, b.maximum_aided_gnss_variance) &&
-           same(a.ground_effect_deadzone_m, b.ground_effect_deadzone_m) && same(a.gate_sigma, b.gate_sigma) &&
-           same(a.bias.initial_maximum_variance, b.bias.initial_maximum_variance) &&
-           same(a.bias.initial_interval_s, b.bias.initial_interval_s) &&
-           same(a.bias.offset_ratio, b.bias.offset_ratio) && same(a.bias.offset_duration_s, b.bias.offset_duration_s) &&
-           same(a.bias.process_variance_density, b.bias.process_variance_density) &&
-           same(a.bias.offset_variance_multiplier, b.bias.offset_variance_multiplier) &&
-           same(a.bias.minimum_variance, b.bias.minimum_variance) &&
-           same(a.bias.measurement_variance_floor, b.bias.measurement_variance_floor) &&
-           same(a.bias.gate_squared, b.bias.gate_squared) &&
-           same(a.bias.ratio_filter_time_s, b.bias.ratio_filter_time_s) &&
-           same(a.bias_limits.accelerometer, b.bias_limits.accelerometer) &&
-           same(a.bias_limits.gyroscope, b.bias_limits.gyroscope) &&
-           a.zero_velocity_on_barometer_reset == b.zero_velocity_on_barometer_reset;
+    unsigned equal = same(a.minimum_quaternion_norm, b.minimum_quaternion_norm);
+    equal &= (a.fusion_timeout_us == b.fusion_timeout_us);
+    equal &= (same(a.minimum_altitude_m, b.minimum_altitude_m));
+    equal &= (same(a.maximum_altitude_m, b.maximum_altitude_m));
+    equal &= (a.barometer_timeout_us == b.barometer_timeout_us);
+    equal &= (a.gnss_timeout_us == b.gnss_timeout_us);
+    equal &= (a.barometer_maximum_age_us == b.barometer_maximum_age_us);
+    equal &= (a.gnss_maximum_age_us == b.gnss_maximum_age_us);
+    equal &= (same(a.barometer_lpf_gain, b.barometer_lpf_gain));
+    equal &= (a.barometer_warmup_samples == b.barometer_warmup_samples);
+    equal &= (same(a.reset_velocity_variance, b.reset_velocity_variance));
+    equal &= (same(a.maximum_aided_gnss_variance, b.maximum_aided_gnss_variance));
+    equal &= (same(a.ground_effect_deadzone_m, b.ground_effect_deadzone_m));
+    equal &= (same(a.gate_sigma, b.gate_sigma));
+    equal &= (same(a.bias.initial_maximum_variance, b.bias.initial_maximum_variance));
+    equal &= (same(a.bias.initial_interval_s, b.bias.initial_interval_s));
+    equal &= (same(a.bias.offset_ratio, b.bias.offset_ratio));
+    equal &= (same(a.bias.offset_duration_s, b.bias.offset_duration_s));
+    equal &= (same(a.bias.process_variance_density, b.bias.process_variance_density));
+    equal &= (same(a.bias.offset_variance_multiplier, b.bias.offset_variance_multiplier));
+    equal &= (same(a.bias.minimum_variance, b.bias.minimum_variance));
+    equal &= (same(a.bias.measurement_variance_floor, b.bias.measurement_variance_floor));
+    equal &= (same(a.bias.gate_squared, b.bias.gate_squared));
+    equal &= (same(a.bias.ratio_filter_time_s, b.bias.ratio_filter_time_s));
+    equal &= (same(a.bias_limits.accelerometer, b.bias_limits.accelerometer));
+    equal &= (same(a.bias_limits.gyroscope, b.bias_limits.gyroscope));
+    equal &= (a.zero_velocity_on_barometer_reset == b.zero_velocity_on_barometer_reset);
+    return equal;
 }
 
 inline bool same_diagnostic(Manager::DiagnosticUpdate const & a, Manager::DiagnosticUpdate const & b)
@@ -114,9 +121,14 @@ inline bool same_diagnostic(Manager::DiagnosticUpdate const & a, Manager::Diagno
 
 inline bool same_bias(Bias const & a, Bias const & b)
 {
-    return same(a.value, b.value) && same(a.variance, b.variance) && same(a.maximum_variance, b.maximum_variance) &&
-           same(a.signed_ratio, b.signed_ratio) && same(a.positive_time, b.positive_time) &&
-           same(a.negative_time, b.negative_time) && same(a.dt, b.dt);
+    unsigned equal = same(a.value, b.value);
+    equal &= (same(a.variance, b.variance));
+    equal &= (same(a.maximum_variance, b.maximum_variance));
+    equal &= (same(a.signed_ratio, b.signed_ratio));
+    equal &= (same(a.positive_time, b.positive_time));
+    equal &= (same(a.negative_time, b.negative_time));
+    equal &= (same(a.dt, b.dt));
+    return equal;
 }
 
 // Scratch may contain nonfinite arithmetic; update() rejects it before commit.

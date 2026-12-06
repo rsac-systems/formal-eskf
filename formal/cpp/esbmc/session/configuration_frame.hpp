@@ -43,14 +43,21 @@ bool same_positions(Session::SensorPositions const & a, Session::SensorPositions
 // configurable gravity and timing-ready flags are checked at each caller boundary.
 // Typed values exclude padding; arbitrary prior values need not describe a
 // reachable session for these setters to preserve them.
-auto protocol_values(Session const & s)
+struct AllProtocol
+{
+    static constexpr bool frame_epoch = true;
+    static constexpr bool msl = true;
+    static constexpr bool rejections = true;
+};
+
+template <typename Scope = AllProtocol> auto protocol_values(Session const & s)
 {
     return std::array{static_cast<std::uint64_t>(s.m_velocity_seed_time_us),
                       static_cast<std::uint64_t>(s.m_time_us),
                       static_cast<std::uint64_t>(s.m_initialized),
                       static_cast<std::uint64_t>(s.m_fault),
                       static_cast<std::uint64_t>(s.m_parameters_valid),
-                      static_cast<std::uint64_t>(s.m_msl_initialized),
+                      Scope::msl ? static_cast<std::uint64_t>(s.m_msl_initialized) : std::uint64_t{0},
                       static_cast<std::uint64_t>(s.m_seed_time_us),
                       static_cast<std::uint64_t>(s.m_heading_reference_id),
                       static_cast<std::uint64_t>(s.m_heading_reference),
@@ -66,7 +73,7 @@ auto protocol_values(Session const & s)
                       static_cast<std::uint64_t>(s.m_phase),
                       static_cast<std::uint64_t>(s.m_session_id),
                       static_cast<std::uint64_t>(s.m_evaluation_order),
-                      static_cast<std::uint64_t>(s.m_frame_epoch),
+                      Scope::frame_epoch ? static_cast<std::uint64_t>(s.m_frame_epoch) : std::uint64_t{0},
                       static_cast<std::uint64_t>(s.m_completed_fusion_us),
                       static_cast<std::uint64_t>(s.m_prediction_attempts),
                       static_cast<std::uint64_t>(s.m_output_prediction_attempts),
@@ -94,7 +101,7 @@ auto protocol_values(Session const & s)
                       static_cast<std::uint64_t>(s.m_statistics.max_fusion_age),
                       static_cast<std::uint64_t>(s.m_statistics.predictions),
                       static_cast<std::uint64_t>(s.m_statistics.baro_updates),
-                      static_cast<std::uint64_t>(s.m_statistics.rejections),
+                      Scope::rejections ? static_cast<std::uint64_t>(s.m_statistics.rejections) : std::uint64_t{0},
                       static_cast<std::uint64_t>(s.m_statistics.errors),
                       static_cast<std::uint64_t>(s.m_statistics.gaps),
                       static_cast<std::uint64_t>(s.m_statistics.mag_model_unavailable)};

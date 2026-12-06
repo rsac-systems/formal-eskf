@@ -8843,6 +8843,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-geography.md",
             "symbol": "# INS geographic frames and datum producers"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-origin-transaction.md",
+            "symbol": "# INS coordinated origin transactions"
           }
         ],
         "lean": [
@@ -9095,6 +9099,18 @@
             "symbol": "verify_navigation_directions("
           },
           {
+            "file": "formal/cpp/esbmc/session/origin_selection.cpp",
+            "symbol": "verify_session_origin_selection("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/origin_rebase.cpp",
+            "symbol": "verify_session_origin_rebase("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/origin_attachment.cpp",
+            "symbol": "verify_session_origin_attachment("
+          },
+          {
             "file": "formal/cpp/esbmc/session/coordinate_participants.cpp",
             "symbol": "verify_coordinate_tilt("
           },
@@ -9105,6 +9121,14 @@
           {
             "file": "formal/cpp/esbmc/session/origin_candidate.cpp",
             "symbol": "verify_origin_candidate("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/origin_observers.cpp",
+            "symbol": "verify_origin_observers("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/origin_observers.cpp",
+            "symbol": "verify_origin_witness("
           },
           {
             "file": "formal/cpp/esbmc/session/height_reference.cpp",
@@ -9314,12 +9338,16 @@
     },
     {
       "id": "R-PX4-ORIGIN-REBASE",
-      "title": "Coordinated internal origin migration; bounded automatic/native coverage, formal evidence pending",
+      "title": "Coordinated internal origin migration: scoped direct binary64 session transaction contracts; actual PX4 invocation/publication, numerical accuracy and target synchronization remain separate.",
       "references": {
         "spec": [
           {
             "file": "docs/spec/requirements/integration/px4/origin-rebasing.md",
             "symbol": "# R-PX4-ORIGIN-REBASE: Coordinated internal origin migration"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-origin-transaction.md",
+            "symbol": "# INS coordinated origin transactions"
           }
         ],
         "lean": [],
@@ -9345,7 +9373,20 @@
             "symbol": "InsSession<Linalg, Layout>::body_output("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/origin_selection.cpp",
+            "symbol": "verify_session_origin_selection("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/origin_rebase.cpp",
+            "symbol": "verify_session_origin_rebase("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/origin_attachment.cpp",
+            "symbol": "verify_session_origin_attachment("
+          }
+        ]
       }
     },
     {
@@ -9608,6 +9649,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-feedback.md",
             "symbol": "# INS feedback, resets and capabilities"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-origin-transaction.md",
+            "symbol": "# INS coordinated origin transactions"
           }
         ],
         "lean": [
@@ -10222,6 +10267,18 @@
           {
             "file": "formal/cpp/esbmc/session/limit_velocity.cpp",
             "symbol": "verify_session_limit_velocity("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/origin_selection.cpp",
+            "symbol": "verify_session_origin_selection("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/origin_rebase.cpp",
+            "symbol": "verify_session_origin_rebase("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/origin_attachment.cpp",
+            "symbol": "verify_session_origin_attachment("
           }
         ]
       }
@@ -10760,7 +10817,7 @@
     },
     {
       "id": "R-INS-ATTACHMENT",
-      "title": "First geographic attachment with full-P gauge transport, once-only reference information, retained history and later rebasing; native finite fixtures, formal and deployment qualification deferred",
+      "title": "First navigation attachment with a qualified anchor and heading: scoped direct binary64 preparation, publication and retained-owner contracts; full graph, geographic accuracy and deployed callers remain separate.",
       "references": {
         "spec": [
           {
@@ -10774,6 +10831,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/ins-staged.md",
             "symbol": "## Cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-origin-transaction.md",
+            "symbol": "# INS coordinated origin transactions"
           }
         ],
         "lean": [],
@@ -10783,7 +10844,16 @@
             "symbol": "InsSession<Linalg, Layout>::attach_navigation("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/origin_attachment.cpp",
+            "symbol": "verify_session_origin_attachment("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/origin_product.cpp",
+            "symbol": "void verify_origin_product"
+          }
+        ]
       }
     },
     {

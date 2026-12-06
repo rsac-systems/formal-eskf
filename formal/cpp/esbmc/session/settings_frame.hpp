@@ -65,10 +65,12 @@ struct AllOwners
     static constexpr bool barometric = true;
     static constexpr bool ground_effect = true;
     static constexpr bool magnetic = true;
+    static constexpr bool magnetic_heading = true;
     static constexpr bool magnetic_model = true;
     static constexpr bool gnss = true;
     static constexpr bool resets = true;
     static constexpr bool innovations = true;
+    static constexpr bool navigation_innovations = true;
     static constexpr bool context = true;
     static constexpr bool model_request = true;
     static constexpr bool diagnostic_imu_source = true;
@@ -618,14 +620,24 @@ void capture(session_proof::Session const & owner, AidingSnapshot & snapshot)
         *next_ordinal++ = ordinal_value(owner.m_magnetic.context.vehicle.armed);
         *next_ordinal++ = ordinal_value(owner.m_magnetic.context.vehicle.fixed_wing);
         *next_ordinal++ = ordinal_value(owner.m_magnetic.generation);
-        geographic_frame_proof::append(owner.m_magnetic.heading.m_acceleration, next_real);
-        *next_real++ = owner.m_magnetic.heading.m_state.innovation;
-        *next_real++ = owner.m_magnetic.heading.m_state.filtered_innovation;
-        *next_real++ = owner.m_magnetic.heading.m_state.horizontal_acceleration;
-        *next_ordinal++ = ordinal_value(owner.m_magnetic.heading.m_state.innovation_valid);
-        *next_ordinal++ = ordinal_value(owner.m_magnetic.heading.m_state.observable);
-        *next_ordinal++ = ordinal_value(owner.m_magnetic.heading.m_state.consistent);
-        *next_ordinal++ = ordinal_value(owner.m_magnetic.heading.m_heading_seed_pending);
+        // A coordinated frame change owns heading history, not the sensor,
+        // filter, lifecycle, calibration or observation fields around it.
+        if constexpr (Scope::magnetic_heading)
+        {
+            geographic_frame_proof::append(owner.m_magnetic.heading.m_acceleration, next_real);
+            *next_real++ = owner.m_magnetic.heading.m_state.innovation;
+            *next_real++ = owner.m_magnetic.heading.m_state.filtered_innovation;
+            *next_real++ = owner.m_magnetic.heading.m_state.horizontal_acceleration;
+            *next_ordinal++ = ordinal_value(owner.m_magnetic.heading.m_state.innovation_valid);
+            *next_ordinal++ = ordinal_value(owner.m_magnetic.heading.m_state.observable);
+            *next_ordinal++ = ordinal_value(owner.m_magnetic.heading.m_state.consistent);
+            *next_ordinal++ = ordinal_value(owner.m_magnetic.heading.m_heading_seed_pending);
+        }
+        else
+        {
+            next_real += 6;
+            next_ordinal += 4;
+        }
         geographic_frame_proof::append(owner.m_magnetic.filter.m_field_b, next_real);
         *next_ordinal++ = ordinal_value(owner.m_magnetic.filter.m_initialized);
         *next_ordinal++ = ordinal_value(owner.m_magnetic.lifecycle.m_state.active);
@@ -900,23 +912,31 @@ template <typename Scope = AllOwners> void capture(session_proof::Session const 
 
     if constexpr (Scope::innovations)
     {
-        for (unsigned slot = 0; slot < 2; ++slot)
+        if constexpr (Scope::navigation_innovations)
         {
-            *next_ordinal++ = ordinal_value(owner.m_innovations.position[slot].clear);
-            *next_ordinal++ = ordinal_value(owner.m_innovations.position[slot].measurement);
-            *next_ordinal++ = ordinal_value(owner.m_innovations.position[slot].reset);
-            *next_ordinal++ = ordinal_value(owner.m_innovations.position[slot].time_us);
-            *next_real++ = owner.m_innovations.position[slot].innovation;
-            *next_real++ = owner.m_innovations.position[slot].test_ratio;
+            for (unsigned slot = 0; slot < 2; ++slot)
+            {
+                *next_ordinal++ = ordinal_value(owner.m_innovations.position[slot].clear);
+                *next_ordinal++ = ordinal_value(owner.m_innovations.position[slot].measurement);
+                *next_ordinal++ = ordinal_value(owner.m_innovations.position[slot].reset);
+                *next_ordinal++ = ordinal_value(owner.m_innovations.position[slot].time_us);
+                *next_real++ = owner.m_innovations.position[slot].innovation;
+                *next_real++ = owner.m_innovations.position[slot].test_ratio;
+            }
+            for (unsigned slot = 0; slot < 3; ++slot)
+            {
+                *next_ordinal++ = ordinal_value(owner.m_innovations.velocity[slot].clear);
+                *next_ordinal++ = ordinal_value(owner.m_innovations.velocity[slot].measurement);
+                *next_ordinal++ = ordinal_value(owner.m_innovations.velocity[slot].reset);
+                *next_ordinal++ = ordinal_value(owner.m_innovations.velocity[slot].time_us);
+                *next_real++ = owner.m_innovations.velocity[slot].innovation;
+                *next_real++ = owner.m_innovations.velocity[slot].test_ratio;
+            }
         }
-        for (unsigned slot = 0; slot < 3; ++slot)
+        else
         {
-            *next_ordinal++ = ordinal_value(owner.m_innovations.velocity[slot].clear);
-            *next_ordinal++ = ordinal_value(owner.m_innovations.velocity[slot].measurement);
-            *next_ordinal++ = ordinal_value(owner.m_innovations.velocity[slot].reset);
-            *next_ordinal++ = ordinal_value(owner.m_innovations.velocity[slot].time_us);
-            *next_real++ = owner.m_innovations.velocity[slot].innovation;
-            *next_real++ = owner.m_innovations.velocity[slot].test_ratio;
+            next_real += 10;
+            next_ordinal += 20;
         }
         for (unsigned slot = 0; slot < 3; ++slot)
         {

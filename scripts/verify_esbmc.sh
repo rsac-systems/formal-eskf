@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -311,10 +311,10 @@ run_verifier()
     return "${RESULT}"
 }
 
-matrix_initialization_unwind()
+profile_loop_unwind()
 {
-    local BOUND="$1" LOG RESULT=0
-    shift
+    local ZERO_BOUND="$1" EVENT_BOUND="$2" LOG RESULT=0
+    shift 2
     local ARGUMENT
     local -a INVENTORY_ARGUMENTS=()
     for ARGUMENT in "$@"; do
@@ -325,31 +325,45 @@ matrix_initialization_unwind()
     if ((RESULT != 6)); then
         cat "${LOG}" >&2
         rm -f -- "${LOG}"
-        printf 'error: matrix initialization loop inventory failed (status %s)\n' "${RESULT}" >&2
+        printf 'error: proof loop inventory failed (status %s)\n' "${RESULT}" >&2
         return 1
     fi
     # IDs are obtained from this exact source/configuration/tool, never fixed ordinals.
-    # The larger bound applies only to proof-backend matrix initialization.
-    python3 - "${LOG}" "${PROOF_DIR}/support.hpp" "${BOUND}" <<'PYTHON'
+    # Bounds apply only to the named source loops. Unwinding assertions remain enabled.
+    # Session event arrays have two or three entries; four covers both exits.
+    python3 - "${LOG}" "${PROOF_DIR}/support.hpp" "${ZERO_BOUND}" \
+        "${REPO_DIR}/include/formal_eskf/runtime/session/ins_session.hpp" "${EVENT_BOUND}" <<'PYTHON'
 from pathlib import Path
 import re
 import sys
 
 LINES = Path(sys.argv[1]).read_text().splitlines()
-SOURCE = Path(sys.argv[2]).resolve()
-BOUND = int(sys.argv[3])
-MATCHES = []
+SOURCES = {'set_zero': Path(sys.argv[2]).resolve(), 'clear_innovations': Path(sys.argv[4]).resolve()}
+BOUNDS = {'set_zero': int(sys.argv[3]), 'clear_innovations': int(sys.argv[5])}
+if BOUNDS['set_zero'] not in (0, 226) or BOUNDS['clear_innovations'] not in (0, 4) or not any(BOUNDS.values()):
+    raise SystemExit('error: unsupported proof loop bounds')
+MATCHES = {NAME: [] for NAME in BOUNDS}
 for INDEX, LINE in enumerate(LINES):
     LOOP = re.fullmatch(r'goto-loop Loop (\d+) \((.*):\d+\):', LINE)
-    if not LOOP or 'FixedArrayLinalg' not in LOOP[2] or '@set_zero<' not in LOOP[2]:
+    if not LOOP:
         continue
-    LOCATION = re.fullmatch(r' file (.+) line \d+ column \d+ function set_zero', LINES[INDEX + 1]) if INDEX + 1 < len(LINES) else None
-    if LOCATION is None or Path(LOCATION[1]).resolve() != SOURCE:
-        raise SystemExit('error: unrecognized matrix initialization loop source')
-    MATCHES.append(int(LOOP[1]))
-if not MATCHES or len(MATCHES) != len(set(MATCHES)) or BOUND != 226:
-    raise SystemExit('error: incomplete matrix initialization loop inventory')
-print(','.join(f'{LOOP}:{BOUND}' for LOOP in MATCHES))
+    NAME = None
+    if 'FixedArrayLinalg' in LOOP[2] and '@set_zero<' in LOOP[2]:
+        NAME = 'set_zero'
+    elif '@InsSession>' in LOOP[2] and '@clear_innovations<' in LOOP[2]:
+        NAME = 'clear_innovations'
+    if NAME is None or not BOUNDS[NAME]:
+        continue
+    LOCATION = re.fullmatch(r' file (.+) line \d+ column \d+ function ' + NAME, LINES[INDEX + 1]) if INDEX + 1 < len(LINES) else None
+    if LOCATION is None or Path(LOCATION[1]).resolve() != SOURCES[NAME]:
+        raise SystemExit('error: unrecognized proof loop source')
+    MATCHES[NAME].append(int(LOOP[1]))
+IDS = [LOOP for ITEMS in MATCHES.values() for LOOP in ITEMS]
+if len(IDS) != len(set(IDS)) or any(BOUND and not MATCHES[NAME] for NAME, BOUND in BOUNDS.items()):
+    raise SystemExit('error: incomplete proof loop inventory')
+if BOUNDS['clear_innovations'] and len(MATCHES['clear_innovations']) != 2:
+    raise SystemExit('error: expected both session innovation array loops')
+print(','.join(f'{LOOP}:{BOUNDS[NAME]}' for NAME, ITEMS in MATCHES.items() for LOOP in ITEMS))
 PYTHON
     RESULT=$?
     cat "${LOG}" >&2
@@ -362,7 +376,7 @@ verify()
     local FUNCTION_NAME="$1"
     local UNWIND_COUNT=10
     local TIME_LIMIT=120s
-    local MEMORY_LIMIT=4g ZERO_UNWIND=0
+    local MEMORY_LIMIT=4g ZERO_UNWIND=0 EVENT_UNWIND=0
     shift
 
     PLANNED_CHECKS=$((PLANNED_CHECKS + 1))
@@ -376,6 +390,7 @@ verify()
             --proof-timeout) TIME_LIMIT="$2" ; shift 2 ;;
             --proof-memory) MEMORY_LIMIT="$2" ; shift 2 ;;
             --proof-zero-unwind) ZERO_UNWIND="$2" ; shift 2 ;;
+            --proof-event-unwind) EVENT_UNWIND="$2" ; shift 2 ;;
             *) break ;;
         esac
     done
@@ -389,9 +404,9 @@ verify()
     printf '==> %s [%s]\n' "${FUNCTION_NAME}" "${PROFILE}"
     local -a ARGUMENTS=("${SOURCE_FILE}" "${ESBMC_ARGUMENTS[@]}" --unwind "${UNWIND_COUNT}"
                         --timeout "${TIME_LIMIT}" --memlimit "${MEMORY_LIMIT}" --function "${FUNCTION_NAME}" "$@")
-    if ((ZERO_UNWIND)); then
+    if ((ZERO_UNWIND || EVENT_UNWIND)); then
         local BOUNDS
-        BOUNDS="$(matrix_initialization_unwind "${ZERO_UNWIND}" "${ARGUMENTS[@]}")" || RESULT=$?
+        BOUNDS="$(profile_loop_unwind "${ZERO_UNWIND}" "${EVENT_UNWIND}" "${ARGUMENTS[@]}")" || RESULT=$?
         if ((RESULT == 0)); then
             printf 'LOOP-BOUNDS\t%s\t%s\n' "${PROFILE}" "${BOUNDS}"
             ARGUMENTS+=(--unwindset "${BOUNDS}")
@@ -3039,6 +3054,78 @@ run_session_handoff_suite()
     done
 }
 
+run_session_origin_suite()
+{
+    local ESBMC_ARGUMENTS=(-I "${REPO_DIR}/output/esbmc/attachment-steps" -I "${PROOF_DIR}"
+                           "${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    local KIND ENTRY PART FRAME UNWIND SUFFIX GROUP TIME_LIMIT
+    local -a CHECKPOINT_ARGUMENTS CHECKPOINT_IDS
+    local -a PROPERTY_ARGUMENTS SOLVER_ARGUMENTS BOUND_ARGUMENTS
+    for FRAME in {0..8}; do
+        UNWIND=330
+        # The complete navigation projection has 393 scalar fields.
+        if [[ "${FRAME}" == 2 ]]; then UNWIND=400; fi
+        # Diagnostics retain 452 ordinal fields, including source receipt epochs.
+        if [[ "${FRAME}" == 5 ]]; then UNWIND=460; fi
+        SUFFIX="-frame-${FRAME}"
+        if [[ "${FRAME}" == 0 ]]; then SUFFIX=''; fi
+        for KIND in selection rebase attachment-prepare attachment-publish; do
+            ENTRY="${KIND%%-*}"
+            SOURCE_FILE="${PROOF_DIR}/session/origin_${ENTRY}.cpp"
+            PROFILE="session-origin-binary64-${KIND}${SUFFIX}"
+            PROPERTY_ARGUMENTS=(--multi-property)
+            SOLVER_ARGUMENTS=(--bitwuzla)
+            BOUND_ARGUMENTS=()
+            TIME_LIMIT=240s
+            if [[ "${KIND}" == attachment-* ]]; then
+                # Matrix arithmetic has its own source producer. Share the
+                # remaining complete safety/publication conjunction instead of
+                # repeating its encoding for each memory-safety assertion.
+                PROPERTY_ARGUMENTS=()
+                TIME_LIMIT=600s
+                BOUND_ARGUMENTS=(--proof-zero-unwind 226)
+                if [[ "${FRAME}" == 0 || "${FRAME}" == 8 ]]; then UNWIND=24; fi
+                if [[ "${KIND}" == attachment-publish && "${FRAME}" != 0 ]]; then
+                    BOUND_ARGUMENTS+=(--proof-event-unwind 4)
+                fi
+            fi
+            CHECKPOINT_IDS=(-1)
+            if [[ "${KIND}" == attachment-* ]]; then
+                CHECKPOINT_IDS=(-2)
+                PART=1
+                [[ "${KIND}" != attachment-publish ]] || PART=2
+                if [[ "${FRAME}" == 0 ]]; then
+                    if [[ "${PART}" == 1 ]]; then CHECKPOINT_IDS=({0..12}); else CHECKPOINT_IDS=({13..20}); fi
+                fi
+            fi
+            for GROUP in "${CHECKPOINT_IDS[@]}"; do
+                CHECKPOINT_ARGUMENTS=()
+                PROFILE="session-origin-binary64-${KIND}${SUFFIX}"
+                if [[ "${KIND}" == attachment-* ]]; then
+                    [[ "${FRAME}" != 0 ]] || PROFILE+="-checkpoint-${GROUP}"
+                    CHECKPOINT_ARGUMENTS=(-D "FORMAL_ESKF_PROOF_ATTACHMENT_PART=${PART}"
+                                          -D "FORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT=${GROUP}")
+                fi
+                verify "verify_session_origin_${ENTRY}" --proof-memory 6g --proof-unwind "${UNWIND}" --proof-timeout "${TIME_LIMIT}" "${BOUND_ARGUMENTS[@]}" --64 \
+                --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 "${SOLVER_ARGUMENTS[@]}" "${PROPERTY_ARGUMENTS[@]}" \
+                -D "FORMAL_ESKF_PROOF_ORIGIN_FRAME=${FRAME}" -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 "${CHECKPOINT_ARGUMENTS[@]}"
+            done
+        done
+    done
+    SOURCE_FILE="${PROOF_DIR}/session/origin_product.cpp"
+    PROFILE=session-origin-binary64-matrix-product
+    verify verify_origin_product --proof-memory 6g --proof-unwind 10 --proof-timeout 120s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --bitwuzla --multi-property
+    SOURCE_FILE="${PROOF_DIR}/session/origin_observers.cpp"
+    PROFILE=session-origin-binary64-observers
+    verify verify_origin_observers --proof-memory 6g --proof-unwind 330 --proof-timeout 240s --64 \
+        --tuple-node-flattener --array-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3
+    PROFILE=session-origin-binary64-observer-witness
+    verify verify_origin_witness --proof-memory 6g --proof-unwind 330 --proof-timeout 240s --64 \
+        --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --bitwuzla --multi-property \
+        -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1
+}
+
 run_session_frames_suite()
 {
     local ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
@@ -3948,22 +4035,25 @@ main()
             python3 "${PROOF_DIR}/ground_steps.py" "${REPO_DIR}/output/esbmc/ground-steps/include"
             check_prediction_storage_support
         fi
+        if [[ "${SUITE}" == session-origin || "${SUITE}" == all ]]; then
+            python3 "${PROOF_DIR}/session/attachment_steps.py" "${REPO_DIR}/output/esbmc/attachment-steps"
+        fi
         if [[ "${SUITE}" == session-feedback || "${SUITE}" == all ]]; then
             python3 "${PROOF_DIR}/session/continuity_steps.py" "${REPO_DIR}/output/esbmc/continuity-steps"
         fi
         if [[ "${SUITE}" == session-selection || "${SUITE}" == all ]]; then
             python3 "${PROOF_DIR}/ring_steps.py" "${REPO_DIR}/output/esbmc/selection-steps" --selection
         fi
-        if [[ "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control || "${SUITE}" == session-construction || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-coordinate ]]; then
+        if [[ "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control || "${SUITE}" == session-construction || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-origin || "${SUITE}" == session-coordinate ]]; then
             check_reference_support
             check_frame_support
             check_initialization_support
             check_lambda_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-coordinate ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-origin || "${SUITE}" == session-coordinate ]]; then
             check_array_copy_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == session-control || "${SUITE}" == session-construction || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-coordinate ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == session-control || "${SUITE}" == session-construction || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-origin || "${SUITE}" == session-coordinate ]]; then
             check_comparison_support
         fi
         if [[ "${SUITE}" == all || "${SUITE}" == session-construction ]]; then
@@ -4178,6 +4268,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-reporting ]]; then
         run_session_reporting_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == session-origin ]]; then
+        run_session_origin_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-frames ]]; then
         run_session_frames_suite

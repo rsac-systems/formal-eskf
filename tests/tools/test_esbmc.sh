@@ -7,6 +7,103 @@ TEST_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${TEST_DIR}/../../scripts/verify_esbmc.sh"
 RUNNER="${REPO_DIR}/scripts/verify_esbmc.sh"
 
+check_session_origin_arguments()
+(
+    local COUNT=0 EXPECTED_KIND EXPECTED_ENTRY EXPECTED_PART EXPECTED_FRAME EXPECTED_UNWIND EXPECTED_GROUP EXPECTED_TIME
+    local -A VISITED=()
+    local -a ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}") EXPECTED PROPERTIES CHECKPOINTS SOLVER_ARGS BOUND_ARGS
+    local GLOBAL_ARGS="-I ${REPO_DIR}/output/esbmc/attachment-steps -I ${PROOF_DIR} ${ESBMC_ARGUMENTS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+    verify()
+    {
+        if [[ "${PROFILE}" == session-origin-binary64-matrix-product ]]; then
+            [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/origin_product.cpp" && "$1" == verify_origin_product ]] || fail 'origin product binding changed'
+            shift
+            EXPECTED=(--proof-memory 6g --proof-unwind 10 --proof-timeout 120s --64
+                      --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --bitwuzla --multi-property)
+            [[ "$*" == "${EXPECTED[*]}" && "${ESBMC_ARGUMENTS[*]}" == "${GLOBAL_ARGS}" ]] || fail 'origin product arguments changed'
+            [[ -z "${VISITED[${PROFILE}]:-}" ]] || fail 'duplicate origin product'
+            VISITED["${PROFILE}"]=1
+            COUNT=$((COUNT + 1))
+            return
+        fi
+        if [[ "${PROFILE}" == session-origin-binary64-observers ]]; then
+            [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/origin_observers.cpp" && "$1" == verify_origin_observers ]] || fail 'origin observer binding changed'
+            shift
+            EXPECTED=(--proof-memory 6g --proof-unwind 330 --proof-timeout 240s --64
+                      --tuple-node-flattener --array-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3)
+            [[ "$*" == "${EXPECTED[*]}" && "${ESBMC_ARGUMENTS[*]}" == "${GLOBAL_ARGS}" ]] || fail 'origin observer arguments changed'
+            [[ -z "${VISITED[${PROFILE}]:-}" ]] || fail 'duplicate origin observer'
+            VISITED["${PROFILE}"]=1
+            COUNT=$((COUNT + 1))
+            return
+        fi
+        if [[ "${PROFILE}" == session-origin-binary64-observer-witness ]]; then
+            [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/origin_observers.cpp" && "$1" == verify_origin_witness ]] || fail 'origin witness binding changed'
+            shift
+            EXPECTED=(--proof-memory 6g --proof-unwind 330 --proof-timeout 240s --64
+                      --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --bitwuzla --multi-property
+                      -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1)
+            [[ "$*" == "${EXPECTED[*]}" && "${ESBMC_ARGUMENTS[*]}" == "${GLOBAL_ARGS}" ]] || fail 'origin witness arguments changed'
+            [[ -z "${VISITED[${PROFILE}]:-}" ]] || fail 'duplicate origin witness'
+            VISITED["${PROFILE}"]=1
+            COUNT=$((COUNT + 1))
+            return
+        fi
+        [[ "${PROFILE}" =~ ^session-origin-binary64-(selection|rebase|attachment-prepare|attachment-publish)(-frame-([1-8]))?(-checkpoint-([0-9]+))?$ ]] || fail 'unknown origin profile'
+        EXPECTED_KIND="${BASH_REMATCH[1]}"
+        EXPECTED_ENTRY="${EXPECTED_KIND%%-*}"
+        EXPECTED_FRAME="${BASH_REMATCH[3]:-0}"
+        EXPECTED_GROUP="${BASH_REMATCH[5]:-}"
+        CHECKPOINTS=()
+        if [[ "${EXPECTED_KIND}" == attachment-* ]]; then
+            EXPECTED_PART=1
+            [[ "${EXPECTED_KIND}" != attachment-publish ]] || EXPECTED_PART=2
+            if [[ "${EXPECTED_FRAME}" == 0 ]]; then
+                [[ -n "${EXPECTED_GROUP}" && "${EXPECTED_GROUP}" -ge 0 && "${EXPECTED_GROUP}" -lt 21 ]] || fail 'attachment checkpoint partition missing'
+                if [[ "${EXPECTED_PART}" == 1 ]]; then
+                    [[ "${EXPECTED_GROUP}" -lt 13 ]] || fail 'preparation checkpoint belongs to publication'
+                else
+                    [[ "${EXPECTED_GROUP}" -ge 13 ]] || fail 'publication checkpoint belongs to preparation'
+                fi
+            else
+                [[ -z "${EXPECTED_GROUP}" ]] || fail 'retained frame repeats functional checkpoint partitions'
+                EXPECTED_GROUP=-2
+            fi
+            CHECKPOINTS=(-D "FORMAL_ESKF_PROOF_ATTACHMENT_PART=${EXPECTED_PART}"
+                         -D "FORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT=${EXPECTED_GROUP}")
+        else
+            [[ -z "${EXPECTED_GROUP}" ]] || fail 'unrelated origin checkpoint partition'
+        fi
+        EXPECTED_UNWIND=330
+        [[ "${EXPECTED_FRAME}" != 2 ]] || EXPECTED_UNWIND=400
+        [[ "${EXPECTED_FRAME}" != 5 ]] || EXPECTED_UNWIND=460
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/origin_${EXPECTED_ENTRY}.cpp" && "$1" == "verify_session_origin_${EXPECTED_ENTRY}" ]] || fail 'origin source binding changed'
+        shift
+        PROPERTIES=(--multi-property)
+        SOLVER_ARGS=(--bitwuzla)
+        BOUND_ARGS=()
+        EXPECTED_TIME=240s
+        if [[ "${EXPECTED_KIND}" == attachment-* ]]; then
+            PROPERTIES=()
+            EXPECTED_TIME=600s
+            BOUND_ARGS=(--proof-zero-unwind 226)
+            if [[ "${EXPECTED_FRAME}" == 0 || "${EXPECTED_FRAME}" == 8 ]]; then EXPECTED_UNWIND=24; fi
+            if [[ "${EXPECTED_KIND}" == attachment-publish && "${EXPECTED_FRAME}" != 0 ]]; then
+                BOUND_ARGS+=(--proof-event-unwind 4)
+            fi
+        fi
+        EXPECTED=(--proof-memory 6g --proof-unwind "${EXPECTED_UNWIND}" --proof-timeout "${EXPECTED_TIME}" "${BOUND_ARGS[@]}" --64 --tuple-node-flattener
+                  -D FORMAL_ESKF_PROOF_BINARY64=1 "${SOLVER_ARGS[@]}" "${PROPERTIES[@]}"
+                  -D "FORMAL_ESKF_PROOF_ORIGIN_FRAME=${EXPECTED_FRAME}" -D FORMAL_ESKF_PROOF_COVARIANCE_WITNESS=1 "${CHECKPOINTS[@]}")
+        [[ "$*" == "${EXPECTED[*]}" && "${ESBMC_ARGUMENTS[*]}" == "${GLOBAL_ARGS}" ]] || fail 'origin proof profile changed'
+        [[ -z "${VISITED[${PROFILE}]:-}" ]] || fail 'duplicate origin profile'
+        VISITED["${PROFILE}"]=1
+        COUNT=$((COUNT + 1))
+    }
+    run_session_origin_suite
+    [[ "${COUNT}" == 58 && "${#VISITED[@]}" == 58 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]}" ]] || fail 'origin scope missing or leaked'
+)
+
 check_session_frames_arguments()
 (
     local COUNT=0
@@ -61,7 +158,7 @@ check_session_frames_arguments()
 check_session_geography_arguments()
 (
     local RECORD=1 COUNT=0 KEY ENTRY OPTIONS
-    local -A EXPECTED=() SEEN=()
+    local -A EXPECTED_PROFILES=() SEEN=()
     local ORIGINAL_ARGS=("${ESBMC_ARGUMENTS[@]}")
     verify()
     {
@@ -72,10 +169,10 @@ check_session_geography_arguments()
             [[ "${OPTIONS}" == *' -D FORMAL_ESKF_PROOF_BINARY64=1 '* ]] || return 0
             if [[ "${SOURCE_FILE}" == "${PROOF_DIR}/geodesy.cpp" && "${ENTRY}" != verify_ned_initialization && "${ENTRY}" != verify_ned_rotation && "${ENTRY}" != verify_ned_position ]]; then return 0; fi
             KEY="${SOURCE_FILE}|${ENTRY}|$*"
-            EXPECTED["${KEY}"]=1
+            EXPECTED_PROFILES["${KEY}"]=1
         else
             KEY="${SOURCE_FILE}|${ENTRY}|$*"
-            [[ -n "${EXPECTED[${KEY}]:-}" && -z "${SEEN[${KEY}]:-}" ]] || fail 'session geographic domain or source differs from reviewed producer'
+            [[ -n "${EXPECTED_PROFILES[${KEY}]:-}" && -z "${SEEN[${KEY}]:-}" ]] || fail 'session geographic domain or source differs from reviewed producer'
             [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1} -D FORMAL_ESKF_PROOF_SESSION_GEOGRAPHY=1" ]] || fail 'session geographic backend/profile binding changed'
             SEEN["${KEY}"]=1
             COUNT=$((COUNT + 1))
@@ -86,7 +183,7 @@ check_session_geography_arguments()
     run_geodesy_suite
     RECORD=0
     run_session_geography_suite
-    [[ "${COUNT}" == 29 && "${#EXPECTED[@]}" == 29 && "${#SEEN[@]}" == 29 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]}" ]] || fail 'session geographic producer coverage missing or leaked'
+    [[ "${COUNT}" == 29 && "${#EXPECTED_PROFILES[@]}" == 29 && "${#SEEN[@]}" == 29 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]}" ]] || fail 'session geographic producer coverage missing or leaked'
 )
 
 check_output_rebase_arguments()
@@ -125,7 +222,7 @@ check_output_rebase_arguments()
 
 check_session_coordinate_arguments()
 (
-    local COUNT=0 SUFFIX SOURCE ENTRY OPTIONS EXPECTED
+    local COUNT=0 SUFFIX EXPECTED_SOURCE ENTRY OPTIONS EXPECTED
     local -a ORIGINAL=("${ESBMC_ARGUMENTS[@]}")
     local -A SEEN=()
     verify()
@@ -134,17 +231,17 @@ check_session_coordinate_arguments()
         shift
         OPTIONS=''
         EXPECTED='--proof-memory 6g --proof-unwind 330 --proof-timeout 240s --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --bitwuzla --multi-property'
-        SOURCE=coordinate_participants
+        EXPECTED_SOURCE=coordinate_participants
         case "${ENTRY}" in
             verify_coordinate_tilt) SUFFIX=tilt; OPTIONS=' -D FORMAL_ESKF_PROOF_COORDINATE_PARTICIPANT=0' ;;
             verify_coordinate_heading) SUFFIX=heading; OPTIONS=' -D FORMAL_ESKF_PROOF_COORDINATE_PARTICIPANT=1' ;;
-            verify_origin_candidate) SUFFIX=origin-candidate; SOURCE=origin_candidate ;;
+            verify_origin_candidate) SUFFIX=origin-candidate; EXPECTED_SOURCE=origin_candidate ;;
             verify_coordinate_height_reference)
-                SUFFIX=height-reference; SOURCE=height_reference
+                SUFFIX=height-reference; EXPECTED_SOURCE=height_reference
                 EXPECTED='--proof-memory 6g --proof-unwind 16 --proof-timeout 240s --64 --tuple-node-flattener --array-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 --z3' ;;
             *) fail 'unexpected coordinate participant' ;;
         esac
-        [[ "${PROFILE}" == "session-coordinate-binary64-${SUFFIX}" && "${SOURCE_FILE}" == "${PROOF_DIR}/session/${SOURCE}.cpp" ]] || fail 'coordinate participant source changed'
+        [[ "${PROFILE}" == "session-coordinate-binary64-${SUFFIX}" && "${SOURCE_FILE}" == "${PROOF_DIR}/session/${EXPECTED_SOURCE}.cpp" ]] || fail 'coordinate participant source changed'
         [[ "$*" == "${EXPECTED}${OPTIONS}" ]] || fail 'coordinate participant proof parameters changed'
         [[ "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL[*]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}" ]] || fail 'coordinate participant layout changed'
         [[ -z "${SEEN[${PROFILE}]+x}" ]] || fail 'duplicate coordinate participant'
@@ -225,11 +322,11 @@ check_session_feedback_arguments()
     for SUFFIX in guard-apply-alias{0,1} guard-input guard-{0,1}-alias{0,1} covariance-witness translation-next-direction heading-admission-{0,1,2} reset-report-{0,1,2,3,4} bias-permissions reset-output capabilities output-report limit-velocity continuity-protocol continuity-heading heading-reset translation-axis translation-loop continuity-begin continuity-norm subspace-relation subspace-affected subspace-include-rank{0,1,2,3} subspace-transform continuity-recovery-{0,1,2}; do
         [[ -n "${VISITED[${SUFFIX}]+x}" ]] || fail 'missing feedback obligation'
     done
-    local MASK STOP CALLS
+    local MASK EXPECTED_STOP CALLS
     for ((MASK = 0; MASK < 8; ++MASK)); do
         CALLS=$((2 * ((MASK & 1) + ((MASK >> 1) & 1) + ((MASK >> 2) & 1))))
-        for ((STOP = 0; STOP <= CALLS; ++STOP)); do
-            [[ -n "${VISITED[continuity-recovery-3-mask${MASK}-stop${STOP}]+x}" ]] || fail 'missing recovery partition'
+        for ((EXPECTED_STOP = 0; EXPECTED_STOP <= CALLS; ++EXPECTED_STOP)); do
+            [[ -n "${VISITED[continuity-recovery-3-mask${MASK}-stop${EXPECTED_STOP}]+x}" ]] || fail 'missing recovery partition'
         done
     done
     [[ "${COUNT}" == 71 ]] || fail 'feedback registration incomplete'
@@ -280,6 +377,8 @@ check_session_construction_arguments()
 check_matrix_initialization_unwind()
 (
     local ESBMC_COMMAND=mock_loop_inventory CASE=valid RESULT BOUND=226
+    # Invoked indirectly through ESBMC_COMMAND by profile_loop_unwind.
+    # shellcheck disable=SC2317
     mock_loop_inventory()
     {
         [[ "$*" == 'sentinel --show-loops' ]] || return 2
@@ -296,12 +395,42 @@ check_matrix_initialization_unwind()
         fi
         return 6
     }
-    RESULT="$(matrix_initialization_unwind 226 --quiet sentinel 2>/dev/null)" || fail 'matrix loop binding failed'
+    RESULT="$(profile_loop_unwind 226 0 --quiet sentinel 2>/dev/null)" || fail 'matrix loop binding failed'
     [[ "${RESULT}" == 8:226,42:226 ]] || fail 'matrix loop inventory selected the wrong IDs'
     for CASE in missing duplicate source tool_failure bound; do
         [[ "${CASE}" != bound ]] || BOUND=0
-        if matrix_initialization_unwind "${BOUND}" sentinel >/dev/null 2>&1; then
+        if profile_loop_unwind "${BOUND}" 0 sentinel >/dev/null 2>&1; then
             fail "matrix loop inventory accepted ${CASE}"
+        fi
+    done
+)
+
+check_innovation_loop_unwind()
+(
+    local ESBMC_COMMAND=mock_loop_inventory CASE=valid RESULT EVENT_BOUND=4
+    # Invoked indirectly through ESBMC_COMMAND by profile_loop_unwind.
+    # shellcheck disable=SC2317
+    mock_loop_inventory()
+    {
+        [[ "$*" == 'sentinel --show-loops' ]] || return 2
+        printf 'goto-loop Loop 8 (N@formal_eskf@S@FixedArrayLinalg@set_zero<:0):\n file %s line 178 column 9 function set_zero\n' "${PROOF_DIR}/support.hpp"
+        [[ "${CASE}" != missing ]] || return 6
+        local ID=51 LOOP_SOURCE="${REPO_DIR}/include/formal_eskf/runtime/session/ins_session.hpp"
+        [[ "${CASE}" != duplicate ]] || ID=50
+        [[ "${CASE}" != source ]] || LOOP_SOURCE=/unknown/ins_session.hpp
+        printf 'goto-loop Loop 50 (N@formal_eskf@S@InsSession>#Layout@clear_innovations<:0):\n file %s line 675 column 9 function clear_innovations\n' "${LOOP_SOURCE}"
+        [[ "${CASE}" != partial ]] || return 6
+        printf 'goto-loop Loop %s (N@formal_eskf@S@InsSession>#Layout@clear_innovations<:0):\n file %s line 675 column 9 function clear_innovations\n' "${ID}" "${LOOP_SOURCE}"
+        return 6
+    }
+    RESULT="$(profile_loop_unwind 226 4 --quiet sentinel 2>/dev/null)" || fail 'combined loop binding failed'
+    [[ "${RESULT}" == 8:226,50:4,51:4 ]] || fail 'combined loop inventory selected wrong IDs'
+    RESULT="$(profile_loop_unwind 0 4 sentinel 2>/dev/null)" || fail 'event loop binding failed'
+    [[ "${RESULT}" == 50:4,51:4 ]] || fail 'event-only loop inventory selected unrelated loops'
+    for CASE in missing partial duplicate source bound; do
+        [[ "${CASE}" != bound ]] || EVENT_BOUND=3
+        if profile_loop_unwind 226 "${EVENT_BOUND}" sentinel >/dev/null 2>&1; then
+            fail "event loop inventory accepted ${CASE}"
         fi
     done
 )
@@ -1013,7 +1142,7 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 9214 '^PLAN'
+    check_count 9272 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 '[[:space:]]height-datum-binary64'
@@ -1269,8 +1398,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 620 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 9214 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 626 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 9272 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -1292,6 +1421,8 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^bias-stability-/') <("${RUNNER}" bias-stability --list)
     [[ "$("${RUNNER}" session-handoff --list | wc -l)" == 64 ]] || fail 'handoff selection changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-handoff-/') <("${RUNNER}" session-handoff --list)
+    [[ "$("${RUNNER}" session-origin --list | wc -l)" == 58 ]] || fail 'origin inventory changed'
+    diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-origin-/') <("${RUNNER}" session-origin --list)
     [[ "$("${RUNNER}" session-frames --list | wc -l)" == 46 ]] || fail 'frame inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-frames-/') <("${RUNNER}" session-frames --list)
     [[ "$("${RUNNER}" session-geography --list | wc -l)" == 29 ]] || fail 'session geographic producer inventory changed'
@@ -1930,7 +2061,7 @@ check_delayed_output_arguments()
         [[ "${PROFILE}" =~ ^${PREFIX}-binary(32|64)- ]] || fail 'invalid output scalar profile'
         BITS=0
         [[ "${BASH_REMATCH[1]}" == 32 ]] || BITS=1
-        REST="${PROFILE#${PREFIX}-binary*-}"
+        REST="${PROFILE#"${PREFIX}"-binary*-}"
         if ((SESSION_OUTPUT)); then [[ "${BITS}" == 1 ]] || fail 'session output scalar changed'; fi
         EXPECTED=(--proof-unwind 70 --64 --z3 --array-flattener --tuple-sym-flattener
                   -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}")
@@ -3757,6 +3888,8 @@ check_jacobian_arguments()
 check_aggregate_encoding()
 (
     local BEFORE="${ESBMC_ARGUMENTS[*]}" SUITE_NAME COUNT=0 AGGREGATE_ENCODING
+    # Invoked by the dynamically selected run_*_suite below.
+    # shellcheck disable=SC2317
     verify()
     {
         local PROFILE_ENCODING="${AGGREGATE_ENCODING}"
@@ -5622,6 +5755,18 @@ case "${1:-}" in
         python3 "${TEST_DIR}/session_handoff_proofs.py"
         exit 0
         ;;
+    --session-origin-frames)
+        (($# == 1)) || fail '--session-origin-frames takes no other arguments'
+        python3 "${TEST_DIR}/origin_transaction_proofs.py" --frames
+        exit 0
+        ;;
+    --session-origin)
+        (($# == 1)) || fail '--session-origin takes no other arguments'
+        python3 "${TEST_DIR}/origin_transaction_proofs.py"
+        python3 "${TEST_DIR}/attachment_proofs.py"
+        python3 "${TEST_DIR}/attachment_proofs.py" --partitions
+        exit
+        ;;
     --session-frames)
         (($# == 1)) || fail '--session-frames takes no other arguments'
         python3 "${TEST_DIR}/navigation_frame_proofs.py"
@@ -5776,7 +5921,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -5805,6 +5950,7 @@ esac
 (($# == 0)) || fail 'too many arguments'
 check_property_results
 check_plan
+check_session_origin_arguments
 check_session_frames_arguments
 check_session_geography_arguments
 check_output_rebase_arguments
@@ -5812,6 +5958,7 @@ check_session_coordinate_arguments
 check_session_feedback_arguments
 check_session_construction_arguments
 check_matrix_initialization_unwind
+check_innovation_loop_unwind
 check_session_resource_arguments
 check_session_control_arguments
 check_session_selection_arguments
@@ -5848,6 +5995,7 @@ check_ring_step_extraction
 check_selection_step_extraction
 python3 "${TEST_DIR}/session_prediction_proofs.py" --source-binding
 python3 "${TEST_DIR}/continuity_proofs.py" --source-binding
+python3 "${TEST_DIR}/attachment_proofs.py" --source-binding
 check_navigation_recovery_arguments
 check_navigation_reset_arguments
 check_gnss_lifecycle_arguments
@@ -5889,7 +6037,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (9214 profiles; 620 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (9272 profiles; 626 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions
