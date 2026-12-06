@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-numerical|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-numerical|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-numerical|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-numerical|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -56,6 +56,7 @@ parse_arguments()
                 printf 'session-solve checks the same Cholesky obligations with the direct binary64 session backend; all shapes, columns and aliases remain required.\n'
                 printf 'session-correction binds INS gain/Joseph validation, generated routing and matrix producers to that same session backend; injection/reset remain separate dependencies.\n'
                 printf 'session-numerical checks same-session quaternion/transition/noise frames, injection/reset and correction transactions; numerical accuracy and remaining producer contracts remain separate.\n'
+                printf 'session-noise checks exact-session INS noise equations and their actual 12x12 storage producer; physical noise calibration remains separate.\n'
                 printf 'correction selects pre-injection validation, gain/Joseph routing, unpack and exact-type matrix producers. all also runs F-SOLVE and the finite-mean dependency; correction publication through injection/reset remains E-STEP.\n'
                 printf 'step-correction selects full correction transactions and same-type injection/reset input frames. Mode-independent callers reuse both reset-mode producers; all also runs E-CORRECT/F-SOLVE dependencies.\n'
                 printf 'linalg selects actual storage/access, block/segment, arithmetic and reduction producers for the enumerated shapes. all also runs the reused normalization, product and covariance dependencies.\n'
@@ -1166,6 +1167,18 @@ run_session_numerical_suite()
                 -D "FORMAL_ESKF_PROOF_STEP_ALIAS=${ALIAS}" -D FORMAL_ESKF_PROOF_STEP_CONTRACT=1
         done
     done
+}
+
+run_session_noise_suite()
+{
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+        --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION=1)
+    SOURCE_FILE="${PROOF_DIR}/process_noise.cpp"
+    PROFILE=session-noise-binary64-storage
+    verify verify_ins_storage --proof-memory 4g --proof-unwind 145 --proof-timeout 300s --z3 --fp2bv
+    PROFILE=session-noise-binary64-coefficients
+    verify verify_ins_process_noise --proof-memory 4g --proof-unwind 145 --proof-timeout 300s \
+        -D FORMAL_ESKF_PROOF_STORAGE_CONTRACT=1 --cvc5 --multi-property
 }
 
 run_session_aiding_suite()
@@ -4225,7 +4238,7 @@ main()
         fi
         select_esbmc
         check_esbmc_version
-        if [[ "${SUITE}" == session-solve || "${SUITE}" == session-correction || "${SUITE}" == session-numerical || "${SUITE}" == session-aiding ]]; then
+        if [[ "${SUITE}" == session-solve || "${SUITE}" == session-correction || "${SUITE}" == session-numerical || "${SUITE}" == session-noise || "${SUITE}" == session-aiding ]]; then
             check_reference_support
             check_frame_support
             check_initialization_support
@@ -4380,6 +4393,9 @@ main()
     if [[ "${SUITE}" == all || "${SUITE}" == session-correction ]]; then
         run_correction_suite session-correction
         run_correction_generated_suite session-correction
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == session-noise ]]; then
+        run_session_noise_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-aiding ]]; then
         run_session_aiding_suite

@@ -7,6 +7,9 @@
  */
 
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 
 #include <type_traits>
 
@@ -32,10 +35,19 @@ using Scalar = float;
 // E-PCOV uses the same storage with an opaque transcendental-math policy.
 // Noise has no transcendental calls; nevertheless instantiate its actual
 // producer with that exact C++ type instead of assuming cross-type coverage.
+#if FORMAL_ESKF_PROOF_SESSION
+using Math = startup_proof::Math;
+using Linalg = startup_proof::Backend;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN);
+#if FORMAL_ESKF_PROOF_SESSION_SOLVE
+#error "Noise producers use the pure session scalar model, not the solve pivot observer"
+#endif
+#else
 using Math = std::conditional_t<FORMAL_ESKF_PROOF_OPAQUE_MATH, contract_proof::OpaqueMath,
                                 formal_eskf::scalar::StandardMath<Scalar>>;
 using Linalg =
     formal_eskf::verification::FixedArrayLinalg<Scalar, formal_eskf::verification::NoNormObserver<Scalar>, Math>;
+#endif
 using Vector3 = formal_eskf::linalg::Vector<Linalg, 3U>;
 using AhrsNoise = formal_eskf::configuration::Ahrs::ProcessNoise<Linalg>;
 using InsNoise = formal_eskf::configuration::Ins::ProcessNoise<Linalg>;

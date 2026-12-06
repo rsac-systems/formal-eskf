@@ -446,6 +446,14 @@ is not imposed on normalization, whose squared norm may be zero or overflowed.
 Both instrumentations overapproximate a pure scalar library's possible returns.
 No instrumented end-to-end execution or deployed-libm refinement is claimed.
 
+`session-noise` additionally checks all INS discretization coefficients, group
+validation precedence and failure preservation with the exact session type.
+The original noise oracle and storage contract are reused; the mandatory actual
+12-by-12 storage profile checks every backing cell, positive-zero initialization,
+assignment and source preservation. No transcendental calls occur in these
+producers. This closes the noise-initialization boundary used by covariance
+prediction; it does not establish physical noise calibration or covariance PSD.
+
 Nominal injection uses the proved pure Exp/composition summaries with arbitrary
 scratch results and statuses, including partial scratch writes on failure. It
 checks all nominal/error inputs and failure preservation for distinct and
