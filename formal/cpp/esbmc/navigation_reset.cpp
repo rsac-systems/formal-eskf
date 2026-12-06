@@ -34,7 +34,7 @@ constexpr std::size_t size = model == 0U ? 2U : model == 3U ? 3U : 1U;
 using Observation = formal_eskf::linalg::Vector<Linalg, size>;
 static_assert(model < 4U && FORMAL_ESKF_PROOF_ALIAS < 4U);
 
-bool same_state(State const & a, State const & b)
+bool same_navigation_state(State const & a, State const & b)
 {
     return same_matrix(a.p_n, b.p_n) && same_matrix(a.v_n, b.v_n) && same_matrix(a.b_a, b.b_a) &&
            same_matrix(a.b_g, b.b_g) && same_matrix(a.q_nb.coefficients(), b.q_nb.coefficients());
@@ -170,7 +170,7 @@ void verify_navigation_validation(State state, Covariance P, Observation observa
     auto const old_observation = observation;
     auto const old_variance = variance;
     auto const actual = formal_eskf::runtime::detail::validate_navigation_reset_inputs(state, P, observation, variance);
-    __ESBMC_assert(same_state(state, old_state), "R-GNSS-RESET: validation preserves the complete state");
+    __ESBMC_assert(same_navigation_state(state, old_state), "R-GNSS-RESET: validation preserves the complete state");
     __ESBMC_assert(same_matrix(P, old_P), "R-GNSS-RESET: validation preserves every covariance coefficient");
     __ESBMC_assert(same_matrix(observation, old_observation), "R-GNSS-RESET: validation preserves the observation");
     __ESBMC_assert(same_matrix(variance, old_variance), "R-GNSS-RESET: validation preserves the variances");
@@ -207,7 +207,7 @@ inline Status validate_navigation_reset_inputs<Linalg, size>(State const & state
                                                              Observation const & observation,
                                                              Observation const & variance)
 {
-    __ESBMC_assert(ValidationCall::count++ == 0U && same_state(state, *ValidationCall::state) &&
+    __ESBMC_assert(ValidationCall::count++ == 0U && same_navigation_state(state, *ValidationCall::state) &&
                        same_matrix(P, *ValidationCall::P) && same_matrix(observation, *ValidationCall::observation) &&
                        same_matrix(variance, *ValidationCall::variance),
                    "R-GNSS-RESET: caller validates the complete original request exactly once");
@@ -221,6 +221,9 @@ void verify_navigation_reset(State state, Covariance P, Observation observation,
                              State state_output, Covariance covariance_output, Observation delta_output,
                              Status validation_status, std::size_t row, std::size_t column)
 {
+#if !FORMAL_ESKF_PROOF_NAVIGATION_CALLER
+    (void)validation_status;
+#endif
     __ESBMC_assume(row < 15U && column < 15U);
     constexpr bool state_alias = (FORMAL_ESKF_PROOF_ALIAS & 1U) != 0;
     constexpr bool covariance_alias = (FORMAL_ESKF_PROOF_ALIAS & 2U) != 0;
@@ -313,7 +316,7 @@ void verify_navigation_reset(State state, Covariance P, Observation observation,
 
     if (actual == Status::success)
     {
-        __ESBMC_assert(same_state(target_state, expected) && same_matrix(delta_output, delta),
+        __ESBMC_assert(same_navigation_state(target_state, expected) && same_matrix(delta_output, delta),
                        "R-GNSS-RESET: exact selected nominal coordinates and new-minus-old delta");
 
         Scalar before[225], after[225];
@@ -337,7 +340,7 @@ void verify_navigation_reset(State state, Covariance P, Observation observation,
     }
     else
     {
-        __ESBMC_assert(same_state(target_state, old_target_state) && same_matrix(target_P, old_target_P) &&
+        __ESBMC_assert(same_navigation_state(target_state, old_target_state) && same_matrix(target_P, old_target_P) &&
                            same_matrix(delta_output, old_delta),
                        "R-GNSS-RESET: every failure preserves all three outputs for each legal alias mode");
     }
@@ -347,7 +350,7 @@ void verify_navigation_reset(State state, Covariance P, Observation observation,
 
     if constexpr (!state_alias)
     {
-        __ESBMC_assert(same_state(state, old_state), "R-GNSS-RESET: disjoint prior state is unchanged");
+        __ESBMC_assert(same_navigation_state(state, old_state), "R-GNSS-RESET: disjoint prior state is unchanged");
     }
 
     if constexpr (!covariance_alias)

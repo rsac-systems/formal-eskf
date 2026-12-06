@@ -16,6 +16,10 @@
 #define FORMAL_ESKF_PROOF_FRAME_HEIGHT 0
 #endif
 
+#ifndef FORMAL_ESKF_PROOF_FRAME_VELOCITY
+#define FORMAL_ESKF_PROOF_FRAME_VELOCITY 0
+#endif
+
 #ifndef FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY
 #define FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY 0
 #endif
@@ -34,10 +38,12 @@ using step_correction_proof::Scalar;
 using step_correction_proof::State;
 constexpr std::size_t width = correction_proof::measurement_size;
 static_assert(FORMAL_ESKF_PROOF_FRAME_HEIGHT == 0 || (FORMAL_ESKF_PROOF_FRAME_HEIGHT == 1 && width == 1));
+static_assert(FORMAL_ESKF_PROOF_FRAME_VELOCITY == 0 || (FORMAL_ESKF_PROOF_FRAME_VELOCITY == 1 && width == 3));
+constexpr bool frame_observation = FORMAL_ESKF_PROOF_FRAME_HEIGHT || FORMAL_ESKF_PROOF_FRAME_VELOCITY;
 #if FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY != 0
-constexpr auto correction_model = FORMAL_ESKF_PROOF_FRAME_HEIGHT ? formal_eskf::detail::CorrectionModel::arbitrary_h
-                                  : width == 3                   ? formal_eskf::detail::CorrectionModel::velocity
-                                               : formal_eskf::detail::CorrectionModel::vertical_position;
+constexpr auto correction_model = frame_observation ? formal_eskf::detail::CorrectionModel::arbitrary_h
+                                  : width == 3      ? formal_eskf::detail::CorrectionModel::velocity
+                                                    : formal_eskf::detail::CorrectionModel::vertical_position;
 #endif
 using Check = formal_eskf::runtime::MeasurementCheck<Backend, width>;
 using NavigationCheck = formal_eskf::runtime::NavigationInnovationCheck<Backend, width>;
@@ -143,9 +149,9 @@ struct Call
 
 void assert_H(Jacobian const & H)
 {
-    if constexpr (FORMAL_ESKF_PROOF_FRAME_HEIGHT)
+    if constexpr (frame_observation)
     {
-        __ESBMC_assert(same_matrix(H, *Call::H), "Frame height fusion forwards the complete supplied Jacobian");
+        __ESBMC_assert(same_matrix(H, *Call::H), "Frame fusion forwards the complete supplied Jacobian");
         return;
     }
     for (std::size_t i = 0; i < width; ++i)
@@ -165,14 +171,18 @@ namespace recovery_proof
 inline Scalar expected_root_argument{}, expected_root_result{};
 }
 
+#if FORMAL_ESKF_PROOF_SESSION_SOLVE
+namespace startup_proof
+#else
 namespace solve_proof
+#endif
 {
 bool Math::is_finite(Scalar value) { return std::isfinite(value); }
 
 void Math::record_root(Scalar input, Scalar result, unsigned index)
 {
-    __ESBMC_assert(index == 0U && same(input, recovery_proof::expected_root_argument) &&
-                       same(result, recovery_proof::expected_root_result),
+    __ESBMC_assert(index == 0U && contract_proof::same(input, recovery_proof::expected_root_argument) &&
+                       contract_proof::same(result, recovery_proof::expected_root_result),
                    "R-GNSS-VERTICAL-RECOVERY: sqrt receives the selected innovation variance and forwards its return");
 }
 } // namespace solve_proof
@@ -224,7 +234,7 @@ check_measurement<recovery_proof::Backend, recovery_proof::width, recovery_proof
     recovery_proof::Scalar sigma)
 {
     using namespace recovery_proof;
-    __ESBMC_assert(Call::checks++ == 0U && Call::corrections == 0U && same_state(state, *Call::state) &&
+    __ESBMC_assert(Call::checks++ == 0U && Call::corrections == 0U && recovery_proof::same_state(state, *Call::state) &&
                        same_matrix(P, *Call::P) && same_matrix(r, *Call::raw) && same_matrix(V, *Call::V) &&
                        same(minimum, Call::minimum) && same(sigma, Call::sigma),
                    "R-GNSS-VERTICAL-RECOVERY: gate forwards original prior, residual, noise and thresholds once");
@@ -245,12 +255,12 @@ inline Status correct<recovery_proof::Backend, recovery_proof::width, recovery_p
 {
     using namespace recovery_proof;
     __ESBMC_assert(
-        Call::corrections++ == 0U && same_state(state, *Call::state) && same_matrix(P, *Call::P) &&
+        Call::corrections++ == 0U && recovery_proof::same_state(state, *Call::state) && same_matrix(P, *Call::P) &&
             same_matrix(r, *Call::selected) && same_matrix(V, *Call::V) && same(minimum, Call::minimum) &&
             bias_proof::same_permissions(permissions, *Call::permissions),
         "R-GNSS-VERTICAL-RECOVERY: correction forwards selected residual with unchanged prior, H, V and permissions");
     __ESBMC_assert(&state_output == Call::state_target && &covariance_output == Call::covariance_target &&
-                       same_state(state_output, *Call::state_before) &&
+                       recovery_proof::same_state(state_output, *Call::state_before) &&
                        same_matrix(covariance_output, *Call::covariance_before),
                    "R-GNSS-VERTICAL-RECOVERY: outputs remain unpublished before checked correction");
 
@@ -307,8 +317,8 @@ void verify_navigation_diagnostics(State state, Covariance P, Residual r, Jacobi
                                                       "finite positive S, sigma and finite raw diagnostics");
     __ESBMC_assert(!check.diagnostics_valid || same_matrix(check.innovation, r),
                    "R-GNSS-VERTICAL-RECOVERY: valid gate retains raw residual");
-    __ESBMC_assert(same_state(state, before_state) && same_matrix(P, before_P) && same_matrix(r, before_r) &&
-                       same_matrix(H, before_H) && same_matrix(V, before_V),
+    __ESBMC_assert(recovery_proof::same_state(state, before_state) && same_matrix(P, before_P) &&
+                       same_matrix(r, before_r) && same_matrix(H, before_H) && same_matrix(V, before_V),
                    "R-GNSS-VERTICAL-RECOVERY: actual gate producer preserves all inputs");
 }
 #endif
@@ -385,7 +395,7 @@ void verify_navigation_recovery(State state, Covariance P, Residual observation,
     Residual raw;
     for (std::size_t i = 0; i < width; ++i)
     {
-        if constexpr (FORMAL_ESKF_PROOF_FRAME_HEIGHT)
+        if constexpr (recovery_proof::frame_observation)
         {
             raw(i) = observation(i);
         }
@@ -408,7 +418,8 @@ void verify_navigation_recovery(State state, Covariance P, Residual observation,
     }
     else if constexpr (width == 3U)
     {
-        if (!correction_proof::finite_matrix(state.v_n) || !correction_proof::finite_matrix(observation) ||
+        if ((!FORMAL_ESKF_PROOF_FRAME_VELOCITY &&
+             (!correction_proof::finite_matrix(state.v_n) || !correction_proof::finite_matrix(observation))) ||
             !std::isfinite(conditions.speed_accuracy) || !std::isfinite(conditions.maximum_speed_accuracy))
         {
             prefix = Status::non_finite_input;
@@ -431,7 +442,7 @@ void verify_navigation_recovery(State state, Covariance P, Residual observation,
         }
     }
 
-    if (!FORMAL_ESKF_PROOF_FRAME_HEIGHT && prefix == Status::success && !correction_proof::finite_matrix(raw))
+    if (!recovery_proof::frame_observation && prefix == Status::success && !correction_proof::finite_matrix(raw))
     {
         prefix = Status::non_finite_result;
     }
@@ -505,6 +516,14 @@ void verify_navigation_recovery(State state, Covariance P, Residual observation,
         state, P, frame, V(0, 0), minimum, sigma, bad_acceleration, *state_target, *P_target, permissions, deadzone);
     __ESBMC_assert(same_matrix(frame.H, frame_H) && same_matrix(frame.innovation, old_observation),
                    "Frame height fusion preserves the caller's complete observation");
+#elif FORMAL_ESKF_PROOF_FRAME_VELOCITY
+    formal_eskf::runtime::FrameObservation<Backend, 3> frame;
+    frame.innovation = observation;
+    frame.H = frame_H;
+    auto const actual = formal_eskf::runtime::fuse_frame_velocity(state, P, frame, V, minimum, sigma, conditions,
+                                                                  *state_target, *P_target, permissions);
+    __ESBMC_assert(same_matrix(frame.H, frame_H) && same_matrix(frame.innovation, old_observation),
+                   "Frame velocity fusion preserves the caller's complete observation");
 #elif FORMAL_ESKF_PROOF_MEASUREMENT_SIZE == 3
     auto const actual = formal_eskf::runtime::fuse_gnss_velocity(state, P, observation, V, minimum, sigma, conditions,
                                                                  *state_target, *P_target, permissions);
@@ -535,20 +554,21 @@ void verify_navigation_recovery(State state, Covariance P, Residual observation,
                        Call::limits == (prefix == Status::success ? 1U : 0U) && solve_proof::Math::sqrt.calls == 0U,
                    "R-GNSS-VERTICAL-RECOVERY: no skipped gate, re-gating or correction after rejection/error");
     __ESBMC_assert(
-        (fused ? same_state(*state_target, successful_state) : same_state(*state_target, before_state)) &&
+        (fused ? recovery_proof::same_state(*state_target, successful_state)
+               : recovery_proof::same_state(*state_target, before_state)) &&
             (fused ? same_matrix(*P_target, successful_P) : same_matrix(*P_target, before_P)),
         "R-GNSS-VERTICAL-RECOVERY: only actual fused result publishes both outputs in every legal alias mode");
-    __ESBMC_assert(((FORMAL_ESKF_PROOF_STEP_ALIAS & 1U) != 0U ? same_state(state_output, old_state_output)
-                                                              : same_state(state, old_state)) &&
-                       ((FORMAL_ESKF_PROOF_STEP_ALIAS & 2U) != 0U
-                            ? same_matrix(covariance_output, old_covariance_output)
-                            : same_matrix(P, old_P)) &&
-                       same_matrix(observation, old_observation) && same_matrix(V, old_V) &&
-                       bias_proof::same_permissions(permissions, old_permissions) &&
-                       conditions.bad_vertical_acceleration == old_conditions.bad_vertical_acceleration &&
-                       same(conditions.speed_accuracy, old_conditions.speed_accuracy) &&
-                       same(conditions.maximum_speed_accuracy, old_conditions.maximum_speed_accuracy),
-                   "R-GNSS-VERTICAL-RECOVERY: preserve all borrowed inputs and unused outputs");
+    __ESBMC_assert(
+        ((FORMAL_ESKF_PROOF_STEP_ALIAS & 1U) != 0U ? recovery_proof::same_state(state_output, old_state_output)
+                                                   : recovery_proof::same_state(state, old_state)) &&
+            ((FORMAL_ESKF_PROOF_STEP_ALIAS & 2U) != 0U ? same_matrix(covariance_output, old_covariance_output)
+                                                       : same_matrix(P, old_P)) &&
+            same_matrix(observation, old_observation) && same_matrix(V, old_V) &&
+            bias_proof::same_permissions(permissions, old_permissions) &&
+            conditions.bad_vertical_acceleration == old_conditions.bad_vertical_acceleration &&
+            same(conditions.speed_accuracy, old_conditions.speed_accuracy) &&
+            same(conditions.maximum_speed_accuracy, old_conditions.maximum_speed_accuracy),
+        "R-GNSS-VERTICAL-RECOVERY: preserve all borrowed inputs and unused outputs");
 }
 #endif
 int main() { return 0; }

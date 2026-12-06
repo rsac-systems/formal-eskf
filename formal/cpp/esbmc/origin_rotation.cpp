@@ -1,18 +1,34 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "contracts.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #include <formal_eskf/so3/operations.hpp>
 
 #ifndef FORMAL_ESKF_PROOF_AXIS
 #define FORMAL_ESKF_PROOF_AXIS 0
 #endif
 
+namespace origin_rotation_proof
+{
+#if FORMAL_ESKF_PROOF_SESSION
+using Quaternion = startup_proof::Quaternion;
+using Vector3 = startup_proof::Vector;
+#else
+using contract_proof::Quaternion;
+using contract_proof::Vector3;
+#endif
+using contract_proof::same;
+using contract_proof::Scalar;
+} // namespace origin_rotation_proof
+
 // Exact Linalg used by origin_rebase.cpp: FixedArray + NoNormObserver +
 // OpaqueMath. The frame caller admits an arbitrary reconstructed matrix and
 // consumes no bounded-quaternion finiteness premise. The separate DefaultMath
 // rotation.cpp profiles retain that additional property and their own evidence.
-void verify_origin_rotation_matrix(contract_proof::Quaternion q)
+void verify_origin_rotation_matrix(origin_rotation_proof::Quaternion q)
 {
-    using namespace contract_proof;
+    using namespace origin_rotation_proof;
     static_assert(FORMAL_ESKF_PROOF_CONSTRUCTOR_CONTRACT == 0);
     constexpr unsigned row = FORMAL_ESKF_PROOF_AXIS;
     static_assert(row < 3);

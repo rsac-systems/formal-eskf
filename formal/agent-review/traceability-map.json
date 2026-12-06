@@ -5664,6 +5664,10 @@
           {
             "file": "docs/spec/requirements/integration/replay/gnss-gating.md",
             "symbol": "# R-REPLAY-GNSS-GATING: Replay GNSS gating"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-geography.md",
+            "symbol": "## Session navigation recovery dependencies"
           }
         ],
         "lean": [
@@ -5798,6 +5802,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-feedback.md",
             "symbol": "# INS feedback, resets and capabilities"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-geography.md",
+            "symbol": "## Session navigation recovery dependencies"
           }
         ],
         "lean": [
@@ -5972,6 +5980,10 @@
           {
             "file": "formal/cpp/esbmc/session/reset_output.cpp",
             "symbol": "verify_session_output_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/frame_reset.cpp",
+            "symbol": "void verify_frame_navigation_reset("
           }
         ]
       }
@@ -6685,6 +6697,10 @@
           {
             "file": "formal/cpp/esbmc/session/height_geographic_reset.cpp",
             "symbol": "void verify_session_geographic_height_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/frame_reset.cpp",
+            "symbol": "void verify_frame_navigation_reset("
           }
         ]
       }
@@ -9292,6 +9308,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-origin-transaction.md",
             "symbol": "# INS coordinated origin transactions"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-geography.md",
+            "symbol": "## Session navigation recovery dependencies"
           }
         ],
         "lean": [
@@ -9606,6 +9626,10 @@
           {
             "file": "formal/cpp/esbmc/session/height_reference.cpp",
             "symbol": "verify_coordinate_height_reference("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/frame_reset.cpp",
+            "symbol": "void verify_frame_navigation_reset("
           }
         ]
       }
@@ -9732,6 +9756,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-geography.md",
             "symbol": "# INS geographic frames and datum producers"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-geography.md",
+            "symbol": "## Session navigation recovery dependencies"
           }
         ],
         "lean": [

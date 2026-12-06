@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "covariance_oracle.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 #include <formal_eskf/runtime/frames/origin_rebase.hpp>
 
 #ifndef FORMAL_ESKF_PROOF_REBASE_CALLER
@@ -17,15 +20,23 @@ extern void __ESBMC_assume(bool);
 
 namespace rebase_proof
 {
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+using Math = startup_proof::Math;
+using Quaternion = startup_proof::Quaternion;
+using Vector3 = startup_proof::Vector;
+using Vector4 = formal_eskf::linalg::Vector<Linalg, 4>;
+#else
 using contract_proof::Linalg;
-using contract_proof::OpaqueMath;
+using Math = contract_proof::OpaqueMath;
 using contract_proof::Quaternion;
+using contract_proof::Vector3;
+using contract_proof::Vector4;
+#endif
 using contract_proof::same;
 using contract_proof::same_vector;
 using contract_proof::Scalar;
 using contract_proof::Status;
-using contract_proof::Vector3;
-using contract_proof::Vector4;
 using covariance_oracle::same_matrix;
 namespace runtime = formal_eskf::runtime;
 using Matrix = formal_eskf::linalg::Matrix<Linalg, 3, 3>;
@@ -35,7 +46,7 @@ using Covariance = formal_eskf::linalg::Matrix<Linalg, 15, 15>;
 using State = formal_eskf::configuration::Ins::NominalState<Linalg>;
 using Transform = formal_eskf::geodesy::NedTransform<Linalg>;
 
-bool same_state(State const & a, State const & b)
+bool same_rebased_state(State const & a, State const & b)
 {
     return same_vector(a.p_n, b.p_n) && same_vector(a.v_n, b.v_n) &&
            same_vector(a.q_nb.coefficients(), b.q_nb.coefficients()) && same_vector(a.b_a, b.b_a) &&
@@ -99,7 +110,7 @@ struct CompositionCall
     inline static unsigned calls{};
 };
 #else
-// Same qualified relation as frame_checks.cpp: all values, signed zeros and
+// Same qualified relation as tests/esbmc/frame_checks.cpp: all values, signed zeros and
 // NaN class. Avoid a second floating-point equality expansion for equations.
 bool same_coefficient(Scalar a, Scalar b)
 {
@@ -145,7 +156,7 @@ namespace formal_eskf::linalg
 {
 // Actual 15x15 reductions and symmetry are independently verified in
 // linalg.cpp. No successful classification is assumed by this caller.
-template <> inline bool all_finite<contract_proof::Linalg, 15, 15>(rebase_proof::Covariance const & input)
+template <> inline bool all_finite<rebase_proof::Linalg, 15, 15>(rebase_proof::Covariance const & input)
 {
     using namespace rebase_proof;
     __ESBMC_assert(Classification::finite_calls < 2, "rebase: only prior and prepared covariance classification");
@@ -171,8 +182,8 @@ template <> inline bool all_finite<contract_proof::Linalg, 15, 15>(rebase_proof:
 }
 
 template <>
-inline bool is_symmetric<contract_proof::Linalg, 15>(rebase_proof::Covariance const & input,
-                                                     contract_proof::Scalar tolerance)
+inline bool is_symmetric<rebase_proof::Linalg, 15>(rebase_proof::Covariance const & input,
+                                                   contract_proof::Scalar tolerance)
 {
     using namespace rebase_proof;
     __ESBMC_assert(Classification::symmetry_calls++ == 0, "rebase: one prior symmetry classification");
@@ -192,8 +203,7 @@ inline bool is_symmetric<contract_proof::Linalg, 15>(rebase_proof::Covariance co
 
 template <>
 template <>
-inline rebase_proof::Vector3 Matrix<contract_proof::Linalg, 3, 3>::operator*
-    <1>(rebase_proof::Vector3 const & input) const
+inline rebase_proof::Vector3 Matrix<rebase_proof::Linalg, 3, 3>::operator*<1>(rebase_proof::Vector3 const & input) const
 {
     using namespace rebase_proof;
     __ESBMC_assert(VectorProducts::calls < 2, "rebase: position then velocity products");
@@ -210,7 +220,7 @@ inline rebase_proof::Vector3 Matrix<contract_proof::Linalg, 3, 3>::operator*
 
 template <>
 template <>
-inline rebase_proof::Rows Matrix<contract_proof::Linalg, 3, 3>::operator*<15>(rebase_proof::Rows const & input) const
+inline rebase_proof::Rows Matrix<rebase_proof::Linalg, 3, 3>::operator*<15>(rebase_proof::Rows const & input) const
 {
     using namespace rebase_proof;
     __ESBMC_assert(Products::calls < 2, "rebase: row products precede column products");
@@ -233,8 +243,7 @@ inline rebase_proof::Rows Matrix<contract_proof::Linalg, 3, 3>::operator*<15>(re
 
 template <>
 template <>
-inline rebase_proof::Columns Matrix<contract_proof::Linalg, 15, 3>::operator*
-    <3>(rebase_proof::Matrix const & input) const
+inline rebase_proof::Columns Matrix<rebase_proof::Linalg, 15, 3>::operator*<3>(rebase_proof::Matrix const & input) const
 {
     using namespace rebase_proof;
     __ESBMC_assert(Products::calls == 2 || Products::calls == 3, "rebase: exactly two trailing column products");
@@ -266,8 +275,7 @@ inline rebase_proof::Columns Matrix<contract_proof::Linalg, 15, 3>::operator*
 namespace formal_eskf::runtime
 {
 template <>
-inline Status frame_rotation<contract_proof::Linalg>(rebase_proof::Matrix const & A,
-                                                     contract_proof::Quaternion & output)
+inline Status frame_rotation<rebase_proof::Linalg>(rebase_proof::Matrix const & A, rebase_proof::Quaternion & output)
 {
     using rebase_proof::FrameCall;
     __ESBMC_assert(FrameCall::calls++ == 0, "rebase: one frame admission call");
@@ -283,10 +291,9 @@ inline Status frame_rotation<contract_proof::Linalg>(rebase_proof::Matrix const 
 namespace formal_eskf::so3
 {
 template <>
-inline Status compose_normalized<contract_proof::Linalg>(contract_proof::Quaternion const & left,
-                                                         contract_proof::Quaternion const & right,
-                                                         contract_proof::Scalar minimum,
-                                                         contract_proof::Quaternion & output)
+inline Status
+compose_normalized<rebase_proof::Linalg>(rebase_proof::Quaternion const & left, rebase_proof::Quaternion const & right,
+                                         contract_proof::Scalar minimum, rebase_proof::Quaternion & output)
 {
     using rebase_proof::CompositionCall;
     __ESBMC_assert(CompositionCall::calls++ == 0, "rebase: one attitude composition call");
@@ -303,10 +310,9 @@ inline Status compose_normalized<contract_proof::Linalg>(contract_proof::Quatern
 #else
 namespace formal_eskf::scalar
 {
-// The actual checked OpaqueMath wrapper is proved by maps.cpp. This caller
+// The checked scalar wrapper retains its same-type source obligation. This caller
 // overapproximates both its status and successful result without root accuracy.
-template <>
-inline Status sqrt<contract_proof::OpaqueMath>(contract_proof::Scalar input, contract_proof::Scalar & output)
+template <> inline Status sqrt<rebase_proof::Math>(contract_proof::Scalar input, contract_proof::Scalar & output)
 {
     using rebase_proof::RootCall;
     __ESBMC_assert(RootCall::calls++ == 0, "frame rotation: one checked root request");
@@ -322,7 +328,7 @@ namespace formal_eskf::linalg
 {
 // The actual same-type 3x3 reduction is independently proved by linalg.cpp.
 // Arbitrary returns keep both threshold decisions open, including NaN/Inf.
-template <> inline contract_proof::Scalar max_abs<contract_proof::Linalg, 3, 3>(rebase_proof::Matrix const & input)
+template <> inline contract_proof::Scalar max_abs<rebase_proof::Linalg, 3, 3>(rebase_proof::Matrix const & input)
 {
     using rebase_proof::MagnitudeCall;
     __ESBMC_assert(MagnitudeCall::calls < 2, "frame rotation: at most coefficient and residual reductions");
@@ -341,8 +347,8 @@ namespace formal_eskf::so3
 // Check arguments at the constructor boundary, before later conditional copies.
 // The same-type actual constructor and normalization chain are dependencies.
 template <>
-inline Status UnitQuaternion<contract_proof::Linalg>::from_coefficients(vector4_type const & coefficients,
-                                                                        value_type minimum, UnitQuaternion & output)
+inline Status UnitQuaternion<rebase_proof::Linalg>::from_coefficients(vector4_type const & coefficients,
+                                                                      value_type minimum, UnitQuaternion & output)
 {
     using namespace rebase_proof;
     __ESBMC_assert(FrameConstructor::calls++ == 0, "frame rotation: one checked constructor request");
@@ -383,7 +389,7 @@ inline Status UnitQuaternion<contract_proof::Linalg>::from_coefficients(vector4_
 
 // The actual same-type coefficient equations are independently discharged by
 // origin_rotation.cpp for all three rows. This caller admits every possible return.
-template <> inline rebase_proof::Matrix to_rotation_matrix<contract_proof::Linalg>(contract_proof::Quaternion const & q)
+template <> inline rebase_proof::Matrix to_rotation_matrix<rebase_proof::Linalg>(rebase_proof::Quaternion const & q)
 {
     using rebase_proof::ReconstructionCall;
     __ESBMC_assert(ReconstructionCall::calls++ == 0, "frame rotation: one reconstruction request");
@@ -392,8 +398,8 @@ template <> inline rebase_proof::Matrix to_rotation_matrix<contract_proof::Linal
 }
 } // namespace formal_eskf::so3
 
-void verify_frame_rotation(rebase_proof::Matrix A, contract_proof::Quaternion output, contract_proof::Scalar root,
-                           contract_proof::Quaternion normalized, formal_eskf::Status constructor_status,
+void verify_frame_rotation(rebase_proof::Matrix A, rebase_proof::Quaternion output, contract_proof::Scalar root,
+                           rebase_proof::Quaternion normalized, formal_eskf::Status constructor_status,
                            rebase_proof::Matrix reconstructed, contract_proof::Scalar coefficient_bound,
                            contract_proof::Scalar residual_bound, formal_eskf::Status root_status)
 {
@@ -504,7 +510,7 @@ void verify_frame_rotation(rebase_proof::Matrix A, contract_proof::Quaternion ou
 void verify_origin_rebase(rebase_proof::State state, rebase_proof::Covariance covariance,
                           rebase_proof::Transform transform, contract_proof::Scalar minimum,
                           rebase_proof::State state_output, rebase_proof::Covariance covariance_output,
-                          contract_proof::Quaternion frame_quaternion, contract_proof::Quaternion attitude,
+                          rebase_proof::Quaternion frame_quaternion, rebase_proof::Quaternion attitude,
                           formal_eskf::Status frame_status, formal_eskf::Status attitude_status,
                           rebase_proof::Rows first_rows, rebase_proof::Rows second_rows,
                           rebase_proof::Columns first_columns, rebase_proof::Columns second_columns, bool input_finite,
@@ -643,12 +649,12 @@ void verify_origin_rebase(rebase_proof::State state, rebase_proof::Covariance co
                    "rebase: covariance products only after successful state preparation");
     if (status == Status::success)
     {
-        __ESBMC_assert(same_state(*destination_state, expected_state),
+        __ESBMC_assert(same_rebased_state(*destination_state, expected_state),
                        "rebase: full state publication preserves body biases");
     }
     else
     {
-        __ESBMC_assert(same_state(*destination_state, previous_state), "rebase: full state failure frame");
+        __ESBMC_assert(same_rebased_state(*destination_state, previous_state), "rebase: full state failure frame");
     }
 
     covariance_oracle::flatten(*destination_covariance, actual_P);
@@ -675,7 +681,7 @@ void verify_origin_rebase(rebase_proof::State state, rebase_proof::Covariance co
 
     if constexpr (!(alias & 1))
     {
-        __ESBMC_assert(same_state(state, prior), "rebase: disjoint input state preserved");
+        __ESBMC_assert(same_rebased_state(state, prior), "rebase: disjoint input state preserved");
     }
     if constexpr (!(alias & 2))
     {

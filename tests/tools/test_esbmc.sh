@@ -1142,10 +1142,11 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 10024 '^PLAN'
+    check_count 10049 '^PLAN'
     check_count 10 '[[:space:]]session-height-binary64-(dispatch|geometry|geographic-reset[01]-stage[0-3])[[:space:]]'
     check_count 182 '[[:space:]]session-cholesky-binary64'
     check_count 410 '[[:space:]]session-update-binary64'
+    check_count 25 '[[:space:]]session-navigation-binary64'
     check_count 47 '[[:space:]]session-generated-update-binary64'
     check_count 47 '[[:space:]]session-numerical-binary64'
     check_count 2 '[[:space:]]session-noise-binary64-(storage|coefficients)[[:space:]]'
@@ -1406,8 +1407,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 675 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10024 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 676 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10049 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -3721,6 +3722,71 @@ check_session_numerical_arguments()
     }
     run_session_numerical_suite
     [[ "${COUNT}" == 47 ]] || fail 'session numerical family is incomplete'
+)
+
+check_session_navigation_arguments()
+(
+    local COUNT=0
+    local -A VISITED=()
+    verify()
+    {
+        local ENTRY="$1" KIND="${PROFILE#session-navigation-binary64-}" FILE EXPECTED_ENTRY SIZE MODEL INDEX
+        shift
+        [[ " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* &&
+           " ${ESBMC_ARGUMENTS[*]} " == *' --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 '* ]] ||
+            fail 'navigation producer scalar/backend configuration changed'
+        local -a EXPECTED=(--proof-memory 4g --proof-unwind 230 --proof-timeout 300s --multi-property)
+        case "${KIND}" in
+            diagnostics[13]|limit[13]|fusion[13])
+                SIZE="${KIND: -1}"; FILE=navigation_recovery.cpp
+                if [[ "${KIND}" == fusion* ]]; then EXPECTED+=(--bitwuzla --fp2bv)
+                else EXPECTED+=(--cvc5); fi
+                EXPECTED+=(-D FORMAL_ESKF_PROOF_SESSION_SOLVE=1 -D FORMAL_ESKF_PROOF_STATE_SIZE=15
+                    -D "FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE}")
+                if ((SIZE == 1)); then EXPECTED+=(-D FORMAL_ESKF_PROOF_FRAME_HEIGHT=1)
+                else EXPECTED+=(-D FORMAL_ESKF_PROOF_FRAME_VELOCITY=1); fi
+                case "${KIND}" in
+                    diagnostics*) EXPECTED_ENTRY=verify_navigation_diagnostics; EXPECTED+=(-D FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY=1) ;;
+                    limit*) EXPECTED_ENTRY=verify_navigation_limit ;;
+                    fusion*) EXPECTED_ENTRY=verify_navigation_recovery; EXPECTED+=(-D FORMAL_ESKF_PROOF_RECOVERY_BOUNDARY=2 -D FORMAL_ESKF_PROOF_STEP_ALIAS=3) ;;
+                esac
+                ;;
+            validation[013]|reset[0-3])
+                MODEL="${KIND: -1}"; FILE=navigation_reset.cpp
+                if [[ "${KIND}" == validation* ]]; then EXPECTED+=(--z3); EXPECTED_ENTRY=verify_navigation_validation
+                else EXPECTED+=(--bitwuzla --fp2bv); EXPECTED_ENTRY=verify_navigation_reset; fi
+                EXPECTED+=(-D FORMAL_ESKF_PROOF_SESSION_SOLVE=1 -D FORMAL_ESKF_PROOF_NAVIGATION_SOLVE_BACKEND=1
+                    -D "FORMAL_ESKF_PROOF_NAVIGATION_RESET=${MODEL}")
+                if [[ "${KIND}" == reset* ]]; then EXPECTED+=(-D FORMAL_ESKF_PROOF_NAVIGATION_CALLER=1 -D FORMAL_ESKF_PROOF_ALIAS=3); fi
+                ;;
+            frame-reset) FILE=session/frame_reset.cpp; EXPECTED_ENTRY=verify_frame_navigation_reset; EXPECTED+=(--bitwuzla --fp2bv) ;;
+            rebase) FILE=origin_rebase.cpp; EXPECTED_ENTRY=verify_origin_rebase
+                EXPECTED=(--proof-memory 4g --proof-unwind 230 --proof-timeout 360s --multi-property --z3
+                    -D FORMAL_ESKF_PROOF_SESSION=1 -D FORMAL_ESKF_PROOF_REBASE_CALLER=1 -D FORMAL_ESKF_PROOF_ALIAS=0) ;;
+            rotation[0-3])
+                INDEX="${KIND: -1}"; FILE=origin_rebase.cpp; EXPECTED_ENTRY=verify_frame_rotation
+                EXPECTED=(--proof-memory 4g --proof-unwind 50 --proof-timeout 300s --z3 --smt-during-symex --smt-symex-guard
+                    -D FORMAL_ESKF_PROOF_SESSION=1 -D "FORMAL_ESKF_PROOF_ROTATION_BRANCH=${INDEX}") ;;
+            matrix-row[0-2])
+                INDEX="${KIND: -1}"; FILE=origin_rotation.cpp; EXPECTED_ENTRY=verify_origin_rotation_matrix
+                EXPECTED+=(--z3 -D FORMAL_ESKF_PROOF_SESSION=1 -D "FORMAL_ESKF_PROOF_AXIS=${INDEX}") ;;
+            reductions|product3x3x1|product3x3x15)
+                FILE=linalg.cpp; EXPECTED_ENTRY=verify_linalg_reductions
+                EXPECTED+=(--z3 -D FORMAL_ESKF_PROOF_SESSION_SOLVE=1 -D FORMAL_ESKF_PROOF_LINALG_BACKEND=1
+                    -D FORMAL_ESKF_PROOF_ROWS=3 -D FORMAL_ESKF_PROOF_PRODUCT_COLUMNS=3)
+                if [[ "${KIND}" == product* ]]; then
+                    EXPECTED_ENTRY=verify_linalg_product; EXPECTED+=(-D "FORMAL_ESKF_PROOF_OTHER_COLUMNS=${KIND##*x}")
+                fi ;;
+            *) fail "unrecognized navigation producer: ${PROFILE}" ;;
+        esac
+        [[ "${ENTRY}" == "${EXPECTED_ENTRY}" && "${SOURCE_FILE}" == "${PROOF_DIR}/${FILE}" && "$*" == "${EXPECTED[*]}" ]] ||
+            fail "navigation producer arguments changed: ${PROFILE}"
+        [[ -z "${VISITED[${PROFILE}]:-}" ]] || fail 'duplicate navigation producer'
+        VISITED["${PROFILE}"]=1
+        COUNT=$((COUNT + 1))
+    }
+    run_session_navigation_suite
+    [[ "${COUNT}" == 25 && "${#VISITED[@]}" == 25 ]] || fail 'navigation producer allocation is incomplete'
 )
 
 check_session_solve_arguments()
@@ -6197,6 +6263,11 @@ case "${1:-}" in
         (($# == 1)) || fail '--session-aiding takes no other arguments'
         python3 "${TEST_DIR}/session_aiding_proofs.py"
         exit 0 ;;
+    --session-navigation)
+        (($# == 1)) || fail '--session-navigation takes no other arguments'
+        python3 "${TEST_DIR}/session_navigation_producers.py"
+        exit 0
+        ;;
     --solve-producers)
         (($# == 1)) || fail '--solve-producers takes no other arguments'
         PYTHONDONTWRITEBYTECODE=1 python3 "${TEST_DIR}/solve_proofs.py"
@@ -6280,7 +6351,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-numerical|--session-noise|--session-aiding|--session-height|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-navigation|--session-numerical|--session-noise|--session-aiding|--session-height|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -6385,6 +6456,7 @@ check_session_numerical_arguments
 check_session_noise_arguments
 check_session_aiding_arguments
 check_session_height_arguments
+check_session_navigation_arguments
 check_correction_arguments
 check_step_correction_arguments
 check_linalg_arguments
@@ -6406,7 +6478,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (10024 profiles; 675 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (10049 profiles; 676 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

@@ -81,6 +81,35 @@ transformation. History publication and quaternion composition require matching
 direct session's configured threshold and disjoint transform inputs. Integrated
 input profiles are not included here.
 
+## Session navigation recovery dependencies
+
+The `session-navigation` selector binds navigation recovery and rigid-frame reset
+producers to the direct session's binary64 fixed-array backend and generated
+correction profile. Frame velocity uses its supplied innovation and complete
+Jacobian; it does not subtract the prior velocity again. Frame height retains
+its nonnegative deadzone and the existing vertical-acceleration exception.
+Diagnostic construction, vertical innovation limiting and the final correction
+are separate obligations. The correction summary permits failure and requires
+matching [correction and solver producers](math.md).
+
+Selected-axis reset checks cover the actual validation, replacement, variance
+floors and decorrelation rules. The enclosing frame reset checks forward rebase,
+selected recovery and backward rebase in order. Intermediate scratch may change
+on failure; live state, covariance and reported delta remain unchanged until the
+backward rebase succeeds. Invalid groups and non-finite inverse translations
+retain their explicit failure precedence. Unselected delta axes are zero on
+success; this is a rigid-coordinate recovery, not a new sensor measurement.
+
+The actual rebase producer supplies the backward call's failure-preservation
+premise. Its frame-quaternion branches, rotation-matrix rows and matrix products
+are registered with matching types. Quaternion construction/composition, scalar
+roots, complete covariance finite/symmetry checks and remaining product shapes
+retain their separately allocated producers. Every dependency must have accepted
+source/configuration evidence before claiming this caller graph closed. Exact
+geometry and covariance transport have separate Lean proofs; these source
+contracts do not establish floating-point orthogonality, positive definiteness,
+physical frame accuracy or deployed-library qualification.
+
 ## Controls and limits
 
 Native controls exercise GCC/Clang and debug/optimized builds. Mutations must fail
