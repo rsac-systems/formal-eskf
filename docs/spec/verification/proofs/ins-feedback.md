@@ -62,8 +62,21 @@ The Down-only heading gain has the declared scalar effect for unit Down and
 zero effect on orthogonal tilt rows and zero-supported translation/bias rows.
 The same protected-block theorem applies. These are exact algebraic properties,
 not physical aiding, heading alignment, IEEE PSD guarantees or evidence that
-runtime provenance has been cleared correctly. Subspace insertion/recovery,
-bounded sweep composition and owner publication retain their separate claims.
+runtime provenance has been cleared correctly. [ContinuityGeometry.lean](../../../../formal/lean/FormalESKF/ContinuityGeometry.lean)
+models the stored direction columns. An exact orthogonal rebase preserves their
+coordinates, nonzero span and orthonormality. Recovery removes the actually
+observed row space, preserves unobserved directions, is idempotent and commutes
+with a frame change. Its entry formula matches the selected row-outer-product
+sum. Every finite committed guard prefix preserves PSD and any protected
+principal covariance under the stated noise/effective-gain premises.
+
+The source's two-pass Gram-Schmidt has a nonzero rank resolution. A projected
+residual at or below that threshold may be discarded; exact span preservation
+is therefore not asserted for arbitrary nearly dependent recovery inputs.
+Source checks establish the actual threshold/order/publication behavior;
+orthonormality and discarded-component error bounds remain numerical
+qualification obligations. The exact geometry does not clear real-aiding clocks
+or heading provenance by itself.
 
 ## Complete partitions
 

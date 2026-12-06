@@ -81,3 +81,5 @@ import FormalESKF.OutputFrames
 import FormalESKF.AggregatePrediction
 import FormalESKF.LogRoundTrip
 import FormalESKF.ImuAccumulation
+
+import FormalESKF.ContinuityGeometry

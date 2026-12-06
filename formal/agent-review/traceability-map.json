@@ -11191,6 +11191,50 @@
           {
             "file": "formal/lean/FormalESKF/CovarianceGuard.lean",
             "symbol": "theorem heading_guard_selected"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ContinuityGeometry.lean",
+            "symbol": "theorem provenance_coordinates_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ContinuityGeometry.lean",
+            "symbol": "theorem provenance_rebase_zero_iff"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ContinuityGeometry.lean",
+            "symbol": "theorem provenance_rebase_orthonormal"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ContinuityGeometry.lean",
+            "symbol": "theorem recovery_removes_observed"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ContinuityGeometry.lean",
+            "symbol": "theorem recovery_preserves_unobserved"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ContinuityGeometry.lean",
+            "symbol": "theorem recovery_zero_iff"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ContinuityGeometry.lean",
+            "symbol": "theorem recovery_idempotent"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ContinuityGeometry.lean",
+            "symbol": "theorem recovery_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ContinuityGeometry.lean",
+            "symbol": "theorem unobservedProjection_entries"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ContinuityGeometry.lean",
+            "symbol": "theorem guard_sweep_psd"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ContinuityGeometry.lean",
+            "symbol": "theorem guard_sweep_protected"
           }
         ],
         "cpp": [
