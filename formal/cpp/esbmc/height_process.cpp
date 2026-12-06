@@ -6,9 +6,26 @@
 #define FORMAL_ESKF_PROOF_HEIGHT_SOURCE 0
 #endif
 
+#ifndef FORMAL_ESKF_PROOF_HEIGHT_GEOGRAPHIC
+#define FORMAL_ESKF_PROOF_HEIGHT_GEOGRAPHIC 0
+#endif
+
 namespace height_process_proof
 {
 using namespace height_transaction_proof;
+using HeightRow = formal_eskf::linalg::Matrix<Backend, 1, 15>;
+#if FORMAL_ESKF_PROOF_HEIGHT_GEOGRAPHIC
+static_assert(FORMAL_ESKF_PROOF_SESSION_SOLVE && FORMAL_ESKF_PROOF_BINARY64 && ESKF_CODEGEN);
+
+struct Projection
+{
+    formal_eskf::geodesy::LocalNed<Backend> frame;
+    formal_eskf::runtime::HeightDatum<Backend> datum;
+    Scalar reference;
+    HeightRow H, product;
+    Scalar variance;
+};
+#endif
 using Measurement = formal_eskf::runtime::NavigationFusionResult<Backend, 1U>;
 constexpr Source source = static_cast<Source>(FORMAL_ESKF_PROOF_HEIGHT_SOURCE);
 constexpr bool barometer = source == Source::barometer;
@@ -60,6 +77,12 @@ bool same_permissions(Permissions const & value, PermissionSnapshot const & save
 
 struct Calls
 {
+    inline static Manager::Geometry const * geometry = nullptr;
+    inline static Scalar height_variance{};
+#if FORMAL_ESKF_PROOF_HEIGHT_GEOGRAPHIC
+    inline static Projection const * projection = nullptr;
+    inline static unsigned products{};
+#endif
     inline static Management const * admitted = nullptr;
     inline static Management const * prepared = nullptr;
     inline static Phase const * reset = nullptr;
@@ -87,7 +110,52 @@ struct Calls
     inline static unsigned admissions{}, preparations{}, predictions{}, observations{}, biases{}, resets{}, fusions{},
         limits{}, recoveries{};
 };
+
+Scalar height_coefficient(std::size_t column)
+{
+#if FORMAL_ESKF_PROOF_HEIGHT_GEOGRAPHIC
+    return Calls::projection->H(0, column);
+#else
+    return column == 2 ? Scalar{1} : Scalar{0};
+#endif
+}
 } // namespace height_process_proof
+
+#if FORMAL_ESKF_PROOF_HEIGHT_GEOGRAPHIC
+namespace formal_eskf::linalg
+{
+template <>
+template <>
+height_process_proof::HeightRow Matrix<height_process_proof::Backend, 1, 15>::operator*
+    <15>(height_process_proof::Covariance const & other) const
+{
+    using namespace height_process_proof;
+    __ESBMC_assert(Calls::products++ == 0 && Calls::admit && Calls::predictions == 1 &&
+                       Calls::prediction_status == Status::success && same_matrix(*this, Calls::projection->H) &&
+                       same_matrix(other, *Calls::covariance),
+                   "Height projection: first product uses the complete predicted H and original covariance");
+    return Calls::projection->product;
+}
+
+template <>
+template <>
+Matrix<height_process_proof::Backend, 1, 1> Matrix<height_process_proof::Backend, 1, 15>::operator*
+    <1>(Matrix<height_process_proof::Backend, 15, 1> const & other) const
+{
+    using namespace height_process_proof;
+    __ESBMC_assert(Calls::products++ == 1 && same_matrix(*this, Calls::projection->product),
+                   "Height projection: second product receives the first product unchanged");
+    for (std::size_t row = 0; row < 15; ++row)
+    {
+        __ESBMC_assert(same(other(row, 0), Calls::projection->H(0, row)),
+                       "Height projection: every transposed height Jacobian coefficient is forwarded");
+    }
+    Matrix<Backend, 1, 1> result;
+    result(0, 0) = Calls::projection->variance;
+    return result;
+}
+} // namespace formal_eskf::linalg
+#endif
 
 // Each summary is a separate producer boundary: admission/filter, bias equation,
 // reset/recovery, numerical fusion and bias limiting. Arbitrary outputs retain
@@ -103,15 +171,18 @@ inline Status HeightAiding<height_process_proof::Backend>::height_prediction(sta
                                                                              prediction_type & output) const
 {
     using namespace height_process_proof;
-    __ESBMC_assert(Calls::predictions++ == 0U && geometry == nullptr,
-                   "Height process: one flat height prediction follows admission");
+    __ESBMC_assert(Calls::predictions++ == 0U && geometry == Calls::geometry,
+                   "Height process: one height prediction uses the declared geometry after admission");
     check_state(state, *Calls::prior);
     check_manager(*this, Calls::admitted->manager);
     if (Calls::prediction_status == Status::success)
     {
         prediction_type candidate;
         candidate.altitude = Calls::predicted_altitude;
-        candidate.H(0, 2) = Scalar{1};
+        for (std::size_t column = 0; column < 15; ++column)
+        {
+            candidate.H(0, column) = height_coefficient(column);
+        }
         output = candidate;
     }
     return Calls::prediction_status;
@@ -133,8 +204,8 @@ inline Status prepare_height_observation<height_process_proof::Backend, height_p
                    "Height process: observation preparation receives PRIOR bias and the declared height and allowance");
     for (std::size_t column = 0; column < 15; ++column)
     {
-        __ESBMC_assert(same(prediction.H(0, column), column == 2 ? Scalar{1} : Scalar{0}),
-                       "Height process: preparation receives the complete flat Down row");
+        __ESBMC_assert(same(prediction.H(0, column), height_coefficient(column)),
+                       "Height process: preparation receives the complete predicted height Jacobian");
     }
     if (Calls::observation_status == Status::success)
     {
@@ -198,7 +269,7 @@ HeightBias<height_process_proof::Scalar>::fuse(height_process_proof::Scalar meas
     auto const & aid = ready.m_sessions[FORMAL_ESKF_PROOF_HEIGHT_SOURCE];
     __ESBMC_assert(Calls::biases++ == 0U && aid.active && ready.m_reference != source && same_bias(*this, aid.bias) &&
                        same(measurement, Calls::sample.altitude - Calls::predicted_altitude) &&
-                       same(noise, Calls::variance + (*Calls::covariance)(2U, 2U)) && same(sensor, Calls::variance) &&
+                       same(noise, Calls::variance + Calls::height_variance) && same(sensor, Calls::variance) &&
                        std::isfinite(sensor) && sensor > Scalar{0},
                    "Height process: only an active nonreference learns bias, with admitted positive sensor variance");
 
@@ -214,7 +285,7 @@ inline void HeightAiding<height_process_proof::Backend>::reset_height(Source sel
                                                                       Result & result, Geometry const * geometry)
 {
     using namespace height_process_proof;
-    __ESBMC_assert(geometry == nullptr, "Height process: flat reset binding");
+    __ESBMC_assert(geometry == Calls::geometry, "Height process: reset retains the declared geometry");
 
     check_state(state, *Calls::prior);
     check_matrix(P, *Calls::covariance);
@@ -239,7 +310,7 @@ inline void HeightAiding<height_process_proof::Backend>::recover(Source selected
                                                                  Geometry const * geometry)
 {
     using namespace height_process_proof;
-    __ESBMC_assert(geometry == nullptr, "Height process: flat recovery binding");
+    __ESBMC_assert(geometry == Calls::geometry, "Height process: recovery retains the declared geometry");
 
     auto const & expected = *Calls::before_recovery;
     __ESBMC_assert(Calls::recoveries++ == 0U && selected == source && now == Calls::now &&
@@ -294,8 +365,8 @@ fuse_frame_height(height_process_proof::State const & state, height_process_proo
 
     for (std::size_t column = 0; column < 15; ++column)
     {
-        __ESBMC_assert(same(observation.H(0, column), column == 2 ? Scalar{1} : Scalar{0}),
-                       "Height process: flat observation forwards the complete Down Jacobian");
+        __ESBMC_assert(same(observation.H(0, column), height_coefficient(column)),
+                       "Height process: observation forwards the complete predicted height Jacobian");
     }
 
     output = *Calls::fused;
@@ -326,7 +397,12 @@ void verify_height_process(Manager owner, State state, Covariance P, Sample samp
                            Measurement measurement, State fused, Covariance fused_P, State limited, Status limit_status,
                            Bias bias, bool admit, bool prepare, bool receipt_recent, bool numerical_reset_required,
                            Status prediction_status, Scalar predicted_altitude, Status observation_status,
-                           Scalar residual)
+                           Scalar residual
+#if FORMAL_ESKF_PROOF_HEIGHT_GEOGRAPHIC
+                           ,
+                           Projection projection
+#endif
+)
 {
     height_proof::bind_parameters(owner);
     // The independently checked admission producer establishes this on true.
@@ -348,6 +424,16 @@ void verify_height_process(Manager owner, State state, Covariance P, Sample samp
     auto const before = owner;
     auto const prior_state = state;
     auto const prior_covariance = P;
+#if FORMAL_ESKF_PROOF_HEIGHT_GEOGRAPHIC
+    Manager::Geometry geometry{projection.frame, projection.datum, projection.reference};
+    Calls::geometry = &geometry;
+    Calls::projection = &projection;
+    Calls::products = 0;
+    Calls::height_variance = projection.variance;
+#else
+    Calls::geometry = nullptr;
+    Calls::height_variance = P(2, 2);
+#endif
     Calls::initial = &before;
     Calls::initial_result = result;
     Calls::admitted = &admitted;
@@ -383,13 +469,14 @@ void verify_height_process(Manager owner, State state, Covariance P, Sample samp
     Manager expected = admitted.manager;
     Result expected_result = admitted.result;
     Scalar const altitude = predicted_altitude;
-    bool const variance_finite = std::isfinite(P(2, 2));
-    bool const observation_ok = prediction_status == Status::success && variance_finite && P(2, 2) >= Scalar{0};
+    bool const variance_finite = std::isfinite(Calls::height_variance);
+    bool const observation_ok =
+        prediction_status == Status::success && variance_finite && Calls::height_variance >= Scalar{0};
     if (admit)
     {
         expected_result.status = prediction_status != Status::success ? prediction_status
                                  : !variance_finite                   ? Status::non_finite_result
-                                 : P(2, 2) < Scalar{0}                ? Status::domain_error
+                                 : Calls::height_variance < Scalar{0} ? Status::domain_error
                                                                       : Status::success;
         if (!observation_ok)
         {
@@ -526,8 +613,13 @@ void verify_height_process(Manager owner, State state, Covariance P, Sample samp
         Calls::recovery_result = &expected_result;
     }
 
-    owner.process(source, now, sample, velocity, state, P, result, permissions, acceleration, ground, nullptr,
+    owner.process(source, now, sample, velocity, state, P, result, permissions, acceleration, ground, Calls::geometry,
                   receipt_recent, numerical_reset_required);
+#if FORMAL_ESKF_PROOF_HEIGHT_GEOGRAPHIC
+    __ESBMC_assert(
+        Calls::products == 2 * unsigned(admit && prediction_status == Status::success),
+        "Height projection: both products occur exactly after successful prediction and before admission of variance");
+#endif
     __ESBMC_assert(
         Calls::admissions == 1U && Calls::preparations == static_cast<unsigned>(admit && observation_ok && barometer) &&
             Calls::predictions == static_cast<unsigned>(admit) &&

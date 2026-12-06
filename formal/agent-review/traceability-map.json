@@ -6335,6 +6335,10 @@
           {
             "file": "docs/spec/verification/proofs/height-aiding.md",
             "symbol": "## Session geographic preparation and reset"
+          },
+          {
+            "file": "docs/spec/verification/proofs/height-aiding.md",
+            "symbol": "## Session source processing and height covariance"
           }
         ],
         "lean": [
@@ -6549,6 +6553,10 @@
           {
             "file": "formal/cpp/esbmc/height_process.cpp",
             "symbol": "void verify_height_process("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_recovery.cpp",
+            "symbol": "void verify_session_geographic_height_recovery("
           },
           {
             "file": "formal/cpp/esbmc/height_reset.cpp",

@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-navigation|session-numerical|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-navigation|session-numerical|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -1120,6 +1120,71 @@ run_step_correction_suite()
                 done
             done
         done
+    done
+}
+
+run_session_height_process_suite()
+{
+    local GEOGRAPHIC SOURCE KIND COLUMNS
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+        --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1
+        -D FORMAL_ESKF_PROOF_SESSION_SOLVE=1 -D FORMAL_ESKF_PROOF_STATE_SIZE=15
+        -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1 -D FORMAL_ESKF_PROOF_HEIGHT_LIBRARY=1
+        -D "FORMAL_ESKF_PROOF_HEIGHT_HEADER=\"${REPO_DIR}/output/esbmc/height-producers/HeightAiding.hpp\"")
+    SOURCE_FILE="${PROOF_DIR}/height_process.cpp"
+    for GEOGRAPHIC in 0 1; do
+        for SOURCE in 0 1; do
+            PROFILE="session-height-process-binary64-geo${GEOGRAPHIC}-source${SOURCE}"
+            verify verify_height_process --proof-memory 4g --proof-unwind 230 --proof-timeout 300s --multi-property --z3 \
+                -D "FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}" -D "FORMAL_ESKF_PROOF_HEIGHT_GEOGRAPHIC=${GEOGRAPHIC}"
+        done
+    done
+    local -a ARGUMENTS=(--proof-memory 4g --proof-unwind 230 --proof-timeout 300s --multi-property --z3)
+    SOURCE_FILE="${PROOF_DIR}/height_admission.cpp"
+    for KIND in stop admission; do
+        for SOURCE in 0 1; do
+            PROFILE="session-height-process-binary64-${KIND}${SOURCE}"
+            verify "verify_height_${KIND}" "${ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}"
+        done
+    done
+    SOURCE_FILE="${PROOF_DIR}/height_filter.cpp"
+    PROFILE=session-height-process-binary64-filter
+    verify verify_height_filter "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/height_preparation.cpp"
+    for KIND in prediction observation; do
+        PROFILE="session-height-process-binary64-${KIND}"
+        verify "verify_height_${KIND}" "${ARGUMENTS[@]}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/linalg.cpp"
+    for COLUMNS in 15 1; do
+        PROFILE="session-height-process-binary64-product${COLUMNS}"
+        verify verify_linalg_product "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_LINALG_BACKEND=1 \
+            -D FORMAL_ESKF_PROOF_ROWS=1 -D FORMAL_ESKF_PROOF_PRODUCT_COLUMNS=15 \
+            -D "FORMAL_ESKF_PROOF_OTHER_COLUMNS=${COLUMNS}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/height_reset.cpp"
+    for KIND in reset recovery; do
+        for SOURCE in 0 1; do
+            PROFILE="session-height-process-binary64-${KIND}${SOURCE}"
+            verify "verify_height_${KIND}" "${ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}"
+        done
+    done
+
+    SOURCE_FILE="${PROOF_DIR}/session/height_recovery.cpp"
+    for SOURCE in 0 1; do
+        PROFILE="session-height-process-binary64-geographic-recovery${SOURCE}"
+        verify verify_session_geographic_height_recovery --proof-memory 4g --proof-unwind 230 --proof-timeout 300s \
+            --bitwuzla --fp2bv -D "FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}"
+    done
+
+    SOURCE_FILE="${PROOF_DIR}/height_admission.cpp"
+    for KIND in initialization configuration; do
+        PROFILE="session-height-process-binary64-${KIND}"
+        verify "verify_height_${KIND}" "${ARGUMENTS[@]}"
+    done
+    for SOURCE in 0 1; do
+        PROFILE="session-height-process-binary64-queries${SOURCE}"
+        verify verify_height_queries "${ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}"
     done
 }
 
@@ -4342,7 +4407,7 @@ main()
             check_initialization_support
             python3 "${PROOF_DIR}/output_steps.py" "${REPO_DIR}/output/esbmc/output-steps"
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == height || "${SUITE}" == height-process || "${SUITE}" == session-height ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == height || "${SUITE}" == height-process || "${SUITE}" == session-height || "${SUITE}" == session-height-process ]]; then
             check_reference_support
             check_frame_support
             check_initialization_support
@@ -4446,6 +4511,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == solve ]]; then
         run_solve_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == session-height-process ]]; then
+        run_session_height_process_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-numerical ]]; then
         run_session_numerical_suite

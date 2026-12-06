@@ -132,6 +132,54 @@ not close the current source process, geographic recovery or public height updat
 those remain explicit session-composition dependencies. Legacy flat owner proofs
 are not automatically inherited by this session backend.
 
+## Session source processing and height covariance
+
+`session-height-process` includes the same-session constructor/initialization,
+fixed-period timing configuration and both source query contracts. These establish
+the owner base case and bind its consumers before the transition arguments below.
+
+The selector also checks the actual `HeightAiding::process` body with the
+binary64 session backend, both sources, and both flat and geographic geometry.
+These source-process invariants retain the explicit deployment settings in
+`height_proof::parameters()` and cover both velocity-reset permission values.
+They do not establish these numeric/control invariants for arbitrary runtime
+configuration. Unrestricted public-owner frames and settings forwarding require
+their separate producer contracts.
+
+The flat path consumes `P(2,2)`. The geographic path forwards the complete
+predicted Jacobian and original covariance to `H P H^T`; its two product results
+are independent arbitrary IEEE summaries. Every input coefficient, the transpose,
+product order and the projected variance's finite/nonnegative admission are
+checked. The suite also registers the matching 1-by-15 covariance product,
+1-by-15 scalar reduction, flat prediction/observation preparation, admission,
+stop, filter, and flat reset/recovery producer instantiations. These retain their
+existing source contracts and chronology premises.
+
+Geographic recovery has separate source profiles for both height sources. They
+retain arbitrary partial height-reset writes, then check post-reset height/bias,
+optional zero vertical velocity, prepared frame/variance forwarding and complete
+state/P/owner/result effects. A later failure retains earlier candidate changes
+for the outer update to reject; recovery itself is not an atomic transaction.
+Conditional postconditions also check chronological/control-domain and retained
+configuration composition when the reset producer supplies those same contracts.
+No invariant is assumed for arbitrary child writes. Matching reset evidence and
+public-update induction remain required.
+
+Prediction, admission, filtering, bias learning, reset/recovery, fusion and bias
+limiting retain their separate producer contracts. The caller checks that the
+observation uses the prior bias, bias learning uses the projected height variance,
+and the same borrowed geometry reaches prediction, reset and recovery. Numerical
+reset, first-source activation, rejected correction and partial producer failures
+remain separate outcomes. Complete owner, result, state and covariance frames are
+checked under the declared chronology and control-domain premises; successful
+whole-update publication remains the public owner's responsibility.
+
+The session native controls include distinct non-axis Jacobians and projected
+variances different from `P(2,2)`, invalid projected variances, all processing
+phases and named mutations. Legacy flat binary32/binary64 controls exercise the
+shared oracle. These are source-binding controls, not numerical-height accuracy,
+PSD or physical-observability guarantees.
+
 ## Source binding and remaining composition
 
 The pinned [`height_source.py`](../../../../formal/cpp/esbmc/height_source.py)

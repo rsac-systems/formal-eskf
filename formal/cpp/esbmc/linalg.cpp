@@ -302,6 +302,9 @@ void verify_linalg_symmetry(Matrix input, Scalar tolerance)
     __ESBMC_assert(la::is_symmetric(input, tolerance) == expected,
                    "F-LINALG: symmetry uses finite inputs, valid tolerance and every transposed-pair residual");
     __ESBMC_assert(same_matrix(input, before), "F-LINALG: symmetry operations preserve input");
+#else
+    (void)input;
+    (void)tolerance;
 #endif
 }
 
