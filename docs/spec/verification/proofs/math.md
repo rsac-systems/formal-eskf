@@ -324,3 +324,23 @@ These are list/integer properties using `FormalESKF.RingBuffer`, with explicit
 ordering, capacity and counter-range premises. They do not establish C++ source
 refinement, event provenance, real-time behavior or physical ground-effect benefit.
 Matching source-step, storage and caller evidence is required separately.
+
+## Output tracking and fixed projection
+
+[OutputFrames.lean](../../../../formal/lean/FormalESKF/OutputFrames.lean)
+proves that internal frame changes rotate position/velocity tracking errors and
+PI sums together, while the body-relative quaternion error is unchanged. Affine
+translation cancels between matching delayed states. Common navigation-reset
+deltas preserve those errors without rotating their axes. Payload transforms
+commute with selected-slot commit, including untouched inactive storage. Any
+fixed consumer map of the physical ECEF point is invariant under internal
+rebasing. Existing timing and stage/commit relations remain separate from these
+algebraic identities; nonlinear tracking stability is not claimed.
+
+[SphericalProjection.lean](../../../../formal/lean/FormalESKF/SphericalProjection.lean)
+models the fixed consumer azimuthal-equidistant map. It establishes the cosine
+range, zero origin, removable zero-angle scale, valid division away from the
+antipode, and radial distance equal to sphere radius times central angle. This
+map is not rigid NED and does not establish ellipsoid distortion, float-output
+accuracy or a current-time covariance. The published covariance remains its
+specified delayed-state proxy.

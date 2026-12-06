@@ -7113,6 +7113,42 @@
           {
             "file": "formal/lean/FormalESKF/OutputPredictor.lean",
             "symbol": "theorem pi_translation_default"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem affine_tracking_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem common_reset_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem relative_attitude_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem normalized_relative_attitude_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem pi_vector_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem pi_sum_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem translation_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem commit_map"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem fixed_consumer_position"
           }
         ],
         "cpp": [
@@ -7625,7 +7661,36 @@
             "symbol": "# PX4 and replay temporal callers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem projectionScale_sinc"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem projectionScale_continuous_zero"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem spherical_components_unit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem spherical_cosine_bounds"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem spherical_origin_zero"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem spherical_scale_domain"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem spherical_distance_squared"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_session_attitude.hpp",
@@ -12351,6 +12416,70 @@
           {
             "file": "formal/lean/FormalESKF/LeverArm.lean",
             "symbol": "theorem referenceVelocity_delta"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem projectionScale_sinc"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem projectionScale_continuous_zero"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem spherical_components_unit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem spherical_cosine_bounds"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem spherical_origin_zero"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem spherical_scale_domain"
+          },
+          {
+            "file": "formal/lean/FormalESKF/SphericalProjection.lean",
+            "symbol": "theorem spherical_distance_squared"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem affine_tracking_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem common_reset_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem relative_attitude_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem normalized_relative_attitude_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem pi_vector_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem pi_sum_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem translation_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem commit_map"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem fixed_consumer_position"
           }
         ],
         "cpp": [
