@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -54,6 +54,7 @@ parse_arguments()
                 printf 'step selects prediction, injection/reset and correction transactions; all also runs their component dependencies.\n'
                 printf 'solve selects scalar producers, every Cholesky coefficient/column, orchestration and public solve/alias proofs. Root accuracy and numerical residual bounds are outside this source-level claim.\n'
                 printf 'session-solve checks the same Cholesky obligations with the direct binary64 session backend; all shapes, columns and aliases remain required.\n'
+                printf 'session-correction binds INS gain/Joseph validation, generated routing and matrix producers to that same session backend; injection/reset remain separate dependencies.\n'
                 printf 'correction selects pre-injection validation, gain/Joseph routing, unpack and exact-type matrix producers. all also runs F-SOLVE and the finite-mean dependency; correction publication through injection/reset remains E-STEP.\n'
                 printf 'step-correction selects full correction transactions and same-type injection/reset input frames. Mode-independent callers reuse both reset-mode producers; all also runs E-CORRECT/F-SOLVE dependencies.\n'
                 printf 'linalg selects actual storage/access, block/segment, arithmetic and reduction producers for the enumerated shapes. all also runs the reused normalization, product and covariance dependencies.\n'
@@ -936,18 +937,26 @@ run_reset_generated_suite()
 
 run_correction_generated_suite()
 {
-    local BINARY64 MODEL SIZE BOUNDARY KIND ALIAS BASE_PROFILE
+    local FAMILY="${1:-correction-generated}" BINARY64 MODEL SIZE BOUNDARY KIND ALIAS BASE_PROFILE
+    local -a SCALARS=(0 1)
+    if [[ "${FAMILY}" == session-correction ]]; then
+        FAMILY=session-generated-update
+        SCALARS=(1)
+    fi
     local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
         --64 --fp2bv --tuple-node-flattener)
     local -a ARGUMENTS
-    for BINARY64 in 0 1; do
+    if [[ "${FAMILY}" == session-generated-update ]]; then
+        ESBMC_ARGUMENTS+=(-D FORMAL_ESKF_PROOF_SESSION_SOLVE=1)
+    fi
+    for BINARY64 in "${SCALARS[@]}"; do
         for MODEL in 1 2 3 4 5; do
             case "${MODEL}" in
                 1|3) SIZE=2 ;;
                 2) SIZE=1 ;;
                 4|5) SIZE=3 ;;
             esac
-            BASE_PROFILE="correction-generated-binary$((32 + 32 * BINARY64))-model${MODEL}"
+            BASE_PROFILE="${FAMILY}-binary$((32 + 32 * BINARY64))-model${MODEL}"
             ARGUMENTS=(--proof-unwind 226 --proof-timeout 300s -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}"
                 -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D "FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE}"
                 -D "FORMAL_ESKF_PROOF_CORRECTION_MODEL=${MODEL}")
@@ -969,7 +978,7 @@ run_correction_generated_suite()
         done
         SOURCE_FILE="${PROOF_DIR}/correction_generated.cpp"
         for ALIAS in 0 1; do
-            PROFILE="correction-generated-binary$((32 + 32 * BINARY64))-publisher-alias${ALIAS}"
+            PROFILE="${FAMILY}-binary$((32 + 32 * BINARY64))-publisher-alias${ALIAS}"
             verify verify_generated_publisher --proof-unwind 226 --proof-timeout 300s \
                 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_STATE_SIZE=15 \
                 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=3 -D FORMAL_ESKF_PROOF_CORRECTION_MODEL=5 \
@@ -1174,16 +1183,26 @@ run_solve_suite()
 
 run_correction_suite()
 {
+    local FAMILY="${1:-correction}"
+    local -a SCALARS=(0 1) STATE_SIZES=(3 15)
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}")
+    if [[ "${FAMILY}" == session-correction ]]; then
+        FAMILY=session-update
+        SCALARS=(1)
+        STATE_SIZES=(15)
+        ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+            -D FORMAL_ESKF_PROOF_SESSION_SOLVE=1)
+    fi
     # Flatten aggregates while retaining native floating-point arithmetic.
     local -a COMMON_ARGUMENTS=("${ESBMC_ARGUMENTS[@]}" --64 --tuple-node-flattener)
-    local -a ESBMC_ARGUMENTS=("${COMMON_ARGUMENTS[@]}" --z3)
-    local BINARY64 SIZE MEASUREMENT SHAPE ROWS INNER COLUMNS BASE_PROFILE
+    ESBMC_ARGUMENTS=("${COMMON_ARGUMENTS[@]}" --z3)
+    local BINARY64 SIZE MEASUREMENT SHAPE ROWS INNER COLUMNS ROW COLUMN BASE_PROFILE
     local -a SCALAR_ARGUMENTS SHAPE_ARGUMENTS
-    for BINARY64 in 0 1; do
-        BASE_PROFILE="correction-binary$((32 + 32 * BINARY64))"
+    for BINARY64 in "${SCALARS[@]}"; do
+        BASE_PROFILE="${FAMILY}-binary$((32 + 32 * BINARY64))"
         SCALAR_ARGUMENTS=(--proof-unwind 226 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}")
         SOURCE_FILE="${PROOF_DIR}/correction.cpp"
-        for SIZE in 3 15; do
+        for SIZE in "${STATE_SIZES[@]}"; do
             PROFILE="${BASE_PROFILE}-unpack${SIZE}"
             verify verify_correction_unpack "${SCALAR_ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_STATE_SIZE=${SIZE}"
             for MEASUREMENT in 1 2 3; do
@@ -1244,8 +1263,19 @@ run_correction_suite()
             PROFILE="${BASE_PROFILE}-entry${SHAPE}"
             # Entry proofs check indexing/forwarding; dot arithmetic is proved separately.
             ESBMC_ARGUMENTS=("${COMMON_ARGUMENTS[@]}" --bitwuzla)
-            verify verify_correction_entry --proof-timeout 300s "${SHAPE_ARGUMENTS[@]}" \
-                -D FORMAL_ESKF_PROOF_PRODUCT_BOUNDARY=2
+            if [[ "${FAMILY}" == session-update && "${ROWS}" == 15 && "${INNER}" == 15 ]]; then
+                for ((ROW=0; ROW<ROWS; ++ROW)); do
+                    for ((COLUMN=0; COLUMN<COLUMNS; ++COLUMN)); do
+                        PROFILE="${BASE_PROFILE}-entry${SHAPE}-row${ROW}-column${COLUMN}"
+                        verify verify_correction_entry --proof-timeout 300s "${SHAPE_ARGUMENTS[@]}" \
+                            -D FORMAL_ESKF_PROOF_PRODUCT_BOUNDARY=2 -D "FORMAL_ESKF_PROOF_ENTRY_ROW=${ROW}" \
+                            -D "FORMAL_ESKF_PROOF_ENTRY_COLUMN=${COLUMN}"
+                    done
+                done
+            else
+                verify verify_correction_entry --proof-timeout 300s "${SHAPE_ARGUMENTS[@]}" \
+                    -D FORMAL_ESKF_PROOF_PRODUCT_BOUNDARY=2
+            fi
             ESBMC_ARGUMENTS=("${COMMON_ARGUMENTS[@]}" --z3)
         done
     done
@@ -4077,7 +4107,7 @@ main()
         fi
         select_esbmc
         check_esbmc_version
-        if [[ "${SUITE}" == session-solve ]]; then
+        if [[ "${SUITE}" == session-solve || "${SUITE}" == session-correction ]]; then
             check_reference_support
             check_frame_support
             check_initialization_support
@@ -4214,6 +4244,10 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-solve ]]; then
         run_solve_suite session-solve
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == session-correction ]]; then
+        run_correction_suite session-correction
+        run_correction_generated_suite session-correction
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == correction ]]; then
         run_correction_suite

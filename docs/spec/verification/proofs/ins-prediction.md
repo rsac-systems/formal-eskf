@@ -630,8 +630,10 @@ an inventory or a successful representative query does not close this scope.
 The session proof backend now forwards to the production Cholesky solver;
 its [exact-type source boundary](math.md#session-cholesky-source-boundary)
 checks all registered solver shapes, columns and aliases. This supplies the
-solver producer, not the complete correction chain: correction/Joseph and matrix
-callers still require matching typed evidence. Output feedback/reset,
+solver producer. Matching gain/Joseph, validation and matrix producers are
+covered by the [session correction boundary](math.md#session-correction-source-boundary);
+nominal injection, reset and observation-specific fusion remain separate
+dependencies. Output feedback/reset,
 heading/covariance intervention, frame/datum and geographic attachment retain
 their named producer obligations under P08–P12 and T-47/T-48. The local source results preserve arbitrary failures and
 permitted partial writes; they do not assume that these dependencies succeeded.

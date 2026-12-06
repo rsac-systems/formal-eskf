@@ -2980,6 +2980,10 @@
           {
             "file": "docs/spec/verification/proofs/codegen.md",
             "symbol": "## Generated reset, correction and transactions"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session correction source boundary"
           }
         ],
         "lean": [

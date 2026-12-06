@@ -1142,8 +1142,10 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 9493 '^PLAN'
+    check_count 9950 '^PLAN'
     check_count 182 '[[:space:]]session-cholesky-binary64'
+    check_count 410 '[[:space:]]session-update-binary64'
+    check_count 47 '[[:space:]]session-generated-update-binary64'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 '[[:space:]]height-datum-binary64'
@@ -1401,7 +1403,7 @@ check_plan()
         done
     done
     [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 661 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 9493 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 9950 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -3659,6 +3661,63 @@ check_session_solve_arguments()
         fail 'session solve omitted or changed a required shape, column, alias or property'
     [[ "$("${RUNNER}" session-solve --list | grep -c '^PLAN')" == 182 ]] ||
         fail 'session solve command does not expose the complete family'
+)
+
+check_session_correction_arguments()
+(
+    local BASELINE SESSION_PLAN ROW COLUMN COLUMNS PLAN
+    verify()
+    {
+        [[ "${PROFILE}" == *-binary64-* ]] || return 0
+        case "${PROFILE}" in
+            correction-binary64-unpack3|correction-binary64-validation3x*|correction-binary64-caller3x*) return 0 ;;
+        esac
+        if [[ "${PROFILE}" == session-* ]]; then
+            [[ " ${ESBMC_ARGUMENTS[*]} " == *' -D FORMAL_ESKF_PROOF_SESSION_SOLVE=1 '* &&
+               " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* ]] ||
+                fail 'session correction is not bound to the required type/configuration'
+        else
+            [[ " ${ESBMC_ARGUMENTS[*]} " != *'FORMAL_ESKF_PROOF_SESSION_SOLVE'* ]] ||
+                fail 'legacy correction acquired session instrumentation'
+        fi
+        local NORMAL="${PROFILE/session-generated-update-/correction-generated-}"
+        NORMAL="${NORMAL/session-update-/correction-}"
+        local OPTIONS=" ${ESBMC_ARGUMENTS[*]} "
+        OPTIONS="${OPTIONS/ -D FORMAL_ESKF_PROOF_SESSION_SOLVE=1/}"
+        OPTIONS="${OPTIONS/ESKF_CODEGEN=1/ESKF_CODEGEN=0}"
+        if [[ "${PROFILE}" == session-update-binary64-entry15x15x*-row* ]]; then
+            local PAIR="${PROFILE##*-row}"
+            local ROW="${PAIR%-column*}" COLUMN="${PAIR##*-column}"
+            local WIDTH="${PROFILE#session-update-binary64-entry15x15x}"
+            WIDTH="${WIDTH%%-row*}"
+            [[ " ${*} " == *" -D FORMAL_ESKF_PROOF_PRODUCT_COLUMNS=${WIDTH} "* ]] || fail 'session entry width mismatch'
+            ((ROW >= 0 && ROW < 15 && COLUMN >= 0 && COLUMN < WIDTH)) || fail 'session entry row is out of range'
+            [[ " ${*} " == *" -D FORMAL_ESKF_PROOF_ENTRY_ROW=${ROW} "* ]] || fail 'session row binding mismatch'
+            [[ " ${*} " == *" -D FORMAL_ESKF_PROOF_ENTRY_COLUMN=${COLUMN} "* ]] || fail 'session column binding mismatch'
+            [[ "${SOURCE_FILE}" == "${PROOF_DIR}/correction_matrix.cpp" &&
+               "$1" == verify_correction_entry ]] || fail 'session row uses the wrong source/property'
+            ((ROW == 0 && COLUMN == 0)) || return 0
+            NORMAL="${NORMAL%-row0-column0}"
+            printf '%s\t%s\t%s\t%s\n' "${NORMAL}" "${SOURCE_FILE}" "${OPTIONS}" "${*:1:$#-4}"
+        else
+            printf '%s\t%s\t%s\t%s\n' "${NORMAL}" "${SOURCE_FILE}" "${OPTIONS}" "$*"
+        fi
+    }
+    BASELINE="$(run_correction_suite; run_correction_generated_suite)"
+    SESSION_PLAN="$(run_correction_suite session-correction; run_correction_generated_suite session-correction)"
+    [[ "${BASELINE}" == "${SESSION_PLAN}" ]] ||
+        fail 'session correction changed a required source, shape, oracle, solver or bound'
+    PLAN="$("${RUNNER}" session-correction --list)"
+    for COLUMNS in 1 2 3 15; do
+        for ((ROW=0; ROW<15; ++ROW)); do
+            for ((COLUMN=0; COLUMN<COLUMNS; ++COLUMN)); do
+                [[ "$(printf '%s\n' "${PLAN}" | grep -c "session-update-binary64-entry15x15x${COLUMNS}-row${ROW}-column${COLUMN}[[:space:]]")" == 1 ]] ||
+                    fail 'session entry row/column partition missing or duplicated'
+            done
+        done
+    done
+    [[ "$(printf '%s\n' "${PLAN}" | grep -c '^PLAN')" == 457 ]] ||
+        fail 'session correction command omitted a required profile'
 )
 
 check_step_arguments()
@@ -5923,6 +5982,11 @@ case "${1:-}" in
         python3 "${TEST_DIR}/session_admission_proofs.py"
         exit 0
         ;;
+    --correction-producers)
+        (($# == 1)) || fail '--correction-producers takes no other arguments'
+        PYTHONDONTWRITEBYTECODE=1 python3 "${TEST_DIR}/correction_proofs.py"
+        exit 0
+        ;;
     --solve-producers)
         (($# == 1)) || fail '--solve-producers takes no other arguments'
         PYTHONDONTWRITEBYTECODE=1 python3 "${TEST_DIR}/solve_proofs.py"
@@ -6006,7 +6070,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -6022,6 +6086,7 @@ case "${1:-}" in
         printf '%s\n' '--session-admission checks native admission/reset witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--session-seed checks native seed witnesses and production semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--solve-producers checks legacy/session Cholesky native witnesses and named mutations; it does not run ESBMC.'
+        printf '%s\n' '--correction-producers checks actual coupled correction witnesses and output corruption controls; it does not run ESBMC.'
         printf '%s\n' '--startup checks native/solver witnesses and semantic mutations of startup owners.'
         printf '%s\n' '--output-feedback and --output-reset check native source correspondence and semantic mutations, not ESBMC.'
         printf '%s\n' '--codegen runs real ESBMC negative controls for generated kernel wiring, mirroring and publication.'
@@ -6105,6 +6170,7 @@ check_generated_arguments
 check_step_arguments
 check_solve_arguments
 check_session_solve_arguments
+check_session_correction_arguments
 check_correction_arguments
 check_step_correction_arguments
 check_linalg_arguments
@@ -6126,7 +6192,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (9493 profiles; 661 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (9950 profiles; 661 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

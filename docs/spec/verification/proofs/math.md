@@ -59,10 +59,44 @@ Neither successful factorization nor numerical root accuracy is assumed.
 `./tests/tools/test_esbmc.sh --solve-producers` exercises both proof backends
 with coupled, exactly representable native witnesses and named quotient,
 substitution and zero-pivot mutations. These controls complement the symbolic
-profiles; they do not prove arbitrary inputs. Correction/Joseph callers and their
-matrix producers still need matching typed evidence. This boundary does not
-establish deployed backend correctness, rounded SPD preservation or a numerical
+profiles; they do not prove arbitrary inputs. The matching correction callers
+and matrix producers are covered by the
+[session correction boundary](#session-correction-source-boundary). This boundary
+does not establish deployed backend correctness, rounded SPD preservation or a numerical
 solve residual bound.
+
+## Session correction source boundary
+
+`session-correction` instantiates the pre-injection correction contracts with
+the direct binary64 session backend and generated arithmetic enabled. The
+existing independent oracles check input admission, solve/gain ordering,
+residual/Joseph products, complete coefficient unpacking, finite-result
+publication and failure preservation. The generated branch additionally checks
+all five model dispatches and the actual cross/innovation/Joseph kernel frames.
+The same-type [Cholesky boundary](#session-cholesky-source-boundary) supplies
+solver status, recurrence and alias premises; root accuracy remains external.
+
+The matrix-entry query checks row/column selection and the unchanged dot result;
+its dot arithmetic is a separate producer. Large fixed input shapes use a
+complete finite row/column partition to avoid symbolic aggregate-address
+expansion. Each partition executes the same production entry body with a
+compile-time query index. Every valid coordinate is mandatory; all matrix
+coefficients and scalar outcomes remain arbitrary. This neither samples cells
+nor imposes finite, symmetric, positive-definite or successful-input premises.
+Other shapes retain the unsplit symbolic-index query.
+
+`./tests/tools/test_esbmc.sh --correction-producers` exercises the actual coupled
+Cholesky/gain/Joseph path with an independent exactly representable witness in
+both proof backends, GCC/Clang debug and optimized configurations, and named
+last-state/last-covariance corruption controls. Matrix-index controls use
+coordinate-distinct coefficients across every partitioned entry. Native
+agreement is an oracle check, not a replacement for symbolic execution.
+
+This boundary ends before nominal injection and covariance reset. Matching
+transaction, constrained-gain, sensor-observation and runtime fusion contracts
+remain required before session composition. It does not establish universal
+IEEE equality with exact algebra, rounded PSD preservation, numerical solve
+residuals or deployment-backend qualification.
 
 ## Selected bias reset
 

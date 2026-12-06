@@ -18,6 +18,13 @@
 #define FORMAL_ESKF_PROOF_PRODUCT_COLUMNS 3
 #endif
 
+#ifndef FORMAL_ESKF_PROOF_ENTRY_ROW
+#define FORMAL_ESKF_PROOF_ENTRY_ROW -1
+#endif
+#ifndef FORMAL_ESKF_PROOF_ENTRY_COLUMN
+#define FORMAL_ESKF_PROOF_ENTRY_COLUMN -1
+#endif
+
 namespace correction_proof
 {
 constexpr std::size_t rows = FORMAL_ESKF_PROOF_ROWS;
@@ -141,6 +148,16 @@ void verify_correction_entry(Left left, Right right, std::size_t row, std::size_
     __ESBMC_assert(configured, "Runner error: correction entry requires only dot summary");
     if constexpr (!configured)
         return;
+#if FORMAL_ESKF_PROOF_ENTRY_ROW >= 0
+    // Exhaustive runner partitions fix only the finite row index. Every
+    // coefficient remains symbolic; the runner covers all row/column pairs.
+    static_assert(FORMAL_ESKF_PROOF_ENTRY_ROW < rows);
+    row = FORMAL_ESKF_PROOF_ENTRY_ROW;
+#endif
+#if FORMAL_ESKF_PROOF_ENTRY_COLUMN >= 0
+    static_assert(FORMAL_ESKF_PROOF_ENTRY_COLUMN < columns);
+    column = FORMAL_ESKF_PROOF_ENTRY_COLUMN;
+#endif
     __ESBMC_assume(row < rows && column < columns);
     auto const old_left = left;
     auto const old_right = right;
