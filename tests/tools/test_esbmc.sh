@@ -1142,7 +1142,7 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 9272 '^PLAN'
+    check_count 9311 '^PLAN'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 '[[:space:]]height-datum-binary64'
@@ -1163,6 +1163,7 @@ check_plan()
     check_count 74 '[[:space:]]height-'
     check_count 6 'navigation-recovery-binary(32|64)-frame-height-'
     check_count 22 'module-flow-binary64-'
+    check_count 39 'module-callers-'
     check_count 3 'delayed-input-'
     check_count 4 'delayed-views-'
     check_count 4 'delayed-seed-'
@@ -1398,8 +1399,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 626 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 9272 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 661 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 9311 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -2464,6 +2465,57 @@ check_height_correction_arguments()
     check_count 8 'navigation-reset-'
     check_count 2 'imu-policies-'
     check_count 4 'navigation-recovery-.*-(limit_product|clamp)'
+)
+
+check_module_callers_arguments()
+(
+    local COUNT=0
+    local CALLER_ARGUMENTS_STRING="${ESBMC_ARGUMENTS[*]}" PX4_DIR=/proof-fixture/px4
+    local -A SEEN=()
+    verify()
+    {
+        local ENTRY="$1" FILE BOUND=5 EXPECTED_PROFILE PART
+        shift
+        case "${ENTRY}" in
+            verify_caller_optional) FILE=optional; EXPECTED_PROFILE=module-callers-optional ;;
+            verify_caller_model_optional) FILE=provider; EXPECTED_PROFILE=module-callers-model-optional ;;
+            verify_module_*)
+                EXPECTED_PROFILE="module-callers-binary64-${ENTRY#verify_module_}"
+                case "${ENTRY#verify_module_}" in
+                    protocol|provider|receipt) FILE="${ENTRY#verify_module_}" ;;
+                    startup_current|gnss_refresh) FILE=startup; BOUND=40 ;;
+                    decode_imu|decode_gnss|decode_magnetic|decode_barometer|decode_context) FILE=inputs; BOUND=256 ;;
+                    attitude|navigation|local|global|odometry|publication_startup|flags|status|bias|flag_bits) FILE=publication; BOUND=330 ;;
+                    *) fail 'unknown current PX4 caller' ;;
+                esac ;;
+            verify_replay_*)
+                EXPECTED_PROFILE="module-callers-binary64-replay-${ENTRY#verify_replay_}"
+                case "${ENTRY#verify_replay_}" in
+                    land_step|gnss_step|magnetic_step|tick) FILE=replay_protocol ;;
+                    metadata|integrality|imu|gnss|magnetic|land) FILE=replay_inputs; BOUND=20 ;;
+                    initialize) FILE=replay_initialize; BOUND=24 ;;
+                    configuration) FILE=replay_configuration; BOUND=40 ;;
+                    current) FILE=replay_output; BOUND=40 ;;
+                    *) fail 'unknown current replay caller' ;;
+                esac ;;
+            *) fail 'unknown current caller' ;;
+        esac
+        local -a EXPECTED=(--proof-unwind "${BOUND}" --proof-timeout 120s --proof-memory 4g --64 --z3
+            --array-flattener --tuple-node-flattener --multi-property -D FORMAL_ESKF_PROOF_BINARY64=1)
+        if [[ "${ENTRY}" == verify_replay_imu ]]; then
+            PART="${PROFILE##*part}"
+            [[ "${PART}" =~ ^[0-4]$ ]] || fail 'IMU caller partition domain changed'
+            EXPECTED_PROFILE+="-part${PART}"
+            EXPECTED+=(-D "FORMAL_ESKF_PROOF_INPUT_PART=${PART}")
+        fi
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/callers/${FILE}.cpp" && "${PROFILE}" == "${EXPECTED_PROFILE}" &&
+           "$*" == "${EXPECTED[*]}" && -z "${SEEN[${PROFILE}]:-}" ]] || fail 'current caller routing/arguments changed'
+        [[ "${ESBMC_ARGUMENTS[*]}" == "${CALLER_ARGUMENTS_STRING/ESKF_CODEGEN=0/ESKF_CODEGEN=1} -I ${REPO_DIR}/output/esbmc/callers -D __EXPORT= -I ${PX4_DIR}/build/px4_sitl_formal_eskf -I ${PX4_DIR}/platforms/common" ]] || fail 'current caller external include boundary changed'
+        SEEN["${PROFILE}"]=1
+        COUNT=$((COUNT + 1))
+    }
+    run_module_callers_suite
+    [[ "${COUNT}" == 39 && "${ESBMC_ARGUMENTS[*]}" == "${CALLER_ARGUMENTS_STRING}" ]] || fail 'current caller inventory or scope changed'
 )
 
 check_module_flow_arguments()
@@ -5980,6 +6032,8 @@ check_height_arguments
 check_height_owner_arguments
 check_height_correction_arguments
 check_height_source_boundary
+check_module_callers_arguments
+PYTHONDONTWRITEBYTECODE=1 python3 "${REPO_DIR}/tests/tools/test_module_callers.py" --offline
 check_module_flow_arguments
 check_module_source_boundary
 check_delayed_input_arguments
@@ -6037,7 +6091,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (9272 profiles; 626 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (9311 profiles; 661 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

@@ -45,8 +45,11 @@ active preprocessor branches or semantic producer closure.
 
 Current non-integrated output prediction and flat height processing have the
 scoped P03/P04 acceptance below. Remaining integrated/public owner paths and
-session composition retain their separate obligations. Legacy module-flow
-callers retain P05-P11 even when component results or native module tests succeed.
+session composition retain their separate obligations. Current `module-callers`
+allocates the legacy P05-P11 obligations to session producers and actual adapters
+under the [caller boundary](proofs/px4-replay.md).
+The old `module-flow` executions remain blocked; local caller contracts do not
+close the complete producer graph.
 Record failed, malformed, negative-control and historical-only results separately;
 never combine them into a current pass count.
 A matching exact Lean baseline is reusable only for its stated mathematical
@@ -133,7 +136,7 @@ edges in execution evidence, without duplicating hashes in this document.
 | T-41: R-INS-DIAGNOSTICS, R-BIAS-STABILITY | [Diagnostics](proofs/ins-diagnostics.md) and [stability](proofs/bias-stability.md) provide scoped read/consume/monitor frames. Operational producers own the reported facts and epochs. | Preserve once-only accounting and non-mutating reads. A copied success flag is not proof of its producer, and reporting progress cannot refresh aiding clocks. |
 | T-42: R-FRAME-OBSERVATIONS, R-HEIGHT-DATUM, R-NAV-OUTPUT | Geodesy, frame, precision and datum owners establish admitted conversions and matching frame/point/time identities. [Mathematical/source boundaries](proofs/math.md) separate exact identities from T-47/T-48 numerical obligations. | Actual observation/output preparation must preserve units, signs, rotations, lever arms and failure frames. Check finite-result routing separately from convergence/accuracy. Delayed covariance proxies cannot become current-output uncertainty guarantees. |
 | T-43: R-ORIGIN-REBASE, R-INS-ATTACHMENT | T-40–T-42 supply main state/P, output histories, frame/datum, heading/tilt and continuity participant contracts. The session is the single writer. | Prepare all required candidates before coordinated publication, preserve each participant on preparation failure and retain fixed-reference representation. Actual commit footprints must exclude borrowed-record invalidation and unexpected writes. Rebase geometry does not establish Earth-model fidelity. |
-| T-44: PX4-TIME, PX4-OUT, R-INS-SESSION | Current adapter/replay ingress, provider and publication paths supply original fields, clocks and invocation order. The [caller boundary](proofs/px4-replay.md) retains pending legacy bindings. | Bind the actual current callers after applicable runtime producers. Keep external clock, scheduler, uORB and single-writer assumptions explicit; native consumer tests and target execution are separate evidence. |
+| T-44: PX4-TIME, PX4-OUT, R-INS-SESSION | Current adapter/replay ingress, provider and publication paths supply original fields, clocks and invocation order. The [caller boundary](proofs/px4-replay.md) supplies current local contracts and retains the historical allocation. | Bind the actual current callers after applicable runtime producers. Keep external clock, scheduler, uORB and single-writer assumptions explicit; native consumer tests and target execution are separate evidence. |
 
 For each edge, compare types, active macros, input domains, alias permissions,
 success/failure cases and write footprints on both sides. A summary may admit
@@ -187,7 +190,7 @@ Do not change production behavior or narrow harness domains during preparation.
 | P08 | Feedback, real reset deltas/counters, validity and reporting frames. | Direct binary64 [feedback/continuity contracts](proofs/ins-feedback.md) allocate reset reporting and main-state policy, heading admission, numerical-intervention provenance, bias permissions, capability/output reports and matching session-type output prediction/feedback/reset producers. Coordinate-only heading/tilt refreshes retain their qualification rules. [Diagnostics](proofs/ins-diagnostics.md) and [bias stability](proofs/bias-stability.md) keep their separate owner contracts. Requires P06–P07 and matching numerical/geographic producers; accumulated-input profiles, numerical error bounds and final graph acceptance remain separate. |
 | P09 | Geographic, datum and output-history rebase producer contracts. | Direct binary64 [geographic contracts](proofs/ins-geography.md) allocate frame construction/lookup/admission, datum handling, lever-arm/body output, fixed-reference publication, covariance projection and complete output-history rebase preparation/commit. Origin-candidate preparation retains its seven producer stages and disjoint scratch contract. ECEF inverse convergence, libm accuracy and Earth-model fidelity are not inferred from source routing; numerical obligations remain T-47/T-48. |
 | P10 | Coordinated main/history/heading/tilt origin transaction. | Direct binary64 [origin transaction contracts](proofs/ins-origin-transaction.md) allocate automatic selection, rebase and first attachment, including main participants, unrelated owner/history frames and output preparation/commit footprints. Preparation failure preserves visible participants while allowing declared scratch changes and earlier independent selection work. Requires P07–P09; single-writer, actual adapter invocation and final graph acceptance remain separate. |
-| P11 | Current PX4 and replay caller bindings, invocation and publication. | Deferred; preserves all historical caller obligations. |
+| P11 | Current PX4 and replay caller bindings, invocation and publication. | Scoped [current caller contracts](proofs/px4-replay.md) allocate startup, ingress, callback order, provider and complete topic bodies, plus explicit host replay projections. Every historical entry has a current owner. Matching layout/producer graph acceptance remains P12; no OS/STL/deployed refinement is inferred. |
 | P12 | Review complete dependency/configuration closure and claims. | Deferred until all applicable predecessors are accepted. |
 
 ### P03: Output prediction
@@ -270,7 +273,12 @@ unallocated groups, obsolete output files and linked/source output destinations
 must be rejected before replacement. Offline tests compare original source spans,
 all registered caller entry points and negative controls without executing a solver.
 
-The legacy `Flow` harnesses do not yet model the current session owner. The runner
+Current executable adapters use `module-callers`, including the separately
+recorded replay projections and native correspondence controls in the
+[caller boundary](proofs/px4-replay.md). The original review-only extraction mode
+and its historical allocation remain available; they do not authorize executions.
+
+The legacy `Flow` harnesses do not model the current session owner. The runner
 must reject `module-flow` execution before invoking the solver until bindings are
 reviewed and migrated. Extraction success and offline fixture success cannot
 unlock that proof claim. `--list` remains available for inventory. This also blocks

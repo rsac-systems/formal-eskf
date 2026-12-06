@@ -2,87 +2,130 @@
 
 [Proof index](README.md). These are scoped claims and dependencies, not a live pass report.
 
-`./scripts/verify_esbmc.sh module-flow` is the historical caller suite for the
-pinned default PX4 binary64 profile and the separate host replay timeline. It
-requires the qualified [reference, IEEE-frame and initialization frontend](esbmc-models.md).
-The extractor now identifies current session/PX4/replay source groups, but the
-legacy caller models have not been migrated. `module-flow` and `all` therefore
-reject pending bindings before tool selection; component suites and `--list`
-remain available. Offline extraction tests check current source correspondence,
-not caller proof acceptance. The following table describes retained obligations,
-not current passing evidence. Successful component proofs alone do not establish
-these caller properties; all selected profiles, source bindings,
-producer dependencies and native checks are required.
+## Current caller boundary
 
-| Caller boundary | Property checked |
+`./scripts/verify_esbmc.sh module-callers` executes current PX4 adapter bodies and
+explicit replay source projections. The initial profile is binary64, direct IMU,
+generated INS arithmetic, exact attitude prediction/reset, projected magnetic gain,
+barometer enabled and ground effect disabled. The actual deployment constants and
+external PX4 revision/declarations are bound by
+[`module_source.py`](../../../../formal/cpp/esbmc/module_source.py) and
+[`px4-source.json`](../../../../formal/cpp/esbmc/callers/px4-source.json).
+No external PX4 implementation is vendored.
+
+| Boundary | Checked caller property |
 |---|---|
-| Startup | Parameter lookup/field mapping, one timing configuration for all owners, resource and publication preparation before callback registration, and failure short-circuiting. |
-| `Run` and immediate IMU | Current propagation precedes delayed work; arrivals and diagnostics retain their own clock; startup admission and active history/context/output order are distinct. |
-| Alignment and delayed prediction | Startup collection and seed owners share one epoch; held inputs precede real inputs; main prediction and aiding preserve their declared phase/failure order. External initial navigation remains restricted to its admitted caller. |
-| Observation/context and GNSS | Selection occurs once per source, misses cannot revive magnetic/barometer input, context uses the selected epoch, and source generations and consumed watermarks prevent stale qualification. |
-| Feedback and output | Correct the exact delayed epoch before acknowledging history; retain borrowed samples; publish current-time navigation only after successful feedback. Strict freshness and generation gates remain effective. |
-| Resets and height | Forward original reset deltas, authority, source epochs and permissions; notify output before reporting; preserve reset epochs and unsigned accounting. A later failure does not undo an earlier committed core reset. |
-| Topic epochs | Attitude/navigation use current output time; estimator status/flags/bias use delayed main time; publication time remains separate. |
-| Replay | CLI/profile/decoded inputs feed InsSession; IMU processing precedes observation receipt and delayed fusion. Input cursors advance once; diagnostics/fault handling and current output follow the actual session loop. Prediction/noise policy obligations now belong to the session and its producers. |
+| Startup and live GNSS controls | Typed parameter lookup/field mapping, resource/configuration failure order, publication preparation before callback registration, and consumed live-update receipts. |
+| Complete `Run`, `process_imu`, `advance_fusion` | Fast propagation/attitude precede delayed work; startup and active receipt differ; readiness, provider, completion, publication, status and bias evaluation retain their order, clocks and failure branches. Earlier child writes need not roll back after a later fault. |
+| Input capture and decoding | Each enabled subscription is polled once; misses retain previous payloads; unsigned generation accounting and every consumed device/calibration, unit, axis, timestamp and clipping field retain their source meaning. |
+| Magnetic provider | Domain checks, lookup coordinates, degree/radian and gauss/microtesla forwarding, origin-frame request, failure absence and all returned model fields. WMM accuracy is a separate producer. |
+| Publications | Complete attitude, local/global position, odometry, estimator status, flags and bias methods; independent validity masks, current/delayed/publication epochs, reset fields, source identities and delivery accounting. Numerical helper arguments/results are checked separately from helper accuracy. |
+| Replay configuration and initialization | Named decoded settings, missing/unknown keys, complete KITTI timing overrides, ordered startup configuration and one same-epoch KITTI-only external seed. Standard initialization cannot consume that prior. |
+| Replay event/tick flow | Arbitrary land/GNSS/magnetic cursor steps and complete outer tick with explicit drain contracts; real IMU precedes observations/fusion, and diagnostics precede fault handling/output. The KITTI seed is not processed twice. |
+| Replay readers and current output | Every consumed decoded field, invalid metadata, per-sensor integration periods, monotone append boundaries, fixed plot-frame forwarding, unavailable-axis NaNs, scalar-first attitude and bias field order. |
 
-[`module_source.py`](../../../../formal/cpp/esbmc/module_source.py) checks source hashes
-before extracting complete session/PX4/replay definitions verbatim. Host loops,
-exceptions and output code remain intact; no diagnostic or loop projection is
-made. Its manifest records source lines/hashes, transformations and the destination of every historical caller obligation. Whole publication/reset
-methods replace the old module-prefix projections; they are review artifacts,
-not renamed `Flow` implementations. The legacy harnesses remain pending.
-
-To inspect the current bindings without running a solver:
+The runner selects profiles and checks complete property summaries. Source identity,
+model qualification, matching producers, native controls and negative controls are
+required acceptance inputs. `--list` inventories queries; it does not execute them.
 
 ```bash
-python3 formal/cpp/esbmc/module_source.py output/runtime-callers
-./scripts/verify_esbmc.sh module-flow --list
+PX4_DIR=/path/to/pinned/PX4-Autopilot ./scripts/verify_esbmc.sh module-callers --list
+PX4_DIR=/path/to/pinned/PX4-Autopilot ./scripts/verify_esbmc.sh module-callers
+python3 tests/tools/test_module_callers.py --px4 /path/to/pinned/PX4-Autopilot \
+    --output output/caller-controls
+python3 tests/tools/test_module_callers.py --px4 /path/to/pinned/PX4-Autopilot \
+    --output output/caller-mutations --mutations
 ```
 
-The runner invokes extraction with `--for-proof`, which rejects pending bindings.
-Changed/missing sources and invalid allocations fail before replacing artifacts.
-Use a new output directory for migration from legacy artifacts; the extractor does
-not delete or mix them. Source directories and linked output files are rejected.
-Comments and quoted literals are excluded from brace counting; unsupported raw
-strings require extractor review. This limited reader is not an AST parser.
-A source hash establishes identity, not correctness or transitive callee closure.
+Apply the [execution resource limits](../../../guides/verification.md#proof-execution-resources)
+to solver runs. Native controls do not invoke ESBMC.
 
-The historical bindings retain actual timestamps, source/generation identifiers, Boolean
-decisions and counter widths. Numerical objects not used by temporal decisions
-can be represented by ghost identities. Their producers allow arbitrary status
-outcomes; parameter/delta forwarding profiles retain actual binary64 fields where
-needed. Those historical projections concern source control/data flow, not PX4 class layout,
-all payload serialization or machine-code equivalence. Library summaries for
-`max`, `clamp`, `optional` and diagnostic effects are explicit assumptions.
+## Source and model correspondence
 
-Acceptance composes IMU admission/history, observation/context, output tracking,
-GNSS quality/lifecycle, height owner, reset, bias/noise and core transaction
-contracts. Review callee footprints: no hidden write may invalidate a borrowed
-history record, frozen configuration, clock or observation cursor. Primitive
-numeric/backend/libm accuracy is not inferred from an opaque successful return.
-Source-to-contract and source-to-Lean correspondence remain reviewed rather than
-machine-checked refinement boundaries.
+The extractor retains complete original definitions and records source spans,
+hashes, helpers, generated artifacts and external wire declarations. Changed or
+missing sources, unknown allocations, colliding artifacts and linked output files
+fail closed. Its limited brace reader is not an AST parser. The external header
+normalization removes only the generator comment's absolute input directory.
 
-Replay has no delayed-owner/output-predictor pipeline. Its event-step proofs use
-the original guard and one arbitrary loop iteration, with stream advancement as
-a contract. Seed watermarks establish the base case. Each successful step keeps
-the source watermark at/before the unchanged IMU epoch; a magnetic pending event
-is either absent or equals the newest consumed watermark. Repeating this step
-over a finite stream preserves the invariant; exhaustion/future input exits,
-and disorder or callee failure throws. The two GNSS advances are disjoint
-rejection/fallthrough paths. The enclosing source review must retain their
-no-cursor-write frame and the absence of fusion inside magnetic draining.
-This does not prove CSV parsing, host I/O, exception RTTI or diagnostic allocation.
+PX4 definitions execute verbatim against explicit session, clock, uORB, parameter
+and numerical-producer contracts. Payload tokens are used only where control flow
+does not inspect numerical contents; separate decoder/publication profiles use real
+wire declarations and typed fields. The fixed-array proof backend does not prove
+PX4 Matrix internals. Native controls instantiate the actual PX4 Matrix decoder.
+Optional-value qualification covers engagement, copy/self/temporary assignment,
+clearing and IEEE field preservation; an empty access must fail its named assertion.
+This is not a target-STL lifetime, padding or ABI theorem.
 
-Native acceptance uses the existing production `Run()` fixture with real PX4
-messages/uORB and the actual replay executable, retaining installed-source,
-compiler/binary and input identities. Named source mutations must fail the
-intended assertions; stale adapters, timeouts and parse errors do not count as
-successful negative controls. Keep these results separate from symbolic claims.
+Replay projections are explicit in `replay-projection.json`:
 
-External monotonic clock, single-owner execution, scheduler/uORB behavior and
-native ABI remain assumptions. Gate-time freshness does not prove freshness
-after publication latency. The complete callback is not atomic: earlier fast
-attitude, held prediction or main reset can precede a later fault. Neither these
-proofs nor the native fixtures establish flight safety, tracking-error bounds,
-target allocation/locking, stack usage or WCET.
+- Three inner drains become arbitrary-cursor step proofs and conservative outer-loop cursor
+  summaries. Each consumed record advances exactly once; exit retains the cursor,
+  and magnetic withdrawal retires available records without submission. Finite
+  ordered streams plus strict progress justify repeated drain steps. Session
+  producer effects remain conditional; the summaries do not prove whole-owner
+  state preservation or a machine-checked induction theorem.
+- Readers execute their complete body for one arbitrary immutable prefix and
+  decoded row. Prefix storage/append, CSV decoding and allocation are host
+  contracts. Metadata/floor integrality has a separate source check. Five IMU
+  partitions retain common status/storage checks and cover metadata plus all axes.
+- Const array/pair bindings are lowered to the corresponding const element/member
+  references because the verifier does not preserve those aliases reliably.
+  Native controls execute both the original and lowered bindings. This is a
+  reviewed correspondence boundary, not automatic refinement.
+- Exception transfer is retained; runtime-error diagnostic construction becomes a
+  value exception. Host filesystem/stream/string/allocator behavior, settings
+  parsing and CLI dispatch are outside the symbolic claim. Named setting mappings
+  do not prove every default profile initializer.
+
+Native acceptance also uses the real PX4 `Run()`/uORB fixture and the actual
+`replay_ins` executable through the registered replay session/geodesy tests.
+Semantic mutations must reach their intended assertions; parse failures, stale
+pins and timeouts do not count as mutation detection. The offline ESBMC tests check
+registration, extraction and rejection controls without requiring PX4 or a solver.
+
+## Historical obligation allocation
+
+The old `module-flow` names are retained migration identities, not accepted current
+executions. `module-flow` and `all` remain blocked before tool selection. Do not
+refresh legacy `Flow` hashes to reuse their results. The following allocation
+accounts for every historical entry; current session producer claims are defined
+in [session](ins-session.md), [output](output-predictor.md),
+[geography](ins-geography.md) and [origin](ins-origin-transaction.md) boundaries.
+
+| Historical entry (without `verify_`) | Current owner and caller allocation |
+|---|---|
+| `module_startup` | T-38/T-39 session settings; current startup/refresh and publication preparation. |
+| `module_callback` | Current complete PX4 protocol. |
+| `module_initialization` | T-38 bootstrap/seed/admission; T-39 phase protocol. |
+| `module_process` | T-38 admission, T-39 protocol, T-40 prediction; current immediate caller. |
+| `module_prediction` | T-40 selected IMU and nominal/covariance prediction. |
+| `module_feedback` | T-41 feedback/output, T-43 coordinated frames; current complete delayed caller. |
+| `module_selection` | T-40 observation/context selection. |
+| `module_startup_context` | T-38 startup and T-40 delayed context. |
+| `module_gnss` | T-40 source/aid transactions; current receipt and GNSS decoding. |
+| `module_validity` | T-41 capability/output/diagnostic producers; current masks/flags. |
+| `module_publication` | T-41 prepared output/reporting; current publication methods. |
+| `module_message_epochs` | Current seven topic methods and invocation clock routing. |
+| `module_reset` | T-41 reset accounting, continuity and output notification. |
+| `module_velocity_reset` | T-41 velocity reset/output transaction. |
+| `module_vertical_reset` | T-41 vertical velocity reset/output transaction. |
+| `module_position_reset` | T-41 position reset/output transaction. |
+| `module_magnetic_reset` | T-40 magnetic processing; T-41 attitude reset/reporting. |
+| `module_height` | T-40 height transaction; T-42 datum/reference transport. |
+| `replay_prediction` | Current tick/configuration; matching session prediction remains a producer. |
+| `replay_imu` | Current reader/initialization/tick; matching admission/seed remains a producer. |
+| `replay_navigation` | Current GNSS/land reader and drain, tick and plot output; matching selection/aid/frame producers. |
+| `replay_magnetic` | Current magnetic reader/drain and provider routing; matching magnetic producer. |
+
+This closes the local current-caller work package, not the complete producer graph.
+T-45 must reconcile exact layouts, settings, footprints and required evidence.
+Replay uses its own larger histories and KITTI overrides; default PX4 producer
+results do not automatically prove those instantiations. T-25 owns additional
+profiles. Shell diagnostic snapshot synchronization/delivery, external logger and
+consumer qualification remain T-20/T-49; callback scheduling alone does not close them.
+
+No OS/scheduler/uORB implementation, concurrency, target backend/libm correctness,
+uniform floating-point error, inverse convergence, tracking accuracy, stack/WCET
+or flight-safety claim is added. Source-to-contract and Lean-to-C++ correspondence
+remain reviewed rather than machine-checked refinement boundaries.

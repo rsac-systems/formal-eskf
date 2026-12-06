@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Extract pinned session, PX4 and replay definitions for caller-binding review.
+"""Bind pinned session, PX4 and replay source to scoped caller checks.
 
-Definitions retain their names, declarations and bodies. No statements, loops or
-exceptions are projected into a substitute model. These are review artifacts,
-not executable proof bindings or a refinement proof.
+Default mode retains historical whole-definition review artifacts. Current mode
+adds the explicit replay loop/library projections recorded in its manifest.
+Source identity and native controls are not a machine-checked refinement proof.
 """
 
 import argparse
@@ -208,6 +208,68 @@ GROUPS = {
     )),
 }
 
+# Executable current adapters. Historical obligations retain their own mapping
+# until their complete current producer/caller allocation has been accepted.
+CURRENT_GROUPS = {NAME: GROUPS[NAME] for NAME in (
+    "px4_callback", "px4_process", "px4_feedback",
+)}
+CURRENT_GROUPS.update({
+    "px4_vector": ("integrations/px4/module/FormalEskf.hpp", ("static vector3_type vector3(",)),
+    "px4_decode": ("integrations/px4/module/FormalEskf.cpp", (
+        "FormalEskf::ImuInput FormalEskf::decode_imu(",
+        "FormalEskf::observation_history_type::GnssSample FormalEskf::decode_gnss(",
+        "FormalEskf::observation_history_type::BarometerSample FormalEskf::decode_barometer(",
+        "FormalEskf::observation_history_type::MagneticSample FormalEskf::decode_magnetic(",
+        "FormalEskf::observation_history_type::LandState FormalEskf::land_state()",
+        "FormalEskf::observation_history_type::VehicleState FormalEskf::vehicle_state()",
+    )),
+})
+CURRENT_GROUPS["px4_startup_current"] = ("integrations/px4/module/FormalEskf.cpp", (
+    "bool FormalEskf::load_timing_parameters()", "bool FormalEskf::load_gnss_controls()",
+    "bool FormalEskf::load_magnetic_parameters()", "bool FormalEskf::load_sensor_positions()",
+    "bool FormalEskf::load_startup_parameters()", "bool FormalEskf::init()", "void FormalEskf::refresh_gnss_controls()",
+))
+CURRENT_GROUPS["px4_provider"] = ("integrations/px4/module/FormalEskf.cpp", (
+    "std::optional<FormalEskf::magnetic_model_type::sample_type>\nFormalEskf::lookup_magnetic_model(",))
+CURRENT_GROUPS["px4_receipt"] = ("integrations/px4/module/FormalEskf.cpp", (
+    "FormalEskf::InputUpdates FormalEskf::read_inputs()",))
+CURRENT_GROUPS.update({NAME: GROUPS[NAME] for NAME in ("px4_publication", "px4_messages")})
+CURRENT_GROUPS["px4_output_helpers"] = ("integrations/px4/module/FormalEskfOutput.cpp", (
+    "std::uint64_t control_flags(", "std::uint32_t fault_flags(", "std::uint16_t innovation_flags(",
+    "float innovation_ratio(", "bool bias_valid(",))
+CURRENT_GROUPS["px4_status_publication"] = ("integrations/px4/module/FormalEskfOutput.cpp", (
+    "void FormalEskf::update_status_changes(", "void FormalEskf::publish_status(",
+    "uint16_t FormalEskf::gps_failure_flags() const",))
+CURRENT_PINS = {NAME: PINS[NAME] for NAME in (
+    "integrations/px4/module/DeploymentConfig.hpp",
+    "integrations/px4/module/DeploymentProfile.hpp",
+    "integrations/px4/module/FormalEskf.cpp",
+    "integrations/px4/module/FormalEskf.hpp",
+    "integrations/px4/module/FormalEskfOutput.cpp",
+)}
+CURRENT_PINS.update({NAME: VALUE for NAME, VALUE in PINS.items() if NAME.startswith("examples/")})
+CURRENT_GROUPS.update({NAME: GROUPS[NAME] for NAME in ("replay_session", "replay_imu", "replay_navigation", "replay_magnetic", "replay_configuration", "replay_output", "replay_entry")})
+CURRENT_BINDINGS = {
+    "verify_module_protocol": (("px4_callback", "px4_process", "px4_feedback"), ("P06", "P07", "P08", "P11")),
+}
+
+CURRENT_BINDINGS.update({
+    f"verify_module_decode_{NAME}": (("px4_vector", "px4_decode"), ("P05", "P06", "P07", "P11"))
+    for NAME in ("imu", "gnss", "magnetic", "barometer", "context")
+})
+
+CURRENT_BINDINGS.update({ENTRY: (("px4_startup_current",), ("P05", "P06", "P11"))
+                         for ENTRY in ("verify_module_startup_current", "verify_module_gnss_refresh")})
+
+CURRENT_BINDINGS.update({f"verify_module_{NAME}": ((f"px4_{NAME}",), ("P07", "P11"))
+                         for NAME in ("provider", "receipt")})
+
+CURRENT_BINDINGS.update({f"verify_module_{NAME}": (("px4_vector", "px4_publication", "px4_messages", "px4_output_helpers", "px4_status_publication"), ("P08", "P11"))
+                         for NAME in ("attitude", "navigation", "local", "global", "odometry", "publication_startup", "flags", "status", "bias", "flag_bits")})
+
+CURRENT_BINDINGS.update({f"verify_replay_{NAME}": (("replay_session", "replay_imu", "replay_navigation", "replay_magnetic", "replay_configuration", "replay_output", "replay_entry"), ("P05", "P06", "P07", "P08", "P11"))
+                         for NAME in ("integrality", "tick", "land_step", "gnss_step", "magnetic_step", "metadata", "imu", "gnss", "magnetic", "land", "initialize", "configuration", "current")})
+
 # Historical entries are obligations to migrate, not current passing proofs.
 BINDINGS = {
     "verify_module_startup": (('px4_startup', 'session_settings'), ('P05', 'P06', 'P11')),
@@ -274,7 +336,10 @@ def definition(TEXT, SIGNATURE):
     return METHOD
 
 
-def generate(OUTPUT_DIR, FOR_PROOF=False):
+def generate(OUTPUT_DIR, FOR_PROOF=False, CURRENT=False, PX4_DIR=None):
+    SELECTED_PINS = CURRENT_PINS if CURRENT else PINS
+    SELECTED_GROUPS = CURRENT_GROUPS if CURRENT else GROUPS
+    SELECTED_BINDINGS = CURRENT_BINDINGS if CURRENT else BINDINGS
     OUTPUT_DIR = OUTPUT_DIR.resolve()
     if OUTPUT_DIR == REPO_DIR.resolve():
         raise ValueError("verification output must not replace source files")
@@ -283,33 +348,52 @@ def generate(OUTPUT_DIR, FOR_PROOF=False):
         if OUTPUT_DIR.is_relative_to((REPO_DIR / DIRECTORY).resolve()):
             raise ValueError("verification output must not replace source files")
     SOURCES = {}
-    for NAME, EXPECTED in PINS.items():
+    for NAME, EXPECTED in SELECTED_PINS.items():
         DATA = (REPO_DIR / NAME).read_bytes()
         if sha256(DATA) != EXPECTED:
             raise ValueError(f"source correspondence requires review: {NAME}")
         SOURCES[NAME] = DATA.decode()
-    if FOR_PROOF:
+    if FOR_PROOF and not CURRENT:
         raise ValueError("module-flow caller bindings are pending migration (V-01 P05-P11); "
                          "source extraction alone cannot authorize legacy Flow proofs")
-    ALLOCATED = {GROUP for GROUP_NAMES, _ in BINDINGS.values() for GROUP in GROUP_NAMES}
-    if (ALLOCATED != set(GROUPS) or any(not ITEMS for _, ITEMS in BINDINGS.values())
-            or any(FILE not in SOURCES or not SIGNATURES for FILE, SIGNATURES in GROUPS.values())):
+    ALLOCATED = {GROUP for GROUP_NAMES, _ in SELECTED_BINDINGS.values() for GROUP in GROUP_NAMES}
+    if (ALLOCATED != set(SELECTED_GROUPS) or any(not ITEMS for _, ITEMS in SELECTED_BINDINGS.values())
+            or any(FILE not in SOURCES or not SIGNATURES for FILE, SIGNATURES in SELECTED_GROUPS.values())):
         raise ValueError("missing or unknown caller source allocation")
     OUTPUTS = {}
-    MANIFEST = {"scope": "review-only; caller proof bindings pending",
-                "source_sha256": PINS, "generator_sha256": sha256(Path(__file__).read_bytes()),
+    MANIFEST = {"scope": "scoped current adapters" if CURRENT else "review-only; caller proof bindings pending",
+                "source_sha256": SELECTED_PINS, "generator_sha256": sha256(Path(__file__).read_bytes()),
                 "transformation": "Complete definitions copied verbatim; no source projections or class renaming.",
                 "groups": {}, "bindings": {}, "generated_sha256": {}}
-    for GROUP, (FILE, SIGNATURES) in GROUPS.items():
+    for GROUP, (FILE, SIGNATURES) in SELECTED_GROUPS.items():
         METHODS = [definition(SOURCES[FILE], SIGNATURE) for SIGNATURE in SIGNATURES]
         MANIFEST["groups"][GROUP] = {"file": FILE, "methods": [
             {"signature": SIGNATURE, "sha256": sha256(TEXT.encode()),
              "line": SOURCES[FILE][:SOURCES[FILE].index(TEXT)].count("\n") + 1,
              "end_line": SOURCES[FILE][:SOURCES[FILE].index(TEXT) + len(TEXT)].count("\n") + 1}
             for SIGNATURE, TEXT in zip(SIGNATURES, METHODS)]}
-        OUTPUTS[f"{GROUP}.inc"] = "// Review-only source extraction; do not edit.\n" + "\n\n".join(METHODS) + "\n"
-    for ENTRY, (GROUP_NAMES, ITEMS) in BINDINGS.items():
-        MANIFEST["bindings"][ENTRY] = {"status": "pending", "groups": GROUP_NAMES, "work_items": ITEMS}
+        PREFIX = "Verbatim" if CURRENT else "Review-only"
+        OUTPUTS[f"{GROUP}.inc"] = f"// {PREFIX} source extraction; do not edit.\n" + "\n\n".join(METHODS) + "\n"
+    if CURRENT:
+        import importlib.util
+        SPEC = importlib.util.spec_from_file_location("replay_source", REPO_DIR / "formal/cpp/esbmc/callers/replay_source.py")
+        REPLAY = importlib.util.module_from_spec(SPEC)
+        SPEC.loader.exec_module(REPLAY)
+        PROJECTED = REPLAY.artifacts(SOURCES)
+        if set(PROJECTED) & set(OUTPUTS):
+            raise ValueError("replay projections must not replace complete source definitions")
+        OUTPUTS.update(PROJECTED)
+        if FOR_PROOF and PX4_DIR is None:
+            raise ValueError("current caller execution requires --px4 with generated pinned wire headers")
+        if PX4_DIR is not None:
+            SPEC = importlib.util.spec_from_file_location("px4_source", REPO_DIR / "formal/cpp/esbmc/callers/px4_source.py")
+            PX4 = importlib.util.module_from_spec(SPEC)
+            SPEC.loader.exec_module(PX4)
+            MANIFEST["external_px4"] = PX4.validate(PX4_DIR)
+        MANIFEST["transformation"] = "PX4 complete definitions verbatim; replay whole definitions plus explicit loop/library projections in replay-projection.json."
+        MANIFEST["auxiliary_sha256"] = {NAME: sha256((REPO_DIR / "formal/cpp/esbmc/callers" / NAME).read_bytes()) for NAME in ("replay_source.py", "px4_source.py", "px4-source.json")}
+    for ENTRY, (GROUP_NAMES, ITEMS) in SELECTED_BINDINGS.items():
+        MANIFEST["bindings"][ENTRY] = {"status": "executable" if CURRENT else "pending", "groups": GROUP_NAMES, "work_items": ITEMS}
     # Finish validation/extraction before replacing any existing artifact.
     EXPECTED = {*OUTPUTS, "manifest.json"}
     if OUTPUT_DIR.exists() and any(FILE.name not in EXPECTED for FILE in OUTPUT_DIR.iterdir()):
@@ -330,9 +414,11 @@ def main():
     PARSER.add_argument("output_dir", type=Path)
     PARSER.add_argument("--for-proof", action="store_true",
                         help="require migrated proof bindings; rejects pending caller obligations")
+    PARSER.add_argument("--current", action="store_true", help="extract registered current adapter bindings")
+    PARSER.add_argument("--px4", type=Path, help="pinned PX4 checkout with build/px4_sitl_formal_eskf wire headers")
     ARGS = PARSER.parse_args()
     try:
-        generate(ARGS.output_dir, ARGS.for_proof)
+        generate(ARGS.output_dir, ARGS.for_proof, ARGS.current, ARGS.px4)
     except (OSError, ValueError, IndexError) as ERROR:
         print(f"error: {ERROR}", file=sys.stderr)
         return 1

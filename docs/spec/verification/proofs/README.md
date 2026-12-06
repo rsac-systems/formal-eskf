@@ -22,7 +22,7 @@ source/model/harness references, and identified execution reports own results.
 | [INS feedback and continuity](ins-feedback.md) | Resets, numerical intervention provenance, capability decisions and exact-session output producers |
 | [INS geography](ins-geography.md) | Frame/datum construction, observation/output transformations and output-history rebase producers |
 | [INS origin transactions](ins-origin-transaction.md) | Automatic selection, first attachment, coordinated participants and retained owners |
-| [PX4/replay callers](px4-replay.md) | Source extraction and temporal caller obligations |
+| [PX4/replay callers](px4-replay.md) | Current PX4/replay source contracts and historical owner allocation |
 | [ESBMC model qualification](esbmc-models.md) | Reference, IEEE frame and initialization models |
 
 Use the [execution guide](../../../guides/verification.md) for commands and

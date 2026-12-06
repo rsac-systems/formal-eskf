@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -80,6 +80,7 @@ parse_arguments()
                 printf 'output-prediction selects the current non-integrated predictor, both scalar formats, all storage/frame positions and its startup/IMU producers. It does not require feedback/reset source-step extraction or claim integrated-mode coverage.\n'
                 printf 'output-feedback selects current non-integrated feedback, interval, complete frames and history translation/commit steps in both formats; matching prediction/storage/quaternion producers and loop induction remain required.\n'
                 printf 'output-reset selects current non-integrated reset admission/publication, every history/seed transform and complete frames in both formats; matching feedback commit, prediction/quaternion producers and loop induction remain required.\n'
+                printf 'module-callers selects current PX4 ingress/protocol/providers/publications and replay callers. PX4_DIR supplies the pinned checkout and generated wire headers. External OS/STL/numerical contracts and matching session producers remain explicit.\n'
                 printf 'module-flow selects source-composed PX4 startup/callback/timeline/reset/publication and replay temporal callers for the pinned default binary64 profile. Numeric producers, source frames, native bindings and external scheduler/STL contracts remain required.\n'
                 printf 'startup selects actual binary64 InsStartup collection/readiness, seed publication and matching arithmetic producers. Session/caller closure and libm accuracy remain separate.\n'
                 printf 'session-startup selects ordinary and external-prior startup routing, matching producers and model checks. Matching startup, session-seed and construction evidence remains required.\n'
@@ -246,6 +247,18 @@ check_initialization_support()
             fail 'aggregate initialization tool preflight failed; see docs/guides/verification.md'
         fi
     done
+}
+
+check_caller_optional_support()
+{
+    local DETAILS RESULT=0
+    DETAILS="$("${ESBMC_COMMAND}" "${PROOF_DIR}/callers/optional.cpp" --std c++20 --64 --quiet \
+        --unwind 5 --timeout 15s --memlimit 1g --z3 --function reject_caller_optional 2>&1)" || RESULT=$?
+    if [[ "${RESULT}" != 1 || "${DETAILS}" != *'Violated property:'* ||
+          "${DETAILS}" != *'Caller optional access requires a value'* ]]; then
+        printf '%s\n' "${DETAILS}" >&2
+        fail 'caller optional negative control did not reach its named assertion'
+    fi
 }
 
 check_solver_arguments()
@@ -2059,6 +2072,54 @@ run_delayed_output_suite()
                     -D "FORMAL_ESKF_PROOF_SEED_ONLY=${SEED_ONLY}"
             done
         done
+    done
+}
+
+run_module_callers_suite()
+{
+    local ENTRY FILE BOUND PART
+    local PX4_ROOT="${PX4_DIR:-${REPO_DIR}/../PX4-Autopilot}"
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+        -I "${REPO_DIR}/output/esbmc/callers" -D __EXPORT=
+        -I "${PX4_ROOT}/build/px4_sitl_formal_eskf" -I "${PX4_ROOT}/platforms/common")
+    local -a ARGUMENTS=(--proof-timeout 120s --proof-memory 4g --64 --z3
+        --array-flattener --tuple-node-flattener --multi-property -D FORMAL_ESKF_PROOF_BINARY64=1)
+    SOURCE_FILE="${PROOF_DIR}/callers/optional.cpp"
+    PROFILE=module-callers-optional
+    verify verify_caller_optional --proof-unwind 5 "${ARGUMENTS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/callers/provider.cpp"
+    PROFILE=module-callers-model-optional
+    verify verify_caller_model_optional --proof-unwind 5 "${ARGUMENTS[@]}"
+    for ENTRY in protocol startup_current gnss_refresh provider receipt decode_imu decode_gnss decode_magnetic decode_barometer decode_context \
+                 attitude navigation local global odometry publication_startup flags status bias flag_bits; do
+        BOUND=5
+        case "${ENTRY}" in
+            startup_current|gnss_refresh) FILE=startup; BOUND=40 ;;
+            decode_*) FILE=inputs; BOUND=256 ;;
+            attitude|navigation|local|global|odometry|publication_startup|flags|status|bias|flag_bits) FILE=publication; BOUND=330 ;;
+            *) FILE="${ENTRY}" ;;
+        esac
+        SOURCE_FILE="${PROOF_DIR}/callers/${FILE}.cpp"
+        PROFILE="module-callers-binary64-${ENTRY}"
+        verify "verify_module_${ENTRY}" --proof-unwind "${BOUND}" "${ARGUMENTS[@]}"
+    done
+    for ENTRY in land_step gnss_step magnetic_step tick metadata integrality gnss magnetic land initialize configuration current; do
+        BOUND=5
+        case "${ENTRY}" in
+            *_step|tick) FILE=replay_protocol ;;
+            metadata|integrality|gnss|magnetic|land) FILE=replay_inputs; BOUND=20 ;;
+            initialize) FILE=replay_initialize; BOUND=24 ;;
+            configuration) FILE=replay_configuration; BOUND=40 ;;
+            current) FILE=replay_output; BOUND=40 ;;
+        esac
+        SOURCE_FILE="${PROOF_DIR}/callers/${FILE}.cpp"
+        PROFILE="module-callers-binary64-replay-${ENTRY}"
+        verify "verify_replay_${ENTRY}" --proof-unwind "${BOUND}" "${ARGUMENTS[@]}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/callers/replay_inputs.cpp"
+    for PART in 0 1 2 3 4; do
+        PROFILE="module-callers-binary64-replay-imu-part${PART}"
+        verify verify_replay_imu --proof-unwind 20 "${ARGUMENTS[@]}" -D "FORMAL_ESKF_PROOF_INPUT_PART=${PART}"
     done
 }
 
@@ -4003,8 +4064,21 @@ main()
             # Reject pending caller bindings before tool selection or qualification.
             python3 "${PROOF_DIR}/module_source.py" "${REPO_DIR}/output/esbmc/module" --for-proof
         fi
+        if [[ "${SUITE}" == module-callers ]]; then
+            python3 "${PROOF_DIR}/module_source.py" "${REPO_DIR}/output/esbmc/callers" --current --for-proof \
+                --px4 "${PX4_DIR:-${REPO_DIR}/../PX4-Autopilot}"
+        fi
         select_esbmc
         check_esbmc_version
+        if [[ "${SUITE}" == module-callers ]]; then
+            check_reference_support
+            check_frame_support
+            check_array_copy_support
+            check_temporary_support
+            check_initialization_support
+            check_caller_optional_support
+            check_comparison_support
+        fi
         if [[ "${SUITE}" == all || "${SUITE}" == delayed-views || "${SUITE}" == delayed-seed || "${SUITE}" == delayed-storage || "${SUITE}" == delayed-history || "${SUITE}" == delayed-observations || "${SUITE}" == delayed-output || "${SUITE}" == output-prediction || "${SUITE}" == output-feedback || "${SUITE}" == output-reset || "${SUITE}" == session-output-feedback || "${SUITE}" == session-output-reset || "${SUITE}" == session-output-prediction || "${SUITE}" == session-output-rebase ]]; then
             check_reference_support
             check_frame_support
@@ -4286,6 +4360,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-feedback ]]; then
         run_session_feedback_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == module-callers ]]; then
+        run_module_callers_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == module-flow ]]; then
         run_module_flow_suite
