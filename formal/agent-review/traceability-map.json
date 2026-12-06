@@ -8764,6 +8764,50 @@
           {
             "file": "formal/lean/FormalESKF/GeodesyInverse.lean",
             "symbol": "theorem inverse_fixedPoint_ecef"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem normal_radicand_budget"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem normal_root_budget"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem normal_radius_budget"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem forward_factor_budgets"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem forward_component_budget"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem forward_cartesian_budget"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem inverse_height_evaluation_budget"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem inverse_result_budgets"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem inverse_shell_accuracy"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem polar_height_budget"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem polar_cartesian_error"
           }
         ],
         "cpp": [
@@ -8870,6 +8914,26 @@
           {
             "file": "formal/lean/FormalESKF/MagneticFrame.lean",
             "symbol": "theorem magneticFrameChange_compose"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem ned_basis_budget"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem basis_orthogonality_budget"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem position_difference_budget"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem affine_component_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
+            "symbol": "theorem ned_cartesian_budget"
           }
         ],
         "cpp": [

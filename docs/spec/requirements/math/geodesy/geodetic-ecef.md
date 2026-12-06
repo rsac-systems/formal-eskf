@@ -114,8 +114,9 @@ and establish its numerical adequacy over this domain before acceptance.
   comparison evidence. The [implementation](../../../../../include/formal_eskf/geodesy/ecef.hpp) and
   [native test design](../../../verification/tests/math/geodesy.md) are bound;
   [formal profiles](../../../verification/proofs/math.md#geodesy) separately cover
-  exact forward geometry, inverse contraction/unique-solution/height identities and
-  C++ equations, statuses and preservation. Conditional numerical propagation does
+  exact forward geometry, inverse contraction/unique-solution/height identities,
+  conditional forward/inverse error budgets and C++ equations, statuses and
+  preservation. Conditional numerical propagation does
   not qualify actual rounded-step or libm bounds; these remain required.
 
 ## Remaining qualification

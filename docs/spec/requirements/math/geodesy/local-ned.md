@@ -154,10 +154,11 @@ The [implementation](../../../../../include/formal_eskf/geodesy/local_ned.hpp)
 and [native test design](../../../verification/tests/math/geodesy.md) are bound.
 The [formal profiles](../../../verification/proofs/math.md#geodesy) bind existing exact
 identities and source equations, initialization, copying, statuses and alias
-preservation. Uniform numerical bounds and target qualification remain open;
-execution evidence is required for every registered profile. The new two-frame
-constructor has native tests; existing fixed-frame proofs do not establish its
-source behavior or runtime state/covariance rebasing.
+preservation. Conditional basis/affine error propagation is proved; deployed
+primitive/arithmetic bounds and target qualification remain open. Execution
+evidence is required for every registered profile. The two-frame constructor
+has separate [source contracts](../../../verification/proofs/math.md#coordinate-preparation-and-precision-boundaries);
+fixed-frame proofs alone do not establish runtime state/covariance rebasing.
 
 ## Open decisions
 

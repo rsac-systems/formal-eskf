@@ -165,15 +165,44 @@ less than `1e-9 m` of height error. The production polar branch remains covered 
 geometry and source profiles. The height projection has a uniform sensitivity
 bound over that shell.
 
-Its numerical-height theorem is explicitly conditional: each complete rounded
-step must be within `5e-15 rad` of the exact step at the actual input, initial
-latitude error must be at most `4 rad`, and final height evaluation error at most
-`5e-8 m`. Under these premises the eight-step result meets the `1e-6 m` height
-budget. These premises include represented constants, coordinate/radius errors,
-primitive evaluation, underflow and operation rounding. They are not inferred
-from successful finite checks, and are not yet a qualified StandardMath profile.
-Forward/reconstruction/NED uniform floating-point bounds remain separate; this
-height theorem does not establish them. No rounding or libm axiom was added.
+[GeodesyAccuracy.lean](../../../../formal/lean/FormalESKF/GeodesyAccuracy.lean)
+propagates explicit primitive and arithmetic allocations to uniform error bounds.
+Actual values are real embeddings of finite computed values; the theorem does
+not assert that a particular `std::sin`, compiler or matrix backend meets them.
+The owner accepted this conditional T-47 boundary; T-48 owns qualification of
+the deployed constants, arithmetic, angle conversion and libm premises.
+
+| Producer allocation | Absolute error premise | Derived consequence |
+|---|---|---|
+| Encoded eccentricity, sine and radicand arithmetic | `1e-18`, `1e-15`, `2e-16` respectively | Radicand error at most `3e-16`; positive root domain. |
+| Backend square root, then normal-radius division | Root evaluation `2e-16`; division `1e-9 m` | Root error `4e-16`; normal-radius error `4e-9 m`. |
+| Forward factors and final products | Encoded `1-e2`: `1e-16`; factor arithmetic `1e-9/2e-9 m`; each final product chain `1e-8 m` | Each Cartesian coefficient within `5e-8 m`; Euclidean error at most `1e-7 m`. |
+| Forward/basis angle evaluation | Each sine/cosine within `1e-15`, including degree-to-radian and pi representation | Includes all longitude quadrants and cardinal-axis branches. |
+| Initial latitude and eight complete inverse steps | Initial atan2 relative to the exact initial estimate: `1e-15 rad`; each step relative to the exact step at its actual input: `5e-15 rad` | Final exported latitude error at most `7e-15 rad`, including `1e-15 rad` export conversion. |
+| Inverse height projection | Horizontal radius `2e-9 m`, sine/cosine `1e-15`, root `4e-16`, final arithmetic `4e-9 m` | Projection evaluation error at most `5e-8 m`; final height error at most `2e-7 m`. |
+| Inverse longitude export | Its sine and cosine differ from the exact atan2 factors by at most `1e-15` | Independent exact ECEF reconstruction is within `1e-6 m`; no uniform longitude-angle tolerance near poles. |
+| Polar branch | Encoded semi-minor axis `3e-9 m`, addition/subtraction `1e-9 m` | Height error at most `4e-9 m`; polar Cartesian error equals height error. |
+| Cached NED basis | Trig above and entry-product rounding `5e-16` | Every basis coefficient within `3e-15`; rounded Gram residual within `3e-14` if each three-term dot product contributes at most `2e-15`. |
+| Fixed-frame affine conversion | Components bounded by `13e6 m`; input error `1.01e-7 m`, offset error `5e-8 m`, arithmetic `2e-8 m` | Euclidean position error at most `1e-6 m` in either direction. |
+
+The inverse shell theorem establishes the exact reference latitude by contraction;
+it does not assume an already accurate inverse. The complete-step premise covers
+encoded constants, horizontal-radius calculation (including subnormal underflow),
+primitive inputs/results and rounding. It is stronger than a bound on atan2 alone.
+The height premise is separately derived from its actual source expression
+`p*cos(phi) + z*sin(phi) - a*sqrt(1-e2*sin(phi)^2)`.
+Independent reconstruction uses the exact WGS84 forward map, not a second call to
+the production conversion. Reported-height admission and the derived height error
+bound the exact reference height; boundary acceptance is not silently clamped.
+
+For NED, the input allocation can include *both* point and origin forward errors
+plus subtraction rounding. The reverse direction separately includes the origin
+addition. The component enclosure is a numerical bound for near-surface geometry,
+not a flight range. Arbitrarily large finite Cartesian inputs, chained rebases,
+covariance transport and float casts do not inherit this micrometre result; use
+the generic affine error theorem with their own magnitudes and producer budgets.
+The NED allocations remain conditional support for the Draft requirement, not
+approval of a deployment profile. No rounding or libm axiom was added.
 
 The [C++ harness](../../../../formal/cpp/esbmc/geodesy.cpp) executes the production
 headers with the actual fixed-array arithmetic/storage and StandardMath finite
@@ -212,7 +241,7 @@ skipped or missing properties remain gaps.
 
 Preservation covers values, signed zeros and NaN classification, not NaN payloads
 or object padding. These results do not establish a Lean-to-C++ refinement,
-uniform micrometre accuracy, target backend/compiler/ABI behavior, WCET/stack,
+unconditional micrometre accuracy, target backend/compiler/ABI behavior, WCET/stack,
 replay datum correctness or coordinated estimator origin rebasing. Native
 reference comparisons and the separate caller requirements retain their own
 acceptance scopes. The requirement status remains Draft.
