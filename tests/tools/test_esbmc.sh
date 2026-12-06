@@ -1142,7 +1142,8 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 10012 '^PLAN'
+    check_count 10022 '^PLAN'
+    check_count 10 '[[:space:]]session-height-binary64-(dispatch|geometry|geographic-reset[01]-stage[0-3])[[:space:]]'
     check_count 182 '[[:space:]]session-cholesky-binary64'
     check_count 410 '[[:space:]]session-update-binary64'
     check_count 47 '[[:space:]]session-generated-update-binary64'
@@ -1404,8 +1405,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 672 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10012 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 675 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10022 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -3853,6 +3854,36 @@ check_session_aiding_arguments()
     [[ "${COUNT}" == 15 ]] || fail 'session aiding family omitted a producer'
 )
 
+check_session_height_arguments()
+(
+    local COUNT=0
+    verify()
+    {
+        local SOURCE STAGE ENTRY="$1" KIND="${PROFILE#session-height-binary64-}"
+        shift
+        [[ " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* &&
+           " ${ESBMC_ARGUMENTS[*]} " == *' --64 --tuple-node-flattener -D FORMAL_ESKF_PROOF_BINARY64=1 -D FORMAL_ESKF_PROOF_SESSION_SOLVE=1 -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1 -D FORMAL_ESKF_PROOF_HEIGHT_LIBRARY=1 '* &&
+           " ${ESBMC_ARGUMENTS[*]} " == *" -D FORMAL_ESKF_PROOF_HEIGHT_HEADER=\"${REPO_DIR}/output/esbmc/height-producers/HeightAiding.hpp\" "* ]] ||
+            fail 'session height type or current library binding changed'
+        local -a EXPECTED=(--proof-memory 4g --proof-unwind 230 --proof-timeout 300s)
+        case "${KIND}" in
+            dispatch|geometry)
+                EXPECTED+=(--multi-property --z3)
+                [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/height_${KIND}.cpp" && "${ENTRY}" == "verify_session_height_${KIND}" ]] || fail 'height dispatch binding changed' ;;
+            geographic-reset[01]-stage[0-3])
+                [[ "${SOURCE_FILE}" == "${PROOF_DIR}/session/height_geographic_reset.cpp" && "${ENTRY}" == verify_session_geographic_height_reset ]] || fail 'height reset binding changed'
+                SOURCE="${KIND#geographic-reset}"; SOURCE="${SOURCE%-stage*}"; STAGE="${KIND##*stage}"
+                EXPECTED+=(--bitwuzla --fp2bv -D "FORMAL_ESKF_PROOF_HEIGHT_SOURCE=${SOURCE}"
+                    -D "FORMAL_ESKF_PROOF_HEIGHT_STAGE=${STAGE}") ;;
+            *) fail 'unknown session height producer' ;;
+        esac
+        [[ "$*" == "${EXPECTED[*]}" ]] || fail 'session height proof arguments changed'
+        COUNT=$((COUNT + 1))
+    }
+    run_session_height_suite
+    [[ "${COUNT}" == 10 ]] || fail 'session height omitted a producer'
+)
+
 check_step_arguments()
 (
     verify()
@@ -6115,6 +6146,10 @@ case "${1:-}" in
         python3 "${TEST_DIR}/session_admission_proofs.py"
         exit 0
         ;;
+    --session-height)
+        (($# == 1)) || fail '--session-height takes no other arguments'
+        python3 "${TEST_DIR}/session_height_producers.py"
+        exit 0 ;;
     --correction-producers)
         (($# == 1)) || fail '--correction-producers takes no other arguments'
         PYTHONDONTWRITEBYTECODE=1 python3 "${TEST_DIR}/correction_proofs.py"
@@ -6212,7 +6247,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-numerical|--session-aiding|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-numerical|--session-aiding|--session-height|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -6315,6 +6350,7 @@ check_session_solve_arguments
 check_session_correction_arguments
 check_session_numerical_arguments
 check_session_aiding_arguments
+check_session_height_arguments
 check_correction_arguments
 check_step_correction_arguments
 check_linalg_arguments
@@ -6336,7 +6372,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (10012 profiles; 672 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (10022 profiles; 675 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

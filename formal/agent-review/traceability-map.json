@@ -6319,6 +6319,10 @@
           {
             "file": "docs/spec/verification/proofs/height-aiding.md",
             "symbol": "## Flat source-processing boundary"
+          },
+          {
+            "file": "docs/spec/verification/proofs/height-aiding.md",
+            "symbol": "## Session geographic preparation and reset"
           }
         ],
         "lean": [
@@ -6669,6 +6673,18 @@
           {
             "file": "formal/cpp/esbmc/session/height_reference.cpp",
             "symbol": "verify_coordinate_height_reference("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_dispatch.cpp",
+            "symbol": "void verify_session_height_dispatch("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_geometry.cpp",
+            "symbol": "void verify_session_height_geometry("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_geographic_reset.cpp",
+            "symbol": "void verify_session_geographic_height_reset("
           }
         ]
       }

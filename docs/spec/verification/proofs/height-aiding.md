@@ -102,6 +102,36 @@ These qualify sensitivity of the oracle; they do not replace arbitrary-input
 proofs. Full results, identities and required dependencies are acceptance evidence,
 not an exit-zero label or the inventory printed by `--list`.
 
+## Session geographic preparation and reset
+
+The `session-height` selector binds the direct binary64 session backend to the
+actual height dispatch and estimated-point frame preparation. Dispatch keeps flat
+height, an initialized MSL datum, an explicit relative ellipsoid anchor and a
+missing-reference error distinct, in that order. Geographic preparation consumes
+the original estimated position, converts through ECEF, creates a separate
+estimated-point tangent frame and converts the working-to-observation transform
+with the owner's unchanged precision settings. Each producer may fail; only the
+last successful conversion publishes the requested transform.
+
+Geographic height reset checks both source selections and every first-failure
+stage, including full success. The disjoint stages cover all status triples;
+all prior and numerical reply values remain arbitrary. It forwards the
+predicted-minus-measured Down coordinate, vertical variance and original norm
+threshold to the separately verified rigid-frame reset. Successful recovery
+transports both source offsets, records the actual Cartesian position delta and
+advances only the specified reset/progress fields. A failure retains state/P and
+records the reset attempt and status; this does not assume whole-owner rollback.
+The supplied numerical result may be arbitrary, so these source contracts do not
+establish finite bias, covariance positivity or accurate height. The outer update
+must validate its candidate before committing it.
+
+Acceptance requires the matching height-observation, datum, geographic conversion,
+precision and [navigation reset producers](ins-geography.md). Their summaries
+retain arbitrary outcomes and permitted scratch writes. These local results do
+not close the current source process, geographic recovery or public height update;
+those remain explicit session-composition dependencies. Legacy flat owner proofs
+are not automatically inherited by this session backend.
+
 ## Source binding and remaining composition
 
 The pinned [`height_source.py`](../../../../formal/cpp/esbmc/height_source.py)
