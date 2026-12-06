@@ -257,37 +257,6 @@ theorem forward_cartesian_budget {actual exact : Vector3 ℝ}
   have hb := cartesianError_of_components (by norm_num : (0 : ℝ) ≤ 5 / 100000000) h
   linarith
 
-/-- Normal-radius sensitivity; it includes the latitude dependence that must
-not be discarded when reconstructing an approximate inverse result. -/
-theorem primeVertical_hasDerivAt (latitude : ℝ) :
-    HasDerivAt primeVertical (inverseCorrectionDerivative latitude * Real.sin latitude) latitude := by
-  have hd := ((hasDerivAt_const latitude (1 : ℝ)).sub
-    (((Real.hasDerivAt_sin latitude).pow 2).const_mul eccentricitySquared))
-  have hs := hd.sqrt (ne_of_gt (normalDenominator_pos latitude))
-  have hn : Real.sqrt (normalDenominator latitude) ≠ 0 :=
-    ne_of_gt (Real.sqrt_pos.mpr (normalDenominator_pos latitude))
-  have h := (hasDerivAt_const latitude semiMajor).div hs hn
-  refine h.congr_deriv ?_
-  dsimp [inverseCorrectionDerivative]
-  simp only [pow_one]
-  change (0 * Real.sqrt (normalDenominator latitude) - semiMajor *
-    ((0-eccentricitySquared*(2*Real.sin latitude*Real.cos latitude))/(2*Real.sqrt (normalDenominator latitude)))) /
-    Real.sqrt (normalDenominator latitude)^2 = _
-  field_simp
-  ring
-
-theorem primeVertical_error (x y : ℝ) : |primeVertical x-primeVertical y| ≤ 44000*|x-y| := by
-  have hd := fun a => primeVertical_hasDerivAt a
-  have bound : ∀ a ∈ (Set.univ : Set ℝ), ‖deriv primeVertical a‖ ≤ 44000 := by
-    intro a _
-    rw [(hd a).deriv, Real.norm_eq_abs, abs_mul]
-    have hb := (inverseCorrection_bounds a).2
-    have hs := mul_le_mul_of_nonneg_left (Real.abs_sin_le_one a) (abs_nonneg (inverseCorrectionDerivative a))
-    linarith
-  simpa only [Real.norm_eq_abs] using Convex.norm_image_sub_le_of_norm_deriv_le
-    (fun a (_ : a ∈ (Set.univ : Set ℝ)) => (hd a).differentiableAt)
-    bound convex_univ (Set.mem_univ y) (Set.mem_univ x)
-
 /-- Sensitivity of either cylindrical coordinate to latitude and height.
 scale is one for the horizontal radius and 1-e2 for the vertical factor. -/
 private theorem cylindrical_component_error {latitude actualLatitude height actualHeight scale trig actualTrig dlat dh : ℝ}

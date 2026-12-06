@@ -63,6 +63,9 @@ import FormalESKF.Geodesy
 import FormalESKF.GeodesyInverse
 import FormalESKF.GeodesyAccuracy
 import FormalESKF.OriginRebase
+import FormalESKF.FrameRecovery
+import FormalESKF.FrameObservations
+import FormalESKF.GeodesyDifferential
 import FormalESKF.BarometricAltitude
 import FormalESKF.HeightReference
 import FormalESKF.LeverArm

@@ -51,7 +51,7 @@ private theorem rollQuaternion_matrix (roll : ℝ) :
   fin_cases i <;> fin_cases j <;> simp [rotationMatrix, rollQuaternion] <;>
     nlinarith [Real.sin_sq_add_cos_sq (roll / 2)]
 
-private theorem pitchQuaternion_matrix (pitch : ℝ) :
+theorem pitchQuaternion_matrix (pitch : ℝ) :
     rotationMatrix (pitchQuaternion pitch) =
       !![Real.cos pitch, 0, Real.sin pitch; 0, 1, 0; -Real.sin pitch, 0, Real.cos pitch] := by
   have hs := Real.sin_two_mul (pitch / 2)

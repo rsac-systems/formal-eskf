@@ -9213,6 +9213,34 @@
           {
             "file": "formal/lean/FormalESKF/OriginRebase.lean",
             "symbol": "theorem rebase_predictIns_position"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameRecovery.lean",
+            "symbol": "theorem recovery_index_positive"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameRecovery.lean",
+            "symbol": "theorem selected_recovery"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameRecovery.lean",
+            "symbol": "theorem selected_recovery_rotation"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameRecovery.lean",
+            "symbol": "theorem selected_recovery_unit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameRecovery.lean",
+            "symbol": "theorem selected_recovery_normalize"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameRecovery.lean",
+            "symbol": "theorem geographicQuaternion_matrix"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameRecovery.lean",
+            "symbol": "theorem geographic_frame_recovery"
           }
         ],
         "cpp": [
@@ -9493,7 +9521,60 @@
             "symbol": "# INS geographic frames and datum producers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/FrameObservations.lean",
+            "symbol": "theorem framePosition_injection"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameObservations.lean",
+            "symbol": "theorem frameVelocity_injection"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameObservations.lean",
+            "symbol": "theorem framePosition_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameObservations.lean",
+            "symbol": "theorem frameVelocity_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameObservations.lean",
+            "symbol": "theorem frame_innovation_covariance"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameObservations.lean",
+            "symbol": "theorem frame_gain"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameObservations.lean",
+            "symbol": "theorem frame_correction"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameObservations.lean",
+            "symbol": "theorem frame_joseph"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyDifferential.lean",
+            "symbol": "theorem latitudeTangent_derivative"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyDifferential.lean",
+            "symbol": "theorem longitudeTangent_derivative"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyDifferential.lean",
+            "symbol": "theorem heightTangent_derivative"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyDifferential.lean",
+            "symbol": "theorem height_differential"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyDifferential.lean",
+            "symbol": "theorem negative_height_working_row"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/fusion/frame_observations.hpp",

@@ -73,6 +73,15 @@ observation or a variance floor. The model also proves identity/composition,
 body-vector invariance and unchanged ECEF position under the geographic-frame
 premise. It reuses the existing state, injection, block and NED models.
 
+[FrameRecovery.lean](../../../../formal/lean/FormalESKF/FrameRecovery.lean)
+models the same positive-trace/dominant-diagonal selection and coefficient
+formulas. For a unit-quaternion rotation, the chosen radicand is at least one,
+the recovered quaternion is the original or its negation, and normalization
+preserves it. Half turns and diagonal ties use the same selection rule. An
+explicit unit witness for each geographic NED basis and their pairwise rotation
+closes this premise for exact geographic frame construction. This is not a proof
+that an arbitrary rounded matrix passing the source tolerance is exactly proper.
+
 For the direct constant-acceleration predictor, refreshing gravity in the new
 NED yields the specified Delta_g velocity/position differences in both attitude
 modes. This is not a claim about the separate integrated-increment predictor.
@@ -276,6 +285,24 @@ The qualified reference, initialization and IEEE-frame frontend is required.
   or preservation. Acceptance requires the matching `geodesy` producers, both
   transform profiles and the `height-datum` conversion evidence. A caller pass
   alone is incomplete. Summaries do not assume accurate geographic results.
+
+[FrameObservations.lean](../../../../formal/lean/FormalESKF/FrameObservations.lean)
+proves projected position/velocity injection equations, unchanged measured-frame
+predictions under a working-frame change, and full innovation covariance, gain,
+correction and Joseph congruence. Observation covariance remains in its measured
+axes; translations affect position only. The source Jacobians insert the projection
+in the position or velocity columns; the exact model uses the equivalent selector
+product. The core's existing right-error injection/rebase identities remain required.
+
+[GeodesyDifferential.lean](../../../../formal/lean/FormalESKF/GeodesyDifferential.lean)
+derives forward latitude/longitude/height tangents. Their normal components are
+zero, zero and one, respectively; this identifies the inverse-height row on a
+regular geodetic chart. Negative height uses the geographic Down row expressed
+in working axes, with geoid separation held constant. The tangent identities also
+hold at poles, but do not assert differentiability of inverse polar longitude or
+a globally regular latitude/longitude chart. Actual inverse accuracy and primitive
+qualification retain the separate geodesy boundary; sensor/datum truth is not
+inferred from these identities.
 
 These helpers require disjoint output/input storage except the explicitly supported
 precision aliases; transform source frames may coincide. Sensor-point, units,
