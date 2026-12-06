@@ -154,8 +154,26 @@ geometry in radians: the ellipsoid surface, normal-height displacement, equator
 and poles, the inverse latitude's fixed point and its height projection. It
 reuses the geographic NED basis from `MagneticFrame.lean` for orthogonality,
 determinant +1, inverse affine maps, axis orientation, vector length and covariance
-PSD preservation. A latitude fixed-point identity does not prove convergence of
-eight iterations or a floating-point error bound.
+PSD preservation.
+
+[GeodesyInverse.lean](../../../../formal/lean/FormalESKF/GeodesyInverse.lean)
+proves contraction by at most `1/125` on an outward enclosure of the actual
+nonpolar radial shell. It establishes a unique principal fixed latitude, its
+exact cylindrical and longitude-parameterized Cartesian reconstruction, and an
+eight-step angular error below `7e-17 rad`. Exact iteration truncation contributes
+less than `1e-9 m` of height error. The production polar branch remains covered by the existing polar
+geometry and source profiles. The height projection has a uniform sensitivity
+bound over that shell.
+
+Its numerical-height theorem is explicitly conditional: each complete rounded
+step must be within `5e-15 rad` of the exact step at the actual input, initial
+latitude error must be at most `4 rad`, and final height evaluation error at most
+`5e-8 m`. Under these premises the eight-step result meets the `1e-6 m` height
+budget. These premises include represented constants, coordinate/radius errors,
+primitive evaluation, underflow and operation rounding. They are not inferred
+from successful finite checks, and are not yet a qualified StandardMath profile.
+Forward/reconstruction/NED uniform floating-point bounds remain separate; this
+height theorem does not establish them. No rounding or libm axiom was added.
 
 The [C++ harness](../../../../formal/cpp/esbmc/geodesy.cpp) executes the production
 headers with the actual fixed-array arithmetic/storage and StandardMath finite
@@ -177,9 +195,9 @@ none assumes successful admission or finite libm returns.
 An independent model profile checks that recorded math returns remain unrestricted
 and correspond to the requested arguments. The inverse observer checks requests
 at their call sites, before later iterations merge control-flow paths.
-The inverse profiles assert the eight-step source protocol; its mathematical
-convergence, principal-angle guarantees and deployed libm accuracy are not
-supplied by arbitrary-return models.
+The inverse profiles assert the eight-step source protocol. Exact convergence
+and the principal fixed-latitude range come from the separate Lean model above;
+arbitrary-return source models do not establish deployed libm accuracy.
 
 Do not name proof helpers after math-library intrinsics such as `finite` or
 `sqrt`: ESBMC can substitute them without executing their C++ bodies. The geodesy

@@ -8696,6 +8696,50 @@
           {
             "file": "formal/lean/FormalESKF/Geodesy.lean",
             "symbol": "theorem inverse_height_identity"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyInverse.lean",
+            "symbol": "theorem inverseLatitudeStep_contraction"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyInverse.lean",
+            "symbol": "theorem inverseLatitude_unique_fixedPoint"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyInverse.lean",
+            "symbol": "theorem inverseLatitude_eight"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyInverse.lean",
+            "symbol": "theorem inverseLatitude_shell_eight"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyInverse.lean",
+            "symbol": "theorem inverseLatitude_perturbed"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyInverse.lean",
+            "symbol": "theorem production_shell_subset"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyInverse.lean",
+            "symbol": "theorem inverseHeight_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyInverse.lean",
+            "symbol": "theorem inverseHeight_fixedPoint_coordinates"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyInverse.lean",
+            "symbol": "theorem inverseHeight_numerical_budget"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyInverse.lean",
+            "symbol": "theorem inverseHeight_eight"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyInverse.lean",
+            "symbol": "theorem inverse_fixedPoint_ecef"
           }
         ],
         "cpp": [

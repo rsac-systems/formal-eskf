@@ -24,7 +24,7 @@ GeographicLib is a host verification reference, not a required runtime dependenc
 
 ### Coordinates and domain
 
-| Quantity | Meaning and proposed V1 domain |
+| Quantity | Meaning and accepted V1 domain |
 |---|---|
 | `latitude_deg` | Geodetic latitude in degrees, inclusive `[-90, 90]`; not geocentric latitude. |
 | `longitude_deg` | Longitude in degrees, inclusive `[-180, 180]` on input; canonical `[-180, 180)` on reverse output. |
@@ -42,7 +42,7 @@ undulation `N_g`, with `h = H + N_g`. This component shall not infer `N_g`, use
 a fixed offset silently, or accept a datum selector that treats the values as
 interchangeable. Geoid lookup and datum/epoch transformations are outside V1.
 
-The proposed height limits bound the numerical implementation domain while
+The accepted height limits bound the numerical implementation domain while
 covering negative terrain elevations and airborne use. They do not certify an
 aircraft, sensor, atmospheric model or PX4 deployment up to those limits.
 
@@ -67,7 +67,7 @@ the `atan2(y, x)` quadrant and the canonical interval above. For a nonzero point
 on the z axis, latitude shall be the corresponding pole, longitude shall be zero,
 and height shall be `abs(z)-b`. No meaningful longitude is recovered at a pole.
 
-The Earth centre shall be rejected. Points outside the proposed height domain
+The Earth centre shall be rejected. Points outside the stated height domain
 shall not be converted into an in-domain substitute. The checked height limit
 applies to the supplied forward height and computed reverse height, respectively;
 a forward/reverse round trip within the inverse error budget of a limit is not
@@ -101,12 +101,12 @@ and establish its numerical adequacy over this domain before acceptance.
 - Compare forward/reverse results with the pinned independent reference, not
   only with each other. Test inverse height admission at analytically known
   axis points. A shared error in two project functions must not pass a round trip.
-- Proposed V1 binary64 acceptance budget: forward Cartesian error at most
+- Accepted V1 binary64 acceptance budget: forward Cartesian error at most
   `1e-6 m` in Euclidean norm; reverse height error at most `1e-6 m`, and at most
   `1e-6 m` Cartesian error when the returned geodetic result is reconstructed
   independently. Check longitude range/quadrants separately; do not require
   equality of polar longitude or use a uniform longitude tolerance near poles.
-- This micrometre budget is a proposed numerical allocation, not GNSS accuracy.
+- This micrometre budget is a numerical allocation, not GNSS accuracy.
   The reference documents nanometre-scale errors in this domain; implementation,
   libm, compiler and oracle uncertainties still need explicit evidence. A finite
   grid establishes only its sampled scope, not a uniform floating-point bound.
@@ -114,13 +114,14 @@ and establish its numerical adequacy over this domain before acceptance.
   comparison evidence. The [implementation](../../../../../include/formal_eskf/geodesy/ecef.hpp) and
   [native test design](../../../verification/tests/math/geodesy.md) are bound;
   [formal profiles](../../../verification/proofs/math.md#geodesy) separately cover
-  exact forward geometry, inverse fixed-point/height identities and C++ equations,
-  statuses and preservation. Inverse convergence and uniform floating-point/libm
-  bounds remain open; the fixed-point theorem alone does not establish convergence.
+  exact forward geometry, inverse contraction/unique-solution/height identities and
+  C++ equations, statuses and preservation. Conditional numerical propagation does
+  not qualify actual rounded-step or libm bounds; these remain required.
 
-## Open decisions
+## Remaining qualification
 
-Owner review is required for the proposed height limits and numerical budget.
-The [architecture](../../../architecture/geodesy.md#execution-and-state) records
-the bounded inverse and exact-arithmetic iteration argument. Floating-point/libm
-acceptance cannot rely solely on matching GeographicLib.
+The domain and micrometre budget are owner-confirmed. This does not promote the
+complete requirement to Approved or establish execution evidence. The
+[architecture](../../../architecture/geodesy.md#execution-and-state) records the
+bounded inverse. Floating-point/libm acceptance cannot rely solely on matching
+GeographicLib or a conditional theorem with undisclosed primitive assumptions.
