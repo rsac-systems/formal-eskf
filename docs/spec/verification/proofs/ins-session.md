@@ -518,3 +518,27 @@ retains those dependencies without treating a callback as atomic.
 The [P05/P06 closure groups](../runtime-composition.md#p05p06-closure-obligations)
 fix the property obligations and separate local phase checks from
 final acceptance of the T-40/T-41 producer composition.
+
+## Exact operation invariant composition
+
+[RuntimeInvariant.lean](../../../../formal/lean/FormalESKF/RuntimeInvariant.lean)
+instantiates the unit-attitude/PSD invariant with committed direct INS prediction,
+effective-gain correction, covariance-only guards, selected bias reset, rigid
+rebasing, heading reset and the four navigation-reset groups. Velocity limiting
+changes only nominal velocity in this model; this proves invariant preservation,
+not its physical validity or numerical limit. ZUPT binds the existing 3D velocity
+model to a zero measurement. Both correction and Joseph consume the same gain,
+including any bias/magnetic constraints; PSD does not require an optimal gain.
+The heading reset uses the actual INS attitude offset and full cross blocks.
+
+The seed theorem supplies the initial invariant. Induction covers any finite
+sequence of these committed operations and unchanged results. Rebase/reset/rebase
+sequences therefore reuse their component theorems. A failed callback may retain
+an already committed prefix; the model does not assume transaction-wide rollback.
+Noise PSD, nonnegative prediction duration, valid selected bias-reset variances
+and unit frame quaternions remain explicit per-operation mathematical premises.
+
+This is the direct exact-real model. It does not establish caller reachability,
+C++ refinement, metadata/history induction, numerical covariance bounds, solver
+success, physical observation truth or an integrated-IMU profile. T-45 dependency
+acceptance and the separate numerical/profile work remain required.

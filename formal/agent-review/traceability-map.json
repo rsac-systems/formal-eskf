@@ -2300,6 +2300,22 @@
           {
             "file": "formal/lean/FormalESKF/Step.lean",
             "symbol": "theorem correctAhrsStep_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeInvariant.lean",
+            "symbol": "theorem correctInsEffective_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeInvariant.lean",
+            "symbol": "theorem InsTransition.preserves"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeInvariant.lean",
+            "symbol": "theorem InsExecution.preserves"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeInvariant.lean",
+            "symbol": "theorem seeded_execution_valid"
           }
         ],
         "cpp": [
@@ -4292,6 +4308,14 @@
           {
             "file": "formal/lean/FormalESKF/MagneticReset.lean",
             "symbol": "theorem magneticResetTransform_identity"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeInvariant.lean",
+            "symbol": "theorem insHeadingResetCovariance_blocks"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeInvariant.lean",
+            "symbol": "theorem resetInsHeading_valid"
           }
         ],
         "cpp": [
@@ -9855,6 +9879,14 @@
           {
             "file": "formal/lean/FormalESKF/Timing.lean",
             "symbol": "theorem reserved_slots_fit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeInvariant.lean",
+            "symbol": "theorem InsExecution.preserves"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeInvariant.lean",
+            "symbol": "theorem seeded_execution_valid"
           }
         ],
         "cpp": [
@@ -12077,7 +12109,12 @@
             "symbol": "## Cases"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/RuntimeInvariant.lean",
+            "symbol": "theorem zeroVelocity_transition"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/fusion/zero_velocity.hpp",

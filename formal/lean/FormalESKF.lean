@@ -25,6 +25,7 @@ import FormalESKF.Observations
 import FormalESKF.Step
 import FormalESKF.Initialization
 import FormalESKF.CovarianceGuard
+import FormalESKF.RuntimeInvariant
 import FormalESKF.LinearAlgebra
 import FormalESKF.Scalar
 import FormalESKF.Innovation
