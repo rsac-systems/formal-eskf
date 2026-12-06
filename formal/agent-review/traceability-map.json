@@ -9981,7 +9981,7 @@
     },
     {
       "id": "R-INS-SESSION",
-      "title": "Portable INS session composition: scoped direct binary64 startup, prediction/aiding, feedback/reset and reporting contracts; full graph acceptance, other profiles and physical/target qualification remain separate.",
+      "title": "Portable INS session composition: scoped direct binary64 source contracts and reviewed producer graph; numerical premises, other profiles and physical/target qualification remain separate.",
       "references": {
         "spec": [
           {
@@ -10243,6 +10243,10 @@
           {
             "file": "docs/spec/verification/proofs/ins-origin-transaction.md",
             "symbol": "# INS coordinated origin transactions"
+          },
+          {
+            "file": "docs/spec/verification/runtime-composition.md",
+            "symbol": "## P12: Direct-session source graph"
           }
         ],
         "lean": [

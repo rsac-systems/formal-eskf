@@ -565,6 +565,12 @@ for NAME, BEFORE, AFTER, PROPERTY in (
      'sample.context_time_us = m_imu_context.time_us;', 'Stationary correction uses the complete current fusion context'),
     ('gyro-monitoring-pause', '        m_gyroscope_stability.pause();\n    }\n    m_completed_fusion_us',
      '    }\n    m_completed_fusion_us', 'Skipped bias monitoring pauses both qualifications'),
+    ('pause-anchor', '        m_accelerometer_stability.pause();',
+     '        m_accelerometer_stability.pause();\n        m_accelerometer_stability.m_state.anchor(0) = 0.;',
+     'Skipped bias monitoring retains anchors, duration, stable, source identity and consumed epochs'),
+    ('pause-duration', '        m_gyroscope_stability.pause();',
+     '        m_gyroscope_stability.pause();\n        m_gyroscope_stability.m_state.eligible_us = 0;',
+     'Skipped bias monitoring retains anchors, duration, stable, source identity and consumed epochs'),
 ):
     MUTATIONS.append(('fusion-' + NAME, 'ins_session_steps.hpp', 'fusion_protocol', ['-DESKF_ZUPT=1'],
                       BEFORE, AFTER, PROPERTY))

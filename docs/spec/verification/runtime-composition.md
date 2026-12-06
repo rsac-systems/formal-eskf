@@ -1,7 +1,8 @@
 # Runtime composition verification plan
 
-**Status:** Draft verification allocation. This plan does not approve a
-requirement or report a successful proof execution.
+**Status:** Scoped source-contract allocation and acceptance boundary. Requirement
+approval and numerical/deployment qualification remain separate. Execution
+identities and results belong to retained evidence, not this document.
 
 ## Scope and acceptance
 
@@ -48,8 +49,9 @@ scoped P03/P04 acceptance below. Remaining integrated/public owner paths and
 session composition retain their separate obligations. Current `module-callers`
 allocates the legacy P05-P11 obligations to session producers and actual adapters
 under the [caller boundary](proofs/px4-replay.md).
-The old `module-flow` executions remain blocked; local caller contracts do not
-close the complete producer graph.
+The old `module-flow` executions remain blocked. Their current obligations are
+allocated to `module-callers` and the session producers below; no legacy Flow
+execution is included in the scoped source graph.
 Record failed, malformed, negative-control and historical-only results separately;
 never combine them into a current pass count.
 A matching exact Lean baseline is reusable only for its stated mathematical
@@ -180,18 +182,80 @@ Do not change production behavior or narrow harness domains during preparation.
 
 | Item | Preparation / acceptance obligation | Proof disposition |
 |---|---|---|
-| P01 | Inventory every registered profile and its historical/current evidence; classify identity differences and allocate session clauses/dependencies above. | Reuse decisions needing semantic proof remain open; no results promoted by inventory. |
-| P02 | Extract current session, PX4 and replay sources separately; retain every historical caller's destination; test changed/missing pins and output protection offline. | Source correspondence only. Legacy caller harnesses require migration before execution. |
+| P01 | Inventory every registered profile and its historical/current evidence; classify identity differences and allocate session clauses/dependencies above. | Selected dependency identities, complete results and source-specific reuse decisions are required by P12; unrelated registered profiles are not counted as its acceptance scope. |
+| P02 | Extract current session, PX4 and replay sources separately; retain every historical caller's destination; test changed/missing pins and output protection offline. | Current source bindings and caller allocation are recorded under P11. Extraction is correspondence evidence, not a refinement theorem; legacy Flow execution remains blocked. |
 | P03 | Complete the output-prediction owner obligations below. | Accepted for the current non-integrated binary32/binary64 prediction scope and matching dependencies; integrated/session composition remains P07-P11. |
 | P04 | Complete the height-process owner obligations below. | Accepted for current flat barometer/GNSS processing in both scalar formats and matching dependencies; public-update, geographic and session composition remain P07-P11. See the [claim boundary](proofs/height-aiding.md#flat-source-processing-boundary). |
-| P05 | Bootstrap collection/readiness, arguments, exact seed writes and partial failures. | Scoped cold construction, admission, ordinary/supplied-prior routing, common seed and retained-owner/history checks are allocated in the [startup boundary](proofs/ins-startup.md), including matching producer dependencies. Geographic accuracy and final graph acceptance remain separate. |
-| P06 | Session configuration, call-phase protocol, faults and common epoch. | Scoped configuration/fault/refused-phase, independent shared timing arithmetic and timing preflight/coordinator checks are allocated in the [session boundary](proofs/ins-session.md). The actual timing call chain preserves P05 cold facts. Setting/view and timing frames have complete scoped owner/history allocation. Valid begin/completion protocols have independent-outcome checks under explicit producer contracts; matching later producer bodies and final graph acceptance remain P07-P12. |
+| P05 | Bootstrap collection/readiness, arguments, exact seed writes and partial failures. | Scoped cold construction, admission, ordinary/supplied-prior routing, common seed and retained-owner/history checks are allocated in the [startup boundary](proofs/ins-startup.md), including matching producer dependencies. The selected graph is reviewed under P12; geographic numerical accuracy and target qualification remain separate. |
+| P06 | Session configuration, call-phase protocol, faults and common epoch. | Scoped configuration/fault/refused-phase, independent shared timing arithmetic and timing preflight/coordinator checks are allocated in the [session boundary](proofs/ins-session.md). The actual timing call chain preserves P05 cold facts. Setting/view and timing frames have complete scoped owner/history allocation. Valid begin/completion protocols have independent-outcome checks under explicit producer contracts; matching producer bodies are allocated to P07-P11 and reviewed under P12. |
 | P07 | Prediction, observation/context and magnetic-provider composition. | Scoped direct binary64 [prediction/aiding source contracts](proofs/ins-prediction.md) cover the current IMU handoff, complete prediction phases, generated covariance transaction, GNSS/height/gravity/magnetic sequencing and ground-effect event forwarding. Matching session-type quality, filtering, reference, heading and gravity producers accompany these caller results. Feedback, geographic/attachment and numerical-correction summaries retain P08–P12 and T-47/T-48 dependencies; this is not complete numerical or session refinement. |
-| P08 | Feedback, real reset deltas/counters, validity and reporting frames. | Direct binary64 [feedback/continuity contracts](proofs/ins-feedback.md) allocate reset reporting and main-state policy, heading admission, numerical-intervention provenance, bias permissions, capability/output reports and matching session-type output prediction/feedback/reset producers. Coordinate-only heading/tilt refreshes retain their qualification rules. [Diagnostics](proofs/ins-diagnostics.md) and [bias stability](proofs/bias-stability.md) keep their separate owner contracts. Requires P06–P07 and matching numerical/geographic producers; accumulated-input profiles, numerical error bounds and final graph acceptance remain separate. |
+| P08 | Feedback, real reset deltas/counters, validity and reporting frames. | Direct binary64 [feedback/continuity contracts](proofs/ins-feedback.md) allocate reset reporting and main-state policy, heading admission, numerical-intervention provenance, bias permissions, capability/output reports and matching session-type output prediction/feedback/reset producers. Coordinate-only heading/tilt refreshes retain their qualification rules. [Diagnostics](proofs/ins-diagnostics.md) and [bias stability](proofs/bias-stability.md) keep their separate owner contracts. Requires P06–P07 and matching numerical/geographic producers; P12 reviews the direct source graph; accumulated-input profiles, numerical error bounds and target qualification remain separate. |
 | P09 | Geographic, datum and output-history rebase producer contracts. | Direct binary64 [geographic contracts](proofs/ins-geography.md) allocate frame construction/lookup/admission, datum handling, lever-arm/body output, fixed-reference publication, covariance projection and complete output-history rebase preparation/commit. Origin-candidate preparation retains its seven producer stages and disjoint scratch contract. ECEF inverse convergence, libm accuracy and Earth-model fidelity are not inferred from source routing; numerical obligations remain T-47/T-48. |
-| P10 | Coordinated main/history/heading/tilt origin transaction. | Direct binary64 [origin transaction contracts](proofs/ins-origin-transaction.md) allocate automatic selection, rebase and first attachment, including main participants, unrelated owner/history frames and output preparation/commit footprints. Preparation failure preserves visible participants while allowing declared scratch changes and earlier independent selection work. Requires P07–P09; single-writer, actual adapter invocation and final graph acceptance remain separate. |
+| P10 | Coordinated main/history/heading/tilt origin transaction. | Direct binary64 [origin transaction contracts](proofs/ins-origin-transaction.md) allocate automatic selection, rebase and first attachment, including main participants, unrelated owner/history frames and output preparation/commit footprints. Preparation failure preserves visible participants while allowing declared scratch changes and earlier independent selection work. Requires P07–P09; actual adapter invocation is allocated to P11 and the selected graph to P12; single-writer and target publication remain deployment premises. |
 | P11 | Current PX4 and replay caller bindings, invocation and publication. | Scoped [current caller contracts](proofs/px4-replay.md) allocate startup, ingress, callback order, provider and complete topic bodies, plus explicit host replay projections. Every historical entry has a current owner. Matching layout/producer graph acceptance remains P12; no OS/STL/deployed refinement is inferred. |
-| P12 | Review complete dependency/configuration closure and claims. | Deferred until all applicable predecessors are accepted. |
+| P12 | Review complete dependency/configuration closure and claims. | The direct binary64 source-contract graph is bounded by the acceptance conditions below. Exact mathematics, numerical assumptions, alternate profiles and deployed execution remain distinct. |
+
+## P12: Direct-session source graph
+
+The composed claim concerns ordering, arguments, status propagation, declared
+write sets and publication at the direct-session baseline above. Each transition
+retains its admitted pre-state and input premises. Arbitrary child failure and
+permitted partial writes remain covered; an entire tick is not a rollback
+transaction. This is a reviewed composition of source contracts and mathematical
+invariants, not a single machine-checked whole-session refinement theorem.
+
+| Edge | Required matching evidence |
+|---|---|
+| Construction/configuration to startup | Actual cold-owner construction, fixed deployment constants, parameter validation/copies, timing configuration, ordinary/supplied-prior seed and every retained owner/history frame. Constructor results must use a tool with qualified constant initialization. |
+| IMU ingress to delayed prediction | Admission, mean rates, typed payload/ring operations and chronology induction, followed by the actual session handoff. The selected interval, history owner and estimator epoch must coincide; source reset occurs once at ingress. |
+| Observation/context selection to aiding | Complete physical-slot storage, source/generation changes, selection and captured context; actual quality/lifecycle and observation preparation then supply the consumed decision. Packet presence alone is insufficient. |
+| Prediction/correction to publication | Same-session process noise, quaternion/transition input and failure frames, generated/dense kernel contracts, Cholesky, coefficient products and finalizers. Match dimensions, bias masks and each legal alias arrangement; no finite, unit or PSD result is inferred from an unconstrained scalar return. |
+| Height sources to public update | Same-session initialization, settings, admission/filter/bias, flat/geographic preparation, process, reset/recovery and all three GNSS authorities. The public update owns complete publication/rollback; private stages may partially change only its candidate. |
+| Frame recovery to coordinated migration | Same-type rigid rebase, selected-axis resets, covariance products, geographic/datum conversion, output-history preparation and all transaction participants. All physical slots and unselected covariance cells remain covered. |
+| Fusion completion to output/diagnostics | Actual feedback/reset, IMU acknowledgement, continuity, capability and diagnostic producers. Skipped bias monitoring pauses qualification while retaining anchors, elapsed qualification, source identity and consumed epochs. Reporting cannot create real-aiding progress. |
+| Session to adapters | Current PX4/replay source bindings, preserved settings/layout and actual call order. Clock, scheduler, provider, publication transport and single-writer obligations stay explicit; no OS or deployed matrix-library proof is implied. |
+
+The IMU-history component and session have different proof-backend type names.
+Their direct binary64 binding is justified by the same 3-by-1 scalar storage,
+coefficient access, zero/copy operations, mean-rate arithmetic and inherited
+finite classifier. No history body invokes the differing transcendental or
+Cholesky policies, inspects backend identity or treats payloads as raw bytes.
+Corresponding named fields and all 64 physical slots define the relation; the
+actual session handoff and seed/configuration contracts remain required. This
+source-level transport is not an automatic inference for other backend types,
+scalar formats or accumulator layouts.
+
+Geodetic forward/inverse contracts use a separate unrestricted scalar-return
+model, not the startup observer's shorter call recorder. The transport to the
+session boundary preserves the same binary64 3-by-1 storage, coefficient access,
+zero/copy behavior, constants, finite/absolute classifiers and production
+arithmetic. Each pure scalar call may return any IEEE value. The inverse producer
+checks all eight iterations and every early exit; it does not run through the
+startup recorder. Session summaries admit arbitrary successful values and preserve
+outputs on failure, matching these producer write sets. The session-type NED and
+origin-construction producers remain separately required. This reviewed transport
+does not prove libm accuracy or arbitrary backend equivalence.
+
+Pressure conversion and positive-power contracts supplement the height allocation.
+The PX4 caller consumes its supplied barometric altitude; it does not execute the
+pressure conversion model. Atmospheric validity and pressure calibration remain
+physical premises, independent of source status/publication checks.
+
+Construction, configuration and seed establish the control/history base cases.
+Preservation steps and temporal induction cover subsequent admitted operations.
+Height history/control implications additionally require their matching bias and
+source producers. Mathematical state/P invariants use the explicitly stated
+algebraic and numerical premises; the source graph does not turn a local valid-P
+assumption into an unconditional floating-point reachability theorem. No cycle
+is closed merely because two summaries assume each other's success.
+
+The [mathematical boundary](proofs/math.md) separates exact identities and the
+conditional geodesy error result from deployed numerical qualification. T-48
+retains arithmetic/libm error discharge, long-run IEEE covariance/attitude
+bounds and external backend guarantees. Other rates, scalar formats, settings,
+feature combinations and accumulated-input source composition remain outside
+this first session profile. Target scheduling/resources and release evidence
+qualification retain their own acceptance work.
 
 ### P03: Output prediction
 

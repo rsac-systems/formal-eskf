@@ -1,6 +1,6 @@
 # Lean proof gaps and work allocation
 
-This is a mathematical-proof worklist under [T-34 through T-48](../roadmap.md#formal-and-numerical-assurance),
+This is a mathematical-proof allocation and change-impact inventory under [T-34 through T-48](../roadmap.md#formal-and-numerical-assurance),
 not a replacement roadmap or a new specification. The numbered groups below are
 review units, not new project task IDs. Requirements retain their approval states.
 
@@ -18,10 +18,10 @@ not in this worklist.
 | Quaternion and SO(3) | `Quaternion`, `SO3`, `RotationVector`, `RotationDifferential`, `RightJacobian`, `RightJacobianLimits`, `ResetDifferential`: unit rotations, composition, principal Log, local derivatives and Taylor remainders. | Exact real arithmetic and declared branch/unit premises; not complete rounded-operation bounds. |
 | Direct INS/AHRS core | `State`, `Prediction`, `ProcessNoise`, `CovariancePrediction`, `Observations`, `Injection`, `Correction`, `Step`: direct nominal equations, selected transition/noise model, observation derivatives, Joseph/reset PSD and finite-step invariant composition. | The optional integrated-increment predictor has different nominal, transition and noise equations. |
 | Algebra and solve | `Blocks`, `LinearAlgebra`, `Covariance`, `Solve`, `Cholesky`: matrix laws, PSD congruence, innovation PD, constructive exact LLT with positive pivots, substitution recurrences and unique left/right solve. | Exact real arithmetic does not establish rounded pivots, deployed backend execution, conditioning or residual bounds. |
-| Constrained correction | `ConstrainedGain`, `MagneticGain`: disabled bias rows, Joseph with effective gain and magnetic tilt protection. | These are reusable ingredients, not the staged continuity guard or every session composition. |
+| Constrained correction | `ConstrainedGain`, `MagneticGain`: disabled bias rows, Joseph with effective gain and magnetic tilt protection. | Continuity and committed-operation composition are supplied by `CovarianceGuard`, `ContinuityGeometry` and `RuntimeInvariant`; numerical reachability remains separate. |
 | Sensor helpers | `ImuPolicies`, `Innovation`, `NavigationRecovery`, `NavigationReset`, `HeightBias`, `AccelerometerFilter`, `AccelerometerSample`, `TiltAlignment`, magnetic helper modules. | Individual algebraic relations; collection, eligibility, adaptive policies and ownership are not all modeled. |
-| History and output | `RingBuffer`, `ObservationHistory`, `OutputPredictor`: logical/physical indexing, selection/retirement, ordering, stage/commit preservation, tracking identities. | Output feedback constants are fixed in the Lean model; integrated histories and coordinated rebases need additional composition. |
-| Geography | `Geodesy`, `MagneticFrame`: WGS84 forward geometry, inverse fixed-point/height identities, NED round trips, proper bases and 3D covariance congruence. | No eight-step inverse convergence theorem, full INS origin transaction or geographic height-observation derivative. |
+| History and output | `RingBuffer`, `ObservationHistory`, `OutputPredictor`: logical/physical indexing, selection/retirement, ordering, stage/commit preservation, tracking identities. | `OutputPredictor` also has configurable-gain identities; `OutputFrames` covers reset/rebase tracking relations. Nonlinear stability and rounded repeated-step bounds remain separate. |
+| Geography | `Geodesy`, `MagneticFrame`: WGS84 forward geometry, inverse fixed-point/height identities, NED round trips, proper bases and 3D covariance congruence. | `GeodesyInverse` and `GeodesyAccuracy` add eight-step convergence and conditional error bounds; `GeodesyDifferential` and `FrameObservations` supply observation geometry. Actual library accuracy remains separate. |
 | Generated kernels | `codegen/Properties`, generated entry/row proofs and `codegen/products/Composition`: exact prediction, reset, innovation and Joseph expressions under their structured inputs. `codegen/ErrorBounds` supplies conditional arithmetic error propagation. | Not proof of the generator/compiler, arbitrary input conditioning, deployed IEEE results or the aggregate predictor. |
 
 Read the exact declarations before reusing them. In particular, a generic theorem
@@ -31,35 +31,33 @@ be a source-control-flow obligation. Map rows are not a Lean coverage denominato
 
 ## Work order
 
-First perform T-34's evidence reconciliation for the affected files: record
-requirement/property, model, theorem, assumptions, configuration and source binding.
-Do not relabel old executions as current. The selected execution sequence is
-group 3's bias reset, group 5's pure origin transformation, group 6's basic height
-mathematics, group 8's lever-arm relations, then group 9's exact Cholesky algorithm.
-The table retains the broader inventory; independent implementation and ESBMC
-tasks keep their roadmap dependencies.
+T-45 completes the applicable exact models and the reviewed direct binary64
+source-contract graph. T-47 completes the accepted conditional geodesy scope.
+The [mathematical proof boundary](../spec/verification/proofs/math.md) and
+[runtime composition boundary](../spec/verification/runtime-composition.md#p12-direct-session-source-graph)
+own their assumptions and exclusions. Reuse those results instead of scheduling
+unchanged obligations again. No requirement approval or deployed accuracy follows
+from this completion.
 
-| Order | Review unit | Gap type | Owning roadmap work |
+| Group | Review unit | Available mathematical scope | Remaining owner |
 |---|---|---|---|
-| 1 | Aggregate INS prediction | New mathematical model | T-40, T-45; feature T-02 |
-| 2 | Multi-input IMU accumulation | Extend reusable identities | T-40, T-45; feature T-02 |
-| 3 | Initialization and selected bias reset | Initialization open; exact bias-reset algebra available | T-38, T-40, T-45 |
-| 4 | Partial-operation covariance protection | New constrained-update model | T-41, T-45 |
-| 5 | Origin rebasing and frame observations | Exact origin-transform algebra available; recovery, observations and runtime composition open | T-42, T-43 |
-| 6 | Pressure, height datum and height preparation | Basic exact height mathematics available; learning, geometry and composition open | T-37, T-42, T-45 |
-| 7 | Configurable output-predictor model | Existing model covers a narrower parameter profile | T-36, T-41, T-43 |
-| 8 | Published navigation geometry | Exact lever-arm geometry available; geographic projection, covariance proxies and runtime composition open | T-42, T-43; feature T-06 |
-| 9 | Constructive exact Cholesky solve | Exact construction available; numerical/backend assurance remains separate | T-48; F-SOLVE |
-| 10 | Current operations composed into estimator invariants | Instantiate existing composition, close mappings | T-39 through T-46 |
-| 11 | Bounded ECEF inverse convergence | Missing analytic argument | T-47 |
-| 12 | Numerical and repeated-operation guarantees | Missing qualified domains and rounding premises | T-46 through T-48 |
+| 1 | Aggregate INS prediction | `AggregatePrediction`: nominal update, selected truncated transition, noise and PSD | Optional C++ composition T-25; numerical/physical qualification T-02/T-48 |
+| 2 | Multi-input IMU accumulation | `ImuAccumulation`, `LogRoundTrip`: ordered frame transport, quaternion accumulation and emission | Optional source/scheduling profile T-25; numerical/sensor qualification T-10/T-48 |
+| 3 | Initialization and selected bias reset | `Initialization`, `BiasReset`: tilt/heading construction and seed/reset covariance | Physical prior qualification T-16; rounded covariance/attitude T-48 |
+| 4 | Partial-operation covariance protection | `CovarianceGuard`, `ContinuityGeometry`: projected constraints, protected marginals, PSD and provenance | Physical/consumer qualification T-16; numerical bounds T-48 |
+| 5 | Origin rebasing and frame observations | `OriginRebase`, `FrameRecovery`, `FrameObservations`: rigid transforms, recovery and covariance congruence | Geographic/numerical qualification T-09/T-48; target publication T-50 |
+| 6 | Pressure, height datum and height preparation | `BarometricAltitude`, `HeightReference`, `HeightBias`, `GeodesyDifferential`: atmosphere/datum, bias and height derivative identities | Atmospheric/sensor validity T-17; numerical bounds T-48 |
+| 7 | Configurable output-predictor model | `OutputPredictor`, `OutputFrames`: gains, tracking errors, common resets and frame transport | Other source profiles T-25; nonlinear/rounded tracking bounds T-48 |
+| 8 | Published navigation geometry | `LeverArm`, `SphericalProjection`, `OutputFrames`: reference points, fixed consumer projection and rebase invariance | Distortion/physical acceptance T-06/T-09; numeric/target output T-48/T-50 |
+| 9 | Constructive exact Cholesky solve | `Cholesky`, `Solve`: construction, positive pivots, recurrences and unique solution | Conditioning, rounding and deployed backend T-48 |
+| 10 | Current operations composed into estimator invariants | `RuntimeInvariant`: direct and aggregate committed operations, retained-state and covariance premises; T-45 reviewed source graph | No unconditional IEEE reachability or automatic Lean-to-C++ refinement; T-25/T-48/T-50 |
+| 11 | Bounded ECEF inverse convergence | `GeodesyInverse`, `GeodesyAccuracy`: exact convergence and accepted conditional micrometre budgets | Actual arithmetic/libm premise discharge T-48 |
+| 12 | Numerical and repeated-operation guarantees | Existing expression bounds and conditional geodesy allocations | T-48 remains open |
 
-Groups 1-9 have useful exact-model work that can proceed without certifying a
-flight envelope. Group 10 depends on the relevant operations, not every unrelated
-feature. Group 11's exact convergence work can proceed for an explicitly stated
-domain; its deployment bound and group 12 require numerical/profile decisions.
-All groups retain open scope; completing a selected mathematical subset does not
-close its initialization, source, numerical or caller dependencies.
+Groups 1–11 below retain the property allocation for change-impact review, not
+an open implementation queue. Their exact/source claims keep the stated premises;
+new scalar formats, settings, accumulated-input source paths and target backends
+do not inherit acceptance. Group 12 is the remaining numerical work.
 
 ### 1. Aggregate INS prediction
 
@@ -187,10 +185,9 @@ Implementations: [barometric_altitude.hpp](../../include/formal_eskf/runtime/sen
 Contract: [R-OUTPUT-PREDICTOR](../spec/requirements/runtime/output-predictor.md).
 Implementation: [output_predictor.hpp](../../include/formal_eskf/runtime/session/output_predictor.hpp).
 
-- Parameterize `rateFeedback`, `filteredPeriod` and `piTranslation`. They currently
-  fix gains to `1/2`, `1/10` and weights to `4/5`, `1/5`, whereas C++ accepts explicit
-  settings. Retain those values as theorem specializations; prove bounds under the
-  actual positive/nonnegative and weight-sum premises.
+- Retain configurable `rateFeedback`, `filteredPeriod` and `piTranslation`
+  relations with the original fixed-gain models as specializations. Their bounds
+  require the declared positive/nonnegative and weight-sum premises.
 - Extend temporal composition to aggregate endpoint snapshots and common-epoch
   feedback. Reuse existing stage/commit and ring induction rather than copy it.
 - Prove coordinate-rebase transport of current/history vectors, PI sums and errors;
@@ -261,9 +258,12 @@ Existing model: [Geodesy.lean](../../formal/lean/FormalESKF/Geodesy.lean).
   domain, contraction or another justified error bound, then latitude/height and
   reconstructed-Cartesian error after that fixed count.
 - Include polar/axis cases and longitude branches without demanding a uniform
-  longitude error at the poles. The existing fixed-point identity does not imply
-  convergence. Separate exact truncation error from group 12's roundoff/libm budget;
-  the proposed deployment domain/budget still requires its recorded approval.
+  longitude error at the poles. The separate contraction theorem is required;
+  a fixed-point identity alone does not imply convergence. Separate exact
+  truncation error from group 12's roundoff/libm budget;
+  global latitude, ellipsoidal height −12,000–100,000 m and the 1 micrometre
+  height/reconstruction budget have owner approval for the conditional claim.
+  Actual primitive/arithmetic qualification remains T-48.
 
 ### 12. Qualified numerical and repeated-operation guarantees
 
