@@ -1142,10 +1142,11 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 9950 '^PLAN'
+    check_count 9997 '^PLAN'
     check_count 182 '[[:space:]]session-cholesky-binary64'
     check_count 410 '[[:space:]]session-update-binary64'
     check_count 47 '[[:space:]]session-generated-update-binary64'
+    check_count 47 '[[:space:]]session-numerical-binary64'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 '[[:space:]]height-datum-binary64'
@@ -1402,8 +1403,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 661 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 9950 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 672 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 9997 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -3634,6 +3635,62 @@ check_solve_arguments()
             fail "wrong solve source, scalar, dimensions or solver flags: ${PROFILE}"
     }
     run_solve_suite
+)
+
+check_session_numerical_arguments()
+(
+    local COUNT=0
+    verify()
+    {
+        local ENTRY="$1" SOLVER=--z3
+        case "${PROFILE#session-numerical-binary64-}" in
+            exp-frame|log-frame|jacobian-frame|transition-frame|noise-frame) SOLVER=--bitwuzla ;;
+        esac
+        shift
+        local -a EXPECTED=(--proof-memory 4g --proof-unwind 230 --proof-timeout 240s --multi-property)
+        [[ " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* &&
+           " ${ESBMC_ARGUMENTS[*]} " == *" --64 --fp2bv --tuple-node-flattener ${SOLVER} -D FORMAL_ESKF_PROOF_BINARY64=1 "* ]] ||
+            fail 'session numerical profile changed scalar, kernel or encoding'
+        local KIND ALIAS MODEL SIZE EXPECTED_ENTRY EXPECTED_SOURCE
+        case "${PROFILE}" in
+            session-numerical-binary64-*-frame)
+                KIND="${PROFILE#session-numerical-binary64-}"; KIND="${KIND%-frame}"; KIND="${KIND//-/_}"
+                EXPECTED_ENTRY="verify_session_${KIND}_frame"
+                EXPECTED_SOURCE=session/numerical_frames.cpp
+                ;;
+            session-numerical-binary64-reset-kernel)
+                EXPECTED_ENTRY=verify_generated_reset; EXPECTED_SOURCE=covariance_generated.cpp
+                EXPECTED+=(-D FORMAL_ESKF_PROOF_SESSION=1)
+                ;;
+            session-numerical-binary64-reset-alias[01])
+                ALIAS="${PROFILE##*alias}"; EXPECTED_ENTRY=verify_reset; EXPECTED_SOURCE=reset.cpp
+                EXPECTED+=(-D FORMAL_ESKF_PROOF_SESSION=1 -D FORMAL_ESKF_PROOF_INS=1
+                    -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" -D FORMAL_ESKF_PROOF_RESET_CONTRACT=1
+                    -D FORMAL_ESKF_PROOF_FINITE_CONTRACT=1)
+                ;;
+            session-numerical-binary64-injection-alias[01])
+                ALIAS="${PROFILE##*alias}"; EXPECTED_ENTRY=verify_nominal_injection_frame; EXPECTED_SOURCE=step.cpp
+                EXPECTED+=(-D FORMAL_ESKF_PROOF_SESSION=1 -D FORMAL_ESKF_PROOF_INS=1
+                    -D FORMAL_ESKF_PROOF_STEP_FRAME=1 -D "FORMAL_ESKF_PROOF_STEP_ALIAS=${ALIAS}")
+                ;;
+            session-numerical-binary64-correction-model[0-5]-size[1-3]-alias[0-3])
+                MODEL="${PROFILE#*-model}"; MODEL="${MODEL%%-*}"; ALIAS="${PROFILE##*alias}"
+                SIZE="${PROFILE#*-size}"; SIZE="${SIZE%%-*}"
+                case "${MODEL}:${SIZE}" in 0:1|0:2|0:3|1:2|2:1|3:2|4:3|5:3) ;; *) fail 'invalid correction model dimension' ;; esac
+                EXPECTED_ENTRY=verify_correction_step; EXPECTED_SOURCE=step_correction.cpp
+                EXPECTED+=(-D FORMAL_ESKF_PROOF_SESSION_SOLVE=1 -D FORMAL_ESKF_PROOF_STATE_SIZE=15
+                    -D "FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE}" -D "FORMAL_ESKF_PROOF_CORRECTION_MODEL=${MODEL}"
+                    -D FORMAL_ESKF_PROOF_BIAS_CONTROL=1 -D "FORMAL_ESKF_PROOF_STEP_ALIAS=${ALIAS}"
+                    -D FORMAL_ESKF_PROOF_STEP_CONTRACT=1)
+                ;;
+            *) fail "unrecognized session numerical profile: ${PROFILE}" ;;
+        esac
+        [[ "${ENTRY}" == "${EXPECTED_ENTRY}" && "${SOURCE_FILE}" == "${PROOF_DIR}/${EXPECTED_SOURCE}" &&
+           "$*" == "${EXPECTED[*]}" ]] || fail "session numerical source/arguments changed: ${PROFILE}"
+        COUNT=$((COUNT + 1))
+    }
+    run_session_numerical_suite
+    [[ "${COUNT}" == 47 ]] || fail 'session numerical family is incomplete'
 )
 
 check_session_solve_arguments()
@@ -5987,6 +6044,11 @@ case "${1:-}" in
         PYTHONDONTWRITEBYTECODE=1 python3 "${TEST_DIR}/correction_proofs.py"
         exit 0
         ;;
+    --session-numerical)
+        (($# == 1)) || fail '--session-numerical takes no other arguments'
+        python3 "${REPO_DIR}/tests/tools/session_numerical_proofs.py"
+        exit
+        ;;
     --solve-producers)
         (($# == 1)) || fail '--solve-producers takes no other arguments'
         PYTHONDONTWRITEBYTECODE=1 python3 "${TEST_DIR}/solve_proofs.py"
@@ -6070,7 +6132,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-numerical|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -6171,6 +6233,7 @@ check_step_arguments
 check_solve_arguments
 check_session_solve_arguments
 check_session_correction_arguments
+check_session_numerical_arguments
 check_correction_arguments
 check_step_correction_arguments
 check_linalg_arguments
@@ -6192,7 +6255,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (9950 profiles; 661 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (9997 profiles; 672 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

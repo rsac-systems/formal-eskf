@@ -541,6 +541,45 @@ void verify_nominal_prediction_frame(State state, Imu imu, Scalar dt, Parameters
 #endif
 }
 
+void verify_nominal_injection_frame(State state, Error error, Scalar minimum, State output, LeafResults leaf_results)
+{
+    constexpr bool configured = FORMAL_ESKF_PROOF_STEP_FRAME && !FORMAL_ESKF_PROOF_STEP_CONTRACT && boundaries_clear &&
+                                FORMAL_ESKF_PROOF_INS && FORMAL_ESKF_PROOF_STEP_ALIAS < 2;
+    __ESBMC_assert(configured, "Runner error: injection frame requires only quaternion leaf summaries");
+    if constexpr (!configured)
+    {
+        return;
+    }
+#if FORMAL_ESKF_PROOF_STEP_FRAME
+    auto const old_state = state;
+    auto const old_error = error;
+    auto const old_output = output;
+    leaves = &leaf_results;
+    State & target = FORMAL_ESKF_PROOF_STEP_ALIAS ? state : output;
+    auto const before = target;
+    auto const status = formal_eskf::inject_nominal(state, error, minimum, target);
+    __ESBMC_assert(status == Status::success || step_proof::same_state(target, before),
+                   "Session injection frame: failure preserves all nominal coordinates");
+    __ESBMC_assert(same_error(error, old_error), "Session injection frame: every error input is preserved");
+    if constexpr (FORMAL_ESKF_PROOF_STEP_ALIAS)
+    {
+        __ESBMC_assert(step_proof::same_state(output, old_output),
+                       "Session injection frame: unused output is preserved");
+    }
+    else
+    {
+        __ESBMC_assert(step_proof::same_state(state, old_state),
+                       "Session injection frame: separate nominal input is preserved");
+    }
+#else
+    (void)state;
+    (void)error;
+    (void)minimum;
+    (void)output;
+    (void)leaf_results;
+#endif
+}
+
 // Actual rotation, with no arithmetic/body substitution. Only input purity is
 // needed by the nominal frame proof; formula/numerical accuracy is separate.
 void verify_nominal_rotation_frame(step_proof::Quaternion quaternion, step_proof::Vector3 vector)

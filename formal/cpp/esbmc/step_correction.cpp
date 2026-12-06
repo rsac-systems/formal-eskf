@@ -45,7 +45,7 @@ struct Calls
 void unpublished()
 {
     __ESBMC_assert(
-        same_state(*Calls::state_target, *Calls::state_before) &&
+        step_correction_proof::same_state(*Calls::state_target, *Calls::state_before) &&
             same_matrix(*Calls::covariance_target, *Calls::covariance_before),
         "E-STEP-CORRECT: neither caller output is published before gain, Joseph, injection and reset succeed");
 }
@@ -117,7 +117,7 @@ inline Status inject_nominal<step_correction_proof::Backend>(step_correction_pro
     __ESBMC_assert(Calls::correction == 1U && Calls::results->correction_status == Status::success &&
                        Calls::injection++ == 0U && Calls::reset == 0U,
                    "E-STEP-CORRECT: injection occurs once only after successful correction");
-    __ESBMC_assert(same_state(state, *Calls::state) && unpacked(error, Calls::results->delta) &&
+    __ESBMC_assert(step_correction_proof::same_state(state, *Calls::state) && unpacked(error, Calls::results->delta) &&
                        same(minimum, Calls::minimum),
                    "E-STEP-CORRECT: injection receives OLD nominal state and every unpacked error coordinate");
     __ESBMC_assert(&output != &state && &output != Calls::state_target,
@@ -232,11 +232,13 @@ void verify_correction_step(State state, Covariance covariance, Residual residua
     __ESBMC_assert(Calls::gain == 1U && Calls::correction == (gain_ok ? 1U : 0U) &&
                        Calls::injection == (correction_ok ? 1U : 0U) && Calls::reset == (injection_ok ? 1U : 0U),
                    "E-STEP-CORRECT: no skipped, repeated or post-failure stage");
-    __ESBMC_assert(status == Status::success
-                       ? same_state(target_state, results.injected) && same_matrix(target_covariance, results.reset)
-                       : same_state(target_state, before_state) && same_matrix(target_covariance, before_covariance),
+    __ESBMC_assert(status == Status::success ? step_correction_proof::same_state(target_state, results.injected) &&
+                                                   same_matrix(target_covariance, results.reset)
+                                             : step_correction_proof::same_state(target_state, before_state) &&
+                                                   same_matrix(target_covariance, before_covariance),
                    "E-STEP-CORRECT: complete state/reset-covariance publication or complete rollback");
-    __ESBMC_assert(state_alias ? same_state(state_output, old_state_output) : same_state(state, old_state),
+    __ESBMC_assert(state_alias ? step_correction_proof::same_state(state_output, old_state_output)
+                               : step_correction_proof::same_state(state, old_state),
                    "E-STEP-CORRECT: distinct state input or unused output is unchanged");
     __ESBMC_assert(covariance_alias ? same_matrix(covariance_output, old_covariance_output)
                                     : same_matrix(covariance, old_covariance),

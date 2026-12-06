@@ -438,6 +438,10 @@
           {
             "file": "docs/spec/requirements/math/quaternion/normalization.md",
             "symbol": "# Q-NORMALIZE: Normalization"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session numerical producer composition"
           }
         ],
         "lean": [
@@ -508,6 +512,10 @@
           {
             "file": "formal/cpp/esbmc/quaternion.cpp",
             "symbol": "verify_construction_below_threshold"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/numerical_frames.cpp",
+            "symbol": "void verify_session_quaternion_constructor_frame("
           }
         ]
       }
@@ -562,6 +570,10 @@
           {
             "file": "docs/spec/requirements/math/quaternion/composition.md",
             "symbol": "# Q-ROT-COMPOSE: Rotation composition"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session numerical producer composition"
           }
         ],
         "lean": [
@@ -612,6 +624,10 @@
           {
             "file": "formal/cpp/esbmc/quaternion.cpp",
             "symbol": "verify_composition"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/numerical_frames.cpp",
+            "symbol": "void verify_session_composition_frame("
           }
         ]
       }
@@ -674,6 +690,10 @@
           {
             "file": "docs/spec/requirements/math/quaternion/rotation-matrix.md",
             "symbol": "R(q) = ["
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session numerical producer composition"
           }
         ],
         "lean": [
@@ -708,6 +728,10 @@
           {
             "file": "formal/cpp/esbmc/rotation.cpp",
             "symbol": "verify_rotation_matrix"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/numerical_frames.cpp",
+            "symbol": "void verify_session_rotation_matrix_frame("
           }
         ]
       }
@@ -720,6 +744,10 @@
           {
             "file": "docs/spec/requirements/math/quaternion/rotation-action.md",
             "symbol": "# Q-ROTATE: Rotation action"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session numerical producer composition"
           }
         ],
         "lean": [
@@ -770,6 +798,10 @@
           {
             "file": "formal/cpp/esbmc/quaternion.cpp",
             "symbol": "verify_rotate_zero"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/numerical_frames.cpp",
+            "symbol": "void verify_session_inverse_rotation_frame("
           }
         ]
       }
@@ -882,6 +914,10 @@
           {
             "file": "docs/spec/requirements/math/so3/exp.md",
             "symbol": "# SO3-EXP: Exponential map"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session numerical producer composition"
           }
         ],
         "lean": [
@@ -976,6 +1012,10 @@
           {
             "file": "formal/cpp/esbmc/prediction.cpp",
             "symbol": "verify_exp_general"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/numerical_frames.cpp",
+            "symbol": "void verify_session_exp_frame("
           }
         ]
       }
@@ -988,6 +1028,10 @@
           {
             "file": "docs/spec/requirements/math/so3/log.md",
             "symbol": "# SO3-LOG: Logarithmic map"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session numerical producer composition"
           }
         ],
         "lean": [
@@ -1074,6 +1118,10 @@
           {
             "file": "formal/cpp/esbmc/quaternion.cpp",
             "symbol": "verify_log_pi_boundary"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/numerical_frames.cpp",
+            "symbol": "void verify_session_log_frame("
           }
         ]
       }
@@ -1630,6 +1678,10 @@
           {
             "file": "docs/spec/requirements/core/injection.md",
             "symbol": "`E-INJECT`"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session numerical producer composition"
           }
         ],
         "lean": [
@@ -1724,6 +1776,10 @@
           {
             "file": "formal/cpp/esbmc/algebra.cpp",
             "symbol": "verify_product"
+          },
+          {
+            "file": "formal/cpp/esbmc/step.cpp",
+            "symbol": "void verify_nominal_injection_frame("
           }
         ]
       }
@@ -1736,6 +1792,10 @@
           {
             "file": "docs/spec/requirements/math/so3/right-jacobian.md",
             "symbol": "`F-JR`"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session numerical producer composition"
           }
         ],
         "lean": [
@@ -1810,6 +1870,10 @@
           {
             "file": "formal/cpp/esbmc/correction_matrix.cpp",
             "symbol": "verify_correction_equality"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/numerical_frames.cpp",
+            "symbol": "void verify_session_jacobian_frame("
           }
         ]
       }
@@ -1830,6 +1894,10 @@
           {
             "file": "docs/spec/verification/proofs/codegen.md",
             "symbol": "## Generated covariance prediction"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session numerical producer composition"
           }
         ],
         "lean": [
@@ -2028,6 +2096,22 @@
           {
             "file": "formal/cpp/esbmc/covariance_generated.cpp",
             "symbol": "void verify_publish_covariance("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/numerical_frames.cpp",
+            "symbol": "void verify_session_transition_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/numerical_frames.cpp",
+            "symbol": "void verify_session_noise_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/numerical_frames.cpp",
+            "symbol": "void verify_session_rotation_matrix_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/numerical_frames.cpp",
+            "symbol": "void verify_session_matrix_scale_frame("
           }
         ]
       }
@@ -2048,6 +2132,10 @@
           {
             "file": "docs/spec/verification/proofs/codegen.md",
             "symbol": "## Generated reset, correction and transactions"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session numerical producer composition"
           }
         ],
         "lean": [
@@ -2266,6 +2354,10 @@
           {
             "file": "docs/spec/verification/proofs/px4-replay.md",
             "symbol": "# PX4 and replay temporal callers"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session numerical producer composition"
           }
         ],
         "lean": [

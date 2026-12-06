@@ -7,6 +7,9 @@
  */
 
 #include "covariance_oracle.hpp"
+#if FORMAL_ESKF_PROOF_SESSION
+#include "initialization/support.hpp"
+#endif
 
 #include <formal_eskf/eskf/injection.hpp>
 
@@ -29,6 +32,14 @@
 namespace reset_proof
 {
 using namespace contract_proof;
+#if FORMAL_ESKF_PROOF_SESSION
+using Linalg = startup_proof::Backend;
+using Vector3 = formal_eskf::linalg::Vector<Linalg, 3>;
+static_assert(FORMAL_ESKF_PROOF_BINARY64 && FORMAL_ESKF_PROOF_INS && ESKF_CODEGEN && !ESKF_RESET_APPROX);
+#else
+using contract_proof::Linalg;
+using contract_proof::Vector3;
+#endif
 static_assert(FORMAL_ESKF_PROOF_INS == 0 || FORMAL_ESKF_PROOF_INS == 1);
 static_assert(FORMAL_ESKF_PROOF_ALIAS == 0 || FORMAL_ESKF_PROOF_ALIAS == 1);
 constexpr std::size_t size = FORMAL_ESKF_PROOF_INS ? 15U : 3U;
@@ -113,7 +124,7 @@ namespace formal_eskf::linalg
 {
 template <>
 template <>
-inline reset_proof::Matrix Matrix<contract_proof::Linalg, reset_proof::size, reset_proof::size>::operator*
+inline reset_proof::Matrix Matrix<reset_proof::Linalg, reset_proof::size, reset_proof::size>::operator*
     <reset_proof::size>(reset_proof::Matrix const & other) const
 {
     using reset_proof::ProductContract;
@@ -152,8 +163,7 @@ template <> inline bool all_finite(reset_proof::Matrix const & matrix)
 namespace formal_eskf::so3
 {
 template <>
-inline Status right_jacobian<contract_proof::Linalg>(contract_proof::Vector3 const & input,
-                                                     reset_proof::Matrix3 & output)
+inline Status right_jacobian<reset_proof::Linalg>(reset_proof::Vector3 const & input, reset_proof::Matrix3 & output)
 {
     using reset_proof::JacobianContract;
     __ESBMC_assert(JacobianContract::calls == 0U, "E-RESET contract: at most one right Jacobian");
@@ -570,8 +580,8 @@ void verify_covariance_product(Matrix left, Matrix right, Matrix entries)
 // All valid symbolic coordinates, with no restriction on the IEEE operands.
 // This proves the actual inner loop once rather than one proof per output cell.
 void verify_covariance_entry(Matrix left, Matrix right, std::size_t row, std::size_t column, Scalar dot,
-                             formal_eskf::linalg::Vector<Linalg, 15U> row_values,
-                             formal_eskf::linalg::Vector<Linalg, 15U> column_values)
+                             formal_eskf::linalg::Vector<reset_proof::Linalg, 15U> row_values,
+                             formal_eskf::linalg::Vector<reset_proof::Linalg, 15U> column_values)
 {
     constexpr bool configured = FORMAL_ESKF_PROOF_INS && !FORMAL_ESKF_PROOF_PRODUCT_ENTRY_CONTRACT &&
                                 FORMAL_ESKF_PROOF_DOT_CONTRACT && FORMAL_ESKF_PROOF_ACCESS_CONTRACT;
@@ -617,8 +627,8 @@ void verify_covariance_entry(Matrix left, Matrix right, std::size_t row, std::si
 #endif
 }
 
-void verify_covariance_dot(formal_eskf::linalg::Vector<Linalg, 15U> left,
-                           formal_eskf::linalg::Vector<Linalg, 15U> right)
+void verify_covariance_dot(formal_eskf::linalg::Vector<reset_proof::Linalg, 15U> left,
+                           formal_eskf::linalg::Vector<reset_proof::Linalg, 15U> right)
 {
     __ESBMC_assert(!FORMAL_ESKF_PROOF_DOT_CONTRACT, "Runner error: covariance dot producer must be actual");
 

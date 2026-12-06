@@ -29,7 +29,7 @@ parse_arguments()
 {
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
+            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-numerical|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
             --list) LIST_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
@@ -39,7 +39,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-numerical|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -55,6 +55,7 @@ parse_arguments()
                 printf 'solve selects scalar producers, every Cholesky coefficient/column, orchestration and public solve/alias proofs. Root accuracy and numerical residual bounds are outside this source-level claim.\n'
                 printf 'session-solve checks the same Cholesky obligations with the direct binary64 session backend; all shapes, columns and aliases remain required.\n'
                 printf 'session-correction binds INS gain/Joseph validation, generated routing and matrix producers to that same session backend; injection/reset remain separate dependencies.\n'
+                printf 'session-numerical checks same-session quaternion/transition/noise frames, injection/reset and correction transactions; numerical accuracy and remaining producer contracts remain separate.\n'
                 printf 'correction selects pre-injection validation, gain/Joseph routing, unpack and exact-type matrix producers. all also runs F-SOLVE and the finite-mean dependency; correction publication through injection/reset remains E-STEP.\n'
                 printf 'step-correction selects full correction transactions and same-type injection/reset input frames. Mode-independent callers reuse both reset-mode producers; all also runs E-CORRECT/F-SOLVE dependencies.\n'
                 printf 'linalg selects actual storage/access, block/segment, arithmetic and reduction producers for the enumerated shapes. all also runs the reused normalization, product and covariance dependencies.\n'
@@ -1117,6 +1118,52 @@ run_step_correction_suite()
                         -D "ESKF_RESET_APPROX=${APPROX}" -D FORMAL_ESKF_PROOF_STEP_FRAME=2
                 done
             done
+        done
+    done
+}
+
+run_session_numerical_suite()
+{
+    local KIND ALIAS MODEL SIZE
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}"
+        --64 --fp2bv --tuple-node-flattener --z3 -D FORMAL_ESKF_PROOF_BINARY64=1)
+    local -a ARGUMENTS=(--proof-memory 4g --proof-unwind 230 --proof-timeout 240s --multi-property)
+    SOURCE_FILE="${PROOF_DIR}/session/numerical_frames.cpp"
+    for KIND in quaternion_constructor exp composition log jacobian transition noise rotation_matrix inverse_rotation matrix_scale; do
+        PROFILE="session-numerical-binary64-${KIND//_/-}-frame"
+        if [[ "${KIND}" == exp || "${KIND}" == log || "${KIND}" == jacobian || "${KIND}" == transition || "${KIND}" == noise ]]; then
+            ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/--z3/--bitwuzla}")
+        fi
+        verify "verify_session_${KIND}_frame" "${ARGUMENTS[@]}"
+        ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/--bitwuzla/--z3}")
+    done
+    SOURCE_FILE="${PROOF_DIR}/covariance_generated.cpp"
+    PROFILE=session-numerical-binary64-reset-kernel
+    verify verify_generated_reset "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_SESSION=1
+    SOURCE_FILE="${PROOF_DIR}/reset.cpp"
+    for ALIAS in 0 1; do
+        PROFILE="session-numerical-binary64-reset-alias${ALIAS}"
+        verify verify_reset "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_SESSION=1 \
+            -D FORMAL_ESKF_PROOF_INS=1 -D "FORMAL_ESKF_PROOF_ALIAS=${ALIAS}" \
+            -D FORMAL_ESKF_PROOF_RESET_CONTRACT=1 -D FORMAL_ESKF_PROOF_FINITE_CONTRACT=1
+    done
+    SOURCE_FILE="${PROOF_DIR}/step.cpp"
+    for ALIAS in 0 1; do
+        PROFILE="session-numerical-binary64-injection-alias${ALIAS}"
+        verify verify_nominal_injection_frame "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_SESSION=1 \
+            -D FORMAL_ESKF_PROOF_INS=1 -D FORMAL_ESKF_PROOF_STEP_FRAME=1 \
+            -D "FORMAL_ESKF_PROOF_STEP_ALIAS=${ALIAS}"
+    done
+    SOURCE_FILE="${PROOF_DIR}/step_correction.cpp"
+    local SHAPE
+    for SHAPE in 0:1 0:2 0:3 1:2 2:1 3:2 4:3 5:3; do
+        MODEL="${SHAPE%:*}"; SIZE="${SHAPE#*:}"
+        for ALIAS in 0 1 2 3; do
+            PROFILE="session-numerical-binary64-correction-model${MODEL}-size${SIZE}-alias${ALIAS}"
+            verify verify_correction_step "${ARGUMENTS[@]}" -D FORMAL_ESKF_PROOF_SESSION_SOLVE=1 \
+                -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D "FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE}" \
+                -D "FORMAL_ESKF_PROOF_CORRECTION_MODEL=${MODEL}" -D FORMAL_ESKF_PROOF_BIAS_CONTROL=1 \
+                -D "FORMAL_ESKF_PROOF_STEP_ALIAS=${ALIAS}" -D FORMAL_ESKF_PROOF_STEP_CONTRACT=1
         done
     done
 }
@@ -4107,10 +4154,14 @@ main()
         fi
         select_esbmc
         check_esbmc_version
-        if [[ "${SUITE}" == session-solve || "${SUITE}" == session-correction ]]; then
+        if [[ "${SUITE}" == session-solve || "${SUITE}" == session-correction || "${SUITE}" == session-numerical ]]; then
             check_reference_support
             check_frame_support
             check_initialization_support
+        fi
+        if [[ "${SUITE}" == session-numerical ]]; then
+            check_array_copy_support
+            check_temporary_support
         fi
         if [[ "${SUITE}" == module-callers ]]; then
             check_reference_support
@@ -4241,6 +4292,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == solve ]]; then
         run_solve_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == session-numerical ]]; then
+        run_session_numerical_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-solve ]]; then
         run_solve_suite session-solve

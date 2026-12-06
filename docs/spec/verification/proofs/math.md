@@ -427,3 +427,45 @@ and rounding errors, metadata/admission, source-event policy, emission schedulin
 and the optional aggregate C++ profile remain their allocated source/numerical
 obligations under T-25/T-48; direct-profile acceptance is not extended by these
 mathematical results.
+
+## Session numerical producer composition
+
+`session-numerical` binds the direct binary64, exact-attitude, exact-reset,
+codegen-enabled session type to the actual quaternion constructor, Exp, Log,
+normalized composition, right Jacobian, attitude-error transition, noise
+construction, rotation/admission and matrix-scaling bodies. These profiles
+establish complete input frames and the applicable failure-output frames. They
+do not assume finite inputs, successful outcomes or numerical accuracy.
+
+Each scalar return consumed by a leaf is an independent arbitrary IEEE value.
+The same session scalar-call model records up to two roots and one sine/cosine
+or atan2 call where needed. Assertions establish the actual call bounds. These
+records are local proof instrumentation, not a two-call limit on navigation.
+Cholesky uses its separately checked positive-pivot/root sequence; that premise
+is not imposed on normalization, whose squared norm may be zero or overflowed.
+Both instrumentations overapproximate a pure scalar library's possible returns.
+No instrumented end-to-end execution or deployed-libm refinement is claimed.
+
+Nominal injection uses the proved pure Exp/composition summaries with arbitrary
+scratch results and statuses, including partial scratch writes on failure. It
+checks all nominal/error inputs and failure preservation for distinct and
+in-place nominal outputs. Reset checks the actual wrapper, exact Jacobian
+routing, complete generated-kernel inputs and checked publication in both
+covariance alias arrangements. The actual generated reset body establishes its
+input frame and mirrored output separately; the publisher/finite-input
+contracts retain their matching correction/prediction producer dependencies.
+
+Correction transactions cover arbitrary-H measurements of sizes one through
+three and all five generated observation dispatches. Every legal state/P alias
+arrangement and all six bias-permission rows remain in scope. The full
+correction, injection and reset results/statuses are independent summaries; the
+caller must preserve publication order and first-failure behavior for all of
+them. Acceptance requires those matching producer results, not only these caller
+profiles. This does not prove IEEE PSD preservation, attitude error bounds or
+sensor eligibility.
+
+The native controls use GCC and Clang at debug and optimized settings. Independent
+success witnesses prevent an always-rejecting body from satisfying preservation
+alone. Named source mutations exercise input corruption, premature publication
+and the wrong bias row. These controls qualify the oracles; they do not replace
+the symbolic input domain or prove numerical library accuracy.

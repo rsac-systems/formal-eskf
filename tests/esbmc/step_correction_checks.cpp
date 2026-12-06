@@ -66,7 +66,13 @@ void verify_correction_step_regression(Status gain_status, Status correction_sta
     results.correction_status = correction_status;
     results.injection_status = injection_status;
     results.reset_status = reset_status;
-    verify_correction_step(state, covariance, residual, H, V, Scalar{0.125}, state_output, covariance_output, results);
+    bias_proof::permissions_type permissions{};
+#if FORMAL_ESKF_PROOF_BIAS_CONTROL
+    permissions.accelerometer = {false, true, false};
+    permissions.gyroscope = {true, false, true};
+#endif
+    verify_correction_step(state, covariance, residual, H, V, Scalar{0.125}, state_output, covariance_output, results,
+                           permissions);
 }
 
 #if FORMAL_ESKF_TEST_NATIVE
