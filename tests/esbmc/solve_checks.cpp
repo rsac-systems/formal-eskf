@@ -68,4 +68,24 @@ void verify_solve_regression()
     __ESBMC_assert(status == Status::non_finite_result, "Regression: non-finite backward result rejected");
 }
 
+#if FORMAL_ESKF_TEST_NATIVE
+#include <cstdio>
+#include <cstdlib>
+
+void __ESBMC_assert(bool condition, char const * description)
+{
+    if (!condition)
+    {
+        std::fprintf(stderr, "%s\n", description);
+        std::abort();
+    }
+}
+
+void __ESBMC_assume(bool condition) { __ESBMC_assert(condition, "Infeasible solver witness"); }
+
+float nondet_float() { std::abort(); }
+
+int main() { verify_solve_regression(); }
+#else
 int main() { return 0; }
+#endif

@@ -41,6 +41,29 @@ bounds, C++ failure/aliasing behavior or external backend correctness. Existing
 source profiles and backend tests remain separate evidence; no new ESBMC run or
 machine-checked Lean-to-C++ refinement is implied.
 
+## Session Cholesky source boundary
+
+`session-solve` instantiates the production Cholesky body and public left/right
+solve wrappers with `startup_proof::Backend`, the direct binary64 session type.
+The backend forwards to `Cholesky<Backend>` without changing instance storage.
+The existing coefficient, status, failure-frame and alias oracles are reused;
+this is a separate registration, not reuse of a different backend's proof result.
+
+All registered factor sizes, right-hand-side shapes, columns and permitted
+aliases are required. Arithmetic producers, ordered factor/substitution
+recurrences, symmetry admission, orchestration and wrapper publication remain
+separate compositional obligations. Root results span arbitrary IEEE values;
+the observer checks that a root is requested only for a finite positive pivot.
+Neither successful factorization nor numerical root accuracy is assumed.
+
+`./tests/tools/test_esbmc.sh --solve-producers` exercises both proof backends
+with coupled, exactly representable native witnesses and named quotient,
+substitution and zero-pivot mutations. These controls complement the symbolic
+profiles; they do not prove arbitrary inputs. Correction/Joseph callers and their
+matrix producers still need matching typed evidence. This boundary does not
+establish deployed backend correctness, rounded SPD preservation or a numerical
+solve residual bound.
+
 ## Selected bias reset
 
 [BiasReset.lean](../../../../formal/lean/FormalESKF/BiasReset.lean) covers E-BIAS-RESET's

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <type_traits>
 #include "../covariance_oracle.hpp"
+#include <formal_eskf/linalg/backend/cholesky.hpp>
 #define private public
 #include <formal_eskf/runtime/session/ins_startup.hpp>
 #undef private
@@ -73,7 +74,39 @@ struct Math : formal_eskf::scalar::StandardMath<Scalar>
         }
     };
 
-    inline static Unary sqrt{}, sin{}, cos{};
+    inline static Unary sin{}, cos{};
+#if FORMAL_ESKF_PROOF_SESSION_SOLVE
+    // The solver consumes up to three roots. Keep the startup instrumentation
+    // unchanged in other profiles; neither return sequence assumes accuracy.
+#if FORMAL_ESKF_PROOF_ARITHMETIC_CONTRACT
+    static bool is_finite(Scalar value);
+    static void record_root(Scalar input, Scalar result, unsigned index);
+#endif
+    struct Roots
+    {
+        formal_eskf::verification::ScalarArray<Scalar, 3> results;
+        unsigned calls;
+        Scalar argument;
+
+        Scalar operator()(Scalar value)
+        {
+            __ESBMC_assert(calls < FORMAL_ESKF_PROOF_SIZE, "scalar root: bounded return sequence");
+            __ESBMC_assert(std::isfinite(value) && value > Scalar{0},
+                           "F-SOLVE factor: scalar root receives a finite positive pivot");
+            Scalar const result = results[calls];
+            argument = value;
+#if FORMAL_ESKF_PROOF_ARITHMETIC_CONTRACT
+            Math::record_root(value, result, calls);
+#endif
+            ++calls;
+            return result;
+        }
+    };
+
+    inline static Roots sqrt{};
+#else
+    inline static Unary sqrt{};
+#endif
     inline static Binary hypot{}, atan2{};
 };
 
@@ -96,6 +129,13 @@ namespace startup_proof
 struct Backend
     : formal_eskf::verification::FixedArrayLinalg<Scalar, formal_eskf::verification::NoNormObserver<Scalar>, Math>
 {
+    template <std::size_t Size, std::size_t Columns>
+    static formal_eskf::Status solve_spd(storage_type<Size, Size> const & system,
+                                         storage_type<Size, Columns> const & rhs, storage_type<Size, Columns> & output)
+    {
+        return formal_eskf::linalg::Cholesky<Backend>::template solve<Size, Columns>(system, rhs, output);
+    }
+
     template <typename Number>
     using rebind = std::conditional_t<std::is_same_v<Number, Scalar>, Backend,
                                       formal_eskf::verification::FixedArrayLinalg<Number>>;

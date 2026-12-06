@@ -26,6 +26,10 @@
 #define FORMAL_ESKF_PROOF_COLUMN 0
 #endif
 
+#if FORMAL_ESKF_PROOF_SESSION_SOLVE
+#include "initialization/support.hpp"
+#endif
+
 namespace solve_proof
 {
 using contract_proof::same;
@@ -37,6 +41,11 @@ constexpr std::size_t columns = FORMAL_ESKF_PROOF_COLUMNS;
 static_assert(size >= 1U && size <= 3U);
 static_assert(columns == size || columns == 3U || columns == 15U);
 
+#if FORMAL_ESKF_PROOF_SESSION_SOLVE
+using Math = startup_proof::Math;
+using Backend = startup_proof::Backend;
+static_assert(std::is_same_v<Scalar, double>);
+#else
 // Root accuracy is outside this source-level claim. All IEEE root returns are
 // admitted, including non-finite and non-positive values. Check call eligibility
 // and diagonal publication. The coefficient observer separately checks the
@@ -112,6 +121,7 @@ public:
         return formal_eskf::linalg::Cholesky<Backend>::template solve<Size, Columns>(system, rhs, output);
     }
 };
+#endif
 
 using Kernel = formal_eskf::linalg::Cholesky<Backend>;
 using Factor = Backend::storage_type<size, size>;

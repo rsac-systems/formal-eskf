@@ -627,11 +627,13 @@ model, heading and gravity producers accompany the local caller contracts above.
 Every registered phase/row and enabled/disabled forwarding partition is required;
 an inventory or a successful representative query does not close this scope.
 
-The session proof backend intentionally has no Cholesky solver. Its correction
-summaries cannot be joined to another backend's solve proof by matching names.
-Numerical corrections, output feedback/reset, heading/covariance intervention,
-frame/datum and geographic attachment remain named producer obligations under
-P08–P12 and T-47/T-48. The local source results preserve arbitrary failures and
+The session proof backend now forwards to the production Cholesky solver;
+its [exact-type source boundary](math.md#session-cholesky-source-boundary)
+checks all registered solver shapes, columns and aliases. This supplies the
+solver producer, not the complete correction chain: correction/Joseph and matrix
+callers still require matching typed evidence. Output feedback/reset,
+heading/covariance intervention, frame/datum and geographic attachment retain
+their named producer obligations under P08–P12 and T-47/T-48. The local source results preserve arbitrary failures and
 permitted partial writes; they do not assume that these dependencies succeeded.
 Full producer-graph acceptance, alternate layouts and deployed backends remain
 separate from this source-control and transaction scope.

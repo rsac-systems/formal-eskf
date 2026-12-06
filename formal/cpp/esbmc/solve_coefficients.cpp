@@ -177,7 +177,17 @@ Scalar Trace::fresh()
     return nondet_float();
 #endif
 }
+} // namespace solve_proof
 #if FORMAL_ESKF_PROOF_ARITHMETIC_CONTRACT
+#if FORMAL_ESKF_PROOF_SESSION_SOLVE
+namespace startup_proof
+{
+using solve_proof::confirm;
+using solve_proof::Trace;
+#else
+namespace solve_proof
+{
+#endif
 bool Math::is_finite(Scalar value) { return Trace::inspect(value); }
 
 void Math::record_root(Scalar input, Scalar result, unsigned index)
@@ -189,8 +199,8 @@ void Math::record_root(Scalar input, Scalar result, unsigned index)
     Trace::root_seen = true;
     Trace::root_result = result;
 }
+} // namespace
 #endif
-} // namespace solve_proof
 #if FORMAL_ESKF_PROOF_ARITHMETIC_CONTRACT
 namespace formal_eskf::linalg
 {

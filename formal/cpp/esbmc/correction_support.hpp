@@ -29,6 +29,7 @@
 // Reuse the named 15x15 storage representation, now for the exact backend
 // instantiated by F-SOLVE. No F-SOLVE shape uses 15x15 storage, and no existing
 // scalar/solver operation or smaller storage specialization is changed.
+#if !FORMAL_ESKF_PROOF_SESSION_SOLVE
 namespace formal_eskf::verification
 {
 template <>
@@ -39,6 +40,7 @@ struct FixedArrayLinalg<contract_proof::Scalar, NoNormObserver<contract_proof::S
     CovarianceCells<contract_proof::Scalar> values;
 };
 } // namespace formal_eskf::verification
+#endif
 
 #include <formal_eskf/eskf/correction.hpp>
 

@@ -2758,6 +2758,10 @@
           {
             "file": "docs/spec/requirements/math/linalg/operations.md",
             "symbol": "### 9. Symmetric positive-definite solve"
+          },
+          {
+            "file": "docs/spec/verification/proofs/math.md",
+            "symbol": "## Session Cholesky source boundary"
           }
         ],
         "lean": [
@@ -2948,6 +2952,10 @@
           {
             "file": "formal/cpp/esbmc/magnetic_scalar.cpp",
             "symbol": "void verify_root_observer_equivalence("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/support.hpp",
+            "symbol": "static formal_eskf::Status solve_spd("
           }
         ]
       }
