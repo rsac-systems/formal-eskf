@@ -67,12 +67,12 @@ correct<observation_proof::backend_type, observation_proof::measurement_size
                    "E-BIAS-UPDATE: sensor wrappers forward every bias permission unchanged");
 #endif
     __ESBMC_assert(Call::count++ == 0U, "E-OBS: exactly one correction delegation");
-    __ESBMC_assert(same_state(state, *Call::state) && same_matrix(covariance, *Call::covariance) &&
+    __ESBMC_assert(observation_proof::same_state(state, *Call::state) && same_matrix(covariance, *Call::covariance) &&
                        same_matrix(V, *Call::V) && same(minimum, Call::minimum),
                    "E-OBS: original state, complete P/V and norm threshold reach correction unchanged");
     __ESBMC_assert(&state_output == Call::state_target && &covariance_output == Call::covariance_target,
                    "E-OBS: correction receives the caller's actual output objects");
-    __ESBMC_assert(same_state(state_output, *Call::state_before) &&
+    __ESBMC_assert(observation_proof::same_state(state_output, *Call::state_before) &&
                        same_matrix(covariance_output, *Call::covariance_before),
                    "E-OBS: no caller output is published before correction");
     for (std::size_t row = 0U; row < measurement_size; ++row)
@@ -216,12 +216,13 @@ void verify_observation(state_type state, covariance_type covariance, residual_t
                    "E-OBS: correction is neither skipped on eligible inputs nor called after model failure");
     __ESBMC_assert(RotationCall::count == (model >= 4U && model_eligible ? 1U : 0U),
                    "E-OBS: rotation executes only after model inputs are validated");
-    __ESBMC_assert(status == Status::success
-                       ? same_state(*state_pointer, result.state) && same_matrix(*covariance_pointer, result.covariance)
-                       : same_state(*state_pointer, state_before) &&
-                             same_matrix(*covariance_pointer, covariance_before),
+    __ESBMC_assert(status == Status::success ? observation_proof::same_state(*state_pointer, result.state) &&
+                                                   same_matrix(*covariance_pointer, result.covariance)
+                                             : observation_proof::same_state(*state_pointer, state_before) &&
+                                                   same_matrix(*covariance_pointer, covariance_before),
                    "E-OBS: exact correction publication or complete rollback");
-    __ESBMC_assert(state_alias ? same_state(state_output, old_state_output) : same_state(state, old_state),
+    __ESBMC_assert(state_alias ? observation_proof::same_state(state_output, old_state_output)
+                               : observation_proof::same_state(state, old_state),
                    "E-OBS: distinct nominal input or unused output stays unchanged");
     __ESBMC_assert(covariance_alias ? same_matrix(covariance_output, old_covariance_output)
                                     : same_matrix(covariance, old_covariance),

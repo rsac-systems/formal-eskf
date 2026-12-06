@@ -10,6 +10,10 @@
 #include "step_correction_support.hpp"
 #include <formal_eskf/runtime/fusion/measurement_fusion.hpp>
 
+#ifndef FORMAL_ESKF_PROOF_FUSION_MODEL
+#define FORMAL_ESKF_PROOF_FUSION_MODEL 0
+#endif
+
 namespace fusion_proof
 {
 using namespace step_correction_proof;
@@ -18,6 +22,9 @@ using Gate = formal_eskf::InnovationCheck<Backend, measurement_size>;
 using Check = formal_eskf::runtime::MeasurementCheck<Backend, measurement_size>;
 using Result = formal_eskf::runtime::FusionResult<Backend, measurement_size>;
 using Decision = formal_eskf::runtime::FusionDecision;
+constexpr auto model = static_cast<formal_eskf::detail::CorrectionModel>(FORMAL_ESKF_PROOF_FUSION_MODEL);
+static_assert(FORMAL_ESKF_PROOF_FUSION_MODEL == 0 ||
+              (FORMAL_ESKF_PROOF_FUSION_MODEL == 5 && state_size == 15 && measurement_size == 3));
 static_assert(boundaries_clear && measurement_size <= 3U && FORMAL_ESKF_PROOF_STEP_ALIAS >= 0 &&
               FORMAL_ESKF_PROOF_STEP_ALIAS < 4);
 
@@ -50,7 +57,7 @@ struct Calls
 
 void unpublished()
 {
-    __ESBMC_assert(same_state(*Calls::state_target, *Calls::state_before) &&
+    __ESBMC_assert(step_correction_proof::same_state(*Calls::state_target, *Calls::state_before) &&
                        same_matrix(*Calls::covariance_target, *Calls::covariance_before),
                    "R-MEASUREMENT-FUSION: outputs are unchanged before successful "
                    "correction");
@@ -73,9 +80,12 @@ bool finite_state(State const & state)
 namespace formal_eskf
 {
 template <>
-inline Status correction_covariances<fusion_proof::Backend, fusion_proof::state_size, fusion_proof::measurement_size>(
-    fusion_proof::Covariance const & P, fusion_proof::Residual const & r, fusion_proof::Jacobian const & H,
-    fusion_proof::Noise const & V, fusion_proof::Scalar minimum, fusion_proof::Gain & PHt, fusion_proof::Noise & S)
+inline Status correction_covariances<fusion_proof::Backend, fusion_proof::state_size, fusion_proof::measurement_size,
+                                     fusion_proof::model>(fusion_proof::Covariance const & P,
+                                                          fusion_proof::Residual const & r,
+                                                          fusion_proof::Jacobian const & H,
+                                                          fusion_proof::Noise const & V, fusion_proof::Scalar minimum,
+                                                          fusion_proof::Gain & PHt, fusion_proof::Noise & S)
 {
     using namespace fusion_proof;
     __ESBMC_assert(Calls::preparation++ == 0U && Calls::gate == 0U && Calls::correction == 0U &&
@@ -148,7 +158,7 @@ inline Status correct<fusion_proof::Backend, fusion_proof::measurement_size>(
                        !Calls::results->gate.rejected && Calls::correction++ == 0U,
                    "R-MEASUREMENT-FUSION: correction is attempted exactly once, only on an "
                    "accepted gate");
-    __ESBMC_assert(same_state(state, *Calls::state) && same_matrix(P, *Calls::covariance) &&
+    __ESBMC_assert(step_correction_proof::same_state(state, *Calls::state) && same_matrix(P, *Calls::covariance) &&
                        same_matrix(r, *Calls::residual) && same_matrix(H, *Calls::H) && same_matrix(V, *Calls::V) &&
                        same(minimum, Calls::minimum),
                    "R-MEASUREMENT-FUSION: correction uses the SAME prior, residual, H, V "
@@ -180,6 +190,12 @@ void verify_measurement_fusion(State state, Covariance P, Residual r, Jacobian H
                                State state_output, Covariance covariance_output, Results results,
                                bias_proof::permissions_type permissions, bool check_only)
 {
+    // The body-vector profile is the magnetic check-only consumer; fusion
+    // remains the separately verified projected-gain transaction.
+    if constexpr (FORMAL_ESKF_PROOF_FUSION_MODEL != 0)
+    {
+        check_only = true;
+    }
     constexpr bool state_alias = (FORMAL_ESKF_PROOF_STEP_ALIAS & 1) != 0;
     constexpr bool covariance_alias = (FORMAL_ESKF_PROOF_STEP_ALIAS & 2) != 0;
     auto const old_state = state;
@@ -228,7 +244,12 @@ void verify_measurement_fusion(State state, Covariance P, Residual r, Jacobian H
     Result result;
     if (check_only)
     {
-        auto const check = formal_eskf::runtime::check_measurement(state, P, r, H, V, minimum, sigma);
+        auto const check = formal_eskf::runtime::check_measurement<Backend, measurement_size
+#if FORMAL_ESKF_PROOF_STATE_SIZE == 15
+                                                                   ,
+                                                                   model
+#endif
+                                                                   >(state, P, r, H, V, minimum, sigma);
         __ESBMC_assert(check.passed() == accepted && check.rejected == (!diagnosed || results.gate.rejected),
                        "R-MEASUREMENT-FUSION: check-only eligibility requires "
                        "successful valid non-rejected diagnostics");
@@ -271,13 +292,15 @@ void verify_measurement_fusion(State state, Covariance P, Residual r, Jacobian H
                        Calls::correction == (corrected ? 1U : 0U),
                    "R-MEASUREMENT-FUSION: no skipped stages or correction after "
                    "rejection/failure");
-    __ESBMC_assert((fused ? same_state(*state_pointer, results.state) : same_state(*state_pointer, before_state)) &&
+    __ESBMC_assert((fused ? step_correction_proof::same_state(*state_pointer, results.state)
+                          : step_correction_proof::same_state(*state_pointer, before_state)) &&
                        (fused ? same_matrix(*covariance_pointer, results.covariance)
                               : same_matrix(*covariance_pointer, before_covariance)),
                    "R-MEASUREMENT-FUSION: only fused publishes both outputs; check-only, "
                    "rejection and failure preserve them");
     __ESBMC_assert(
-        (state_alias ? same_state(state_output, old_state_output) : same_state(state, old_state)) &&
+        (state_alias ? step_correction_proof::same_state(state_output, old_state_output)
+                     : step_correction_proof::same_state(state, old_state)) &&
             (covariance_alias ? same_matrix(covariance_output, old_covariance_output) : same_matrix(P, old_P)) &&
             same_matrix(r, old_r) && same_matrix(H, old_H) && same_matrix(V, old_V) &&
             bias_proof::same_permissions(permissions, old_permissions),

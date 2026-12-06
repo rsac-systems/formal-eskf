@@ -49,7 +49,7 @@ void verify_observation_jacobian(observation_proof::state_type state, observatio
         }
     }
     __ESBMC_assert(RotationCall::count == (model >= 4U ? 1U : 0U), "E-OBS: Jacobian consumes its rotation producer");
-    __ESBMC_assert(same_state(state, state_before) && same_matrix(reference, reference_before),
+    __ESBMC_assert(observation_proof::same_state(state, state_before) && same_matrix(reference, reference_before),
                    "E-OBS: unchecked Jacobian preserves every input");
 }
 

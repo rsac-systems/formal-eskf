@@ -617,6 +617,38 @@ formats when their shared oracle changes. The rebase transformation itself remai
 a separate frame/transaction producer. No deployed libm or physical observability
 claim follows from these local state-machine properties.
 
+## Session observation and fusion producers
+
+`session-aiding` binds the current direct binary64 session backend, generated
+correction kernels and magnetic tilt protection to the existing independent
+observation and fusion oracles. It checks one-, two- and three-axis innovation
+diagnostics; same-prior covariance preparation, gating and correction; the
+magnetic body-vector gate; projected magnetic gain; and gravity observation,
+Jacobian and fusion admission. Geometry, raw residuals, status precedence,
+bias permissions, input frames and atomic publication retain their distinct
+producer/caller obligations.
+
+The allocation follows the actual session consumers: correction updates the
+respective prior state and covariance in place; check-only outputs are disjoint.
+It does not replace the wider public-API alias portfolio. The magnetic gate uses
+the body-vector model, while its correction uses the separate tilt-projected
+transaction. Gravity uses the existing gravity-only observation and does not
+inherit the unrestricted magnetic model's disabled-projection assumption.
+
+Root accuracy is not a premise of the fusion routing queries. Their numerical
+operations are separate producers; the magnetic transaction asserts that it
+makes no direct scalar-root call. Matching correction/Cholesky, injection/reset,
+rotation and field-health contracts remain required. Frame-specific velocity
+and height exceptions and recovery resets retain their own source allocation.
+A local pass does not establish physical observability, gate efficacy or the
+complete session producer graph.
+
+`./tests/tools/test_esbmc.sh --session-aiding` supplies independent native
+fixtures, GCC/Clang debug and optimized builds, and named mutations of gate
+rejection, innovation variance, gravity sign, magnetic residual direction,
+premature publication, clipping and raw-field forwarding. These controls test
+the oracles and bindings; they are not exhaustive floating-point proofs.
+
 ## Accepted source scope and remaining composition
 
 The direct binary64 allocation covers the current IMU handoff and complete

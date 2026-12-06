@@ -14,8 +14,6 @@
 #include <formal_eskf/eskf/magnetometer.hpp>
 #include <formal_eskf/eskf/accelerometer.hpp>
 
-static_assert(ESKF_MAG_TILT == 0, "E-OBS covers unrestricted magnetic correction; E-MAG-TILT remains pending");
-
 #ifndef FORMAL_ESKF_PROOF_OBSERVATION
 #define FORMAL_ESKF_PROOF_OBSERVATION 0
 #endif
@@ -49,6 +47,8 @@ using formal_eskf::Status;
 
 // Four INS selectors, then AHRS/INS magnetic and AHRS/INS acceleration models.
 constexpr unsigned model = FORMAL_ESKF_PROOF_OBSERVATION;
+static_assert(ESKF_MAG_TILT == 0 || (model != 4 && model != 5),
+              "Magnetic projection has its own caller; other observation models are independent of its setting");
 constexpr std::size_t state_size = FORMAL_ESKF_PROOF_STATE_SIZE;
 constexpr std::size_t measurement_size = FORMAL_ESKF_PROOF_MEASUREMENT_SIZE;
 constexpr auto correction_model = model == 0U   ? formal_eskf::detail::CorrectionModel::horizontal_position

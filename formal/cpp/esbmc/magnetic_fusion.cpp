@@ -100,7 +100,7 @@ inline bool finite_state(State const & state)
 
 inline void unpublished()
 {
-    __ESBMC_assert(same_state(*Calls::state_output, *Calls::state_before) &&
+    __ESBMC_assert(step_correction_proof::same_state(*Calls::state_output, *Calls::state_before) &&
                        same_matrix(*Calls::P_output, *Calls::P_before),
                    "R-MAGNETOMETER-FUSION: outputs remain unchanged before successful correction");
 }
@@ -191,7 +191,7 @@ check_measurement<magnetic_fusion_proof::Backend, 3U
     __ESBMC_assert(Calls::observations == 1U && Calls::gates++ == 0U && Calls::corrections == 0U &&
                        observation_result().fusion.status == Status::success && Calls::replies->field.accepted,
                    "R-MAGNETOMETER-FUSION: gate follows accepted observation exactly once");
-    __ESBMC_assert(same_state(state, *Calls::prior) && same_matrix(P, *Calls::P) &&
+    __ESBMC_assert(step_correction_proof::same_state(state, *Calls::prior) && same_matrix(P, *Calls::P) &&
                        same_matrix(r, Calls::replies->residual) && jacobian_matches(H) && finite_matrix(H) &&
                        same_matrix(V, *Calls::V) && same(minimum, Calls::minimum) && same(sigma, Calls::sigma),
                    "R-MAGNETOMETER-FUSION: gate uses original prior, full V, exact attitude Jacobian and residual");
@@ -220,9 +220,9 @@ inline Status correct_magnetometer<magnetic_fusion_proof::Backend>(
                        Calls::replies->gate.passed(),
                    "R-MAGNETOMETER-FUSION: only a successful non-rejected gate reaches correction");
     __ESBMC_assert(
-        same_state(state, *Calls::prior) && same_matrix(P, *Calls::P) && same_matrix(body, *Calls::body) &&
-            same_matrix(reference, *Calls::reference) && same_matrix(V, *Calls::V) && same(minimum, Calls::minimum) &&
-            &output == Calls::state_output && &covariance == Calls::P_output,
+        step_correction_proof::same_state(state, *Calls::prior) && same_matrix(P, *Calls::P) &&
+            same_matrix(body, *Calls::body) && same_matrix(reference, *Calls::reference) && same_matrix(V, *Calls::V) &&
+            same(minimum, Calls::minimum) && &output == Calls::state_output && &covariance == Calls::P_output,
         "R-MAGNETOMETER-FUSION: correction uses unchanged raw fields/prior/noise and original output aliases");
 
 #if FORMAL_ESKF_PROOF_STATE_SIZE == 15
@@ -250,7 +250,11 @@ void verify_magnetic_fusion(magnetic_fusion_proof::State state, magnetic_fusion_
                             magnetic_fusion_proof::Covariance P_output, magnetic_fusion_proof::Replies replies)
 {
     using namespace magnetic_fusion_proof;
+#if FORMAL_ESKF_PROOF_SESSION_SOLVE
+    solve_proof::Math::sqrt.calls = 0;
+#else
     solve_proof::Math::observe_pivots = false;
+#endif
     __ESBMC_assume(health_source < 4U);
     Vector const * selected = health_source == 0U   ? nullptr
                               : health_source == 1U ? &health
@@ -352,17 +356,21 @@ void verify_magnetic_fusion(magnetic_fusion_proof::State state, magnetic_fusion_
                        same_matrix(actual.fusion.innovation_variance, expected.fusion.innovation_variance) &&
                        same_matrix(actual.fusion.test_ratio, expected.fusion.test_ratio),
                    "R-MAGNETOMETER-FUSION: exact field/gate diagnostics, error priority and fusion verdict");
-    __ESBMC_assert(fused ? (same_state(*state_target, replies.state) && same_matrix(*P_target, replies.covariance))
-                         : (same_state(*state_target, before_state) && same_matrix(*P_target, before_P)),
-                   "R-MAGNETOMETER-FUSION: only successful correction publishes both outputs for all aliases");
+    __ESBMC_assert(
+        fused ? (step_correction_proof::same_state(*state_target, replies.state) &&
+                 same_matrix(*P_target, replies.covariance))
+              : (step_correction_proof::same_state(*state_target, before_state) && same_matrix(*P_target, before_P)),
+        "R-MAGNETOMETER-FUSION: only successful correction publishes both outputs for all aliases");
 
     if constexpr (!(FORMAL_ESKF_PROOF_STEP_ALIAS & 1U))
     {
-        __ESBMC_assert(same_state(state, old_state), "magnetic fusion: separate state input frame");
+        __ESBMC_assert(step_correction_proof::same_state(state, old_state),
+                       "magnetic fusion: separate state input frame");
     }
     else
     {
-        __ESBMC_assert(same_state(state_output, old_state_output), "magnetic fusion: unused state output frame");
+        __ESBMC_assert(step_correction_proof::same_state(state_output, old_state_output),
+                       "magnetic fusion: unused state output frame");
     }
 
     if constexpr (!(FORMAL_ESKF_PROOF_STEP_ALIAS & 2U))
@@ -379,6 +387,10 @@ void verify_magnetic_fusion(magnetic_fusion_proof::State state, magnetic_fusion_
                        same_parameters(parameters, old_parameters) && same_checks(checks, old_checks) &&
                        bias_proof::same_permissions(permissions, old_permissions),
                    "R-MAGNETOMETER-FUSION: measurements, both references, full noise and policies are unchanged");
+#if FORMAL_ESKF_PROOF_SESSION_SOLVE
+    __ESBMC_assert(solve_proof::Math::sqrt.calls == 0,
+                   "Session magnetic fusion: numerical roots remain in separate producer contracts");
+#endif
 }
 
 int main() { return 0; }

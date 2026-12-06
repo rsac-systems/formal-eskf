@@ -50,7 +50,7 @@ struct Calls
 
 void unpublished()
 {
-    __ESBMC_assert(same_state(*Calls::state_target, *Calls::state_before) &&
+    __ESBMC_assert(step_correction_proof::same_state(*Calls::state_target, *Calls::state_before) &&
                        same_matrix(*Calls::covariance_target, *Calls::covariance_before),
                    "E-MAG-TILT: public outputs remain unpublished until final reset succeeds");
 }
@@ -219,7 +219,7 @@ inline Status inject_nominal<magnetic_proof::Backend>(magnetic_proof::State cons
     __ESBMC_assert(Calls::correction == 1U && Calls::results->correction_status == Status::success &&
                        Calls::injection++ == 0U && Calls::reset == 0U,
                    "E-MAG-TILT: injection occurs once only after successful correction");
-    __ESBMC_assert(same_state(state, *Calls::state) && unpacked(error, Calls::results->delta) &&
+    __ESBMC_assert(step_correction_proof::same_state(state, *Calls::state) && unpacked(error, Calls::results->delta) &&
                        same(minimum, Calls::minimum),
                    "E-MAG-TILT: injection receives OLD nominal state and every unpacked error coordinate");
     __ESBMC_assert(&output != &state && &output != Calls::state_target,
@@ -315,12 +315,13 @@ void verify_magnetic_correction(State state, Covariance covariance, Vector3 meas
                        Calls::correction == (projection_ok ? 1U : 0U) &&
                        Calls::injection == (correction_ok ? 1U : 0U) && Calls::reset == (injection_ok ? 1U : 0U),
                    "E-MAG-TILT: exact first failure and no repeated, skipped or post-failure stages");
-    __ESBMC_assert(status == Status::success
-                       ? same_state(*state_pointer, results.injected) && same_matrix(*covariance_pointer, results.reset)
-                       : same_state(*state_pointer, before_state) &&
-                             same_matrix(*covariance_pointer, before_covariance),
+    __ESBMC_assert(status == Status::success ? step_correction_proof::same_state(*state_pointer, results.injected) &&
+                                                   same_matrix(*covariance_pointer, results.reset)
+                                             : step_correction_proof::same_state(*state_pointer, before_state) &&
+                                                   same_matrix(*covariance_pointer, before_covariance),
                    "E-MAG-TILT: complete publication on success and atomic failure for every alias");
-    __ESBMC_assert(state_alias ? same_state(state_output, old_state_output) : same_state(state, old_state),
+    __ESBMC_assert(state_alias ? step_correction_proof::same_state(state_output, old_state_output)
+                               : step_correction_proof::same_state(state, old_state),
                    "E-MAG-TILT: preserve distinct state input or unused output");
     __ESBMC_assert(covariance_alias ? same_matrix(covariance_output, old_covariance_output)
                                     : same_matrix(covariance, old_covariance),

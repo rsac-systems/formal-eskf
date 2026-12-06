@@ -1142,11 +1142,12 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 9997 '^PLAN'
+    check_count 10012 '^PLAN'
     check_count 182 '[[:space:]]session-cholesky-binary64'
     check_count 410 '[[:space:]]session-update-binary64'
     check_count 47 '[[:space:]]session-generated-update-binary64'
     check_count 47 '[[:space:]]session-numerical-binary64'
+    check_count 15 '[[:space:]]session-aiding-binary64'
     check_count 2 'bias-reset-binary'
     check_count 8 'power-binary'
     check_count 6 '[[:space:]]height-datum-binary64'
@@ -1404,7 +1405,7 @@ check_plan()
         done
     done
     [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 672 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 9997 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10012 ]] || fail 'duplicate planned profile'
     for SHARD in 1 2 3 4; do
         SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
     done
@@ -3777,6 +3778,81 @@ check_session_correction_arguments()
         fail 'session correction command omitted a required profile'
 )
 
+check_session_aiding_arguments()
+(
+    local COUNT=0 KIND EXPECTED_FILE EXPECTED_ENTRY SIZE
+    verify()
+    {
+        [[ " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* &&
+           " ${ESBMC_ARGUMENTS[*]} " == *' -D FORMAL_ESKF_PROOF_SESSION_SOLVE=1 '* &&
+           " ${ESBMC_ARGUMENTS[*]} " == *' -D FORMAL_ESKF_PROOF_BINARY64=1 '* &&
+           " ${ESBMC_ARGUMENTS[*]} " == *' -D FORMAL_ESKF_PROOF_STATE_SIZE=15 '* &&
+           " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_MAG_TILT=1 '* &&
+           " ${ESBMC_ARGUMENTS[*]} " == *' --64 --tuple-node-flattener '* ]] ||
+            fail 'session aiding type/configuration changed'
+        [[ " $* " == *' --proof-memory 4g --proof-unwind 230 --proof-timeout 240s --multi-property '* ]] ||
+            fail 'session aiding proof bounds changed'
+        KIND="${PROFILE#session-aiding-binary64-}"
+        if [[ "${KIND}" == innovation[123] ]]; then
+            [[ " $* " == *' --cvc5 '* && " $* " != *' --fp2bv '* && " $* " != *' --z3 '* ]] ||
+                fail 'session innovation floating-point solver changed'
+        elif [[ "${KIND}" == magnetic-observation || "${KIND}" == magnetic-projector || "${KIND}" == magnetic-gain || "${KIND}" == accelerometer-jacobian || "${KIND}" == accelerometer-correction ]]; then
+            [[ " $* " == *' --bitwuzla --fp2bv '* ]] || fail 'session magnetic observation solver changed'
+        else
+            [[ " $* " == *' --z3 --fp2bv '* ]] || fail 'session aiding bit-vector solver changed'
+        fi
+        local FLAG COUNT_FLAG ITEM EXPECTED_COUNT
+        for FLAG in --z3 --cvc5 --bitwuzla --fp2bv; do
+            COUNT_FLAG=0
+            for ITEM in "${ESBMC_ARGUMENTS[@]}" "$@"; do
+                if [[ "${ITEM}" == "${FLAG}" ]]; then COUNT_FLAG=$((COUNT_FLAG + 1)); fi
+            done
+            EXPECTED_COUNT=1
+            if [[ "${KIND}" == innovation* ]]; then
+                [[ "${FLAG}" == --cvc5 ]] || EXPECTED_COUNT=0
+            elif [[ "${KIND}" == magnetic-observation || "${KIND}" == magnetic-projector || "${KIND}" == magnetic-gain || "${KIND}" == accelerometer-jacobian || "${KIND}" == accelerometer-correction ]]; then
+                [[ "${FLAG}" == --bitwuzla || "${FLAG}" == --fp2bv ]] || EXPECTED_COUNT=0
+            elif [[ "${FLAG}" == --cvc5 || "${FLAG}" == --bitwuzla ]]; then EXPECTED_COUNT=0; fi
+            [[ "${COUNT_FLAG}" == "${EXPECTED_COUNT}" ]] || fail 'duplicate or conflicting session aiding solver option'
+        done
+        case "${KIND}" in
+            innovation[123])
+                SIZE="${KIND#innovation}"; EXPECTED_FILE=innovation; EXPECTED_ENTRY=innovation
+                [[ " $* " == *' -D FORMAL_ESKF_PROOF_ALIAS=0 '* ]] || fail 'innovation alias changed' ;;
+            measurement[123]|body-check)
+                SIZE="${KIND#measurement}"; EXPECTED_FILE=measurement_fusion; EXPECTED_ENTRY=measurement_fusion
+                if [[ "${KIND}" == body-check ]]; then
+                    SIZE=3
+                    [[ " $* " == *' -D FORMAL_ESKF_PROOF_FUSION_MODEL=5 -D FORMAL_ESKF_PROOF_STEP_ALIAS=0 '* ]] ||
+                        fail 'body-vector check binding changed'
+                else
+                    [[ " $* " == *' -D FORMAL_ESKF_PROOF_STEP_ALIAS=3 '* ]] || fail 'measurement alias changed'
+                fi ;;
+            magnetic-observation|magnetic-projector|magnetic-gain)
+                SIZE=3; EXPECTED_FILE=magnetic_geometry; EXPECTED_ENTRY="${KIND//-/_}" ;;
+            magnetic-correction|magnetic-fusion|accelerometer-fusion)
+                SIZE=3; EXPECTED_FILE="${KIND//-/_}"; EXPECTED_ENTRY="${EXPECTED_FILE}"
+                [[ " $* " == *' -D FORMAL_ESKF_PROOF_STEP_ALIAS=3 '* ]] || fail 'sensor fusion alias changed' ;;
+            accelerometer-jacobian|accelerometer-correction)
+                SIZE=3; EXPECTED_FILE=observation_models; EXPECTED_ENTRY=observation_jacobian
+                [[ " $* " == *' -D FORMAL_ESKF_PROOF_OBSERVATION=7 -D FORMAL_ESKF_PROOF_OBSERVATION_ROTATION=1 '* ]] ||
+                    fail 'accelerometer model changed'
+                if [[ "${KIND}" == accelerometer-correction ]]; then
+                    EXPECTED_FILE=observations; EXPECTED_ENTRY=observation
+                    [[ " $* " == *' -D FORMAL_ESKF_PROOF_OBSERVATION_CONTRACT=1 -D FORMAL_ESKF_PROOF_BIAS_CONTROL=1 -D FORMAL_ESKF_PROOF_ALIAS=3 '* ]] ||
+                        fail 'accelerometer correction binding changed'
+                fi ;;
+            *) fail 'unregistered session aiding profile' ;;
+        esac
+        [[ "${SOURCE_FILE}" == "${PROOF_DIR}/${EXPECTED_FILE}.cpp" && "$1" == "verify_${EXPECTED_ENTRY}" &&
+           " $* " == *" -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=${SIZE} -D FORMAL_ESKF_PROOF_SIZE=${SIZE} "* ]] ||
+            fail 'session aiding source/shape binding changed'
+        COUNT=$((COUNT + 1))
+    }
+    run_session_aiding_suite
+    [[ "${COUNT}" == 15 ]] || fail 'session aiding family omitted a producer'
+)
+
 check_step_arguments()
 (
     verify()
@@ -6049,6 +6125,10 @@ case "${1:-}" in
         python3 "${REPO_DIR}/tests/tools/session_numerical_proofs.py"
         exit
         ;;
+    --session-aiding)
+        (($# == 1)) || fail '--session-aiding takes no other arguments'
+        python3 "${TEST_DIR}/session_aiding_proofs.py"
+        exit 0 ;;
     --solve-producers)
         (($# == 1)) || fail '--solve-producers takes no other arguments'
         PYTHONDONTWRITEBYTECODE=1 python3 "${TEST_DIR}/solve_proofs.py"
@@ -6132,7 +6212,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-numerical|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-numerical|--session-aiding|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -6234,6 +6314,7 @@ check_solve_arguments
 check_session_solve_arguments
 check_session_correction_arguments
 check_session_numerical_arguments
+check_session_aiding_arguments
 check_correction_arguments
 check_step_correction_arguments
 check_linalg_arguments
@@ -6255,7 +6336,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (9997 profiles; 672 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (10012 profiles; 672 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

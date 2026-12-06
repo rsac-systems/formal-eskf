@@ -3558,6 +3558,10 @@
           {
             "file": "docs/guides/magnetic-tilt-protection.md",
             "symbol": "## Projection in our attitude coordinates"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "## Session observation and fusion producers"
           }
         ],
         "lean": [
@@ -4138,6 +4142,10 @@
           {
             "file": "docs/spec/requirements/integration/replay/magnetic-observation.md",
             "symbol": "# R-REPLAY-MAGNETIC-OBSERVATION: Replay magnetic observations"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "## Session observation and fusion producers"
           }
         ],
         "lean": [],
@@ -4536,6 +4544,10 @@
           {
             "file": "docs/spec/requirements/core/innovation.md",
             "symbol": "# E-INNOV: componentwise innovation gate"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "## Session observation and fusion producers"
           }
         ],
         "lean": [
@@ -4720,6 +4732,10 @@
           {
             "file": "docs/spec/requirements/integration/replay/gnss-gating.md",
             "symbol": "# R-REPLAY-GNSS-GATING: Replay GNSS gating"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "## Session observation and fusion producers"
           }
         ],
         "lean": [
@@ -5006,6 +5022,10 @@
           {
             "file": "docs/spec/verification/px4-staged-ins-tests.md",
             "symbol": "## Cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-prediction.md",
+            "symbol": "## Session observation and fusion producers"
           }
         ],
         "lean": [

@@ -54,12 +54,13 @@ inline Status correct(State const & state, Covariance const & P, Vector const & 
                       Noise const & V, Scalar minimum, State & output, Covariance & next_P)
 {
     __ESBMC_assert(
-        Call::count++ == 0U && same_state(state, *Call::state) && same_matrix(P, *Call::P) &&
+        Call::count++ == 0U && step_correction_proof::same_state(state, *Call::state) && same_matrix(P, *Call::P) &&
             same_matrix(sample, *Call::sample) && same_matrix(gravity, *Call::gravity) && same_matrix(V, *Call::V) &&
             same(minimum, Call::minimum),
         "R-ACCELEROMETER-FUSION: correct receives the original sample, prior, gravity, noise and threshold once");
     __ESBMC_assert(&output == Call::state_target && &next_P == Call::P_target &&
-                       same_state(output, *Call::before_state) && same_matrix(next_P, *Call::before_P),
+                       step_correction_proof::same_state(output, *Call::before_state) &&
+                       same_matrix(next_P, *Call::before_P),
                    "R-ACCELEROMETER-FUSION: original output aliases and sentinel values reach correction unchanged");
 
     // E-OBS (models 6/7) and E-BIAS-UPDATE prove this same-type atomic frame.
@@ -174,10 +175,11 @@ void verify_accelerometer_fusion(accel_fusion_proof::State state, accel_fusion_p
             result.conditions.active == active && result.conditions.sample_eligible == eligible,
         "R-ACCELEROMETER-FUSION: every prerequisite, status and decision is distinct from actual correction success");
     __ESBMC_assert(
-        fused ? same_state(*state_target, delegated.state) && same_matrix(*P_target, delegated.P)
-              : same_state(*state_target, before_state) && same_matrix(*P_target, before_P),
+        fused ? step_correction_proof::same_state(*state_target, delegated.state) && same_matrix(*P_target, delegated.P)
+              : step_correction_proof::same_state(*state_target, before_state) && same_matrix(*P_target, before_P),
         "R-ACCELEROMETER-FUSION: only successful correction publishes, rejection and failure preserve all outputs");
-    __ESBMC_assert(state_alias ? same_state(state_output, old_state_output) : same_state(state, old_state),
+    __ESBMC_assert(state_alias ? step_correction_proof::same_state(state_output, old_state_output)
+                               : step_correction_proof::same_state(state, old_state),
                    "R-ACCELEROMETER-FUSION: disjoint prior or unused nominal output remains unchanged");
     __ESBMC_assert(covariance_alias ? same_matrix(P_output, old_P_output) : same_matrix(P, old_P),
                    "R-ACCELEROMETER-FUSION: disjoint prior or unused covariance output remains unchanged");
