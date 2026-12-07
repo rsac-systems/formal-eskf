@@ -28,8 +28,9 @@ integrations/px4/
   module/        Production C++ and PX4 module build/parameter definitions
   configs/       SITL board configuration
   patches/       Changes required in the pinned PX4 host
-  scripts/       Setup, packaging, flight execution and offline analysis
+  scripts/       Setup, packaging and geographic-frame analysis
   tests/         Package/core checks and the production-module fixture
+    sitl/        Flight runner, scenarios and independent ULog assessment
   requirements.txt
 ```
 
@@ -54,8 +55,8 @@ Edit the source in formal-eskf, run the installer again, and rebuild PX4. Change
 |---|---|
 | [scripts/setup.sh](scripts/setup.sh) | Prepare the pinned PX4 checkout and its required submodules, then run the installer. Requires network access when sources are missing. |
 | [scripts/install.py](scripts/install.py) | Offline package collection, export, installation or read-only `--check`. Protects local PX4 edits using the previous manifest. |
-| [scripts/sitl_flight.py](scripts/sitl_flight.py) | Own one SIH process, command the flight and optional ground faults, then shut it down and retain results. |
-| [scripts/analyze_flight.py](scripts/analyze_flight.py) | Independently assess the recorded flight against SIH truth and write metrics/plots. A live flight pass alone is insufficient. |
+| [tests/sitl/run.py](tests/sitl/run.py) | Verify/rebuild the installed default package, run one SIH scenario, shut it down and retain results. |
+| [tests/sitl/analyze.py](tests/sitl/analyze.py) | Independently assess the recorded flight against SIH truth and write metrics/plots. A live flight pass alone is insufficient. |
 | [scripts/analyze_frame.py](scripts/analyze_frame.py) | Build the C++ projection probe and compare projection/frame approximations against geographic oracles. No flight commands. |
 | [tests/test_package.py](tests/test_package.py) | Exercise installation/export/conflict handling in disposable PX4 fixtures; the supplied checkout is read-only. |
 | [tests/test_core.sh](tests/test_core.sh) | Build and run the existing core suite using PX4 matrix and the generated PX4 headers. |
@@ -310,15 +311,57 @@ normal validity flags do not establish a flight-qualified operating radius.
 
 ## Automatic flight
 
+### GNSS interruption and recovery
+
+This scenario exercises normal startup, a 5 m hover, a 10 s GNSS publisher
+outage and 40 s recovery. IMU, magnetometer and barometer continue. Commander
+uses its normal failsafe: with the default parameters, loss of position-based
+Offboard availability falls back through Position to Altitude. The independent
+analyzer checks actual sensor delivery, truth errors, capability withdrawal,
+fusion restart, sustained Commander fallback and reset notifications. Returning
+to position Offboard before Commander eligibility recovers is a failure. A
+successful driver exit is not a pass.
+
+From the repository root, using the existing pinned PX4 checkout:
+
+```bash
+PX4_ROOT="$(pwd)/../PX4-Autopilot"
+RUN_DIR="output/px4-sitl/gnss-recovery/$(date +%Y%m%d-%H%M%S)"
+python3 integrations/px4/scripts/install.py --px4 "$PX4_ROOT"
+python3 integrations/px4/tests/sitl/run.py \
+  --px4 "$PX4_ROOT" --scenario gnss-recovery --output "$RUN_DIR"
+MPLCONFIGDIR="$(pwd)/output/matplotlib" \
+  python3 integrations/px4/tests/sitl/analyze.py "$RUN_DIR"
+```
+
+`run.py` checks package freshness and incrementally builds the PX4 target before
+starting it. The build must already be configured as described above. It retains
+`build.log`, `provenance.json`, `flight.json`, telemetry, the per-run logger setup
+and original ULog. `analyze.py` writes `analysis.json` and `flight.png`.
+Use a new output directory for each attempt; failed evidence is retained.
+
+Acceptance is [TC-R-PX4-STATUS-STAGED-08](../../docs/spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery).
+Unavailable odometry fields are intentionally NaN; available fields and their
+variances must remain valid. Reset counters may aggregate multiple real operations
+in one publication. Landing is cleanup for this scenario, not contact-model
+acceptance. Sensor realism, hardware timing and broader flight qualification
+remain separate. Offline scorer checks run with:
+
+```bash
+MPLCONFIGDIR="$(pwd)/output/matplotlib" python3 integrations/px4/tests/test_tools.py
+```
+
+### Square flight and ground faults
+
 Run from the formal-eskf repository root in a system terminal:
 
 ```bash
 PX4_ROOT="$(pwd)/../PX4-Autopilot"
-RUN_DIR="build/sitl-$(date +%Y%m%d-%H%M%S)"
-python3 integrations/px4/scripts/sitl_flight.py \
+RUN_DIR="output/px4-sitl/square/$(date +%Y%m%d-%H%M%S)"
+python3 integrations/px4/tests/sitl/run.py \
   --px4 "$PX4_ROOT" --output "$RUN_DIR" --check-faults
-MPLCONFIGDIR=/tmp/formal-eskf-mpl \
-  python3 integrations/px4/scripts/analyze_flight.py "$RUN_DIR"
+MPLCONFIGDIR="$(pwd)/output/matplotlib" \
+  python3 integrations/px4/tests/sitl/analyze.py "$RUN_DIR"
 xdg-open "$RUN_DIR/flight.png"
 ```
 
@@ -380,7 +423,7 @@ flowchart LR
 - Holds the previous IMU rate for small missing intervals; discontinuities beyond 50 ms and numerical failures latch a restart-required fault. Admissible IMU identity/calibration changes reset only affected biases and covariance before current propagation, retain delayed histories, and preserve ordinary output feedback.
 - Reserves a 60 KiB work-queue stack. The module disables fast-math, FMA contraction, exceptions and RTTI. Lockstep virtual-time performance counters do not measure wall-clock CPU cost.
 
-This is a single-sensor SITL POC with low-dynamics IMU startup and simulated sensor noise. It has no redundant sensors or wind, terrain and magnetic-bias states. Delayed fusion and current output prediction use the 250 Hz SIH timing profile; physical receiver delays require their own producer binding and qualification. Magnetic fusion retains a three-component observation with `ESKF_MAG_TILT=1` by default; it reports heading aiding, not 3D magnetic-state estimation. AUTO/3D switching and terrain-based in-flight realignment remain unconnected. See [the magnetic integration contract](../../docs/spec/requirements/integration/px4/magnetic-aiding.md#r-px4-magnetic-aiding-px4-module-magnetic-aiding). Heading variance uses the navigation-frame rotation proxy defined by [R-PX4-FRAME-OUTPUT](../../docs/spec/requirements/integration/px4/output-frames.md#r-px4-frame-output-geographic-and-rotation-variance-output-frames); it is not an exact Euler-yaw variance. Sensor failure checks cover flag withdrawal and recovery on the ground, not continued flight through sensor failures.
+This is a single-sensor SITL POC with low-dynamics IMU startup and simulated sensor noise. It has no redundant sensors or wind, terrain and magnetic-bias states. Delayed fusion and current output prediction use the 250 Hz SIH timing profile; physical receiver delays require their own producer binding and qualification. Magnetic fusion retains a three-component observation with `ESKF_MAG_TILT=1` by default; it reports heading aiding, not 3D magnetic-state estimation. AUTO/3D switching and terrain-based in-flight realignment remain unconnected. See [the magnetic integration contract](../../docs/spec/requirements/integration/px4/magnetic-aiding.md#r-px4-magnetic-aiding-px4-module-magnetic-aiding). Heading variance uses the navigation-frame rotation proxy defined by [R-PX4-FRAME-OUTPUT](../../docs/spec/requirements/integration/px4/output-frames.md#r-px4-frame-output-geographic-and-rotation-variance-output-frames); it is not an exact Euler-yaw variance. Ground fault checks cover source withdrawal/recovery; the GNSS interruption scenario additionally checks one airborne loss/recovery sequence. These cases do not establish general fault-tolerant flight.
 
 Detailed magnetic, gravity, height, GNSS and bias policies belong to the
 [requirements](../../docs/spec/README.md). The module uses its

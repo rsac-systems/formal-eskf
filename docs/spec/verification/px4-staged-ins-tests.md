@@ -46,10 +46,98 @@ The production module uses the staged session; it has no parallel strict-startup
 | TC-R-PX4-GRAVITY-STAGED-01 | Bind real pre-alignment gravity inputs | R-PX4-GRAVITY; R-PX4-IMU-BIAS; R-INS-STARTUP | Real module collection/refinement with invalid/rest/clipped contexts, differing integration periods, gravity disabled and horizontal aiding starting/stopping. | No circular tilt guard or invented alignment; production sampling/weight/bias permissions and accepted-correction counters match the portable contract at the actual delayed epoch. | `staged_consumers`, `gravity_conditions`, `gravity_history`, `gravity_periods_and_bias`, `gravity_failure`, `gravity_in_run`: real refinement plus explicit owner fixtures |
 | TC-R-PX4-MAGNETIC-MODEL-STAGED-01 | Obtain initial declination before geographic attachment | R-PX4-MAGNETIC-MODEL; R-INS-ATTACHMENT | Qualified GNSS candidate with unavailable INS XY/origin, good/bad/missing provider values and magnetic observations; repeat attempts and then attach. | Bounded lookup at the actual qualified candidate, explicit frame/time provenance, no nonexistent-frame conversion or valid navigation from lookup alone; coherent adoption and normal post-attachment lookup rules. | `staged_consumers`, `polar_heading_unavailable`, `magnetic_model_lookup`, `magnetic_reference_change`: real candidate lookup and source/reference fixtures |
 | TC-R-PX4-STATUS-STAGED-07 | Bound staged execution and recovery costs | PX4-RT, existing resource contract; R-INS-ATTACHMENT | Max admitted history occupancy and enabled sources, numerical-guard sweep, attachment success/failure, diagnostics and source recovery on the declared target/build. | Static allocation and bounded work; measure complete call-chain stack, memory and scheduling response against the existing target budget. Host-only or unavailable target evidence is explicitly limited/Blocked, not a WCET pass. | `staged_stack_budget`: actual module guard/recovery execution under the SITL stack reservation; complete high-water/target timing qualification remains pending |
+| TC-R-PX4-STATUS-STAGED-08 | Recover from an airborne GNSS interruption | R-PX4-STATUS; R-INS-CAPABILITIES; PX4-VERIFY | Default SIH multicopter, normal hover, actual GNSS publisher stop/start. | Independent truth, capability/fusion transitions, Commander fallback and coherent reset notifications; detailed criteria below. | `integrations/px4/tests/sitl/run.py --scenario gnss-recovery`, then `analyze.py` |
+
+## SIH GNSS interruption and recovery
+
+`TC-R-PX4-STATUS-STAGED-08` extends STATUS-STAGED-04 through the running PX4
+Commander and controller. Use the pinned multicopter SIH build, the repository's
+default deployment configuration, normal arming and a fresh parameter store.
+This case does not change estimator thresholds or disable health checks.
+
+The executable entry is
+`integrations/px4/tests/sitl/run.py --scenario gnss-recovery`; independent ULog
+assessment is `integrations/px4/tests/sitl/analyze.py`. The scenario establishes
+a 5 m hover, records a 5 s baseline, stops `sensor_gps_sim` for 10 s, restarts it
+and observes 40 s of recovery. IMU, magnetometer and barometer remain enabled.
+All durations use simulation time; wall-clock limits detect a stalled run.
+
+Required observations and predeclared acceptance:
+
+- Prove the fault occurred: GNSS samples exist before/after and are absent from
+  the interior of the commanded outage. The outage starts airborne in OFFBOARD.
+- Keep attitude/current-output samples finite and fresh, with no numerical fault.
+  Current local-position, attitude and odometry sample age at publication must
+  be nonnegative and at most the profile's 100 ms output-age bound.
+  Output and truth streams must cover the assessment interval without gaps over
+  0.5 s. Periodic Commander/failsafe/land reports have a separate 2 s freshness
+  bound and may contain same-tick events; their timestamps must not go backwards.
+  Match odometry and local-position epochs: available values/variances are finite
+  and nonnegative where applicable; unavailable navigation values/variances are
+  NaN as required by R-PX4-STATUS. Missing streams, invalid clocks or insufficient
+  truth fail assessment.
+- Withdraw horizontal validity and stop GNSS position/velocity fusion during
+  the outage. For the default profile, assess withdrawal at 6--9 s and fusion
+  stop at 8--9 s after stopping GNSS, allowing the declared delayed horizon.
+- Observe Commander's navigation-loss failsafe and Altitude response while
+  airborne with default `COM_OBL_RC_ACT=0`, `COM_POSCTL_NAVL=0`,
+  `COM_OF_LOSS_T=1`, `COM_FAIL_ACT_T=5` and the harness's `COM_RC_IN_MODE=4`.
+  PX4's `OffboardChecks` also sets `offboard_control_signal_lost` when a required
+  position estimate is invalid. Verify continued reception using the actual
+  `offboard_control_mode` topic, not by requiring that flag to remain clear.
+  The pinned fallback chain is Offboard -> Position -> Altitude when horizontal
+  position is unavailable and altitude service remains. Check the complete
+  published mode/health timeline, holding discrete states until their next
+  publication rather than interpolating them. After Commander declares position
+  invalid, allow 520 ms for the first response: one 500 ms periodic status
+  publication plus the scenario's 20 ms logger interval. This is a scoped
+  observation allowance, not a scheduler or WCET guarantee. Require a real
+  airborne Altitude fallback during the outage and continued failsafe response
+  while position remains invalid; a single matching sample is insufficient.
+  After fallback, an armed return to position OFFBOARD must wait for both
+  `local_position_invalid` and `offboard_control_signal_lost` to clear. Local
+  estimator validity alone does not establish Commander eligibility.
+  Landing, descending or disarming during recovery is allowed; restoration of
+  GNSS does not require automatic return to OFFBOARD. The logger can miss
+  transitions shorter than its recording interval; no lossless event claim is made.
+- Restore real GNSS fusion and valid horizontal navigation by the final 5 s
+  recovery window. Inspect one published recovery event per horizontal
+  position/velocity counter and cross-topic reset agreement. One publication
+  may aggregate several real reset operations, including changes in mapped
+  output axes; its counter increment is not necessarily one. Check the net
+  published reset delta against adjacent output samples: residual below 0.1 m
+  or 0.1 m/s with sample spacing at most 50 ms, allowing intervening prediction
+  and feedback in this hover case. This is a regression bound, not a general
+  numerical bound or proof of individual reset operations. Do not fabricate
+  qualification, reset flags or successful fusion timestamps in the driver.
+- In the baseline and final recovery window, require position RMSE below 1.5 m
+  and velocity RMSE below 0.5 m/s against independent SIH truth. Throughout the
+  assessment interval, retain the existing attitude RMSE below 5 degrees,
+  maximum below 15 degrees and quaternion norm error below 1e-5. These are SIH
+  regression bounds, not a deployment accuracy claim.
+  Report outage peak position/velocity errors separately; no bounded horizontal
+  accuracy is claimed after validity withdrawal without external aiding.
+
+Use geographic references to relate local origins, never fit away estimation
+error. Retain raw logs, installed package/configuration, binary and test hashes,
+PX4 changes, event epochs and every failed check. Offline negative controls must
+reject absent/frozen streams, unsuccessful injection, missing withdrawal or
+recovery, numerical faults, inaccurate estimates and reset disagreement.
+
+The consumer oracle follows the pinned
+[OffboardChecks](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/commander/HealthAndArmingChecks/checks/offboardCheck.cpp)
+and [failsafe mode selection](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/commander/failsafe/failsafe.cpp),
+not a mode inferred from a successful test run. Odometry unknown-value semantics
+and aggregate reset notifications retain the existing R-PX4-STATUS/PX4-OUT contract.
+
+Landing after the assessment window is cleanup. Contact physics remains outside
+this case; the square-flight scenario retains its original landing criterion.
+This finite scenario is not broad disturbance, hardware, WCET or proof acceptance.
 
 ## Gaps and exclusions
 
-The named functions are in [ModuleTest.cpp](../../../integrations/px4/tests/ModuleTest.cpp).
+Native functions are in [ModuleTest.cpp](../../../integrations/px4/tests/ModuleTest.cpp);
+the SIH case has the separate executable binding above.
 Bindings cover the stated finite partitions; they do not close every combination
 in the conditions column. Complete consumer accuracy/hysteresis combinations
 and full target resource qualification remain pending. Module publication wiring

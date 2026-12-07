@@ -2,6 +2,7 @@
 """Offline regression checks for flight acceptance, fault checks and tool entry points."""
 
 import json
+import copy
 from pathlib import Path
 import subprocess
 import signal
@@ -13,11 +14,12 @@ from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
 INTEGRATION_DIR = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(INTEGRATION_DIR / "scripts"))
+sys.path.insert(0, str(INTEGRATION_DIR / "tests/sitl"))
 
 import numpy as np
-from analyze_flight import acceptance_checks, load_flight
-from sitl_flight import Flight
+from analyze import acceptance_checks, load_flight, assess_gnss_recovery, flight_variances, compare_truth
+from run import Flight
+import scenarios
 
 
 class AcceptanceTests(unittest.TestCase):
@@ -59,6 +61,15 @@ class AcceptanceTests(unittest.TestCase):
         for VALUES in (np.array([]), np.array([np.nan]), np.array([-0.1])):
             SELF.assertFalse(SELF.checks(VALUES)["finite_nonnegative_published_variances"])
 
+    def test_square_variances_use_the_airborne_window(SELF):
+        DATA = {"timestamp": np.array([1, 2, 3]), "timestamp_sample": np.array([1, 2, 3])}
+        for GROUP in ("position", "orientation", "velocity"):
+            for AXIS in range(3):
+                DATA[f"{GROUP}_variance[{AXIS}]"] = np.array([np.nan, .1, .1])
+        SELF.assertTrue(SELF.checks(flight_variances(DATA, 2, 3))["finite_nonnegative_published_variances"])
+        DATA["position_variance[0]"][1] = np.nan
+        SELF.assertFalse(SELF.checks(flight_variances(DATA, 2, 3))["finite_nonnegative_published_variances"])
+
     def test_ekf2_output_is_not_accepted(SELF):
         SELF.LOG.data_list.append(SimpleNamespace(name="ekf2_timestamps"))
         SELF.assertFalse(SELF.checks()["no_ekf2_output"])
@@ -79,14 +90,14 @@ class FaultTests(unittest.TestCase):
     def test_disabled_gravity_must_not_fuse(SELF):
         FLAGS = listener("cs_gravity_vector: False")
         HEIGHT = listener("gravity: enabled=0 tilt=1 active=0 samples=10 fused=0")
-        SELF.assertTrue(Flight.check_gravity("gnss_timeout", HEIGHT, FLAGS, False))
+        SELF.assertTrue(scenarios.check_gravity("gnss_timeout", HEIGHT, FLAGS, False))
         HEIGHT["output"] = HEIGHT["output"].replace("fused=0", "fused=1")
-        SELF.assertFalse(Flight.check_gravity("gnss_timeout", HEIGHT, FLAGS, False))
+        SELF.assertFalse(scenarios.check_gravity("gnss_timeout", HEIGHT, FLAGS, False))
 
     def test_gnss_recovery_counts_wrap_once(SELF):
         LOCAL = listener("xy_reset_counter: 0\nvxy_reset_counter: 0")
-        SELF.assertTrue(Flight.check_gnss("gnss_restart", LOCAL, listener(""), listener(""), 255, 255))
-        SELF.assertFalse(Flight.check_gnss("gnss_restart", LOCAL, listener(""), listener(""), 254, 255))
+        SELF.assertTrue(scenarios.check_gnss("gnss_restart", LOCAL, listener(""), listener(""), 255, 255))
+        SELF.assertFalse(scenarios.check_gnss("gnss_restart", LOCAL, listener(""), listener(""), 254, 255))
 
     def test_magnetic_reset_agrees_across_topics(SELF):
         LOCAL = listener("heading_reset_counter: 1")
@@ -94,17 +105,17 @@ class FaultTests(unittest.TestCase):
         ATTITUDE = listener("quat_reset_counter: 1")
         FLAGS = listener("cs_mag_3d: False\ncs_mag: True\ncs_mag_hdg: True\n"
                          "cs_yaw_align: True\ncs_mag_heading_consistent: True")
-        SELF.assertTrue(Flight.check_magnetic("mag_unaided_restart", LOCAL, STATUS, FLAGS, ATTITUDE, 0))
+        SELF.assertTrue(scenarios.check_magnetic("mag_unaided_restart", LOCAL, STATUS, FLAGS, ATTITUDE, 0))
         ATTITUDE["output"] = "quat_reset_counter: 0"
-        SELF.assertFalse(Flight.check_magnetic("mag_unaided_restart", LOCAL, STATUS, FLAGS, ATTITUDE, 0))
+        SELF.assertFalse(scenarios.check_magnetic("mag_unaided_restart", LOCAL, STATUS, FLAGS, ATTITUDE, 0))
 
     def test_height_reset_preserves_ned_altitude_sign(SELF):
         LOCAL = listener("z_reset_counter: 1\ndelta_z: -2.0")
         STATUS = listener("reset_count_pod_d: 1")
         GLOBAL = listener("alt_reset_counter: 1\ndelta_alt: 2.0")
-        SELF.assertTrue(Flight.check_height("gnss_restart", LOCAL, STATUS, GLOBAL, listener(""), 0))
+        SELF.assertTrue(scenarios.check_height("gnss_restart", LOCAL, STATUS, GLOBAL, listener(""), 0))
         GLOBAL["output"] = GLOBAL["output"].replace("2.0", "-2.0")
-        SELF.assertFalse(Flight.check_height("gnss_restart", LOCAL, STATUS, GLOBAL, listener(""), 0))
+        SELF.assertFalse(scenarios.check_height("gnss_restart", LOCAL, STATUS, GLOBAL, listener(""), 0))
 
 
 class CommandTests(unittest.TestCase):
@@ -116,7 +127,7 @@ class CommandTests(unittest.TestCase):
                                        subprocess.TimeoutExpired("px4", 5), 0]
         RUN.cli = Mock(side_effect=subprocess.TimeoutExpired("shutdown", 10))
         RESULT = {}
-        with patch("sitl_flight.os.killpg") as KILL:
+        with patch("run.os.killpg") as KILL:
             RUN.shutdown(RESULT)
         SELF.assertEqual([CALL.args for CALL in KILL.call_args_list],
                          [(12345, signal.SIGTERM), (12345, signal.SIGKILL)])
@@ -131,11 +142,255 @@ class CommandTests(unittest.TestCase):
         RUN.cli.assert_not_called()
         RUN.process.wait.assert_not_called()
 
+    def test_preparation_failure_still_saves_failed_result(SELF):
+        with tempfile.TemporaryDirectory() as TEMP:
+            ARGS = SimpleNamespace(output=Path(TEMP) / "run", px4=Path(TEMP), instance=1, scenario="gnss-recovery")
+            RUN = Flight(ARGS)
+            RUN.prepare = Mock(side_effect=RuntimeError("package mismatch"))
+            with SELF.assertRaisesRegex(RuntimeError, "package mismatch"):
+                RUN.run()
+            RESULT = json.loads((RUN.output / "flight.json").read_text())
+            SELF.assertEqual(RESULT["result"], "fail")
+            SELF.assertEqual(RESULT["error"], "package mismatch")
+            SELF.assertEqual(RESULT["ulogs"], [])
+
+    def test_diagnostic_timeout_preserves_original_failure(SELF):
+        RUN = object.__new__(Flight)
+        RUN.process = Mock()
+        RUN.process.poll.return_value = None
+        RUN.cli = Mock(side_effect=subprocess.TimeoutExpired("listener", 10))
+        RUN.armed = Mock(return_value=False)
+        RUN.event = Mock()
+        RESULT = {}
+        RUN.record_failure(RuntimeError("flight failed"), RESULT)
+        SELF.assertEqual(RESULT["error"], "flight failed")
+        SELF.assertTrue(all("error" in ITEM for ITEM in RESULT["failure_status"]))
+
     def test_shell_help_and_invalid_usage(SELF):
         for NAME in ("scripts/setup.sh", "tests/test_core.sh"):
             SCRIPT = str(INTEGRATION_DIR / NAME)
             SELF.assertEqual(subprocess.run([SCRIPT, "--help"], capture_output=True).returncode, 0)
             SELF.assertNotEqual(subprocess.run([SCRIPT], capture_output=True).returncode, 0)
+
+
+def recovery_fixture():
+    """A declared sensor-loss trace; not captured output from the estimator."""
+    T = np.arange(1_000_000, 60_000_001, 40000, dtype=np.int64)
+    COUNT = len(T)
+    LOST = (T >= 12_500_000) & (T < 19_000_000)
+    INACTIVE = (T >= 14_500_000) & (T < 19_000_000)
+    FALLBACK = (T >= 12_600_000) & (T < 19_500_000)
+    RETURNED = T >= 19_000_000
+
+    def series(**FIELDS):
+        RESULT = {"timestamp": T.copy(), "timestamp_sample": T.copy()}
+        for NAME, VALUE in FIELDS.items():
+            RESULT[NAME] = np.full(COUNT, VALUE) if np.isscalar(VALUE) else np.asarray(VALUE).copy()
+        return RESULT
+
+    POSITION = series(x=0., y=0., z=-5., vx=0., vy=0., vz=0., ref_timestamp=1,
+                      ref_lat=47., ref_lon=8., ref_alt=500., xy_global=True, z_global=True)
+    LOCAL = copy.deepcopy(POSITION)
+    LOCAL.update(xy_valid=~LOST, v_xy_valid=~LOST, z_valid=np.ones(COUNT, dtype=bool), v_z_valid=np.ones(COUNT, dtype=bool),
+                 xy_reset_counter=RETURNED.astype(int), vxy_reset_counter=2 * RETURNED.astype(int))
+    for NAME in ("delta_xy[0]", "delta_xy[1]", "delta_vxy[0]", "delta_vxy[1]"):
+        LOCAL[NAME] = np.zeros(COUNT)
+    LOCAL["x"][RETURNED] = .02
+    LOCAL["vx"][RETURNED] = .03
+    LOCAL["delta_xy[0]"][RETURNED] = .02
+    LOCAL["delta_vxy[0]"][RETURNED] = .03
+    ATTITUDE = series(**{"q[0]": 1., "q[1]": 0., "q[2]": 0., "q[3]": 0.})
+    GPS_MASK = (T <= 7_300_000) | (T >= 17_700_000)
+    TOPICS = {
+        "vehicle_local_position": LOCAL, "vehicle_local_position_groundtruth": POSITION,
+        "vehicle_attitude": ATTITUDE, "vehicle_attitude_groundtruth": copy.deepcopy(ATTITUDE),
+        "estimator_status_flags": series(cs_gnss_pos=~INACTIVE, cs_gnss_vel=~INACTIVE),
+        "estimator_status": series(filter_fault_flags=0, reset_count_pos_ne=RETURNED.astype(int),
+                                   reset_count_vel_ne=2 * RETURNED.astype(int)),
+        "vehicle_status": series(nav_state=np.where(FALLBACK, 1, 14), failsafe=FALLBACK, arming_state=2),
+        "failsafe_flags": series(attitude_invalid=False, offboard_control_signal_lost=FALLBACK,
+                                  local_position_invalid=FALLBACK),
+        "vehicle_land_detected": series(landed=False),
+        "sensor_gps": {"timestamp": T[GPS_MASK], "timestamp_sample": T[GPS_MASK]},
+        "offboard_control_mode": series(position=True),
+        "vehicle_odometry": series(**{f"{GROUP}_variance[{AXIS}]": .1
+                                       for GROUP in ("position", "orientation", "velocity") for AXIS in range(3)}),
+    }
+    for GROUP in ("position", "velocity"):
+        for AXIS in range(3):
+            TOPICS["vehicle_odometry"][f"{GROUP}[{AXIS}]"] = np.zeros(COUNT)
+            if AXIS < 2:
+                TOPICS["vehicle_odometry"][f"{GROUP}[{AXIS}]"][LOST] = np.nan
+                TOPICS["vehicle_odometry"][f"{GROUP}_variance[{AXIS}]"][LOST] = np.nan
+    LOG = SimpleNamespace(data_list=[SimpleNamespace(name=NAME) for NAME in TOPICS], dropouts=[],
+                          initial_parameters={"COM_OBL_RC_ACT": 0, "COM_POSCTL_NAVL": 0, "COM_OF_LOSS_T": 1.,
+                                              "COM_FAIL_ACT_T": 5., "COM_RC_IN_MODE": 4})
+    LOG.get_dataset = lambda NAME: SimpleNamespace(data=TOPICS[NAME])
+    FLIGHT = {"result": "flight_pass_pending_ulog_analysis", "normal_arming": True,
+              "milestones_us": dict(zip(("baseline_start", "stop_requested", "stop_completed", "restart_requested",
+                                         "restart_completed", "observation_end"),
+                                        (2_000_000, 7_100_000, 7_300_000, 17_500_000, 17_700_000, 57_900_000)))}
+    return FLIGHT, LOG, TOPICS
+
+
+class RecoveryTests(unittest.TestCase):
+    def test_periodic_same_tick_events_and_current_output_age(SELF):
+        FLIGHT, LOG, TOPICS = recovery_fixture()
+        STATUS = TOPICS["vehicle_status"]
+        for NAME, VALUE in STATUS.items():
+            STATUS[NAME] = np.insert(VALUE, 100, VALUE[100])
+        CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+        SELF.assertTrue(all(CHECKS.values()))
+        TOPICS["vehicle_attitude"]["timestamp"] += 200000
+        CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+        SELF.assertFalse(CHECKS["sample_age_vehicle_attitude"])
+
+    def test_declared_recovery_and_batched_reset_notification(SELF):
+        FLIGHT, LOG, _ = recovery_fixture()
+        CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+        SELF.assertTrue(all(CHECKS.values()), [NAME for NAME, VALUE in CHECKS.items() if not VALUE])
+
+    def test_brief_fallback_cannot_hide_premature_offboard_return(SELF):
+        FLIGHT, LOG, TOPICS = recovery_fixture()
+        STATUS = TOPICS["vehicle_status"]
+        STATUS["nav_state"][:] = 14
+        STATUS["failsafe"][:] = False
+        INDEX = np.flatnonzero(STATUS["timestamp"] >= 14_300_000)[0]
+        STATUS["nav_state"][INDEX] = 1
+        STATUS["failsafe"][INDEX] = True
+        CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+        SELF.assertFalse(all(CHECKS.values()))
+        SELF.assertFalse(CHECKS["commander_no_premature_offboard_return"])
+        SELF.assertFalse(CHECKS["commander_fallback_maintained_while_position_invalid"])
+
+    def test_commander_transition_allowance_has_a_boundary(SELF):
+        # Health loss at 12.6 s. A complete 500 ms status-publication interval
+        # plus this scenario's 20 ms logger interval ends at 13.12 s.
+        for FALLBACK_START, EXPECTED in ((13_120_000, True), (13_160_000, False)):
+            with SELF.subTest(FALLBACK_START=FALLBACK_START):
+                FLIGHT, LOG, TOPICS = recovery_fixture()
+                STATUS = TOPICS["vehicle_status"]
+                DELAY = STATUS["timestamp"] < FALLBACK_START
+                STATUS["nav_state"][DELAY] = 14
+                STATUS["failsafe"][DELAY] = False
+                CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+                SELF.assertEqual(CHECKS["commander_fallback_maintained_while_position_invalid"], EXPECTED)
+                SELF.assertEqual(all(CHECKS.values()), EXPECTED)
+
+    def test_return_waits_for_commander_not_only_estimator_recovery(SELF):
+        FLIGHT, LOG, TOPICS = recovery_fixture()
+        STATUS = TOPICS["vehicle_status"]
+        # Local XY is valid at 19 s; Commander is not eligible until 19.5 s.
+        EARLY = STATUS["timestamp"] >= 19_100_000
+        STATUS["nav_state"][EARLY] = 14
+        STATUS["failsafe"][EARLY] = False
+        CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+        SELF.assertFalse(CHECKS["commander_no_premature_offboard_return"])
+
+    def test_loss_of_failsafe_or_wrong_mode_cannot_hide_in_a_long_fallback(SELF):
+        for FIELD, VALUE in (("failsafe", False), ("nav_state", 2)):
+            with SELF.subTest(FIELD=FIELD):
+                FLIGHT, LOG, TOPICS = recovery_fixture()
+                STATUS = TOPICS["vehicle_status"]
+                INDEX = np.flatnonzero(STATUS["timestamp"] >= 15_000_000)[0]
+                STATUS[FIELD][INDEX] = VALUE
+                CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+                SELF.assertFalse(CHECKS["commander_fallback_maintained_while_position_invalid"])
+
+    def test_recovery_does_not_require_automatic_offboard_return(SELF):
+        for MODE, ARMING in ((1, 2), (12, 2), (18, 2), (18, 1)):
+            with SELF.subTest(MODE=MODE, ARMING=ARMING):
+                FLIGHT, LOG, TOPICS = recovery_fixture()
+                STATUS = TOPICS["vehicle_status"]
+                LATER = STATUS["timestamp"] >= 16_000_000
+                STATUS["nav_state"][LATER] = MODE
+                STATUS["arming_state"][LATER] = ARMING
+                STATUS["failsafe"][LATER] = ARMING == 2
+                CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+                SELF.assertTrue(all(CHECKS.values()), [K for K, V in CHECKS.items() if not V])
+
+    def test_shared_truth_comparison_rejects_extrapolation_and_origin_changes(SELF):
+        for FAULT in ("late_truth", "moved_origin", "missing_origin"):
+            with SELF.subTest(FAULT=FAULT):
+                _, _, TOPICS = recovery_fixture()
+                LOCAL = TOPICS["vehicle_local_position"]
+                TRUTH = TOPICS["vehicle_local_position_groundtruth"]
+                if FAULT == "late_truth":
+                    TRUTH = {NAME: VALUES[50:] for NAME, VALUES in TRUTH.items()}
+                elif FAULT == "moved_origin":
+                    LOCAL["ref_lon"][100:] += .01
+                else:
+                    LOCAL["ref_timestamp"][:] = 0
+                with SELF.assertRaises(ValueError):
+                    compare_truth(LOCAL, TRUTH, TOPICS["vehicle_attitude"],
+                                  TOPICS["vehicle_attitude_groundtruth"], 2_000_000, 58_000_000)
+
+    def test_missing_frozen_gapped_and_truncated_evidence(SELF):
+        for FAULT in ("missing", "invalid_clock", "frozen", "gap", "truncated"):
+            with SELF.subTest(FAULT=FAULT):
+                FLIGHT, LOG, TOPICS = recovery_fixture()
+                if FAULT == "missing":
+                    del TOPICS["vehicle_attitude"]
+                else:
+                    DATA = TOPICS["vehicle_local_position_groundtruth"]
+                    if FAULT == "invalid_clock":
+                        DATA["timestamp_sample"] = DATA["timestamp_sample"].astype(float)
+                        DATA["timestamp_sample"][100] = np.nan
+                    elif FAULT == "frozen":
+                        DATA["timestamp_sample"][:] = 1_000_000
+                    else:
+                        T = DATA["timestamp_sample"]
+                        MASK = ((T < 20_000_000) | (T > 22_000_000)) if FAULT == "gap" else T < 50_000_000
+                        TOPICS["vehicle_local_position_groundtruth"] = {NAME: VALUE[MASK] for NAME, VALUE in DATA.items()}
+                with SELF.assertRaises((KeyError, ValueError)):
+                    assess_gnss_recovery(FLIGHT, LOG)
+
+    def test_negative_controls_do_not_pass(SELF):
+        CASES = (
+            ("vehicle_local_position", "xy_valid", True, "horizontal_validity_withdrawn"),
+            ("vehicle_local_position", "xy_valid", False, "horizontal_validity_recovered"),
+            ("estimator_status_flags", "cs_gnss_pos", True, "gnss_fusion_stopped"),
+            ("estimator_status_flags", "cs_gnss_vel", False, "gnss_fusion_recovered"),
+            ("failsafe_flags", "attitude_invalid", True, "attitude_remained_available"),
+            ("offboard_control_mode", "position", False, "offboard_commands_received"),
+            ("vehicle_status", "nav_state", 14, "commander_altitude_fallback_on_navigation_loss"),
+            ("failsafe_flags", "local_position_invalid", True, "commander_position_eligibility_recovered"),
+            ("estimator_status", "filter_fault_flags", 1, "no_numerical_fault"),
+            ("estimator_status", "reset_count_vel_ne", 4, "coherent_vxy_reset_counter"),
+            ("vehicle_local_position", "delta_vxy[0]", 10., "net_delta_vxy_reset_counter"),
+            ("vehicle_local_position", "x", 10., "recovery_position_rmse_below_1_5_m"),
+            ("vehicle_local_position", "vx", 10., "recovery_velocity_rmse_below_0_5_m_s"),
+            ("vehicle_odometry", "position_variance[0]", -1., "available_odometry_finite_nonnegative_variances"),
+            ("vehicle_odometry", "position[0]", 0., "unavailable_odometry_explicitly_unknown"),
+        )
+        for TOPIC, FIELD, BAD, EXPECTED in CASES:
+            with SELF.subTest(EXPECTED=EXPECTED):
+                FLIGHT, LOG, TOPICS = recovery_fixture()
+                TOPICS[TOPIC][FIELD][:] = BAD
+                CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+                SELF.assertFalse(CHECKS[EXPECTED])
+                SELF.assertFalse(all(CHECKS.values()))
+
+    def test_unsuccessful_injection_and_wrong_profile(SELF):
+        FLIGHT, LOG, TOPICS = recovery_fixture()
+        TOPICS["sensor_gps"] = copy.deepcopy(TOPICS["vehicle_local_position"])
+        LOG.initial_parameters["COM_OBL_RC_ACT"] = 4
+        CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+        SELF.assertFalse(CHECKS["gnss_stopped"])
+        SELF.assertFalse(CHECKS["default_failsafe_parameters"])
+
+    def test_short_observation_is_not_accepted(SELF):
+        FLIGHT, LOG, _ = recovery_fixture()
+        FLIGHT["milestones_us"]["observation_end"] -= 1_000_000
+        with SELF.assertRaises(ValueError):
+            assess_gnss_recovery(FLIGHT, LOG)
+
+    def test_quaternion_sign_does_not_change_truth(SELF):
+        FLIGHT, LOG, TOPICS = recovery_fixture()
+        TOPICS["vehicle_attitude_groundtruth"]["q[0]"][::2] *= -1
+        CHECKS, VALUES, _ = assess_gnss_recovery(FLIGHT, LOG)
+        SELF.assertTrue(all(CHECKS.values()))
+        SELF.assertEqual(VALUES["attitude_max_error_deg"], 0.)
 
 
 if __name__ == "__main__":

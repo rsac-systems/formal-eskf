@@ -1,0 +1,582 @@
+#!/usr/bin/env python3
+"""Independently check logged SIH truth against estimator and flight state."""
+import argparse
+import json
+import hashlib
+from dataclasses import dataclass
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+from pyulog import ULog
+
+
+# Pinned msg/versioned/VehicleStatus.msg; uORB states, not MAVLink modes.
+NAV_ALTCTL = 1
+NAV_DESCEND = 12
+NAV_OFFBOARD = 14
+NAV_LAND = 18
+ARMED = 2
+
+# Commander publishes on change and at 500 ms; this scenario logs at 20 ms.
+# This is an observation allowance, not a target scheduling/WCET guarantee.
+COMMANDER_RESPONSE_US = 500_000 + 20_000
+
+
+def columns(DATA, NAMES):
+    return np.column_stack([DATA[NAME] for NAME in NAMES])
+
+
+def interpolate(SOURCE, NAMES, TIMESTAMPS):
+    if not covered(SOURCE, int(TIMESTAMPS[0]), int(TIMESTAMPS[-1])):
+        raise ValueError("Truth does not bracket the estimates without gaps")
+    return np.column_stack([np.interp(TIMESTAMPS, clock(SOURCE), SOURCE[NAME]) for NAME in NAMES])
+
+
+def rms(VECTOR):
+    return float(np.sqrt(np.mean(np.sum(VECTOR**2, axis=1))))
+
+
+@dataclass
+class Comparison:
+    """Time-aligned estimates and independent truth for scoring and plots."""
+    start_us: int
+    position_time: np.ndarray
+    true_position: np.ndarray
+    estimated_position: np.ndarray
+    position_error: np.ndarray
+    velocity_error: np.ndarray
+    origin_offset: np.ndarray
+    attitude_time: np.ndarray
+    attitude_error_deg: np.ndarray
+    quaternion_norm_error: np.ndarray
+
+
+def plot_comparison(DIRECTORY, REPORT, COMPARISON):
+    FIG, AXES = plt.subplots(2, 2, figsize=(12, 8), constrained_layout=True)
+    AXES[0, 0].plot(COMPARISON.true_position[:, 1], COMPARISON.true_position[:, 0], label="SIH truth")
+    AXES[0, 0].plot(COMPARISON.estimated_position[:, 1], COMPARISON.estimated_position[:, 0], label="formal-eskf", alpha=.8)
+    AXES[0, 0].set(xlabel="East (m)", ylabel="North (m)", title="Closed-loop square flight", aspect="equal")
+    AXES[0, 0].legend()
+    SECONDS = (COMPARISON.position_time - COMPARISON.start_us) * 1e-6
+    AXES[0, 1].plot(SECONDS, -COMPARISON.true_position[:, 2], label="SIH truth")
+    AXES[0, 1].plot(SECONDS, -COMPARISON.estimated_position[:, 2], label="formal-eskf", alpha=.8)
+    AXES[0, 1].set(xlabel="Airborne time (s)", ylabel="Height (m)", title="Takeoff, hover, auto-land")
+    AXES[0, 1].legend()
+    for AXIS, NAME in enumerate(["North", "East", "Down"]):
+        AXES[1, 0].plot(SECONDS, COMPARISON.position_error[:, AXIS], label=NAME)
+    AXES[1, 0].set(xlabel="Airborne time (s)", ylabel="Estimate - truth (m)", title="Position estimation error")
+    AXES[1, 0].legend()
+    AXES[1, 1].plot((COMPARISON.attitude_time - COMPARISON.start_us) * 1e-6, COMPARISON.attitude_error_deg)
+    AXES[1, 1].set(xlabel="Airborne time (s)", ylabel="Quaternion angle error (deg)", title="Attitude estimation error")
+    for AX in AXES.flat:
+        AX.grid(alpha=.3)
+    FIG.suptitle(f"formal-eskf replaces EKF2 | PX4 SIH | {REPORT['result'].upper()}")
+    FIG.savefig(DIRECTORY / "flight.png", dpi=160)
+    plt.close(FIG)
+
+
+def acceptance_checks(FLIGHT, LOG, VALUES, FINITE, COVARIANCE_DIAGONALS, FAULT_FLAGS, FAILSAFE):
+    """Fixed SIH acceptance criteria; do not tune them to make a run pass."""
+    return {
+        "normal_arm_and_all_waypoints": len(FLIGHT["phases"]) == 5 and FLIGHT["normal_arming"],
+        "no_ekf2_output": not any(DATASET.name in ("ekf2_timestamps", "estimator_selector_status") for DATASET in LOG.data_list),
+        "finite_state": FINITE,
+        "finite_nonnegative_published_variances": bool(COVARIANCE_DIAGONALS.size > 0 and np.isfinite(COVARIANCE_DIAGONALS).all() and (COVARIANCE_DIAGONALS >= 0).all()),
+        "airborne_at_least_50_s": VALUES["airborne_duration_s"] >= 50.,
+        "reached_5_m": 4. <= VALUES["max_truth_height_m"] <= 7.,
+        "flew_north_and_east": VALUES["truth_north_span_m"] >= 6. and VALUES["truth_east_span_m"] >= 6.,
+        "position_rmse_below_1_5_m": VALUES["position_3d_rmse_m"] < 1.5,
+        "velocity_rmse_below_0_5_m_s": VALUES["velocity_3d_rmse_m_s"] < 0.5,
+        "attitude_rmse_below_5_deg": VALUES["attitude_rmse_deg"] < 5.,
+        "attitude_max_below_15_deg": VALUES["attitude_max_error_deg"] < 15.,
+        "unit_quaternion": VALUES["quaternion_max_norm_error"] < 1e-5,
+        "valid_estimate_through_flight": VALUES["valid_estimate_fraction"] > 0.99,
+        "no_numerical_fault_flags": bool((FAULT_FLAGS == 0).all()),
+        "no_failsafe_in_air": bool((FAILSAFE == 0).all()),
+        "landed_near_ground": abs(VALUES["final_truth_height_m"]) < 0.5,
+        "auto_disarmed": any("automatically disarmed" in EVENT["event"] for EVENT in FLIGHT["events"]),
+        "ulog_dropout_below_1_percent": VALUES["ulog_dropout_total_s"] < 0.01 * VALUES["airborne_duration_s"],
+    }
+
+
+def flight_variances(ODOMETRY, START, END):
+    if ODOMETRY is None:
+        return np.array([])
+    # Normal-flight acceptance starts airborne. Before staged initialization,
+    # unavailable navigation variances are NaN by contract.
+    return columns(ODOMETRY, [f"{GROUP}_variance[{AXIS}]"
+                              for GROUP in ("position", "orientation", "velocity") for AXIS in range(3)])[
+                                  window(ODOMETRY, START, END)]
+
+
+def load_flight(DIRECTORY):
+    FLIGHT = json.loads((DIRECTORY / "flight.json").read_text())
+    if FLIGHT["result"] != "flight_pass_pending_ulog_analysis":
+        raise RuntimeError("Live flight checks did not pass")
+    PATHS = [DIRECTORY / PATH for PATH in FLIGHT["ulogs"]]
+    if len(PATHS) != 1:
+        raise RuntimeError(f"Expected one ULog, found {len(PATHS)}")
+    LOG = ULog(str(PATHS[0]))
+    return FLIGHT, LOG, PATHS[0]
+
+
+def analyze_square(DIRECTORY):
+    FLIGHT, LOG, LOG_PATH = load_flight(DIRECTORY)
+    LOCAL = LOG.get_dataset("vehicle_local_position").data
+    TRUTH = LOG.get_dataset("vehicle_local_position_groundtruth").data
+    ATTITUDE = LOG.get_dataset("vehicle_attitude").data
+    TRUE_ATTITUDE = LOG.get_dataset("vehicle_attitude_groundtruth").data
+    STATUS = LOG.get_dataset("vehicle_status").data
+    LAND = LOG.get_dataset("vehicle_land_detected").data
+    ESTIMATOR = LOG.get_dataset("estimator_status").data
+    ODOMETRY = next((D.data for D in LOG.data_list if D.name == "vehicle_odometry"), None)
+    AIRBORNE_TIMES = LAND["timestamp"][LAND["landed"] == 0]
+    if len(AIRBORNE_TIMES) == 0:
+        raise RuntimeError("Land detector never reported airborne")
+    START, END = AIRBORNE_TIMES[0], AIRBORNE_TIMES[-1]
+    for DATA in (LOCAL, ATTITUDE, TRUTH, TRUE_ATTITUDE):
+        if not covered(DATA, START, END):
+            raise ValueError("Missing, frozen or gapped flight output/truth")
+    for DATA in (STATUS, ESTIMATOR):
+        if not covered(DATA, START, END, MAX_GAP_US=2_000_000, ALLOW_DUPLICATES=True):
+            raise ValueError("Missing flight status coverage")
+
+    COMPARISON = compare_truth(LOCAL, TRUTH, ATTITUDE, TRUE_ATTITUDE, START, END)
+    LOCAL_WINDOW = require_window(LOCAL, START, END)
+    STATUS_WINDOW = require_window(STATUS, START, END)
+    ESTIMATOR_WINDOW = require_window(ESTIMATOR, START, END)
+    FINITE = finite_errors(COMPARISON)
+    VALID = np.logical_and.reduce([LOCAL[NAME][LOCAL_WINDOW] for NAME in
+                                   ("xy_valid", "z_valid", "v_xy_valid", "v_z_valid", "heading_good_for_control")])
+    COVARIANCE_DIAGONALS = flight_variances(ODOMETRY, START, END)
+    VALUES = {
+        "airborne_duration_s": float((END - START) * 1e-6),
+        "max_truth_height_m": float(-np.min(COMPARISON.true_position[:, 2])),
+        "truth_north_span_m": float(np.ptp(COMPARISON.true_position[:, 0])),
+        "truth_east_span_m": float(np.ptp(COMPARISON.true_position[:, 1])),
+        "position_3d_rmse_m": rms(COMPARISON.position_error),
+        "position_3d_max_error_m": float(np.max(np.linalg.norm(COMPARISON.position_error, axis=1))),
+        "velocity_3d_rmse_m_s": rms(COMPARISON.velocity_error),
+        "attitude_rmse_deg": float(np.sqrt(np.mean(COMPARISON.attitude_error_deg**2))),
+        "attitude_max_error_deg": float(np.max(COMPARISON.attitude_error_deg)),
+        "quaternion_max_norm_error": float(np.max(COMPARISON.quaternion_norm_error)),
+        "valid_estimate_fraction": float(np.mean(VALID)),
+        "final_truth_height_m": float(-TRUTH["z"][-1]),
+        "ulog_dropout_count": len(LOG.dropouts),
+        "ulog_dropout_total_s": sum(DROP.duration for DROP in LOG.dropouts) * 1e-3,
+        "origin_translation_to_truth_ned_m": COMPARISON.origin_offset.tolist(),
+        "logged_topics": sorted({DATASET.name for DATASET in LOG.data_list}),
+    }
+    CHECKS = acceptance_checks(FLIGHT, LOG, VALUES, FINITE, COVARIANCE_DIAGONALS,
+                               ESTIMATOR["filter_fault_flags"][ESTIMATOR_WINDOW], STATUS["failsafe"][STATUS_WINDOW])
+    REPORT = {"result": "pass" if all(CHECKS.values()) else "fail", "checks": CHECKS, "metrics": VALUES,
+              "ulog": str(LOG_PATH.relative_to(DIRECTORY)),
+              "scope": "PX4 v1.16.2 SIH quadx, default simulated sensor noise, single IMU/GNSS/magnetometer/barometer. No hardware or fault-tolerance qualification."}
+    (DIRECTORY / "analysis.json").write_text(json.dumps(REPORT, indent=2, allow_nan=False))
+    plot_comparison(DIRECTORY, REPORT, COMPARISON)
+    print(json.dumps({"result": REPORT["result"], "checks": CHECKS,
+                      "metrics": {KEY: VALUE for KEY, VALUE in VALUES.items() if KEY != "logged_topics"}}, indent=2))
+    return all(CHECKS.values())
+
+
+def clock(DATA, FIELD="timestamp_sample"):
+    VALUES = np.asarray(DATA.get(FIELD, DATA["timestamp"]))
+    if VALUES.ndim != 1 or not np.isfinite(VALUES).all() or (VALUES < 0).any():
+        raise ValueError("Invalid sample clock")
+    return VALUES.astype(np.int64)
+
+
+def window(DATA, START, END):
+    T = clock(DATA)
+    return (T >= START) & (T <= END)
+
+
+def covered(DATA, START, END, MAX_GAP_US=500000, ALLOW_DUPLICATES=False):
+    """Require real coverage, not interpolated/extrapolated replacements."""
+    T = clock(DATA)
+    T = T[(T >= START - MAX_GAP_US) & (T <= END + MAX_GAP_US)]
+    ORDERED = (np.diff(T) >= 0).all() if ALLOW_DUPLICATES else (np.diff(T) > 0).all()
+    return bool(len(T) >= 2 and T[0] <= START and T[-1] >= END
+                and ORDERED and np.max(np.diff(T)) <= MAX_GAP_US)
+
+
+def require_window(DATA, START, END, MIN_SAMPLES=2):
+    MASK = window(DATA, START, END)
+    if np.count_nonzero(MASK) < MIN_SAMPLES:
+        raise ValueError("Insufficient samples in required assessment window")
+    return MASK
+
+
+def compare_truth(LOCAL, TRUTH, ATTITUDE, TRUE_ATTITUDE, START, END):
+    MASK = require_window(LOCAL, START, END)
+    T = clock(LOCAL)[MASK]
+    P_EST = columns(LOCAL, ["x", "y", "z"])[MASK]
+    V_EST = columns(LOCAL, ["vx", "vy", "vz"])[MASK]
+    TRUE_STATE = interpolate(TRUTH, ["x", "y", "z", "vx", "vy", "vz"], T)
+    P_TRUE, V_TRUE = TRUE_STATE[:, :3], TRUE_STATE[:, 3:]
+    REFS = []
+    for DATA in (LOCAL, TRUTH):
+        INDEX = np.flatnonzero((DATA["ref_timestamp"] > 0) & DATA["xy_global"] & DATA["z_global"]
+                              & (clock(DATA) <= START))
+        if not INDEX.size:
+            raise ValueError("No initialized geographic reference before assessment")
+        I = INDEX[-1]
+        REFS.append(np.array([DATA["ref_lat"][I], DATA["ref_lon"][I], DATA["ref_alt"][I]]))
+        if any(not np.all(DATA[NAME][window(DATA, START, END)] == DATA[NAME][I])
+               for NAME in ("ref_lat", "ref_lon", "ref_alt")):
+            raise ValueError("Unexpected publication-origin change during assessment")
+    LOCAL_REF, TRUTH_REF = REFS
+    OFFSET = np.array([np.deg2rad(LOCAL_REF[0] - TRUTH_REF[0]) * 6371000.,
+                       np.deg2rad(LOCAL_REF[1] - TRUTH_REF[1]) * 6371000. * np.cos(np.deg2rad(TRUTH_REF[0])),
+                       TRUTH_REF[2] - LOCAL_REF[2]])
+
+    QMASK = require_window(ATTITUDE, START, END)
+    QT = clock(ATTITUDE)[QMASK]
+    if not covered(TRUE_ATTITUDE, int(QT[0]), int(QT[-1])):
+        raise ValueError("Attitude truth does not bracket the estimates")
+    Q_EST = columns(ATTITUDE, [f"q[{I}]" for I in range(4)])[QMASK]
+    Q_SOURCE = columns(TRUE_ATTITUDE, [f"q[{I}]" for I in range(4)]).copy()
+    # q and -q describe the same rotation. Keep interpolation on one hemisphere.
+    SIGNS = np.ones(len(Q_SOURCE))
+    SIGNS[1:] = np.where(np.sum(Q_SOURCE[1:] * Q_SOURCE[:-1], axis=1) < 0., -1., 1.)
+    Q_SOURCE *= np.cumprod(SIGNS)[:, None]
+    Q_TRUE = np.column_stack([np.interp(QT, clock(TRUE_ATTITUDE), Q_SOURCE[:, I]) for I in range(4)])
+    NORMS = np.linalg.norm(Q_EST, axis=1)
+    Q_TRUE /= np.linalg.norm(Q_TRUE, axis=1)[:, None]
+    Q_UNIT = Q_EST / NORMS[:, None]
+    ANGLES = np.rad2deg(2. * np.arccos(np.clip(np.abs(np.sum(Q_UNIT * Q_TRUE, axis=1)), 0., 1.)))
+    return Comparison(
+        start_us=START, position_time=T, true_position=P_TRUE, estimated_position=P_EST + OFFSET,
+        position_error=P_EST + OFFSET - P_TRUE, velocity_error=V_EST - V_TRUE, origin_offset=OFFSET,
+        attitude_time=QT, attitude_error_deg=ANGLES, quaternion_norm_error=np.abs(NORMS - 1.),
+    )
+
+
+def finite_errors(COMPARISON):
+    return all(np.isfinite(VALUES).all() for VALUES in
+               (COMPARISON.position_error, COMPARISON.velocity_error,
+                COMPARISON.attitude_error_deg, COMPARISON.quaternion_norm_error))
+
+
+def odometry_checks(LOCAL, ODOMETRY, START, END):
+    """Unknown navigation is NaN by R-PX4-STATUS, not a numerical failure."""
+    MASK = require_window(ODOMETRY, START, END)
+    OT = clock(ODOMETRY)[MASK]
+    LT = clock(LOCAL)
+    INDICES = np.searchsorted(LT, OT)
+    if np.any(INDICES >= len(LT)) or not np.array_equal(LT[INDICES], OT):
+        raise ValueError("Odometry has no matching local-position epochs for validity checks")
+    VALID_VARIANCES = True
+    UNKNOWN = True
+    for GROUP, HORIZONTAL, VERTICAL in (("position", "xy_valid", "z_valid"),
+                                        ("velocity", "v_xy_valid", "v_z_valid")):
+        for AXIS in range(3):
+            AVAILABLE = LOCAL[HORIZONTAL if AXIS < 2 else VERTICAL][INDICES].astype(bool)
+            VALUE = ODOMETRY[f"{GROUP}[{AXIS}]"][MASK]
+            VARIANCE = ODOMETRY[f"{GROUP}_variance[{AXIS}]"][MASK]
+            VALID_VARIANCES &= bool(np.isfinite(VALUE[AVAILABLE]).all()
+                                    and np.isfinite(VARIANCE[AVAILABLE]).all() and (VARIANCE[AVAILABLE] >= 0).all())
+            UNKNOWN &= bool(np.isnan(VALUE[~AVAILABLE]).all() and np.isnan(VARIANCE[~AVAILABLE]).all())
+    ORIENTATION = columns(ODOMETRY, [f"orientation_variance[{I}]" for I in range(3)])[MASK]
+    VALID_VARIANCES &= bool(np.isfinite(ORIENTATION).all() and (ORIENTATION >= 0).all())
+    return {"available_odometry_finite_nonnegative_variances": VALID_VARIANCES,
+            "unavailable_odometry_explicitly_unknown": UNKNOWN}
+
+
+def reset_checks(LOCAL, ESTIMATOR, MARKS):
+    START, STOP = MARKS["baseline_start"], MARKS["stop_completed"]
+    RESTART_REQUESTED, END = MARKS["restart_requested"], MARKS["observation_end"]
+    BASELINE = require_window(LOCAL, START, MARKS["stop_requested"])
+    RECOVERY = require_window(LOCAL, END - 5_000_000, END)
+    ASSESSMENT = require_window(LOCAL, START, END)
+    CHECKS = {}
+    # Compare the final stable snapshots; estimator_status carries delayed epochs.
+    ESTIMATOR_RECOVERY = require_window(ESTIMATOR, END - 5_000_000, END)
+    for COUNTER, STATUS_COUNTER in (("xy_reset_counter", "reset_count_pos_ne"),
+                                    ("vxy_reset_counter", "reset_count_vel_ne")):
+        BEFORE = int(LOCAL[COUNTER][BASELINE][-1])
+        AFTER = int(LOCAL[COUNTER][RECOVERY][-1])
+        # Several real reset operations can be coalesced into one publication.
+        # Verify the observed notification and net delta, not "one sensor = +1".
+        COUNTS = LOCAL[COUNTER].astype(np.int64)
+        CHANGES = np.flatnonzero((np.diff(COUNTS) % 256) != 0) + 1
+        CHANGES = CHANGES[(clock(LOCAL)[CHANGES] >= STOP) & (clock(LOCAL)[CHANGES] <= END)]
+        CHECKS[f"recovery_event_{COUNTER}"] = bool((AFTER - BEFORE) % 256 > 0 and len(CHANGES) == 1
+                                                  and clock(LOCAL)[CHANGES[0]] >= RESTART_REQUESTED)
+        CHECKS[f"coherent_{COUNTER}"] = bool((LOCAL[COUNTER][RECOVERY] == AFTER).all()
+                                            and (ESTIMATOR[STATUS_COUNTER][ESTIMATOR_RECOVERY] == AFTER).all())
+        if len(CHANGES) == 1:
+            I = CHANGES[0]
+            DT = (clock(LOCAL)[I] - clock(LOCAL)[I - 1]) * 1e-6
+            IS_POSITION = COUNTER == "xy_reset_counter"
+            FIELDS = ("x", "y") if IS_POSITION else ("vx", "vy")
+            PREFIX = "delta_xy" if IS_POSITION else "delta_vxy"
+            VALUES_BEFORE = np.array([LOCAL[NAME][I - 1] for NAME in FIELDS])
+            VALUES_AFTER = np.array([LOCAL[NAME][I] for NAME in FIELDS])
+            PROPAGATION = np.array([LOCAL[NAME][I - 1] for NAME in ("vx", "vy")]) * DT if IS_POSITION else 0.
+            DELTA = np.array([LOCAL[f"{PREFIX}[{AXIS}]"][I] for AXIS in range(2)])
+            CHECKS[f"net_delta_{COUNTER}"] = bool(0. < DT <= .05 and np.linalg.norm(
+                VALUES_AFTER - VALUES_BEFORE - PROPAGATION - DELTA) < .1)
+        else:
+            CHECKS[f"net_delta_{COUNTER}"] = False
+    CHECKS["finite_reset_deltas"] = bool(np.isfinite(columns(LOCAL, ["delta_xy[0]", "delta_xy[1]",
+                                                                 "delta_vxy[0]", "delta_vxy[1]"])[ASSESSMENT]).all())
+    return CHECKS
+
+
+def recovery_data(LOG, START, END):
+    CONTINUOUS = ("vehicle_local_position", "vehicle_attitude", "vehicle_local_position_groundtruth",
+                  "vehicle_attitude_groundtruth", "estimator_status_flags", "estimator_status",
+                  "vehicle_odometry", "offboard_control_mode")
+    PERIODIC = ("vehicle_status", "failsafe_flags", "vehicle_land_detected")
+    TOPICS = CONTINUOUS + PERIODIC + ("sensor_gps",)
+    DATA = {NAME: LOG.get_dataset(NAME).data for NAME in TOPICS}
+    CHECKS = {}
+    for NAME in CONTINUOUS:
+        CHECKS[f"coverage_{NAME}"] = covered(DATA[NAME], START, END)
+    for NAME in PERIODIC:
+        CHECKS[f"coverage_{NAME}"] = covered(DATA[NAME], START, END, MAX_GAP_US=2_000_000, ALLOW_DUPLICATES=True)
+    GAPS = [NAME for NAME in CONTINUOUS + PERIODIC if not CHECKS[f"coverage_{NAME}"]]
+    if GAPS:
+        raise ValueError(f"Missing, frozen or gapped timeline: {', '.join(GAPS)}")
+
+    return DATA, CHECKS
+
+
+def recovery_phase_checks(DATA, MARKS):
+    START, END = MARKS["baseline_start"], MARKS["observation_end"]
+    STOP_REQUESTED, STOP = MARKS["stop_requested"], MARKS["stop_completed"]
+    RESTART_REQUESTED, RESTART = MARKS["restart_requested"], MARKS["restart_completed"]
+    LOCAL, FLAGS = DATA["vehicle_local_position"], DATA["estimator_status_flags"]
+    ESTIMATOR, GPS = DATA["estimator_status"], DATA["sensor_gps"]
+    STATUS, FAILSAFE, LAND = DATA["vehicle_status"], DATA["failsafe_flags"], DATA["vehicle_land_detected"]
+    ESTIMATOR_WINDOW = require_window(ESTIMATOR, START, END)
+    BASELINE = require_window(LOCAL, START, STOP_REQUESTED)
+    RECOVERY = require_window(LOCAL, END - 5_000_000, END)
+    FAILSAFE_WINDOW = require_window(FAILSAFE, START, END)
+    WITHDRAWN = require_window(LOCAL, STOP + 6_000_000, STOP + 9_000_000)
+    STOPPED = require_window(FLAGS, STOP + 8_000_000, STOP + 9_000_000)
+    RECOVERED = require_window(FLAGS, END - 5_000_000, END)
+    PRE_LAND = require_window(LAND, STOP_REQUESTED - 2_000_000, STOP_REQUESTED, MIN_SAMPLES=1)
+    PRE_STATUS = require_window(STATUS, STOP_REQUESTED - 1_000_000, STOP_REQUESTED, MIN_SAMPLES=1)
+    FAILURE_WINDOW = require_window(FAILSAFE, STOP + 6_000_000, STOP + 9_000_000)
+    RECOVERY_WINDOW = require_window(FAILSAFE, END - 5_000_000, END)
+    return {
+        "fault_started_airborne_offboard": bool((LAND["landed"][PRE_LAND] == 0).all()
+                                                  and (STATUS["nav_state"][PRE_STATUS] == NAV_OFFBOARD).all()),
+        "baseline_horizontal_valid": bool(LOCAL["xy_valid"][BASELINE].all() and LOCAL["v_xy_valid"][BASELINE].all()),
+        "gnss_stopped": not bool(((GPS["timestamp"] > STOP + 500000)
+                                   & (GPS["timestamp"] < RESTART_REQUESTED - 500000)).any()),
+        "gnss_before_and_after": bool(window(GPS, STOP_REQUESTED - 1_000_000, STOP_REQUESTED).any()
+                                       and window(GPS, RESTART, RESTART + 1_000_000).any()),
+        "horizontal_validity_withdrawn": bool((LOCAL["xy_valid"][WITHDRAWN] == 0).all()
+                                               and (LOCAL["v_xy_valid"][WITHDRAWN] == 0).all()),
+        "gnss_fusion_stopped": bool((FLAGS["cs_gnss_pos"][STOPPED] == 0).all()
+                                     and (FLAGS["cs_gnss_vel"][STOPPED] == 0).all()),
+        "horizontal_validity_recovered": bool(LOCAL["xy_valid"][RECOVERY].all() and LOCAL["v_xy_valid"][RECOVERY].all()),
+        "commander_detected_position_loss": bool(FAILSAFE["local_position_invalid"][FAILURE_WINDOW].all()),
+        "commander_position_eligibility_recovered": bool((FAILSAFE["local_position_invalid"][RECOVERY_WINDOW] == 0).all()),
+        "gnss_fusion_recovered": bool(FLAGS["cs_gnss_pos"][RECOVERED].all() and FLAGS["cs_gnss_vel"][RECOVERED].all()),
+        "attitude_remained_available": bool((FAILSAFE["attitude_invalid"][FAILSAFE_WINDOW] == 0).all()),
+        "offboard_commands_received": bool(DATA["offboard_control_mode"]["position"][
+            require_window(DATA["offboard_control_mode"], START, END)].all()),
+        "no_numerical_fault": bool((ESTIMATOR["filter_fault_flags"][ESTIMATOR_WINDOW] == 0).all()),
+    }
+
+
+def commander_checks(STATUS, FAILSAFE, START, STOP, RESTART_REQUESTED, END):
+    """Check discrete published states; never interpolate mode or health flags."""
+    STATUS_TIME = clock(STATUS, "timestamp")
+    FLAGS_TIME = clock(FAILSAFE, "timestamp")
+    for TIMES in (STATUS_TIME, FLAGS_TIME):
+        if (np.diff(TIMES) < 0).any() or TIMES[0] > START or TIMES[-1] < END:
+            raise ValueError("Commander publication timeline does not cover assessment")
+
+    # Include both owners' transitions and the response deadlines, so a stale
+    # held mode cannot pass merely because no status was published at a deadline.
+    LOSS_STARTS = FLAGS_TIME[np.r_[False, np.diff(FAILSAFE["local_position_invalid"].astype(int)) == 1]]
+    TIMES = np.unique(np.concatenate((STATUS_TIME, FLAGS_TIME, LOSS_STARTS + COMMANDER_RESPONSE_US, [START, END])))
+    TIMES = TIMES[(TIMES >= START) & (TIMES <= END)]
+    STATUS_INDEX = np.searchsorted(STATUS_TIME, TIMES, side="right") - 1
+    FLAGS_INDEX = np.searchsorted(FLAGS_TIME, TIMES, side="right") - 1
+    MODES = STATUS["nav_state"][STATUS_INDEX]
+    IS_ARMED = STATUS["arming_state"][STATUS_INDEX] == ARMED
+    IS_FAILSAFE = STATUS["failsafe"][STATUS_INDEX].astype(bool)
+    INVALID = FAILSAFE["local_position_invalid"][FLAGS_INDEX].astype(bool)
+    OFFBOARD_LOST = FAILSAFE["offboard_control_signal_lost"][FLAGS_INDEX].astype(bool)
+
+    HELD_FALLBACK = True
+    NO_EARLY_RETURN = True
+    LOSS_START = None
+    FALLBACK_SEEN = False
+    for INDEX, TIME in enumerate(TIMES):
+        if not INVALID[INDEX]:
+            LOSS_START = None
+        elif LOSS_START is None:
+            LOSS_START = TIME
+
+        # Once the fallback has happened, returning to position Offboard must
+        # await cleared Commander prerequisites, even before the first deadline.
+        if FALLBACK_SEEN and IS_ARMED[INDEX] and MODES[INDEX] == NAV_OFFBOARD:
+            NO_EARLY_RETURN &= not (INVALID[INDEX] or OFFBOARD_LOST[INDEX])
+        if INVALID[INDEX] and IS_ARMED[INDEX] and MODES[INDEX] == NAV_ALTCTL and IS_FAILSAFE[INDEX]:
+            FALLBACK_SEEN = True
+        if LOSS_START is not None and TIME >= LOSS_START + COMMANDER_RESPONSE_US and IS_ARMED[INDEX]:
+            HELD_FALLBACK &= bool(MODES[INDEX] in (NAV_ALTCTL, NAV_DESCEND, NAV_LAND) and IS_FAILSAFE[INDEX])
+
+    OUTAGE = (TIMES >= STOP) & (TIMES <= RESTART_REQUESTED)
+    return {
+        "commander_altitude_fallback_on_navigation_loss": bool(np.any(
+            OUTAGE & INVALID & IS_ARMED & IS_FAILSAFE & (MODES == NAV_ALTCTL))),
+        "commander_fallback_maintained_while_position_invalid": bool(HELD_FALLBACK),
+        "commander_no_premature_offboard_return": bool(NO_EARLY_RETURN),
+    }
+
+
+def assess_gnss_recovery(FLIGHT, LOG):
+    """Independent observations; runner milestones identify commands, not verdicts."""
+    MARKS = FLIGHT["milestones_us"]
+    NAMES = ("baseline_start", "stop_requested", "stop_completed", "restart_requested",
+             "restart_completed", "observation_end")
+    TIMES = [MARKS[NAME] for NAME in NAMES]
+    if not all(isinstance(T, int) and T > 0 for T in TIMES) or not all(A < B for A, B in zip(TIMES, TIMES[1:])):
+        raise ValueError("Missing, invalid or unordered scenario milestones")
+    START, STOP_REQUESTED, STOP, RESTART_REQUESTED, RESTART, END = TIMES
+    if STOP_REQUESTED - START < 5e6 or RESTART_REQUESTED - STOP < 10e6 or END - RESTART < 40e6:
+        raise ValueError("Scenario did not complete the required observation durations")
+
+    DATA, CHECKS = recovery_data(LOG, START, END)
+    CHECKS.update({
+        "runner_completed": FLIGHT["result"] == "flight_pass_pending_ulog_analysis",
+        "normal_arming": bool(FLIGHT["normal_arming"]),
+        "no_ekf2_output": not any(D.name in ("ekf2_timestamps", "estimator_selector_status") for D in LOG.data_list),
+    })
+    CHECKS.update(recovery_phase_checks(DATA, MARKS))
+    CHECKS.update(commander_checks(DATA["vehicle_status"], DATA["failsafe_flags"], START, STOP, RESTART_REQUESTED, END))
+    EXPECTED_PARAMETERS = {"COM_OBL_RC_ACT": 0, "COM_POSCTL_NAVL": 0, "COM_OF_LOSS_T": 1.,
+                           "COM_FAIL_ACT_T": 5., "COM_RC_IN_MODE": 4}
+    CHECKS["default_failsafe_parameters"] = all(LOG.initial_parameters.get(NAME) == VALUE
+                                               for NAME, VALUE in EXPECTED_PARAMETERS.items())
+
+    LOCAL = DATA["vehicle_local_position"]
+    ESTIMATOR = DATA["estimator_status"]
+    GPS = DATA["sensor_gps"]
+    CHECKS.update(odometry_checks(LOCAL, DATA["vehicle_odometry"], START, END))
+    CHECKS["gnss_sample_clock_ordered"] = bool((np.diff(clock(GPS)) > 0).all())
+    for NAME in ("vehicle_local_position", "vehicle_attitude", "vehicle_odometry"):
+        SOURCE = DATA[NAME]
+        AGE = SOURCE["timestamp"][window(SOURCE, START, END)].astype(np.int64) - clock(SOURCE)[window(SOURCE, START, END)]
+        CHECKS[f"sample_age_{NAME}"] = bool(((AGE >= 0) & (AGE <= 100000)).all())
+
+    CHECKS.update(reset_checks(LOCAL, ESTIMATOR, MARKS))
+    COMPARISON = compare_truth(LOCAL, DATA["vehicle_local_position_groundtruth"], DATA["vehicle_attitude"],
+                               DATA["vehicle_attitude_groundtruth"], START, END)
+    NUMERICAL_CHECKS, VALUES = recovery_accuracy(COMPARISON, MARKS, LOG.dropouts)
+    CHECKS.update(NUMERICAL_CHECKS)
+    for NAME, MASK in (("withdrawal", (LOCAL["xy_valid"] == 0) & window(LOCAL, STOP, RESTART_REQUESTED)),
+                       ("recovery", LOCAL["xy_valid"] & window(LOCAL, RESTART, END))):
+        INDICES = np.flatnonzero(MASK)
+        EVENT = STOP if NAME == "withdrawal" else RESTART
+        VALUES[f"{NAME}_after_event_s"] = float((clock(LOCAL)[INDICES[0]] - EVENT) * 1e-6) if INDICES.size else None
+    return CHECKS, VALUES, COMPARISON
+
+
+def recovery_accuracy(COMPARISON, MARKS, DROPOUTS):
+    START, END = MARKS["baseline_start"], MARKS["observation_end"]
+    STOP, RESTART = MARKS["stop_completed"], MARKS["restart_completed"]
+    TIMES = COMPARISON.position_time
+    CHECKS = {"finite_estimation_errors": finite_errors(COMPARISON)}
+    VALUES = {
+        "attitude_rmse_deg": float(np.sqrt(np.mean(COMPARISON.attitude_error_deg**2))),
+        "attitude_max_error_deg": float(np.max(COMPARISON.attitude_error_deg)),
+        "quaternion_max_norm_error": float(np.max(COMPARISON.quaternion_norm_error)),
+        "outage_duration_s": (MARKS["restart_requested"] - STOP) * 1e-6,
+        "ulog_dropout_total_s": sum(D.duration for D in DROPOUTS) * 1e-3,
+    }
+    OUTAGE = (TIMES >= STOP) & (TIMES <= RESTART)
+    VALUES["outage_max_position_error_m"] = float(np.max(np.linalg.norm(COMPARISON.position_error[OUTAGE], axis=1)))
+    VALUES["outage_max_velocity_error_m_s"] = float(np.max(np.linalg.norm(COMPARISON.velocity_error[OUTAGE], axis=1)))
+    for PHASE, BEGIN, FINISH in (("baseline", START, MARKS["stop_requested"]), ("recovery", END - 5_000_000, END)):
+        MASK = (TIMES >= BEGIN) & (TIMES <= FINISH)
+        VALUES[f"{PHASE}_position_rmse_m"] = rms(COMPARISON.position_error[MASK])
+        VALUES[f"{PHASE}_velocity_rmse_m_s"] = rms(COMPARISON.velocity_error[MASK])
+        CHECKS[f"{PHASE}_position_rmse_below_1_5_m"] = VALUES[f"{PHASE}_position_rmse_m"] < 1.5
+        CHECKS[f"{PHASE}_velocity_rmse_below_0_5_m_s"] = VALUES[f"{PHASE}_velocity_rmse_m_s"] < 0.5
+    CHECKS.update({
+        "attitude_rmse_below_5_deg": VALUES["attitude_rmse_deg"] < 5.,
+        "attitude_max_below_15_deg": VALUES["attitude_max_error_deg"] < 15.,
+        "unit_quaternion": VALUES["quaternion_max_norm_error"] < 1e-5,
+        "ulog_dropout_below_1_percent": VALUES["ulog_dropout_total_s"] < .01 * (END - START) * 1e-6,
+    })
+    return CHECKS, VALUES
+
+
+def plot_gnss_recovery(DIRECTORY, MARKS, COMPARISON, LOG):
+    LOCAL = LOG.get_dataset("vehicle_local_position").data
+    FLAGS = LOG.get_dataset("estimator_status_flags").data
+    STATUS = LOG.get_dataset("vehicle_status").data
+    START, END = MARKS["baseline_start"], MARKS["observation_end"]
+    FIG, AXES = plt.subplots(4, 1, figsize=(11, 10), sharex=True, constrained_layout=True)
+    for AXIS, NAME in enumerate(("North", "East", "Down")):
+        AXES[0].plot((COMPARISON.position_time - START) * 1e-6, COMPARISON.position_error[:, AXIS], label=NAME)
+        AXES[1].plot((COMPARISON.position_time - START) * 1e-6, COMPARISON.velocity_error[:, AXIS], label=NAME)
+    AXES[0].set_ylabel("Position error (m)")
+    AXES[1].set_ylabel("Velocity error (m/s)")
+    AXES[2].plot((COMPARISON.attitude_time - START) * 1e-6, COMPARISON.attitude_error_deg, label="Attitude error")
+    AXES[2].set_ylabel("Angle error (deg)")
+    for DATA, FIELD, LABEL in ((LOCAL, "xy_valid", "Horizontal valid"), (FLAGS, "cs_gnss_pos", "GNSS position fusion"),
+                               (STATUS, "failsafe", "Commander failsafe")):
+        MASK = window(DATA, START, END)
+        AXES[3].step((clock(DATA)[MASK] - START) * 1e-6, DATA[FIELD][MASK], where="post", label=LABEL)
+    AXES[3].set(xlabel="Time since baseline (s)", ylabel="Status", yticks=[0, 1])
+    for AX in AXES:
+        for NAME, LABEL in (("stop_completed", "GNSS off"), ("restart_completed", "GNSS on")):
+            AX.axvline((MARKS[NAME] - START) * 1e-6, color="black", linestyle="--", alpha=.5)
+        AX.grid(alpha=.3)
+        AX.legend(loc="upper right")
+    FIG.suptitle("SIH: GNSS interruption and recovery (dashed lines: off / on)")
+    FIG.savefig(DIRECTORY / "flight.png", dpi=160)
+    plt.close(FIG)
+
+
+def analyze_gnss_recovery(DIRECTORY):
+    FLIGHT, LOG, LOG_PATH = load_flight(DIRECTORY)
+    CHECKS, VALUES, COMPARISON = assess_gnss_recovery(FLIGHT, LOG)
+    REPORT = {"result": "pass" if all(CHECKS.values()) else "fail", "scenario": "gnss-recovery",
+              "checks": CHECKS, "metrics": VALUES, "ulog": str(LOG_PATH.relative_to(DIRECTORY)),
+              "ulog_sha256": hashlib.sha256(LOG_PATH.read_bytes()).hexdigest(),
+              "analyzer_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              "scope": "Pinned PX4 SIH; one airborne GNSS outage/recovery. Landing/contact, hardware and broad accuracy qualification excluded."}
+    (DIRECTORY / "analysis.json").write_text(json.dumps(REPORT, indent=2, allow_nan=False))
+    plot_gnss_recovery(DIRECTORY, FLIGHT["milestones_us"], COMPARISON, LOG)
+    for NAME, PASSED in CHECKS.items():
+        print(f"[{'Pass' if PASSED else 'Fail'}] {NAME}")
+    print(json.dumps(VALUES, indent=2, allow_nan=False))
+    return all(CHECKS.values())
+
+
+def main():
+    PARSER = argparse.ArgumentParser(description=__doc__)
+    PARSER.add_argument("directory", type=Path)
+    ARGS = PARSER.parse_args()
+    try:
+        FLIGHT = json.loads((ARGS.directory / "flight.json").read_text())
+        SCENARIO = FLIGHT.get("scenario", "square")
+        if SCENARIO == "gnss-recovery":
+            PASSED = analyze_gnss_recovery(ARGS.directory)
+        elif SCENARIO == "square":
+            PASSED = analyze_square(ARGS.directory)
+        else:
+            raise ValueError(f"Unknown scenario: {SCENARIO}")
+    except (KeyError, ValueError, RuntimeError, OSError, IndexError) as ERROR:
+        (ARGS.directory / "analysis.json").write_text(json.dumps({"result": "fail", "error": str(ERROR)}, indent=2))
+        print(f"[Fail] Evidence unavailable or invalid: {ERROR}")
+        return 1
+    return 0 if PASSED else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
