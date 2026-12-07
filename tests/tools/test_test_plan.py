@@ -107,7 +107,7 @@ class TestPlan(unittest.TestCase):
         SELF.assertEqual(NOT_SELECTED, [])
 
     def test_optional_cmsis_source_requires_explicit_disabled_configuration(SELF):
-        OPTIONAL = "tests/math/test_cmsis_dsp_backend.cpp"
+        OPTIONAL = "tests/unit/math/test_cmsis_dsp_backend.cpp"
         SELF.PLAN[ID]["sources"].append(OPTIONAL)
         CACHE = SELF.ROOT / "CMakeCache.txt"
         for CONTENT in (None, "", "FORMAL_ESKF_BUILD_CMSIS_DSP_BACKEND:BOOL=ON\n",
@@ -131,7 +131,7 @@ class TestPlan(unittest.TestCase):
         for FILE in (HEADER, SUPPORT):
             FILE.parent.mkdir(parents=True, exist_ok=True)
             FILE.write_text("// first content\n")
-        NOT_SELECTED = [{"source": "tests/math/test_cmsis_dsp_backend.cpp",
+        NOT_SELECTED = [{"source": "tests/unit/math/test_cmsis_dsp_backend.cpp",
                          "reason": "FORMAL_ESKF_BUILD_CMSIS_DSP_BACKEND=OFF"}]
         with patch.object(RUNNER, "REPO_DIR", SELF.ROOT), \
                 patch.object(RUNNER, "PLAN_DIR", SELF.PLAN_DIR), \
@@ -243,7 +243,7 @@ class TestPlan(unittest.TestCase):
         SELF.assertEqual(RESULT["exit_code"], 124)
 
     def test_display_totals_and_exit_status(SELF):
-        OPTIONAL = "tests/math/test_cmsis_dsp_backend.cpp"
+        OPTIONAL = "tests/unit/math/test_cmsis_dsp_backend.cpp"
         (SELF.ROOT / "CMakeCache.txt").write_text("FORMAL_ESKF_BUILD_CMSIS_DSP_BACKEND:BOOL=OFF\n")
         for PASS, MISSING, EXPECTED in ((True, False, 0), (False, False, 1), (True, True, 2)):
             SELF.PLAN[ID]["sources"] = [SOURCE, OPTIONAL]

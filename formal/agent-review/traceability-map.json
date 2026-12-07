@@ -11650,7 +11650,7 @@
             "symbol": "Status reset_biases"
           },
           {
-            "file": "tests/core/test_bias_reset.cpp",
+            "file": "tests/unit/core/test_bias_reset.cpp",
             "symbol": "void blocks"
           }
         ],
@@ -12450,7 +12450,7 @@
             "symbol": "::predict_and_fuse("
           },
           {
-            "file": "tests/runtime/imu/test_accumulator.cpp",
+            "file": "tests/unit/runtime/imu/test_accumulator.cpp",
             "symbol": "int main("
           },
           {

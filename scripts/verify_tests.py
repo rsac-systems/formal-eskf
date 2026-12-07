@@ -133,7 +133,7 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
     CACHE = CACHE_FILE.read_text() if CACHE_FILE.is_file() else ""
     CMSIS_DISABLED = re.search(r"^FORMAL_ESKF_BUILD_CMSIS_DSP_BACKEND:[^=\n]+=OFF$", CACHE, re.MULTILINE) is not None
     for SOURCE in sorted(BOUND_SOURCES - CONFIGURED_SOURCES):
-        if SOURCE == "tests/math/test_cmsis_dsp_backend.cpp" and CMSIS_DISABLED:
+        if SOURCE == "tests/unit/math/test_cmsis_dsp_backend.cpp" and CMSIS_DISABLED:
             NOT_SELECTED.append({"source": SOURCE, "reason": "FORMAL_ESKF_BUILD_CMSIS_DSP_BACKEND=OFF"})
         else:
             ERRORS.append(f"{SOURCE}: no source-labeled target in the configured build")

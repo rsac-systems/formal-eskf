@@ -53,7 +53,7 @@ or transfer their proof claims to InsSession.
 | Obligation | Retained owner and evidence |
 |---|---|
 | GNSS quality, lifecycle, gates and resets | [GNSS component tests](../../../tests/runtime/gnss), [fusion tests](../../../tests/runtime/test_measurement_fusion.cpp), session integration and host bad-quality/outage cases above |
-| Tilt, gravity conditions and interval sampling | [Gravity component tests](../../../tests/runtime/gravity), [tilt tests](../../../tests/runtime/test_tilt_alignment.cpp), [startup/staged service](../../../tests/runtime/session), host known/unknown clipping and partial-service cases |
+| Tilt, gravity conditions and interval sampling | [Gravity component tests](../../../tests/runtime/gravity), [tilt tests](../../../tests/unit/runtime/test_tilt_alignment.cpp), [startup/staged service](../../../tests/runtime/session), host known/unknown clipping and partial-service cases |
 | Bias/noise/vertical-health rules | [IMU component tests](../../../tests/runtime/imu), session staged/input-metadata cases; host decoded controls are separate from numerical policy proofs |
 | Magnetic health, model, source and recovery | [Magnetic component tests](../../../tests/runtime/magnetic), session source cases, host provider/source-loss/calibration cases |
 | Origin transaction and output continuity | [Origin tests](../../../tests/runtime/test_origin_rebase.cpp), [staged attachment/rebase](../../../tests/runtime/session/test_staged.cpp), actual host migration case above; the old explicit-request CSV API is retired |

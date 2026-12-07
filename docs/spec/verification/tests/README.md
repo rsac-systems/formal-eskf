@@ -18,10 +18,38 @@ The [INS diagnostics family](runtime/ins-diagnostics.md) binds owner evidence,
 epochs, source/frame identity, non-consuming snapshots and reporting counts. PX4
 exchange/consumer checks and target gaps remain in its parent allocation.
 
+## Source organization
+
+Test level comes before the subject under test. `tests/unit/` contains suites
+that exercise a mathematical operation or one runtime component's public contract:
+
+- `math/`: scalar, linalg, SO(3) and geodesy operations.
+- `core/`: nominal prediction and bias reset.
+- `runtime/`: bounded storage, IMU accumulation and history, sensor checks,
+  alignment and height/magnetic operations.
+
+These tests use real math backends; dependencies alone do not make a test an
+integration test. Tests that exercise cooperation between owners or a composed
+estimator flow belong at a broader level. Mixed suites, such as covariance plus
+public prediction transactions or GNSS reset followed by fusion, remain in their
+existing `tests/core/` and `tests/runtime/` locations pending separate organization.
+Those directories are not blanket classifications of test level.
+
+Shared fixtures stay in `tests/support/`. Replay, tool, verifier-fixture and PX4
+tests retain their existing locations. This source layout does not change case
+IDs, requirement allocation or the scope of evidence. The family documents below
+remain organized by responsibility so a requirement's cases can be found together.
+
 ## Run the tests
 
 ```bash
 ./scripts/verify_tests.py
+```
+
+To run only the unit suites after building the selected profile:
+
+```bash
+ctest --test-dir build/tests -L '^unit$' --output-on-failure --no-tests=error
 ```
 
 The runner configures/builds the selected CMake directory, reconciles this design
