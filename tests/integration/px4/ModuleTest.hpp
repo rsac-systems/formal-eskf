@@ -164,7 +164,11 @@ void gnss_loss_recovery(GnssLoss kind);
 void gnss_group_rejection(bool reject_position);
 void height_warmup(bool extended);
 void height_relative_sign(bool upward);
-void height_source_change(bool calibration);
+void height_source_change(bool calibration, bool protection = false);
+void ground_effect_residual(bool upward, bool outlier);
+void ground_effect_reference();
+void ground_effect_limited();
+void ground_effect_excluded();
 void height_other_source(bool lose_barometer);
 void height_simultaneous_outliers(bool falling);
 } // namespace formal_eskf::testing

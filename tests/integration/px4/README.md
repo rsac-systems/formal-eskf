@@ -97,6 +97,16 @@ must retain an honest unaligned startup result. Explicit phase-boundary failure
 injections retain their narrower scope; native producer inputs do not prove
 that a physical vehicle is stationary.
 
+`test-ground-effect.config` and `test-ground-zero.config` select I-12 protection
+with a 4 m or zero deadzone. These host-only fixtures explicitly reserve 128 KiB
+because the enabled module exceeds the required 64 KiB limit by 848 bytes on the
+pinned build. `PX4.ground_effect_memory` deliberately retains that failing bound;
+the suite exits nonzero until it is fixed. This is not an expected-pass or XFAIL.
+Production limits remain unchanged. `test-ground-no-baro.config` checks dependency
+exclusion at the ordinary budget. The
+[I-12 allocation](../../../docs/spec/verification/px4-integration-tests.md#i-12--ground-effect-producer-to-height-path)
+separates functional evidence from the open resource and physical qualifications.
+
 Existing `--configuration`,
 `--rate-profile` and `--origin-benchmark` aliases select their named cases explicitly.
 

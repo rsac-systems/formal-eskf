@@ -540,6 +540,27 @@ or the separately retained I-07 controller failure.
 | 12.3 | Positive/negative requests, zero/positive deadzone, landing/fixed-wing, exact 10 s hold, delayed/no-IMU ticks and restart. | Correct delayed hold/clear/expiry; no wall-time renewal or inherited request. Default OFF and excluded barometer cannot accidentally activate protection. |
 | 12.4 | Barometric dips with GNSS present/absent, reference/source changes, outlier and vertical-acceleration exception. | Independent signed raw/applied residual and gate order; covariance/bias semantics preserved; named/packed flags agree. Physical benefit requires Q-03. |
 
+**Executable allocation:**
+
+| Units | Registered composition and oracle |
+|---|---|
+| 12.1 | Existing `ground_effect_producer.with_gnss/without_gnss` run the pinned MulticopterLandDetector and consume its actual uORB publication. The producer table distinguishes ramp-up, commanded/measured descent, horizontal availability/movement and distance validity. Synthetic inputs establish software composition, not physical near-ground efficacy. |
+| 12.2 | `ground_effect_binding.*`, `ground_effect_status_renewal` and `ground_effect_missing_context` retain source precedence, exact 3 s freshness and unavailable/no-update distinctions. `ground_effect_admission` compares actual Run against an independent integer event ledger across ring wrap: 54 IMU slots, 50 protection slots, the pre-fusion lag, one frozen 2 ms shift, rate rejection, latest eligible selection and no callback retry. Portable admission cases retain exact spacing/age arithmetic boundaries; `ground_effect_timing` reuses the startup timing fixture with protection enabled, asserting 50/60 event slots for 200/239 ms delay and frozen running settings; `ground_effect_configuration` retains actual profile-to-correction binding. |
+| 12.3 | `ground_effect_in_run` retains landing/fixed-wing and strict 10 s hold; `ground_effect_quiet_restart` separates frozen delayed policy from expired current output and checks pending-history/hold disposal on replacement. Explicit positive/zero-deadzone and barometer-excluded builds run their applicable partitions. `ground_effect_disabled` now checks both exclusion paths; neither admits protection work. |
+| 12.4 | `ground_effect_residual.positive/negative/rejected` checks signed raw evidence, gate-before-deadzone, actual nonreference bias training, GNSS isolation and both mode flags. `ground_effect_limited` first establishes vertical-acceleration permission with real agreeing height innovations, then checks limit-before-deadzone on a positive outlier. `ground_effect_source.device/calibration` and `ground_effect_reference` retain protection through source replacement and GNSS loss/re-entry; the ordinary GNSS re-entry height reset remains required. The portable parent allocation owns the independent full covariance/Joseph oracle. |
+
+**Open resource failure:** `ground_effect_memory` retains the required 64 KiB
+whole-module bound independently of a host fixture's configured limit. With the
+pinned x86-64/GCC 11 build, enabling protection requires 66,384 bytes, exceeding
+that bound by 848 bytes. The ordinary enabled/default-budget build fails its
+production static assertion. `test-ground-effect.config` and
+`test-ground-zero.config` explicitly reserve 128 KiB only to execute the remaining
+host composition checks; the memory case still fails, so those suites do not
+report full acceptance. Production defaults and guards are unchanged. Storage
+reduction remains open; no target memory/WCET or Q-03 physical claim follows from
+these host tests. `test-ground-no-baro.config` retains the ordinary budget and
+checks that excluding barometer also excludes protection.
+
 ### I-13 — Seven-topic publication contract
 
 **Contracts:** PX4-OUT, R-PX4-FRAME-OUTPUT, R-PX4-STATUS,

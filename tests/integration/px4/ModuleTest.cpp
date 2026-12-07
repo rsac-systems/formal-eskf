@@ -2941,12 +2941,30 @@ public:
                "TC-PX4-BARO-GROUND-EFFECT-11: real producer to admitted barometer correction");
     }
 
-    static void ground_effect_binding()
+    enum class GroundBinding
+    {
+        land_air,
+        land_ground,
+        status_fresh,
+        status_equal,
+        status_stale,
+        status_absent,
+        status_future,
+        land_future,
+        land_fresh,
+        land_equal,
+        land_stale,
+        land_absent,
+        both_absent,
+    };
+
+    static void ground_effect_binding(GroundBinding binding)
     {
         using Event = formal_eskf::runtime::GroundEffectEvent;
 
         struct Scenario
         {
+            GroundBinding binding;
             std::uint64_t land_age, status_age;
             bool armed, landed, fixed;
             bool air, wing, request, land_fresh, status_fresh;
@@ -2954,21 +2972,27 @@ public:
 
         constexpr auto absent = std::numeric_limits<std::uint64_t>::max();
         constexpr auto future = absent - 1;
-        Scenario const cases[]{{0, 0, false, false, false, true, false, true, true, true},
-                               {0, 0, true, true, false, false, false, true, true, true},
-                               {0, 2999999, true, false, true, true, true, true, true, true},
-                               {0, 3000000, true, false, true, true, false, true, true, false},
-                               {0, 3000001, true, false, true, true, false, true, true, false},
-                               {0, absent, true, false, true, true, false, true, true, false},
-                               {0, future, true, false, true, true, false, true, true, false},
-                               {future, 0, true, false, false, true, false, false, false, true},
-                               {2999999, 0, true, false, false, true, false, true, true, true},
-                               {3000000, 0, true, false, false, true, false, false, false, true},
-                               {3000001, 0, false, false, false, false, false, false, false, true},
-                               {absent, 0, true, false, true, true, true, false, false, true},
-                               {absent, absent, false, true, true, true, false, false, false, false}};
+        Scenario const cases[]{
+            {GroundBinding::land_air, 0, 0, false, false, false, true, false, true, true, true},
+            {GroundBinding::land_ground, 0, 0, true, true, false, false, false, true, true, true},
+            {GroundBinding::status_fresh, 0, 2999999, true, false, true, true, true, true, true, true},
+            {GroundBinding::status_equal, 0, 3000000, true, false, true, true, false, true, true, false},
+            {GroundBinding::status_stale, 0, 3000001, true, false, true, true, false, true, true, false},
+            {GroundBinding::status_absent, 0, absent, true, false, true, true, false, true, true, false},
+            {GroundBinding::status_future, 0, future, true, false, true, true, false, true, true, false},
+            {GroundBinding::land_future, future, 0, true, false, false, true, false, false, false, true},
+            {GroundBinding::land_fresh, 2999999, 0, true, false, false, true, false, true, true, true},
+            {GroundBinding::land_equal, 3000000, 0, true, false, false, true, false, false, false, true},
+            {GroundBinding::land_stale, 3000001, 0, false, false, false, false, false, false, false, true},
+            {GroundBinding::land_absent, absent, 0, true, false, true, true, true, false, false, true},
+            {GroundBinding::both_absent, absent, absent, false, true, true, true, false, false, false, false},
+        };
         for (auto const & scenario : cases)
         {
+            if (scenario.binding != binding)
+            {
+                continue;
+            }
             for (bool initially_active : {false, true})
             {
                 InsSessionTest test;
@@ -3062,26 +3086,6 @@ public:
                "expired land stops renewal but does not clear permitted hold");
     }
 
-    static void ground_effect_disabled()
-    {
-        InsSessionTest test;
-        test.warmup();
-        test.m_in_ground_effect = true;
-        test.m_landed = test.m_at_rest = false;
-        test.m_armed = true;
-        for (unsigned i = 0; i < 60; ++i)
-        {
-            test.m_sample.timestamp_sample += 4000;
-            test.tick();
-        }
-
-        auto const d = test.m_filter.m_session.diagnostics(clock_us);
-        expect(!d.ground_effect_supported && !d.ground_effect.active && d.ground_effect_counts.admitted == 0 &&
-                   d.ground_effect_capacity == 0 && d.ground_effect_deadzone_m == 0 &&
-                   test.m_filter.m_session.height_aiding().session(FormalEskf::height_type::Source::barometer).active,
-               "OFF keeps barometer and land context operational without admitting protection events");
-    }
-
     static void ground_effect_in_run()
     {
         InsSessionTest test;
@@ -3167,6 +3171,158 @@ public:
         advance(56);
         expect(!f.m_session.m_ground_effect.state().active && !f.m_session.m_fault,
                "landing clears protection at the delayed epoch");
+    }
+
+    static void ground_effect_memory()
+    {
+        constexpr std::size_t required_budget = 64U * 1024U;
+        std::printf("Ground-effect module bytes: %zu; required budget: %zu; host fixture budget: %zu\n",
+                    sizeof(FormalEskf), required_budget, formal_eskf::px4::profile::module_budget_bytes);
+        expect(sizeof(FormalEskf) <= required_budget, "enabled ground-effect module must fit the existing 64 KiB "
+                                                      "allocation; larger host budget is not acceptance");
+    }
+
+    static void ground_effect_admission()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto const watermark = test.m_filter.m_session.m_ground_effect.m_last_selection_us;
+        test.m_send_land = test.m_send_status = false;
+        for (unsigned i = 0; i < 64; ++i)
+        {
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+        }
+        auto & session = test.m_filter.m_session;
+        auto & policy = session.m_ground_effect;
+        expect(policy.entries() == 0 && policy.length() == 50 && watermark != 0 &&
+                   policy.m_last_selection_us == watermark,
+               "default 200 ms / 4 ms event history drains without forgetting its admission watermark");
+        auto last_selection = policy.m_last_selection_us;
+        auto admitted = policy.counts().admitted;
+        auto rejected = policy.counts().rate_rejected;
+        auto selected = policy.counts().selected;
+        auto detection = session.ground_effect().last_detection_us;
+        std::vector<std::uint64_t> pending;
+        unsigned accepted = 0, limited = 0, consumed = 0;
+        test.m_armed = true;
+        test.m_landed = test.m_at_rest = false;
+        test.m_in_ground_effect = true;
+        for (unsigned i = 0; i < 300; ++i)
+        {
+            // A fixed 54-slot IMU ring retains 53 intervals of lag. The protection
+            // ring has 50 active slots; use the pre-fusion pair, not last fusion.
+            constexpr std::uint64_t lag = 53 * 4000, spacing = lag / 49;
+            auto const processing = test.m_sample.timestamp_sample + 4000;
+            auto const selection = processing - 2000;
+            auto const horizon = processing - lag;
+            bool const update = i % 11 != 0;
+            test.m_send_land = test.m_send_status = update;
+            if (update && selection - last_selection >= spacing)
+            {
+                pending.push_back(selection);
+                last_selection = selection;
+                ++admitted;
+                ++accepted;
+            }
+            else if (update)
+            {
+                ++rejected;
+                ++limited;
+            }
+            std::uint64_t chosen = 0;
+            for (auto stamp : pending)
+            {
+                if (stamp <= horizon)
+                {
+                    chosen = stamp;
+                }
+            }
+            if (chosen != 0)
+            {
+                pending.erase(
+                    std::remove_if(pending.begin(), pending.end(), [&](auto stamp) { return stamp <= horizon; }),
+                    pending.end());
+                ++selected;
+                ++consumed;
+                detection = horizon;
+            }
+            test.m_sample.timestamp_sample = processing;
+            test.tick();
+            auto const & state = session.ground_effect();
+            expect(!session.fault() && session.fusion_time_us() == horizon && policy.counts().admitted == admitted &&
+                       policy.counts().rate_rejected == rejected && policy.counts().selected == selected &&
+                       policy.entries() == pending.size() && state.last_detection_us == detection,
+                   "actual Run admission/selection follows the independent integer event ledger across wrap");
+            if (chosen != 0)
+            {
+                expect(state.event.time_us == chosen && state.event.half_period_us == 2000 &&
+                           state.event.land_time_us == chosen + 2000 && state.event.vehicle_time_us == chosen + 2000 &&
+                           state.event.sources == runtime::GroundEffectEvent::all_sources &&
+                           state.adoption_time_us == horizon && state.active,
+                       "selected event retains raw source times and one frozen shift, adopted at the delayed epoch");
+            }
+            auto const before = policy.counts();
+            test.m_filter.Run();
+            expect(policy.counts().admitted == before.admitted && policy.counts().rejected == before.rejected &&
+                       policy.counts().selected == before.selected,
+                   "a repeated callback cannot retry a rate-rejected source update or consume another event");
+        }
+        expect(accepted > 100 && limited > 100 && consumed > 100,
+               "ledger reaches both rate outcomes and repeated backing-ring wrap with real consumed events");
+    }
+
+    static void ground_effect_quiet_restart()
+    {
+        {
+            InsSessionTest test;
+            test.warmup();
+            test.m_armed = true;
+            test.m_landed = test.m_at_rest = false;
+            test.m_in_ground_effect = true;
+            for (unsigned i = 0; i < 80; ++i)
+            {
+                test.m_sample.timestamp_sample += 4000;
+                test.tick();
+            }
+            auto & f = test.m_filter;
+            auto const before = f.m_session.ground_effect();
+            auto const counts = f.m_session.m_ground_effect.counts();
+            auto const horizon = f.m_session.fusion_time_us();
+            expect(before.active && f.m_session.m_ground_effect.m_history.entries() > 0,
+                   "replacement starts with an active hold and real pending events");
+            for (unsigned i = 0; i < 120; ++i)
+            {
+                clock_us += 100000;
+                f.Run();
+                f.publish_status(clock_us);
+            }
+            auto const & after = f.m_session.ground_effect();
+            expect(f.m_session.fusion_time_us() == horizon && after.active &&
+                       after.last_detection_us == before.last_detection_us &&
+                       after.evaluation_time_us == before.evaluation_time_us &&
+                       f.m_session.m_ground_effect.counts().admitted == counts.admitted &&
+                       f.m_session.m_ground_effect.counts().selected == counts.selected &&
+                       !f.m_session.output_healthy(clock_us),
+                   "wall time beyond the hold cannot renew or expire a frozen delayed policy; output still expires");
+            estimator_status_flags_s flags{};
+            estimator_status_s status{};
+            orb_copy(ORB_ID(estimator_status_flags), test.m_outputs[5], &flags);
+            orb_copy(ORB_ID(estimator_status), test.m_outputs[4], &status);
+            expect(!flags.cs_gnd_effect && !(status.control_mode_flags & (1ULL << status.CS_GND_EFFECT)),
+                   "both published mode flags withdraw despite the retained historical latch");
+        }
+        InsSessionTest replacement;
+        auto const & session = replacement.m_filter.m_session;
+        expect(!session.initialized() && !session.ground_effect().active &&
+                   session.ground_effect().last_detection_us == 0 && session.m_ground_effect.m_history.entries() == 0 &&
+                   session.m_ground_effect.counts().admitted == 0,
+               "a fresh real module inherits neither old pending events nor the old active hold");
+        replacement.m_send_land = replacement.m_send_status = false;
+        replacement.m_sample.timestamp_sample += 4000;
+        replacement.tick();
+        expect(!session.ground_effect().active && session.m_ground_effect.counts().admitted == 0,
+               "cached old publications cannot become a pre-seed positive protection event");
     }
 
     static void ground_effect_missing_context()
@@ -5478,12 +5634,16 @@ public:
         std::int32_t maximum = 239;
         param_set_no_notification(handle, &maximum);
         expect(test.m_filter.init() && test.m_filter.m_session.m_imu_history.configuration().imu_length == 64 &&
-                   test.m_filter.m_session.m_height_aiding.barometer_warmup_samples() == 60,
+                   test.m_filter.m_session.m_height_aiding.barometer_warmup_samples() == 60 &&
+                   test.m_filter.m_session.m_ground_effect.length() ==
+                       (formal_eskf::px4::profile::height::ground_effect_enabled ? 60U : 0U),
                "239 ms / 4 ms requires 60 warmup events, independently of 64 reserved history slots");
 
         std::int32_t normal = 200;
         param_set_no_notification(handle, &normal);
-        expect(test.m_filter.init() && test.m_filter.m_session.m_height_aiding.barometer_warmup_samples() == 50,
+        expect(test.m_filter.init() && test.m_filter.m_session.m_height_aiding.barometer_warmup_samples() == 50 &&
+                   test.m_filter.m_session.m_ground_effect.length() ==
+                       (formal_eskf::px4::profile::height::ground_effect_enabled ? 50U : 0U),
                "restore default 200 ms / 4 ms warmup count before initialization");
 
         test.warmup();
@@ -5493,6 +5653,8 @@ public:
         expect(!test.m_filter.m_session.m_fault &&
                    test.m_filter.m_session.m_imu_history.configuration().imu_length == 54 &&
                    test.m_filter.m_session.m_height_aiding.barometer_warmup_samples() == 50 &&
+                   test.m_filter.m_session.m_ground_effect.length() ==
+                       (formal_eskf::px4::profile::height::ground_effect_enabled ? 50U : 0U) &&
                    test.m_filter.m_session.m_output.current().time_us - test.m_filter.m_session.m_time_us == 212000U,
                "running parameter changes cannot resize or retime histories");
 
@@ -6510,7 +6672,10 @@ enum class Allocation
     magnetic_adoption,
     gravity,
     gravity_sampling,
-    stationary
+    stationary,
+    ground_effect,
+    ground_effect_four,
+    ground_effect_excluded
 };
 
 struct Case
@@ -6526,7 +6691,7 @@ bool applicable(Case const & entry)
 {
     namespace profile = formal_eskf::px4::profile;
     if (!profile::height::barometer_enabled && entry.allocation != Allocation::barometer_off &&
-        entry.allocation != Allocation::all_profiles)
+        entry.allocation != Allocation::ground_effect_excluded && entry.allocation != Allocation::all_profiles)
     {
         return false;
     }
@@ -6542,6 +6707,11 @@ bool applicable(Case const & entry)
     if (gravity_variant && entry.allocation != Allocation::gravity &&
         entry.allocation != Allocation::gravity_sampling && entry.allocation != Allocation::stationary &&
         entry.allocation != Allocation::all_profiles)
+    {
+        return false;
+    }
+    if (ESKF_CFG_GROUND_EFFECT && profile::height::barometer_enabled && entry.allocation != Allocation::ground_effect &&
+        entry.allocation != Allocation::ground_effect_four && entry.allocation != Allocation::all_profiles)
     {
         return false;
     }
@@ -6569,6 +6739,15 @@ bool applicable(Case const & entry)
         return ESKF_CFG_GRAVITY_AIDING && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
     case Allocation::stationary:
         return ESKF_ZUPT && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
+    case Allocation::ground_effect:
+        return ESKF_CFG_GROUND_EFFECT && profile::height::barometer_enabled && !ESKF_CFG_IMU_ACCUMULATION &&
+               profile::input_period_us == 4000;
+    case Allocation::ground_effect_four:
+        return ESKF_CFG_GROUND_EFFECT && ESKF_CFG_GROUND_DEADZONE == 4. && profile::height::barometer_enabled &&
+               !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
+    case Allocation::ground_effect_excluded:
+        return (!ESKF_CFG_GROUND_EFFECT || !profile::height::barometer_enabled) && !ESKF_CFG_IMU_ACCUMULATION &&
+               profile::input_period_us == 4000;
     case Allocation::barometer_off:
         return !profile::height::barometer_enabled && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
     }
@@ -6722,7 +6901,6 @@ bool check_runner()
 std::vector<Case> registered_cases()
 {
     using Test = InsSessionTest;
-    bool const ground_effect = formal_eskf::px4::profile::height::ground_effect_enabled;
     std::vector<Case> cases;
     cases.push_back({"PX4.gnss_noise.mounting_reset", [] { formal_eskf::testing::gnss_noise(1.f, .6f, true); }, false});
     cases.push_back({"PX4.gnss_loss.outage",
@@ -7127,34 +7305,84 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.navigation_rejected_quality", Test::navigation_rejected_quality, true});
     cases.push_back({"PX4.navigation_timeout", Test::navigation_timeout, true});
     cases.push_back({"PX4.height_combined_resets", Test::height_combined_resets, true});
-    if (ground_effect)
-    {
-        cases.push_back({"PX4.ground_effect_producer.with_gnss", [] { Test::ground_effect_producer(true); }, true});
-    }
-    if (ground_effect)
-    {
-        cases.push_back({"PX4.ground_effect_producer.without_gnss", [] { Test::ground_effect_producer(false); }, true});
-    }
-    if (ground_effect)
-    {
-        cases.push_back({"PX4.ground_effect_binding", Test::ground_effect_binding, true});
-    }
-    if (ground_effect)
-    {
-        cases.push_back({"PX4.ground_effect_status_renewal", Test::ground_effect_status_renewal, true});
-    }
-    if (ground_effect)
-    {
-        cases.push_back({"PX4.ground_effect_in_run", Test::ground_effect_in_run, true});
-    }
-    if (ground_effect)
-    {
-        cases.push_back({"PX4.ground_effect_missing_context", Test::ground_effect_missing_context, true});
-    }
-    if (!ground_effect)
-    {
-        cases.push_back({"PX4.ground_effect_disabled", Test::ground_effect_disabled, true});
-    }
+    cases.push_back({"PX4.ground_effect_producer.with_gnss", [] { Test::ground_effect_producer(true); }, true, true,
+                     Allocation::ground_effect_four});
+    cases.push_back({"PX4.ground_effect_producer.without_gnss", [] { Test::ground_effect_producer(false); }, true, true,
+                     Allocation::ground_effect_four});
+    cases.push_back({"PX4.ground_effect_binding.land_air",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::land_air); }, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_binding.land_ground",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::land_ground); }, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_binding.status_fresh",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::status_fresh); }, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_binding.status_equal",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::status_equal); }, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_binding.status_stale",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::status_stale); }, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_binding.status_absent",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::status_absent); }, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_binding.status_future",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::status_future); }, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_binding.land_future",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::land_future); }, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_binding.land_fresh",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::land_fresh); }, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_binding.land_equal",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::land_equal); }, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_binding.land_stale",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::land_stale); }, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_binding.land_absent",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::land_absent); }, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_binding.both_absent",
+                     [] { Test::ground_effect_binding(Test::GroundBinding::both_absent); }, true, true,
+                     Allocation::ground_effect});
+
+    cases.push_back({"PX4.ground_effect_status_renewal", Test::ground_effect_status_renewal, true, true,
+                     Allocation::ground_effect});
+    cases.push_back(
+        {"PX4.ground_effect_in_run", Test::ground_effect_in_run, true, true, Allocation::ground_effect_four});
+    cases.push_back({"PX4.ground_effect_missing_context", Test::ground_effect_missing_context, true, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_timing", Test::timing_parameters, false, true, Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_memory", Test::ground_effect_memory, false, true, Allocation::ground_effect});
+    cases.push_back(
+        {"PX4.ground_effect_admission", Test::ground_effect_admission, false, true, Allocation::ground_effect});
+    cases.push_back(
+        {"PX4.ground_effect_quiet_restart", Test::ground_effect_quiet_restart, false, true, Allocation::ground_effect});
+    cases.push_back(
+        {"PX4.ground_effect_configuration", Test::configured_profile, false, true, Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_disabled", formal_eskf::testing::ground_effect_excluded, false, true,
+                     Allocation::ground_effect_excluded});
+    cases.push_back({"PX4.ground_effect_residual.positive",
+                     [] { formal_eskf::testing::ground_effect_residual(false, false); }, false, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_residual.negative",
+                     [] { formal_eskf::testing::ground_effect_residual(true, false); }, false, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_residual.rejected",
+                     [] { formal_eskf::testing::ground_effect_residual(false, true); }, false, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_limited", formal_eskf::testing::ground_effect_limited, false, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_reference", formal_eskf::testing::ground_effect_reference, false, true,
+                     Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_source.device", [] { formal_eskf::testing::height_source_change(false, true); },
+                     false, true, Allocation::ground_effect});
+    cases.push_back({"PX4.ground_effect_source.calibration",
+                     [] { formal_eskf::testing::height_source_change(true, true); }, false, true,
+                     Allocation::ground_effect});
     cases.push_back({"PX4.navigation_context.fresh_land", [] { Test::navigation_context(true, true); }, true});
     cases.push_back({"PX4.navigation_context.arming_fallback", [] { Test::navigation_context(false, true); }, true});
     cases.push_back({"PX4.navigation_context.no_context", [] { Test::navigation_context(false, false); }, true});
@@ -7363,10 +7591,12 @@ int main(int argc, char ** argv)
 
     bool const magnetic_variant = !ESKF_CFG_WMM || ESKF_CFG_MAG_REQUIRE_WMM || ESKF_CFG_MAG_CHECK_INCLINATION ||
                                   !ESKF_MAG_TILT || ESKF_CFG_WMM_INTERVAL_MS != 10000;
-    unsigned const feature_variants = unsigned(magnetic_variant) + unsigned(!profile::height::barometer_enabled) +
+    bool const ground_variant = ESKF_CFG_GROUND_EFFECT && profile::height::barometer_enabled;
+    unsigned const feature_variants = unsigned(ground_variant) + unsigned(magnetic_variant) +
+                                      unsigned(!profile::height::barometer_enabled) +
                                       unsigned(!ESKF_CFG_GRAVITY_AIDING || !ESKF_ZUPT);
     bool const suite_supported =
-        (magnetic_variant || !ESKF_CFG_GRAVITY_AIDING || !ESKF_ZUPT)
+        (ground_variant || magnetic_variant || !ESKF_CFG_GRAVITY_AIDING || !ESKF_ZUPT)
             ? (profile::height::barometer_enabled && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000)
             : (profile::height::barometer_enabled || (!ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000));
     if (argc == 1 && (!suite_supported || feature_variants > 1))

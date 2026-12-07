@@ -206,11 +206,18 @@ void height_relative_sign(bool upward)
            "relative barometric correction supplies no fabricated geographic or MSL datum");
 }
 
-void height_source_change(bool calibration)
+void height_source_change(bool calibration, bool protection)
 {
     HeightFixture test;
     test.send_barometer = true;
     test.advance(3000);
+    if (protection)
+    {
+        test.land.landed = test.land.at_rest = false;
+        test.land.in_ground_effect = true;
+        test.advance(400);
+        expect(test.input.filter.m_session.ground_effect().active, "activate protection before replacing source");
+    }
     auto & session = test.input.filter.m_session;
     auto const seed = session.m_seed_time_us;
     auto const generation = session.m_observations.barometer_generation();
@@ -245,6 +252,8 @@ void height_source_change(bool calibration)
                    "only the replacement altitude reaches the delayed owner after the source change");
         }
     }
+    expect(!protection || session.ground_effect().active,
+           "source replacement cannot erase independent ground-effect protection");
     auto const & aid = session.height_aiding().session(Source::barometer);
     expect(session.m_seed_time_us == seed && aid.active && aid.generation == generation + 1 &&
                aid.device_id == test.barometer.baro_device_id &&
@@ -435,5 +444,141 @@ void gravity_late_failure(bool stationary)
         }
     }
     expect(injected, "reach a genuine preceding barometer commit and eligible later correction");
+}
+
+void ground_effect_excluded()
+{
+    HeightFixture test;
+    test.send_barometer = true;
+    test.advance(4000);
+    test.land.landed = test.land.at_rest = false;
+    test.land.in_ground_effect = true;
+    test.advance(400);
+    auto const & session = test.input.filter.m_session;
+    auto const d = session.diagnostics(clock_us);
+    expect(!d.ground_effect_supported && !d.ground_effect.active && d.ground_effect_counts.admitted == 0 &&
+               d.ground_effect_capacity == 0 && d.ground_effect_deadzone_m == 0 &&
+               session.height_aiding().session(Source::barometer).active == bool(ESKF_CFG_BAROMETER),
+           "excluding protection or its barometer dependency prevents policy work while remaining sources operate");
+}
+
+void ground_effect_residual(bool upward, bool outlier)
+{
+    HeightFixture test;
+    test.navigate();
+    test.land.landed = test.land.at_rest = false;
+    test.land.in_ground_effect = true;
+    test.advance(400);
+    auto & session = test.input.filter.m_session;
+    expect(session.ground_effect().active, "real land publication activates delayed protection before the dip");
+    auto const height_resets = session.resets().height_count;
+    test.barometer.baro_alt_meter += upward ? 3.f : (outlier ? -100.f : -3.f);
+    auto const target = double(test.barometer.baro_alt_meter);
+    bool selected = false;
+    for (unsigned i = 0; i < 80 && !selected; ++i)
+    {
+        auto const progress = session.statistics().baro_updates;
+        auto const bias_before = session.height_aiding().session(Source::barometer).bias.value;
+        test.step();
+        if (session.m_barometer.time_us == 0 || session.m_barometer.sample.altitude_m != target)
+        {
+            continue;
+        }
+        selected = true;
+        auto const & aid = session.height_aiding().session(Source::barometer);
+        double const raw = aid.fusion.innovation(0);
+        double const deadzone = formal_eskf::px4::profile::height::ground_effect_deadzone_m;
+        double const expected = raw > 0 ? std::max(raw - deadzone, 0.) : raw;
+        expect(aid.fusion.diagnostics_valid && (upward ? raw < 0 : raw > 0) &&
+                   (aid.fusion.test_ratio(0) > 1.) == outlier && !aid.innovation_limited &&
+                   !session.m_vertical_health.state().bad_vertical_acceleration &&
+                   session.resets().height_count == height_resets,
+               "raw signed residual and gate remain independent of the one-sided deadzone");
+        expect(aid.fusion.decision == (outlier ? runtime::FusionDecision::rejected : runtime::FusionDecision::fused) &&
+                   session.statistics().baro_updates == progress + unsigned(!outlier),
+               "raw rejection cannot become a correction merely because protection is active");
+        if (!outlier)
+        {
+            expect(std::abs(aid.fusion_innovation - expected) < 1e-12 &&
+                       (aid.bias.value - bias_before) * (upward ? 1. : -1.) > 0.,
+                   "only positive residual is reduced; real nonreference offset training continues");
+        }
+        auto const & gnss = session.height_aiding().session(Source::gnss);
+        expect(gnss.active && gnss.fusion.decision == runtime::FusionDecision::fused &&
+                   gnss.fusion_innovation == gnss.fusion.innovation(0),
+               "barometer protection cannot alter independent GNSS height residuals");
+        test.input.filter.publish_status(clock_us);
+        estimator_status_flags_s flags{};
+        estimator_status_s status{};
+        uORB::Subscription flags_sub{ORB_ID(estimator_status_flags)}, status_sub{ORB_ID(estimator_status)};
+        expect(flags_sub.copy(&flags) && status_sub.copy(&status) && flags.cs_gnd_effect &&
+                   (status.control_mode_flags & (1ULL << status.CS_GND_EFFECT)),
+               "named and packed mode flags agree even for zero deadzone or a rejected barometer event");
+    }
+    expect(selected, "consume the actual delayed modified barometer event");
+}
+
+void ground_effect_reference()
+{
+    HeightFixture test;
+    test.navigate();
+    test.land.landed = test.land.at_rest = false;
+    test.land.in_ground_effect = true;
+    test.advance(400);
+    auto & session = test.input.filter.m_session;
+    auto const resets = session.resets().height_count;
+    test.send_gps = false;
+    test.advance(2000);
+    expect(session.height_aiding().reference() == Source::barometer && session.ground_effect().active &&
+               session.resets().height_count == resets,
+           "loss of GNSS reference does not clear independently admitted protection or reset height");
+    test.send_gps = true;
+    test.advance(5000);
+    expect(session.height_aiding().reference() == Source::gnss && session.ground_effect().active &&
+               session.height_aiding().session(Source::barometer).active &&
+               session.resets().height_count == static_cast<std::uint8_t>(resets + 1),
+           "GNSS re-entry performs its required height reset; protection remains independent of reference recovery");
+}
+
+void ground_effect_limited()
+{
+    HeightFixture test;
+    test.navigate();
+    test.land.landed = test.land.at_rest = false;
+    test.land.in_ground_effect = true;
+    test.advance(400);
+    // Real agreeing apparent-falling innovations establish the existing health
+    // permission; protection cannot manufacture that permission itself.
+    test.barometer.baro_alt_meter += 100.f;
+    test.gps.altitude_msl_m += 100.;
+    test.gps.altitude_ellipsoid_m += 100.;
+    test.advance(600);
+    auto & session = test.input.filter.m_session;
+    expect(session.m_vertical_health.state().bad_vertical_acceleration && session.ground_effect().active,
+           "real opposing-model height evidence establishes independent vertical-acceleration permission");
+    test.barometer.baro_alt_meter -= 200.f;
+    auto const target = double(test.barometer.baro_alt_meter);
+    bool selected = false;
+    for (unsigned i = 0; i < 80 && !selected; ++i)
+    {
+        test.step();
+        if (session.m_barometer.time_us == 0 || session.m_barometer.sample.altitude_m != target)
+        {
+            continue;
+        }
+        selected = true;
+        auto const & aid = session.height_aiding().session(Source::barometer);
+        double const limit = 5. * std::sqrt(aid.fusion.innovation_variance(0));
+        double const deadzone = formal_eskf::px4::profile::height::ground_effect_deadzone_m;
+        double const expected = std::max(limit - deadzone, 0.);
+        expect(session.m_vertical_health.state().bad_vertical_acceleration && aid.innovation_limited &&
+                   aid.fusion.innovation(0) > limit && aid.fusion.test_ratio(0) > 1. &&
+                   aid.fusion.decision == runtime::FusionDecision::fused &&
+                   std::abs(aid.fusion_innovation - expected) < 1e-12,
+               "raw gate precedes authorized five-sigma limit, then the one-sided deadzone; raw evidence survives");
+        expect(deadzone == 0 || expected < limit,
+               "positive deadzone distinguishes limit-then-reduce from the reversed order");
+    }
+    expect(selected, "reach the actual delayed positive outlier while the independent health permission is active");
 }
 } // namespace formal_eskf::testing
