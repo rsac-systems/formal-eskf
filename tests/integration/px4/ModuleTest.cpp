@@ -127,6 +127,28 @@ unsigned formal_eskf::testing::live_module_perf_counters()
     return static_cast<unsigned>(module_perf_counters.size());
 }
 
+formal_eskf::testing::ImuFixture::ImuFixture()
+{
+    expect(filter.init(), "initialize the real module");
+    imu.delta_angle_dt = imu.delta_velocity_dt = 4000;
+    imu.delta_velocity[2] = -0.0392266f;
+    imu.accel_device_id = 41;
+    imu.gyro_device_id = 43;
+    imu.accel_calibration_count = 17;
+    imu.gyro_calibration_count = 19;
+    step();
+    expect(filter.m_session.initialized(), "seed through uORB and Run");
+}
+
+void formal_eskf::testing::ImuFixture::step(std::uint32_t elapsed_us)
+{
+    imu.timestamp_sample += elapsed_us;
+    imu.timestamp = imu.timestamp_sample + 500;
+    clock_us = imu.timestamp_sample + 700;
+    expect(publication.publish(imu), "publish an IMU interval");
+    filter.Run();
+}
+
 void formal_eskf::testing::expect(bool condition, char const * description)
 {
     active_test->expect(condition, "px4", description);
@@ -6195,6 +6217,24 @@ std::vector<Case> registered_cases()
     using Test = InsSessionTest;
     bool const ground_effect = formal_eskf::px4::profile::height::ground_effect_enabled;
     std::vector<Case> cases;
+    cases.push_back({"PX4.timing_history", formal_eskf::testing::timing_history, false});
+    cases.push_back({"PX4.timing_offsets", formal_eskf::testing::timing_offsets, false});
+    cases.push_back({"PX4.timing_gnss_schedule", formal_eskf::testing::timing_gnss_schedule, false});
+    cases.push_back({"PX4.timing_burst", [] { formal_eskf::testing::timing_burst(false); }, false});
+    cases.push_back({"PX4.timing_overflow", [] { formal_eskf::testing::timing_burst(true); }, false});
+    cases.push_back({"PX4.timing_transport", formal_eskf::testing::timing_transport, false});
+    cases.push_back({"PX4.timing_age.below", [] { formal_eskf::testing::timing_retained_age(99999); }, false});
+    cases.push_back({"PX4.timing_age.equal", [] { formal_eskf::testing::timing_retained_age(100000); }, false});
+    cases.push_back({"PX4.timing_age.above", [] { formal_eskf::testing::timing_retained_age(100001); }, false});
+    cases.push_back({"PX4.timing_expiry",
+                     [] { formal_eskf::testing::timing_fault(formal_eskf::testing::TimingFault::output_expiry); },
+                     false});
+    cases.push_back({"PX4.timing_gap_fault",
+                     [] { formal_eskf::testing::timing_fault(formal_eskf::testing::TimingFault::oversized_gap); },
+                     false});
+    cases.push_back({"PX4.timing_history_fault",
+                     [] { formal_eskf::testing::timing_fault(formal_eskf::testing::TimingFault::history_epoch); },
+                     false});
     cases.push_back({"PX4.input_imu", formal_eskf::testing::input_imu, false});
     cases.push_back({"PX4.input_gnss", formal_eskf::testing::input_gnss, false});
     cases.push_back({"PX4.input_magnetic", formal_eskf::testing::input_magnetic, false});

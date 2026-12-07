@@ -11,39 +11,6 @@ namespace formal_eskf::testing
 {
 namespace
 {
-// Only the IMU cadence is automatic. Each test publishes its own aiding/context
-// events so an unrelated sensor cannot make admission or initialization succeed.
-class InputFixture
-{
-public:
-    InputFixture()
-    {
-        expect(filter.init(), "initialize the real module");
-        imu.delta_angle_dt = imu.delta_velocity_dt = 4000;
-        imu.delta_velocity[2] = -0.0392266f;
-        imu.accel_device_id = 41;
-        imu.gyro_device_id = 43;
-        imu.accel_calibration_count = 17;
-        imu.gyro_calibration_count = 19;
-        step();
-        expect(filter.m_session.initialized(), "seed through uORB and Run");
-    }
-
-    void step()
-    {
-        imu.timestamp_sample += 4000;
-        imu.timestamp = imu.timestamp_sample + 500;
-        clock_us = imu.timestamp_sample + 700;
-        expect(publication.publish(imu), "publish an IMU interval");
-        filter.Run();
-        expect(!filter.m_session.fault(), "input processing retains a valid session");
-    }
-
-    FormalEskf filter;
-    vehicle_imu_s imu{.timestamp_sample = clock_us};
-    uORB::Publication<vehicle_imu_s> publication{ORB_ID(vehicle_imu)};
-};
-
 void set_qnh(float hpa)
 {
     expect(param_set_no_notification(param_find("SENS_BARO_QNH"), &hpa) == 0, "set producer QNH in hPa");
@@ -52,7 +19,7 @@ void set_qnh(float hpa)
 
 void input_imu()
 {
-    InputFixture test;
+    ImuFixture test;
     auto & session = test.filter.m_session;
     test.imu.delta_angle_dt = 3800;
     test.imu.delta_velocity_dt = 4200;
@@ -99,11 +66,12 @@ void input_imu()
     auto const & delayed = session.imu_history().m_samples.get_oldest().sample;
     expect(delayed.time_us == endpoint && delayed.angular_period_us == 3800 && delayed.acceleration_period_us == 4200,
            "delaying does not overwrite the original per-sensor periods");
+    expect(!session.fault(), "input binding does not fault the session");
 }
 
 void input_gnss()
 {
-    InputFixture test;
+    ImuFixture test;
     uORB::Publication<sensor_gps_s> publication{ORB_ID(vehicle_gps_position)};
     sensor_gps_s gps{};
     gps.device_id = 0; // Valid selected/blended stream, no invented physical device.
@@ -166,11 +134,12 @@ void input_gnss()
                session.gnss_state().sample.time_us == 0 &&
                session.m_gnss_selection == FormalEskf::session_type::QualitySelection::velocity_unavailable,
            "invalid velocity cannot be reused as fresh qualification and INDICATED is not MULTIPLE");
+    expect(!session.fault(), "input binding does not fault the session");
 }
 
 void input_magnetic()
 {
-    InputFixture test;
+    ImuFixture test;
     uORB::Publication<vehicle_magnetometer_s> publication{ORB_ID(vehicle_magnetometer)};
     vehicle_magnetometer_s mag{};
     mag.device_id = 301;
@@ -199,11 +168,12 @@ void input_magnetic()
         ++mag.calibration_count;
     }
     expect(session.m_observations.magnetic_generation() == 2, "changed magnetic source starts one new generation");
+    expect(!session.fault(), "input binding does not fault the session");
 }
 
 void input_air_data()
 {
-    InputFixture test;
+    ImuFixture test;
     float const rate_hz = 20.f;
     expect(param_set_no_notification(param_find("SENS_BARO_RATE"), &rate_hz) == 0,
            "select the pinned 20 Hz producer rate");
@@ -272,11 +242,12 @@ void input_air_data()
                    "QNH change changes the supplied height but invents no source calibration or origin reset");
         }
     }
+    expect(!session.fault(), "input binding does not fault the session");
 }
 
 void input_context()
 {
-    InputFixture test;
+    ImuFixture test;
     auto & history = test.filter.m_session.m_observations;
     uORB::Publication<vehicle_land_detected_s> land_pub{ORB_ID(vehicle_land_detected)};
     uORB::Publication<vehicle_status_s> vehicle_pub{ORB_ID(vehicle_status)};
@@ -315,5 +286,6 @@ void input_context()
     expect(!context.land.known && !context.vehicle.known && context.land.time_us == land.timestamp &&
                context.vehicle.time_us == vehicle.timestamp,
            "at the source age boundary both permissions expire without rewriting producer provenance");
+    expect(!test.filter.m_session.fault(), "context expiry does not fault the session");
 }
 } // namespace formal_eskf::testing

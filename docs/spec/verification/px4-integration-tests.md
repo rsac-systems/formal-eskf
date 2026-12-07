@@ -234,6 +234,26 @@ R-PX4-OBSERVATION-HISTORY, R-PX4-DELAYED-FUSION, R-PX4-OUTPUT-PREDICTOR.
 | 04.6 | Gaps at 200/201 us discrepancy and the 50 ms direct-input limit; no IMU at output-age boundary; full-history loss or epoch mismatch. | Holds replay in identical main/output order but create no gravity/health/rest evidence. Backup expires output at 100 ms without prediction; unsupported loss faults rather than silently catching up. |
 | 04.7 | Deliver several uORB updates before Run, including unchanged timestamps and source changes; interleave timer and input callbacks. | Generation loss is distinct from measured-time gaps/admission rejection. One callback's bounded work cannot drain an unbounded backlog or process an interval twice. |
 
+[TimingTest.cpp](../../../tests/integration/px4/TimingTest.cpp) extends
+TC-PX4-SENSOR-INPUT-01/02 and the timing/loss portion of TC-R-PX4-STATUS-DIAG-01:
+
+| Units | Selectors / independent oracle |
+|---|---|
+| 04.1 | `PX4.timing_history`: integer seed/fill/wrap ledger and matching feedback/acknowledgment epochs. |
+| 04.2 | `PX4.timing_offsets`: 7 ms residual delay plus the admission-time half period; later admitted period changes actually change the mean. |
+| 04.3, 04.5 | `PX4.timing_gnss_schedule`: 24 independent 20 Hz events with bounded arrival jitter, pending/selected ledger, delayed rest/takeoff context and empty-queue duplicate/regression rejection. |
+| 04.4, 04.6 | `PX4.timing_burst`: five real observations during one admitted 50 ms IMU gap, newest eligible selection, supersession and no synthetic gravity/rest evidence. |
+| 04.4 | `PX4.timing_overflow`: explicit two-slot storage-fault injection; `PX4.timing_age.*`: retained-epoch fault at 99999/100000/100001 us to check caller expiry accounting. Neither represents an ordinary supported-profile loss. |
+| 04.6 | `PX4.timing_expiry`, `timing_gap_fault`, `timing_history_fault`: wall-age equality, unsupported 50001 us gap and corrupted pending history epoch. `PX4.gaps_and_periods` retains 200/201 us and overlap boundaries. |
+| 04.7 | `PX4.timing_transport`: real one-slot uORB coalescing, unchanged timestamps, latest identity and interleaved no-input callback. |
+
+These cases preserve per-stage commits: a late observation-history mismatch can
+retain a preceding successful prediction, but cannot complete feedback/history
+acknowledgment or advertise healthy output. The supported timing/storage envelope
+normally keeps newly admitted observations ahead of fusion; exceptional retained
+storage/epoch partitions are declared injections, not naturally reproduced
+deployment failures. I-07 allocates alternate-profile execution.
+
 ### I-05 — Staged startup, partial service and first attachment
 
 **Contracts:** PX4-LIFE, PX4-OUT, R-PX4-STATUS and staged R-INS-STARTUP/
