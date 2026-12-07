@@ -88,6 +88,15 @@ select the I-10 direct-250 fallback, physical-check/full-correction and separate
 lookup/adoption-clock partitions. Test-only WMM wrappers observe real table calls;
 explicit fault/adoption cases may replace a result. They do not modify the flight
 binary or establish accuracy of the external magnetic model.
+
+`test-gravity-off.config`, `test-zupt-off.config` and
+`test-gravity-zupt-off.config` select the I-11 direct-250 build exclusions.
+The gravity/stationary suite includes the pinned land detector's rest publication,
+real delayed sampling and actual aiding loss/recovery. Both features disabled
+must retain an honest unaligned startup result. Explicit phase-boundary failure
+injections retain their narrower scope; native producer inputs do not prove
+that a physical vehicle is stationary.
+
 Existing `--configuration`,
 `--rate-profile` and `--origin-benchmark` aliases select their named cases explicitly.
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "ModuleTest.hpp"
 
+#include <bit>
 #include <cmath>
 #include <limits>
 #include <px4_platform_common/param.h>
@@ -10,6 +11,21 @@ namespace formal_eskf::testing
 namespace
 {
 using Source = FormalEskf::height_type::Source;
+
+template <typename Matrix> bool same_bits(Matrix const & a, Matrix const & b)
+{
+    for (std::size_t row = 0; row < Matrix::row_count; ++row)
+    {
+        for (std::size_t column = 0; column < Matrix::column_count; ++column)
+        {
+            if (std::bit_cast<std::uint64_t>(a(row, column)) != std::bit_cast<std::uint64_t>(b(row, column)))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
 
 class HeightFixture
 {
@@ -291,5 +307,133 @@ void height_simultaneous_outliers(bool falling)
                    "the selected correction is the signed five-sigma limit while raw rejection evidence remains");
         }
     }
+}
+
+void gravity_aiding_sequence()
+{
+    HeightFixture test;
+    test.navigate();
+    auto & session = test.input.filter.m_session;
+    auto const gravity = session.gravity().corrections;
+    auto const stationary = session.m_zero_velocity.state().successes;
+    test.advance(500);
+    expect(session.gnss_state().lifecycle.state().velocity.active && session.gravity().corrections == gravity &&
+               session.m_zero_velocity.state().successes == stationary,
+           "retained real GNSS velocity inhibits gravity/ZUPT between receiver packets");
+
+    test.send_gps = false;
+    test.advance(8000);
+    expect(!session.gnss_state().lifecycle.state().velocity.active &&
+               !session.gnss_state().lifecycle.state().horizontal_position.active &&
+               session.height_aiding().session(Source::barometer).active && session.gravity().corrections > gravity &&
+               session.m_zero_velocity.state().successes > stationary,
+           "loss of real GNSS releases gravity and stationary aiding while height-only barometer continues");
+    test.send_gps = true;
+    test.advance(5000);
+    expect(session.gnss_state().lifecycle.state().velocity.active,
+           "genuine GNSS quality recovery resumes real velocity aiding");
+    auto const recovered_gravity = session.gravity().corrections;
+    auto const recovered_stationary = session.m_zero_velocity.state().successes;
+    test.advance(500);
+    expect(session.gravity().corrections == recovered_gravity &&
+               session.m_zero_velocity.state().successes == recovered_stationary,
+           "recovered real aiding stops both independent constraints without clearing their prior success history");
+}
+
+void gravity_late_failure(bool stationary)
+{
+    HeightFixture test;
+    test.send_barometer = true;
+    test.advance(8000);
+    auto & module = test.input.filter;
+    auto & session = module.m_session;
+    using Group = FormalEskf::session_type::Group;
+    expect(session.height_aiding().session(Source::barometer).active && session.tilt_alignment().aligned() &&
+               session.m_zero_velocity.state().successes > 0,
+           "real rest and barometer updates precede the fault-injection boundary");
+    // Align a genuine 12 ms barometer stream with the next 204 ms stationary
+    // tick (the strict 200 ms boundary at a 4 ms filter period).
+    auto const barometer_phase = (session.m_zero_velocity.state().last_success_us + 204000) % 12000;
+    bool injected = false;
+    for (unsigned i = 0; i < 300 && !injected; ++i)
+    {
+        // Split the actual adapter phases only to inject AFTER a real height
+        // commit. Normal producer/Run composition is covered by the other cases.
+        auto const epoch = test.input.imu.timestamp_sample + 4000;
+        test.land.timestamp = epoch;
+        expect(test.land_pub.publish(test.land), "retain actual delayed rest context");
+        if (epoch % 12000 == barometer_phase)
+        {
+            test.barometer.timestamp = test.barometer.timestamp_sample = epoch;
+            expect(test.barometer_pub.publish(test.barometer), "queue an actual height measurement");
+        }
+        test.input.imu.timestamp = epoch + 500;
+        test.input.imu.timestamp_sample = epoch;
+        clock_us = epoch + 700;
+        expect(test.input.publication.publish(test.input.imu), "supply the actual IMU endpoint");
+        auto const updates = module.read_inputs();
+        expect(updates.imu, "split adapter reads the real uORB update");
+        module.process_imu(module.decode_imu(updates.sample));
+        if (updates.barometer)
+        {
+            session.receive_barometer(module.decode_barometer(module.m_baro), clock_us);
+        }
+        expect(session.fusion_ready(), "real delayed history is ready before split completion");
+        session.begin_fusion();
+        auto const & receipt = session.report(Group::barometer);
+        auto const & z = session.m_zero_velocity.state();
+        bool const due = session.fusion_time_us() - z.last_success_us > 200000;
+        if (receipt.last_correction_us == session.fusion_time_us() && (!stationary || due))
+        {
+            auto const before = session.state();
+            auto const covariance = session.covariance();
+            auto const barometer_updates = session.statistics().baro_updates;
+            auto const height_epoch = receipt.last_correction_us;
+            auto const prior_success = z.last_success_us;
+            if (stationary)
+            {
+                // Invalid correction premise, not an admissible covariance.
+                session.m_parameters.minimum_quaternion_norm = NAN;
+                expect(!session.complete_fusion(std::nullopt),
+                       "later actual ZUPT correction rejects invalid norm policy");
+            }
+            else
+            {
+                // Explicit private gravity boundary: the independent Run cases
+                // above establish the sampler's real inputs and scheduling.
+                FormalEskf::ImuInput input = session.imu_history().latest()->sample;
+                input.time_us = session.fusion_time_us();
+                auto rates = input.mean_rates();
+                rates.specific_force_b(0) = NAN;
+                session.fuse_gravity(input, rates, 0);
+                expect(!session.complete_fusion(std::nullopt), "a failed gravity phase blocks later completion");
+            }
+            expect(session.fault() && session.m_fault_count == 1 &&
+                       session.m_failure_operation ==
+                           (stationary ? runtime::InsOperation::zero_velocity : runtime::InsOperation::gravity) &&
+                       session.statistics().baro_updates == barometer_updates &&
+                       session.report(Group::barometer).last_correction_us == height_epoch &&
+                       session.m_zero_velocity.state().last_success_us == prior_success &&
+                       same_bits(session.covariance(), covariance) && same_bits(session.state().p_n, before.p_n) &&
+                       same_bits(session.state().v_n, before.v_n) &&
+                       same_bits(session.state().q_nb.coefficients(), before.q_nb.coefficients()) &&
+                       same_bits(session.state().b_a, before.b_a) && same_bits(session.state().b_g, before.b_g),
+                   "later failure preserves its input state/P and earlier real height commit with one fault event");
+            module.publish_status(clock_us);
+            auto const capabilities = session.capabilities(clock_us);
+            estimator_status_flags_s flags{};
+            uORB::Subscription flags_sub{ORB_ID(estimator_status_flags)};
+            expect(!capabilities.attitude.available && !capabilities.horizontal_position.available &&
+                       flags_sub.copy(&flags) && !flags.cs_tilt_align,
+                   "failure publication cannot leave a healthy attitude or navigation claim");
+            injected = true;
+        }
+        else
+        {
+            expect(session.complete_fusion(std::nullopt), "complete intervening real fusion before fault injection");
+            session.update_bias_stability();
+        }
+    }
+    expect(injected, "reach a genuine preceding barometer commit and eligible later correction");
 }
 } // namespace formal_eskf::testing

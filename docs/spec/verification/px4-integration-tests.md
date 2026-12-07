@@ -509,6 +509,24 @@ separate acceptance work.
 | 11.4 | ZUPT ON/OFF, both tilt-dependent noise branches, gravity OFF + ZUPT ON and both OFF. | Correct initialization/refinement possibility and no hidden gravity dependency; disabled operation has no corrections; no threshold/initial-P changes to force convergence. |
 | 11.5 | Numerical failure in gravity/ZUPT after preceding real aiding; subsequent status publication. | Actual commit counters and fault epoch; failed operation preserves its inputs and previous successful operations. Physical false-rest/hover accuracy is Q-03, not certified by these tests. |
 
+**Executable allocation:**
+
+| Units | Registered composition and oracle |
+|---|---|
+| 11.1 | `gravity_delayed_sample`: real uORB/Run with 4 ms gyro and 4.2 ms acceleration periods; independent long-double planar transport, two-sample/8.4 ms emissions and raw-force LPF, absolute numerical residual below 1e-10. This is a discrete sample-transport check, not physical integration accuracy. Existing `timing_burst`, `gravity_history`, `gravity_conditions.clipped` and I-07 `profile_aggregate_motion` retain gap, clipping and source-boundary coverage. |
+| 11.2 | `gravity_startup.enabled/disabled`, existing `gravity_conditions.*` and `gravity_in_run.*`: compile exclusion versus startup request, pre-alignment refinement, high-force/rest eligibility and actual GNSS loss. `gravity_aiding_sequence` adds genuine GNSS recovery, lifecycle inhibition between receiver packets and concurrent barometer operation. |
+| 11.3 | `gravity_rest.angular/vibration`: pinned MulticopterLandDetector consumes actual angular-velocity and selected IMU-status messages; its uORB at_rest publication reaches retained delayed context. Departure with landed still true, one-second producer recovery, stale context and new publication are checked. Controlled producer inputs do not establish physical stationary truth. |
+| 11.4 | `gravity_startup.*` and `zero_velocity` run in the default, `test-gravity-off.config`, `test-zupt-off.config` and `test-gravity-zupt-off.config` direct-250 builds. Real seed priors remain unchanged; the static truth uses the staged profile's 60 s / 3 degree refinement criterion, not the default fixture's shorter 12 s window. Both ZUPT noise branches and strict 200 ms cadence are observed. With both refinement mechanisms unavailable, seed/history may proceed but attitude stays unavailable. |
+| 11.5 | `gravity_late_failure.gravity/stationary`: a real delayed barometer correction precedes explicit fault injection. The gravity case calls the private sampling boundary with a nonfinite force; the stationary case splits actual adapter/session phases and supplies an invalid norm policy before actual completion/ZUPT. State/P, earlier height success, unchanged stationary success clock, one latched fault and invalid status publication are checked. These are declared phase-boundary injections, not spontaneous Run failures. |
+
+Default-only whole-aiding scenarios keep their required sensor/configuration
+premises. Alternate builds select explicit gravity/stationary and independent
+profile cases; they do not claim the entire default suite. The seed family
+also runs with both mechanisms excluded, requiring continued honest unaligned
+operation after admission of a valid seed. Neither these host
+cases nor earlier owner-boundary fixtures close Q-03 physical-model qualification
+or the separately retained I-07 controller failure.
+
 ### I-12 — Ground-effect producer-to-height path
 
 **Contracts:** R-PX4-BARO-GROUND-EFFECT, R-HEIGHT-FUSION, R-PX4-STATUS.

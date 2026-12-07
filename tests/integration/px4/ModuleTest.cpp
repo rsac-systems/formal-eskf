@@ -3575,15 +3575,18 @@ public:
                    session.m_covariance(6, 6) > .001 && session.m_covariance(9, 9) > 0,
                "real seed priors retain explicit position, velocity, tilt and bias uncertainty");
         auto const seed = session.m_seed_time_us;
-        for (unsigned step = 0; step < profile_ticks(12000); ++step)
+        // Retain the default fixture window; gravity alone uses the normative
+        // staged-ins development criterion, not an assumed ZUPT convergence time.
+        for (unsigned step = 0; step < profile_ticks(ESKF_ZUPT ? 12000 : 60000); ++step)
         {
             test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
             test.tick();
         }
         auto const cap = session.capabilities(clock_us);
-        expect(!session.fault() && session.m_seed_time_us == seed && cap.attitude.available && !cap.heading.available &&
+        expect(!session.fault() && session.m_seed_time_us == seed &&
+                   cap.attitude.available == bool(ESKF_CFG_GRAVITY_AIDING || ESKF_ZUPT) && !cap.heading.available &&
                    !cap.horizontal_position.available && !cap.global_position.available,
-               "real gravity refinement provides tilt service without fictitious navigation measurements");
+               "only available real refinement provides tilt service; seeding never fabricates navigation");
     }
 
     static void staged_order(bool barometer_first, bool velocity_only)
@@ -6504,7 +6507,10 @@ enum class Allocation
     barometer_off,
     magnetic,
     magnetic_model,
-    magnetic_adoption
+    magnetic_adoption,
+    gravity,
+    gravity_sampling,
+    stationary
 };
 
 struct Case
@@ -6532,6 +6538,13 @@ bool applicable(Case const & entry)
     {
         return false;
     }
+    bool const gravity_variant = !ESKF_CFG_GRAVITY_AIDING || !ESKF_ZUPT;
+    if (gravity_variant && entry.allocation != Allocation::gravity &&
+        entry.allocation != Allocation::gravity_sampling && entry.allocation != Allocation::stationary &&
+        entry.allocation != Allocation::all_profiles)
+    {
+        return false;
+    }
     switch (entry.allocation)
     {
     case Allocation::all_profiles:
@@ -6550,6 +6563,12 @@ bool applicable(Case const & entry)
         return ESKF_CFG_WMM && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
     case Allocation::magnetic:
         return !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
+    case Allocation::gravity:
+        return !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
+    case Allocation::gravity_sampling:
+        return ESKF_CFG_GRAVITY_AIDING && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
+    case Allocation::stationary:
+        return ESKF_ZUPT && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
     case Allocation::barometer_off:
         return !profile::height::barometer_enabled && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
     }
@@ -6995,33 +7014,47 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.gaps_and_periods", Test::gaps_and_periods, true});
     cases.push_back({"PX4.interval_boundaries", Test::interval_boundaries, true});
     cases.push_back({"PX4.gravity_conditions.eligible",
-                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::eligible); }, true});
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::eligible); }, true, true,
+                     Allocation::gravity_sampling});
     cases.push_back({"PX4.gravity_conditions.disabled",
-                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::disabled); }, true});
-    cases.push_back(
-        {"PX4.gravity_conditions.aided", [] { Test::gravity_conditions(InsSessionTest::GravityCase::aided); }, true});
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::disabled); }, true, true,
+                     Allocation::gravity_sampling});
+    cases.push_back({"PX4.gravity_conditions.aided",
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::aided); }, true, true,
+                     Allocation::gravity_sampling});
     cases.push_back({"PX4.gravity_conditions.high_force",
-                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::high_force); }, true});
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::high_force); }, true, true,
+                     Allocation::gravity_sampling});
     cases.push_back({"PX4.gravity_conditions.rest_override",
-                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::rest_override); }, true});
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::rest_override); }, true, true,
+                     Allocation::gravity_sampling});
     cases.push_back({"PX4.gravity_conditions.stale_rest",
-                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::stale_rest); }, true});
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::stale_rest); }, true, true,
+                     Allocation::gravity_sampling});
     cases.push_back({"PX4.gravity_conditions.clipped",
-                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::clipped); }, true});
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::clipped); }, true, true,
+                     Allocation::gravity_sampling});
     cases.push_back({"PX4.gravity_conditions.unaligned",
-                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::unaligned); }, true});
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::unaligned); }, true, true,
+                     Allocation::gravity_sampling});
     cases.push_back({"PX4.gravity_conditions.unseeded",
-                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::unseeded); }, true});
-    cases.push_back({"PX4.gravity_history", Test::gravity_history, true});
-    cases.push_back({"PX4.gravity_periods_and_bias", Test::gravity_periods_and_bias, true});
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::unseeded); }, true, true,
+                     Allocation::gravity_sampling});
+    cases.push_back({"PX4.gravity_history", Test::gravity_history, true, true, Allocation::gravity_sampling});
     cases.push_back(
-        {"PX4.gravity_failure.tilt", [] { Test::gravity_failure(InsSessionTest::GravityFailure::tilt); }, true});
-    cases.push_back(
-        {"PX4.gravity_failure.sample", [] { Test::gravity_failure(InsSessionTest::GravityFailure::sample); }, true});
+        {"PX4.gravity_periods_and_bias", Test::gravity_periods_and_bias, true, true, Allocation::gravity_sampling});
+    cases.push_back({"PX4.gravity_failure.tilt", [] { Test::gravity_failure(InsSessionTest::GravityFailure::tilt); },
+                     true, true, Allocation::gravity_sampling});
+    cases.push_back({"PX4.gravity_failure.sample",
+                     [] { Test::gravity_failure(InsSessionTest::GravityFailure::sample); }, true, true,
+                     Allocation::gravity_sampling});
     cases.push_back({"PX4.gravity_failure.correction",
-                     [] { Test::gravity_failure(InsSessionTest::GravityFailure::correction); }, true});
-    cases.push_back({"PX4.gravity_in_run.enabled", [] { Test::gravity_in_run(true); }, true});
-    cases.push_back({"PX4.gravity_in_run.disabled", [] { Test::gravity_in_run(false); }, true});
+                     [] { Test::gravity_failure(InsSessionTest::GravityFailure::correction); }, true, true,
+                     Allocation::gravity_sampling});
+    cases.push_back(
+        {"PX4.gravity_in_run.enabled", [] { Test::gravity_in_run(true); }, true, true, Allocation::gravity_sampling});
+    cases.push_back(
+        {"PX4.gravity_in_run.disabled", [] { Test::gravity_in_run(false); }, true, true, Allocation::gravity_sampling});
     cases.push_back({"PX4.magnetic_outage.unaided", [] { Test::magnetic_outage(false); }, true});
     cases.push_back({"PX4.magnetic_outage.aided", [] { Test::magnetic_outage(true); }, true});
     cases.push_back(
@@ -7189,7 +7222,22 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.configured_profile", Test::configured_profile, false});
     cases.push_back({"PX4.portable_session_equivalence", Test::portable_session_equivalence, false});
     cases.push_back({"PX4.navigation_output_contract", Test::navigation_output_contract, false});
-    cases.push_back({"PX4.zero_velocity", Test::zero_velocity, false});
+    cases.push_back({"PX4.gravity_aiding_sequence", formal_eskf::testing::gravity_aiding_sequence, false});
+    cases.push_back(
+        {"PX4.gravity_late_failure.gravity", [] { formal_eskf::testing::gravity_late_failure(false); }, false});
+    cases.push_back(
+        {"PX4.gravity_late_failure.stationary", [] { formal_eskf::testing::gravity_late_failure(true); }, false});
+    cases.push_back({"PX4.zero_velocity", Test::zero_velocity, false, true, Allocation::gravity});
+    cases.push_back({"PX4.gravity_startup.enabled", [] { formal_eskf::testing::gravity_startup(true); }, false, true,
+                     Allocation::gravity});
+    cases.push_back({"PX4.gravity_startup.disabled", [] { formal_eskf::testing::gravity_startup(false); }, false, true,
+                     Allocation::gravity});
+    cases.push_back({"PX4.gravity_rest.angular", [] { formal_eskf::testing::gravity_rest_producer(false); }, false,
+                     true, Allocation::stationary});
+    cases.push_back({"PX4.gravity_rest.vibration", [] { formal_eskf::testing::gravity_rest_producer(true); }, false,
+                     true, Allocation::stationary});
+    cases.push_back({"PX4.gravity_delayed_sample", formal_eskf::testing::gravity_delayed_sample, false, true,
+                     Allocation::gravity_sampling});
     cases.push_back({"PX4.bias_stability", Test::bias_stability, false});
     cases.push_back({"PX4.direct_rate_profile", Test::direct_rate_profile, false, true, Allocation::direct});
     cases.push_back({"PX4.accumulated_profile", Test::accumulated_profile, false, true, Allocation::aggregate});
@@ -7315,11 +7363,13 @@ int main(int argc, char ** argv)
 
     bool const magnetic_variant = !ESKF_CFG_WMM || ESKF_CFG_MAG_REQUIRE_WMM || ESKF_CFG_MAG_CHECK_INCLINATION ||
                                   !ESKF_MAG_TILT || ESKF_CFG_WMM_INTERVAL_MS != 10000;
+    unsigned const feature_variants = unsigned(magnetic_variant) + unsigned(!profile::height::barometer_enabled) +
+                                      unsigned(!ESKF_CFG_GRAVITY_AIDING || !ESKF_ZUPT);
     bool const suite_supported =
-        magnetic_variant
+        (magnetic_variant || !ESKF_CFG_GRAVITY_AIDING || !ESKF_ZUPT)
             ? (profile::height::barometer_enabled && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000)
             : (profile::height::barometer_enabled || (!ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000));
-    if (argc == 1 && !suite_supported)
+    if (argc == 1 && (!suite_supported || feature_variants > 1))
     {
         std::fprintf(
             stderr,
