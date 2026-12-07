@@ -69,9 +69,10 @@ with zero residual delays can range from 153 through 239 ms. This is configurati
 admission, not a timing/accuracy qualification of every setting.
 
 The values below describe the **default configuration**, not fixed lengths for
-every configuration. A 10 ms setting needs rotation-aware accumulation and
-equivalent-noise support before it can be accepted. Merely exposing a parameter
-does not implement that mode; the first one-interval mode retains the 4 ms profile.
+every configuration. The optional [accumulated profile](imu-accumulation.md)
+defines the implemented rotation-aware accumulation and explicit effective-noise
+requirements for a 10 ms request. The default direct mode retains the 4 ms profile;
+software support does not establish physical noise or target-rate qualification.
 The module binds `FESKF_DT_US`, `FESKF_DELAY_MS`, `FESKF_GPS_DLY`,
 `FESKF_MAG_DLY` and `FESKF_BARO_DLY` once in `load_startup_parameters`.
 The first setting is in microseconds; the others are integer milliseconds.
@@ -81,18 +82,18 @@ All three owners validate the same settings before callback registration.
 
 The first integration and its acceptance runs use SIH's nominal **250 Hz (4 ms)**
 IMU input. The main filter processes one real `vehicle_imu` interval per step;
-the output predictor advances on every admitted interval. Support for 400/500 Hz
-profiles awaits the [rate qualification](sensor-input.md#rate-and-storage-qualification)
-target; the current implementation still admits only this 250 Hz profile.
+the output predictor advances on every admitted interval. Experimental 400/500 Hz
+direct packages have separate [rate qualification](sensor-input.md#rate-and-storage-qualification)
+obligations; their software bindings do not change this default profile.
 Use a separate current-time output state and delayed main state even though their
 nominal update rates are equal. PX4 permits this prediction period; its default
-is 10 ms. Do not introduce IMU downsampling in this first integration.
+is 10 ms. The default direct profile performs no IMU downsampling.
 
 This preserves the existing per-sample `E-PRED`/`E-NOISE`/`E-PCOV` contract. PX4's
 downsampler rotates accumulated delta velocity into the updated body frame;
-our prediction uses the prior attitude. A later longer-period profile must
-establish the frame conversion, rotation composition and equivalent noise before
-using accumulated increments. The gravity sampler's approximately 10 ms interval
+our prediction uses the prior attitude. The accumulated profile separately owns
+the frame conversion, rotation composition and equivalent noise for longer
+intervals. The gravity sampler's approximately 10 ms interval
 is independent of the main-filter period and remains unchanged.
 
 | Profile setting | Default value / rule |

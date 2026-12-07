@@ -64,7 +64,7 @@ path. The [profile](../../../profiles/zero-velocity.md) owns its values and
 dependencies. Explicit OFF must reach every module/test translation unit and
 bypass the operation; ON still requires qualified delayed rest and all eligibility
 checks. Expose effective readback without adding a live parameter or changing
-gravity/bias switches. Current packaging does not yet implement this option.
+gravity/bias switches. Packaging binds the option to every module/test translation unit.
 
 ### GNSS control target
 
@@ -76,7 +76,7 @@ live values become the effective controls. Reject unsupported requests without
 partially applying them or silently restoring startup values. Retain effective
 readback and actual activity separately. Timing, storage, extrinsics, numerical
 tuning and all other restart-required settings retain the immutable contract.
-This target is not implemented by the current startup-only parameter loader.
+The owner applies live requests separately from restart-only parameter loading.
 
 ### Effective configuration target
 
@@ -91,5 +91,5 @@ The [configuration test families](../../../verification/tests/runtime/navigation
 require real package/startup/consumer bindings and separate effective settings from
 fusion status. GNSS/output tests retain stop/recovery/reset-consumer acceptance.
 The [pinned comparison](../../../architecture/navigation-configuration.md#pinned-px4-comparison)
-records the deliberately narrower live scope and rejection policy. These are target
-obligations, not claims that the startup-only loader already implements live updates.
+records the deliberately narrower live scope and rejection policy. Effective
+readback does not by itself establish that every input/profile has been tested.

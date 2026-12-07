@@ -53,10 +53,11 @@ The [diagnostic-reporting target](../requirements/integration/px4/status.md#diag
 uses bounded portable owner reports under
 [R-INS-DIAGNOSTICS](../requirements/runtime/diagnostics.md). The module owns
 wire conversion, signed summary filtering, completed-update mask accounting and
-concurrent snapshot exchange; Commander retains mode admission. Existing public
-snapshots lack some result-specific epochs, and current mask counts sample at
-publication time. These gaps require implementation and acceptance, not another
-source-health engine or a change to core equations.
+concurrent snapshot exchange; Commander retains mode admission. Owner reports
+retain result-specific epochs, and mask accounting runs at completed owner
+boundaries, independently of publication throttling. The
+[diagnostic acceptance](../verification/diagnostic-reporting-tests.md) separates
+these software bindings from remaining target and delivery qualification.
 
 The optional [ground-effect target](../requirements/integration/px4/barometer-ground-effect.md)
 uses the external PX4 land detector and the

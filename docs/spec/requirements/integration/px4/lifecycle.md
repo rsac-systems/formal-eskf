@@ -42,8 +42,11 @@ Sensor rejection, source timeout and estimator failure are distinct:
   acknowledge fusion. Other permitted aiding may continue.
 - Source timeout updates that source's lifecycle and the affected validity;
   it does not by itself reset the entire estimator.
-- Numerical failure, unsupported IMU identity/calibration change or loss of
-  required integration history latches an estimator fault. Stop further valid
+- Numerical failure, an IMU source event that cannot satisfy
+  [R-IMU-SOURCE](../../runtime/imu/source-change.md), or loss of required integration
+  history latches an estimator fault. An admitted identity/calibration change
+  follows that contract's continuation and affected-bias reset; the metadata
+  change alone is not a restart condition. Stop further valid
   estimate publication, report the fault and require an explicit restart.
 
 A callback is not a transaction across all sensors. Earlier successful updates

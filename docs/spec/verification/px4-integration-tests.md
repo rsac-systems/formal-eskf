@@ -1,0 +1,577 @@
+# PX4 Integration Acceptance
+
+**Status:** Draft
+
+**Scope:** SW-PX4 and its 23 child contracts; single-instance PX4 INS.
+
+**Level / purpose:** Integration / regression, with separate system and target allocations.
+
+**Reference:** PX4 v1.16.2
+`54f0455ffcd755534539a7cf33a09a20bf71d29d`, including the project's recorded PX4 patch.
+
+**Owner:** [T-26](../../roadmap.md#t-26), with configuration coverage under T-25,
+scorer controls under T-12/T-29, system qualification under T-15/T-16, and target
+resources under T-49/T-50. The I/S/Q labels below are local planning references,
+not replacements for requirement IDs, existing TC IDs or roadmap IDs.
+
+## Acceptance scope
+
+Retain useful existing tests, make their scope and execution selectable, then
+complete the actual input -> module -> output -> consumer paths. Do not rewrite
+portable core/runtime numerical tests or use their counts as integration coverage.
+Implement the 18 integration families in the order below, followed by the six
+system scenarios. Target qualification remains a separate three-part allocation.
+
+Every numbered row below is an acceptance work unit containing the listed
+partitions. Several rows reuse existing TC families; one row is not necessarily
+one new executable test. There are 91 such units across the 18 integration
+families, six system scenarios and three separate qualification allocations.
+This allocation is not a coverage percentage or a count of missing tests.
+
+## Scope and boundaries
+
+The scope is the existing single-instance, staged INS application in
+[apps/px4](../../../apps/px4/README.md), with PX4 Matrix and binary64 local state.
+The numerical core retains this project's formulation, Joseph correction,
+quaternion convention, error coordinates and checked transactions. Test the
+documented PX4 adaptations; do not demand bit-identical EKF2 estimates.
+
+| Level | Real production boundary | Permitted substitution | What a pass establishes |
+|---|---|---|---|
+| Deterministic integration | Packaged module, real uORB, portable session and pinned consumers | Controlled clock/timer dispatch; documented dependency-failure injection; explicit isolated state setup for boundary tests | Contract behavior under exact declared event sequences |
+| Scheduled integration | Actual PX4 work queue, subscriptions, start/stop/status and readers | Controlled sensor publishers; isolated process for destructive faults | Scheduling/lifetime composition on the tested host, not embedded deadlines |
+| SITL system | SIH sensors, module, Commander, controllers and dynamics | Named simulator faults with independently verified delivery effects | Closed-loop software behavior in that simulator/profile |
+| Target/physical qualification | Selected board, producer, load and independent truth | Declared HIL/physical stimuli | Only that target/envelope and its measured limits |
+
+The module has six sensor/context inputs (`vehicle_imu`, `vehicle_gps_position`,
+`vehicle_magnetometer`, optional `vehicle_air_data`, `vehicle_land_detected`,
+`vehicle_status`), one `parameter_update` input, a WMM service, and seven estimate
+topics: attitude, local position, global position, odometry, estimator status,
+status flags and sensor bias. The CLI/snapshot, package/configuration and platform
+lifecycle are additional interfaces. Each is allocated below.
+
+Excluded capabilities are multi-estimator selection, implementing GNSS blending,
+terrain/rangefinder, optical flow, external vision, airspeed, magnetic-bias/3D
+estimation, fixed-wing navigation qualification and new binary32 PX4 deployment.
+Upstream selected/blended GNSS metadata and fixed-wing ground-effect inhibition
+are still in scope. Missing capabilities must remain unavailable in outputs.
+Lean/ESBMC and the paused T-48 numerical work are not execution prerequisites for
+this test-design task and are not resumed by this plan.
+
+## Existing bindings and retained gaps
+
+The [module fixture](../../../tests/integration/px4/ModuleTest.cpp) already
+contains useful real-uORB, geometry, reset, failure and consumer checks. The
+scenario counter increments on fixture creation and selected functions; it is
+not a requirement-coverage denominator. Execution records remain separate from
+this design.
+
+| Finding from source inspection | Treatment |
+|---|---|
+| `main()` selects a long fixed sequence; unknown single arguments become trace filenames. | Add explicit discovery/case selection and reject unknown options. Retain existing assertion behavior and intentional trace use. |
+| Accumulation builds return after `accumulated_profile`; barometer-OFF builds return after `barometer_disabled`. | Register all applicable common cases for each profile. A successful smoke branch cannot represent the rest of that build. |
+| `navigation_tick` and `fuse_mag` call internal phases; some helpers seed qualification/permissions directly. | Retain as isolated composition checks; add real ingress/Run paths for claims about admission, phase ordering and source qualification. Mark setup accesses explicitly. |
+| `input_decoding`, `innovation_reporting` and several other cases are operation-level tests inside the module executable. | Keep their useful assertions, label their level; do not count them as complete sensor-to-consumer tests. Moving files is secondary to preserving assertions. |
+| `portable_session_equivalence` uses the same decoders and runtime on both sides. | Retain as adapter-sequencing differential evidence; it is not an independent oracle for decoding or filter equations. |
+| Native fixture does not start the work-queue manager; normal mutex/reader shutdown is tested separately with controlled dispatch. | Add actual scheduled lifecycle tests. Existing results do not qualify queue interference or forced-stop lifetime. |
+| Actual Commander checks, attitude/position controllers, land detector and VehicleIMU are linked. Some consumer inputs are deliberately fabricated boundary candidates. | Retain predicate tests, then connect actual module-produced messages for complete-chain claims. Do not replace these consumers with local policy copies. |
+| Default `tick()` publishes most sensors every IMU tick and relies on admission rate limits. | Add independently scheduled 250 Hz IMU, 20 Hz GNSS, 100 Hz magnetic and 200 Hz barometer streams, then jitter/burst partitions. Keep overload tests separately. |
+| Packaging has eight tests; SITL scorer has offline tests; core PX4-backend tests have their own runner. | Reuse them at their respective levels, rather than claiming estimator coverage from installer/scorer success. |
+| Real SIH square flight and airborne GNSS recovery exist. | Retain them. Only the GNSS recovery case currently has its detailed retained contract and independent recovery assessment; inspect each extension's oracle before reuse. |
+| SIH GPS sets MSL and ellipsoid altitude to the same value. | Use independent nonzero-separation fixtures for datum/sign/attachment tests. SIH flight alone cannot expose those mistakes. |
+| GitHub CI has native/tool/static/sanitizer/Lean jobs but no actual PX4 build/module/SITL job. | Add a bounded PX4 integration lane after local selection/registration is trustworthy; system and target tests have separate scheduling. |
+
+### Contract precedence
+
+The staged startup, source continuation, accumulated-IMU and live GNSS contracts
+supersede only their explicitly allocated parts of the initial deployment profile.
+Retain requirement IDs and approval states. An actual conflict between code and an
+adopted contract requires resolution; do not relabel it as editorial cleanup or
+change a test expectation to match production.
+
+## Common test design
+
+- Fresh PX4 process/parameter store for independently selected integration cases;
+  explicitly reset or retire uORB data, counters and model state between declared
+  in-process subcases. Test single-case and combined execution for leakage.
+- Default setup uses real cold start and admitted history. Private setup is allowed
+  only for named fault/limit partitions, followed by real production operations.
+  A helper must not set success/readiness to bypass the behavior under test.
+- Record raw sample, publication, arrival, frozen selection, delayed filter and
+  current-output epochs independently. An integer chronological ledger computes
+  expected admission/selection; it must not call production history helpers.
+- Every strict/inclusive limit gets below/equal/above partitions in its actual
+  representation (one microsecond or adjacent scalar). Use asymmetric vectors,
+  nonzero offsets, nontrivial rotations and correlated PSD priors where relevant.
+- Exact flags/counts/epochs and promised preservation use exact comparisons.
+  Geometry uses independent long-double/reference-library evaluation plus the
+  declared binary32 wire-rounding budget. Expected values must not call the helper
+  under test. Reuse justified existing tolerances; unresolved new numerical bounds
+  are reviewed before that case can pass, never fitted to observed output.
+- Assert progress before a fault, actual injection delivery, the intended branch,
+  immediate effects, retained effects and recovery. A final finite value alone is
+  insufficient. State/P checks respect per-stage commits, not whole-callback rollback.
+- Each selected case produces its stable ID, readable name, profile and result,
+  with green `[Pass]`, red `[Fail]`, and explicit non-pass for blocked/not-applicable
+  partitions. Missing/duplicate/unregistered required executions fail completion.
+- Assertions and failure exit codes remain effective in both Debug and Release.
+  Qualify discovery, selection and result handling with deliberate failing cases;
+  a successful process with no selected assertions cannot count as a pass.
+- Record source/patch/package/binary/configuration hashes, compiler flags, effective
+  parameters, clocks, assertions, logs and exit status. A stale binary or missing
+  stream cannot inherit an earlier pass. Keep failed attempts; logs stay in `output/`.
+
+## Integration families
+
+Within each family, `Existing` identifies useful candidate evidence, not blanket
+completion of every row. The implementation review must bind each required partition
+to its actual assertion and profile. Existing canonical TC IDs remain authoritative;
+new cases receive IDs only when adopted, without duplicating delegated cases.
+
+### I-01 — Package, build and effective configuration
+
+**Contracts:** PX4-CONFIG, PX4-LIFE, PX4-RT; R-NAV-CONFIG.
+**Reuse:** TC-PX4-SENSOR-INPUT-03 and the navigation-configuration family.
+**Existing:** `test_package.py`, Kconfig tests, `startup_parameters`,
+`timing_parameters`, `sensor_position_parameters`, `gnss_controls`.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 01.1 | Export to a standalone directory; install, repeat, update and remove owned files in disposable pinned PX4 checkouts. | Manifest hashes match; repeat is idempotent; unrelated/local/conflicting files survive rejected installation unchanged. Retain wrong-revision and tampered-package cases. |
+| 01.2 | Build flight binary and optional test executable from that export, outside the source checkout. Inspect actual compile commands. | Identical algorithm definitions in every module/test TU; C++20, no fast math/contraction/exceptions/RTTI as specified; no tests in flight link; no hidden source-tree dependency; warnings fail the build. |
+| 01.3 | Set each startup parameter to valid/default/boundary/invalid values, including delay conversion, history capacity, declination and mounting positions. | Validation completes before usable callback operation; invalid requests fail startup without a valid estimate. Read back effective typed settings, not only generated text. |
+| 01.4 | Supply saved GNSS masks, build defaults and conflicting live requests; repeat accepted request and send an invalid pair. | Saved/live precedence follows the contract; rejection preserves the complete effective pair and identity. Configuration ID/revision describes accepted settings, not storage arrival. |
+| 01.5 | Change restart-only timing/extrinsics/declination/gravity settings during operation; stop/start afterward. | Current session/history unchanged; new instance validates and adopts settings. Live GNSS exception does not accidentally reload other fields. |
+
+### I-02 — Lifecycle and startup resource failures
+
+**Contracts:** PX4-LIFE, PX4-OWN, PX4-OUT, PX4-RT.
+**Existing:** `resource_failures`, `publication_preparation`, `diagnostic_shutdown`.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 02.1 | Real CLI start/status/duplicate-start/stop/status/restart with a fresh parameter store and input publishers. | One instance/writer, valid object/task ownership; repeated commands cannot create a second estimate or use a destroyed owner. Restart requires fresh seed/warmup. |
+| 02.2 | Inject module allocation, each perf allocation, mutex initialization and callback registration failure separately. | Startup fails, resources/callbacks are released, no usable output; subsequent clean startup works. Registration failure needs a real dependency seam, not an invented init return value. |
+| 02.3 | Fail preparation of each of the seven topics, including first-write allocation. | No fabricated valid startup estimate; short-circuited preparation and cleanup are safe; no stale healthy topic is refreshed on retry. |
+| 02.4 | Stop with populated histories, pending aiding/model phase and a diagnostic reader; restart with new source identities. | No callback/reader survives destruction; no old qualification, watermark, reset delta or deferred event is adopted by the new session. Real scheduled contention belongs also to I-18. |
+
+### I-03 — Input field, unit and provenance binding
+
+**Contracts:** PX4-TIME, R-PX4-IMU-HISTORY, R-PX4-OBSERVATION-HISTORY,
+R-PX4-GNSS-QUALITY, R-PX4-MAGNETIC-AIDING, R-HEIGHT-FUSION.
+**Reuse:** TC-PX4-SENSOR-INPUT-01; TC-R-HEIGHT-FUSION-BARO-01.
+**Existing:** `input_decoding`, `gaps_and_periods`, `barometric_input`.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 03.1 | Publish real vehicle_imu with distinct axes/signs, separate angle/velocity durations, different sample/publication/arrival times, IDs and calibration counters. | Correct FRD increments reach admitted current/delayed paths once; no second rotation, duration swap or sample-time fallback to timestamp/UTC. |
+| 03.2 | Publish GNSS with distinct lat/lon, N/E/D velocities, nonzero ellipsoid-minus-MSL separation, non-equal hdop/vdop, accuracy fields and spoofing enums. | Degrees/metres/stddev semantics, hypot PDOP, velocity validity and MULTIPLE spoofing mapping reach quality/noise/height correctly. Zero physical ID is not fabricated or rejected solely for a valid selected blend. |
+| 03.3 | Publish asymmetric gauss magnetometer vectors and changed IDs/calibration. | Exactly one gauss-to-microtesla conversion; body axes/signs and source identity survive buffering and selection. |
+| 03.4 | Run actual VehicleAirData pressure/QNH producer and feed its output to the module; include ordinary supplied-altitude ingress separately. | Metres admitted once, pressure is not fused again; source/epoch preserved. QNH-only changes do not invent calibration/rebase events. Scalar converter tests remain separate. |
+| 03.5 | Independently update land/status and create zero/future/stale producer timestamps. | Recorded known-at context retains provenance; no unknown input becomes rest or alignment permission. Ground-effect-specific defaults remain confined to I-12. |
+
+### I-04 — Time, selection and delayed execution
+
+**Contracts:** PX4-TIME, PX4-EXEC, R-PX4-IMU-HISTORY,
+R-PX4-OBSERVATION-HISTORY, R-PX4-DELAYED-FUSION, R-PX4-OUTPUT-PREDICTOR.
+**Reuse:** TC-PX4-SENSOR-INPUT-01/02, TC-R-PX4-STATUS-DIAG-01.
+**Existing:** `delayed_pipeline`, `gaps_and_periods`, `interval_boundaries`,
+`delayed_source_changes`, `portable_session_equivalence`.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 04.1 | Cold seed, fill exactly the derived history length, then wrap more than twice. Default: 54 real 4 ms records. | First main epoch is seed+4 ms, current epoch seed+216 ms; lag 212 ms thereafter. No duplicate seed/history, skipped main step or feedback at a different epoch. Recompute for selected profile. |
+| 04.2 | Distinct sample, residual delay and mean-period half-offset; vary mean after admission. | Selection time equals the independently calculated frozen value, once. No double EKF2 110 ms subtraction or retrospective retiming. |
+| 04.3 | 20 Hz GNSS with 250 Hz IMU; add phase offsets, bounded jitter, a late-but-admissible packet and a future-to-fusion packet. | Ordinary 50 ms GNSS spacing is usable; a future observation waits. Latest eligible selection/age is determined by the ledger, not by IMU frequency alone. |
+| 04.4 | Burst multiple same-source records, duplicates/regressions, empty-queue duplicates and full observation queues. | At most one newest eligible event/source/step; superseded/expired/lost events counted separately; no replay as fresh evidence. GNSS velocity/position/height share one event. |
+| 04.5 | Ground/air/rest transitions straddle the fusion horizon; supply new context after an older measurement arrived. | Each policy receives its declared event-time or delayed-IMU context; newest wall context cannot retroactively authorize fusion. Missing context is not positive evidence. |
+| 04.6 | Gaps at 200/201 us discrepancy and the 50 ms direct-input limit; no IMU at output-age boundary; full-history loss or epoch mismatch. | Holds replay in identical main/output order but create no gravity/health/rest evidence. Backup expires output at 100 ms without prediction; unsupported loss faults rather than silently catching up. |
+| 04.7 | Deliver several uORB updates before Run, including unchanged timestamps and source changes; interleave timer and input callbacks. | Generation loss is distinct from measured-time gaps/admission rejection. One callback's bounded work cannot drain an unbounded backlog or process an interval twice. |
+
+### I-05 — Staged startup, partial service and first attachment
+
+**Contracts:** PX4-LIFE, PX4-OUT, R-PX4-STATUS and staged R-INS-STARTUP/
+CAPABILITIES/CONTINUITY/ATTACHMENT.
+**Reuse:** TC-R-PX4-STATUS-STAGED-01 through -06, gravity/model staged cases.
+**Existing:** `startup`, `staged_consumers`, `staged_attachment_failure`,
+`polar_heading_unavailable`, `staged_stack_budget`.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 05.1 | Cold IMU-only start; invalid/clipped/high-dynamics seed then qualifying data, gravity/ZUPT variants. | Seeding is distinct from tilt refinement/history readiness. Only actual supported attitude appears; no GNSS/magnetic/barometric placeholders or small-P shortcut. |
+| 05.2 | Add heading, relative barometer and GNSS in different orders, including velocity-only GNSS. | Capabilities become available independently. Relative yaw is not North, relative height is not MSL, velocity is not an invented position origin. Same full INS continues. |
+| 05.3 | Start local service, then admit qualified GNSS candidate and WMM/heading with nonzero yaw/height/lever arm and unequal epochs. | First attachment uses a coherent candidate, preserves supported local height for a reference-only change and reports actual resets once. No circular need for already-valid XY to obtain initial model heading. |
+| 05.4 | Fail geometry/P/height/history/output preparation during attachment; retry after removing only the injected fault. | All transaction participants/reset records remain consistent; no partial new reference or healthy capability leaks. Earlier independent stages retain their commits. |
+| 05.5 | Lose each source, combine GNSS+mag loss, maintain IMU/baro, then recover and finally stop IMU. | Capability degradation/recovery follows evidence, not covariance size alone. Numerical continuity does not masquerade as real aiding; source return does not restart the full INS. Actual consumers are checked in I-15. |
+
+### I-06 — IMU source, clipping and bias protection composition
+
+**Contracts:** R-PX4-IMU-HISTORY, R-PX4-IMU-BIAS, R-PX4-DELAYED-FUSION,
+R-IMU-SOURCE and the linked health/noise/bias requirements.
+**Reuse:** TC-PX4-SENSOR-INPUT-02 and the existing runtime IMU families.
+**Existing:** `imu_source_continuation`, `admission`, `fault`, helper/native suites.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 06.1 | Change accel/gyro/both IDs and calibration counters, unchanged metadata, A-B-A and counter wrap, with populated delayed history. | Only affected bias/P blocks reset before current propagation; old records keep provenance; unaffected blocks preserved; no invented pose reset or whole-session restart. |
+| 06.2 | Combine a source change with invalid time/payload, gap and later-stage failure. | Admission/reset precedence and stage commits follow the owner contract; no double reset when old history later reaches fusion. Invalid input does not obtain continuation immunity. |
+| 06.3 | Startup versus running accel clipping per axis; gyro clipping; undefined bits; clear flags afterward. | Valid running accel clipping reaches noise/learning/health; initialization/gyro/undefined failures follow their stricter rules. Noise restoration is not latched incorrectly. |
+| 06.4 | High force/rate and preceding/current vertical-health fault, separate durations, fresh/stale rest; real and held intervals. | Correct prior/current health order; same six bias permissions reach all admitted corrections; held gaps create no peaks/clipping evidence. Limiting follows successful updates, not rejections. |
+| 06.5 | Construct distinguishable prior bias variances around process-noise thresholds; then real recovery. | Actual predictor receives correct per-sample variances/density scaling and suppression/release. Unrelated noise remains unchanged; fault rejects the operation without false progress. |
+
+### I-07 — Direct-rate and accumulated-IMU profiles
+
+**Contracts:** PX4-CONFIG/PX4-EXEC/PX4-TIME, R-NAV-RATE, R-IMU-ACCUMULATION.
+**Reuse:** TC-PX4-SENSOR-INPUT-03, TC-R-IMU-ACCUMULATION-05/06, navigation-rate family.
+**Existing:** `direct_rate_profile`, `accumulated_profile`, portable aggregate tests.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 07.1 | Separate 250/400/500 Hz direct packages with their actual configured periods, capacities, coefficients and noise. | Every admitted input reaches current propagation; each ready direct interval produces one main prediction. History coverage/output-age constraints hold at period boundaries, not only at nominal rate. |
+| 07.2 | 250 Hz input with explicit 10 ms requested aggregate mode; noncommuting turns, changing force, unequal periods and jitter. | Current output advances per input; main P/F work occurs once per emitted aggregate and never on raw-only ticks. Actual duration and prior-frame convention match the independent aggregate reference. |
+| 07.3 | Aggregate partial group across source change, held gap, clipping, reset/rebase and missing feedback endpoint. | Correct group discard/retention and provenance; no mixed-source aggregate, duplicate sample or false gravity observation. Exercise real Run, not only accumulator unit tests. |
+| 07.4 | Run common startup/output/fault/consumer cases in every applicable mode; reject missing effective-noise or unsupported combinations. | Explicit case/profile manifest exposes omissions. No early-return smoke pass substitutes for common acceptance; experimental modes remain unqualified for new hardware/noise processes. |
+
+### I-08 — GNSS quality, controls and recovery
+
+**Contracts:** R-PX4-GNSS-QUALITY, R-PX4-OBSERVATION-HISTORY, R-PX4-STATUS;
+R-GNSS-CONTROL/QUALITY/FUSION.
+**Reuse:** TC-R-GNSS-CONTROL-05/06/07/08 and staged source-loss cases.
+**Existing:** `gnss_controls`, `navigation_*`, `delayed_source_changes`.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 08.1 | Drive each of ten quality checks through real selected messages and historical rest/air context; vary enabled mask, missing/invalid data and recovery time. | Mandatory validity never disabled; exact failure bits and qualification timing. No health from rejected/duplicate/rate-limited packets. Use the current default 10 s initial/>1 s recovery policy. |
+| 08.2 | All eight fusion masks; all ten individual check bits; invalid/reserved bits; live pair while owner boundary unavailable. | Complete request applied once at the permitted boundary; independent groups and effective readback. No restart, partial application or forced quality reset merely from mask editing. |
+| 08.3 | Upstream A/B/blended-zero/A receiver identity on one selected stream; bad replacement data and actual stream-discontinuity fixture separately. | Physical provenance preserved; same logical stream retains generation/quality subject to ordinary checks. Actual replacement invalidates old generation. No adapter-side receiver blending is invented. |
+| 08.4 | One selected event: acceptable velocity, rejected position, acceptable height; repeat with other group rejection and late numerical failure. | Velocity -> position -> health -> height uses latest committed priors and the same provenance. Rejection does not undo prior success or reject independent groups. |
+| 08.5 | Noise floors/caps and Down variance multiplier at boundaries; nonzero mounting/rate during normal fusion and each recovery reset. | Correct sigma-to-variance and antenna-to-IMU preprocessing precedes gating/reset; no duplicate compensation. Independent selected-observation oracle. |
+| 08.6 | Quality failure versus publisher outage versus repeated innovation rejection; return valid samples and disable/re-enable controls. | Independent receipt/quality/fusion/validity clocks: dead reckoning, 5 s usability and configured 7 s lifecycle remain distinct; real reset/correction provenance and no horizontal progress from height. |
+
+### I-09 — Barometer, GNSS height and datum
+
+**Contracts:** R-HEIGHT-FUSION, R-PX4-SENSOR-POSITIONS, PX4-OUT;
+R-HEIGHT-AIDING/R-HEIGHT-DATUM/R-BAROMETRIC-ALTITUDE.
+**Reuse:** TC-R-HEIGHT-FUSION-BARO-01..04, TC-R-HEIGHT-AIDING-BARO-12.
+**Existing:** `barometric_*`, `height_*`, timing and geometry fixtures.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 09.1 | Barometer-only local start, later qualified GNSS with unequal MSL/ellipsoid altitude; both sources remain active. | Relative height first, genuine datum attachment later; correct Down sign, held separation and GNSS preference without treating terrain as altitude zero. |
+| 09.2 | Default/nondefault delay/filter settings and barometer capacity; selected valid/invalid/duplicate packets around warmup. | Warmup derives from effective timing, not hardcoded 50/51 or reserved capacity; receipt is distinct from selection and correction. |
+| 09.3 | GNSS loss -> barometer reference -> first unqualified GNSS -> qualified delayed recovery; inverse source loss and simultaneous outliers. | No reset from first arrival/average invented by the adapter; selected qualified event drives recovery. Independent altitude/variance/reset effects and fallback continuity. |
+| 09.4 | Device/calibration switch across delayed horizon, invalid altitude flooding, receipt exactly 400 ms old, upstream QNH change/reversal. | Old generation cannot borrow new receipt; invalid traffic does not refresh it. Ordinary bias/gate/recovery only; no QNH-specific watcher or unreported reset. |
+| 09.5 | Barometer OFF with IMU-only and GNSS starts; ON reset/output dependency failure with simultaneous earlier success. | No OFF subscription/work/dummy sample dependency; real ON transaction preserves failed participants and reports only committed resets. No claim of zero common storage. |
+
+### I-10 — Magnetic aiding and WMM
+
+**Contracts:** R-PX4-MAGNETIC-AIDING/MODEL, PX4-OUT, R-PX4-STATUS.
+**Reuse:** TC-R-PX4-MAGNETIC-MODEL-STAGED-01; existing magnetic families.
+**Existing:** `magnetic_*`, `heading_readiness`, `polar_heading_unavailable`.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 10.1 | Actual qualified-candidate WMM lookup before attachment; later estimated-position lookup and dateline crossings. | Correct coordinates, degrees/gauss conversion and common frame; unavailable/invalid lookup preserves prior model; candidate lookup alone grants no heading. |
+| 10.2 | Declination masks 0..3, zero/nonzero saved declination, WMM enabled/disabled and require-model check. | Correct geographic -> saved -> magnetic-north fallback; build exclusion cannot claim a model. Separate health model from observation heading field/revision. |
+| 10.3 | Successful/failed lookup at exact attempt/adoption boundaries; health-only change versus geographic-heading revision. | Attempt throttling and adoption independent; no lookup on invalid sample; health-only update cannot create yaw reset. |
+| 10.4 | Strength/inclination failures, weak horizontal field, inconsistent heading with/without horizontal excitation and GNSS activity. | Correct inhibition/recovery and full versus protected-tilt mode; no false numerical fault for an external bad field. Verify projected heading behavior through actual correction. |
+| 10.5 | Missing/duplicate/stale magnetic data, ID/calibration replacement on ground/in air/unknown context; aided and unaided timeouts. | Correct alignment retention/loss, qualification/LPF handling and actual reset before resumed correction when required; never reset and correct the same sample twice. |
+| 10.6 | Tilted/nonzero-offset heading reset and failing reset participant; next fast output then consumer. | Real quaternion/local-heading/odometry notifications once, actual body-point changes included; failure leaves reset participants intact. I-15 owns controller response. |
+
+### I-11 — Gravity correction and optional stationary update
+
+**Contracts:** R-PX4-GRAVITY, R-PX4-IMU-BIAS, R-PX4-STATUS; R-ZUPT.
+**Reuse:** TC-R-PX4-GRAVITY-STAGED-01, TC-R-ZUPT-05.
+**Existing:** `gravity_*`, `zero_velocity`; runtime ZUPT/sampling families.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 11.1 | Real delayed IMU with unequal dt/rotation, clipping, short gap and completed/partial ~10 ms gravity intervals. | Correct rotation-aware sample/duration and raw-force units; no held-data observation, clipped history leak or duplicate sample. |
+| 11.2 | Gravity build OFF versus startup parameter OFF, pre-tilt alignment, high force/rest override and GNSS aiding start/stop. | Build and runtime-disable semantics remain distinct; no circular tilt gate. Eligibility follows real delayed rest/aiding, not covariance or last GNSS receipt alone. |
+| 11.3 | Actual LandDetector produces at_rest, then departure/unknown/stale context and GNSS velocity becomes active. | ZUPT uses qualified delayed rest and its cadence; landed alone is insufficient; no navigation/heading capability from a manufactured source flag. Include genuine producer path beyond synthetic rest tests. |
+| 11.4 | ZUPT ON/OFF, both tilt-dependent noise branches, gravity OFF + ZUPT ON and both OFF. | Correct initialization/refinement possibility and no hidden gravity dependency; disabled operation has no corrections; no threshold/initial-P changes to force convergence. |
+| 11.5 | Numerical failure in gravity/ZUPT after preceding real aiding; subsequent status publication. | Actual commit counters and fault epoch; failed operation preserves its inputs and previous successful operations. Physical false-rest/hover accuracy is Q-03, not certified by these tests. |
+
+### I-12 — Ground-effect producer-to-height path
+
+**Contracts:** R-PX4-BARO-GROUND-EFFECT, R-HEIGHT-FUSION, R-PX4-STATUS.
+**Reuse:** all 12 TC-PX4-BARO-GROUND-EFFECT cases, retaining their finer partitions.
+**Existing:** `ground_effect_producer/binding/status_renewal/in_run/missing_context/disabled`.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 12.1 | Real pinned LandDetector ramp-up, commanded versus measured descent, horizontal movement available/unavailable, valid/invalid distance. | Its actual request reaches module uORB and delayed policy. Do not infer proximity from our local Z or treat missing terrain as measured clearance. |
+| 12.2 | Status/land disagree; one/both missing/stale; status-only update with cached fresh request; exact 3 s and selection/spacing limits. | Correct defaults/precedence and provenance; shift once; only a genuine admitted event renews; other policies' unknown context remains unchanged. |
+| 12.3 | Positive/negative requests, zero/positive deadzone, landing/fixed-wing, exact 10 s hold, delayed/no-IMU ticks and restart. | Correct delayed hold/clear/expiry; no wall-time renewal or inherited request. Default OFF and excluded barometer cannot accidentally activate protection. |
+| 12.4 | Barometric dips with GNSS present/absent, reference/source changes, outlier and vertical-acceleration exception. | Independent signed raw/applied residual and gate order; covariance/bias semantics preserved; named/packed flags agree. Physical benefit requires Q-03. |
+
+### I-13 — Seven-topic publication contract
+
+**Contracts:** PX4-OUT, R-PX4-FRAME-OUTPUT, R-PX4-STATUS,
+R-PX4-OUTPUT-PREDICTOR.
+**Reuse:** TC-R-NAV-OUTPUT-01/03/04, staged-03, diagnostic-01/02/07.
+**Existing:** `output_mapping/cadence`, `confidence_capabilities`,
+`navigation_output_contract`, `navigation_covariance_frame`, `publication_preparation`.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 13.1 | Distinct main/current attitudes, positions, biases, covariance and publication times; observe fast attitude before delayed update. | All seven topics use their own documented epochs; navigation after feedback is not required to equal the earlier attitude phase. No current-time covariance is invented. |
+| 13.2 | Vary partial capabilities, missing frame/MSL/heading and independent vertical position/velocity. | Correct local-Z compatibility OR, global gates, reference NaNs/zero epoch, solution bits and unavailable odometry values; unsupported fields not healthy zero. |
+| 13.3 | Correlated delayed covariance, tilted attitude and nonzero mounting offset; distinct newer output. | Independent full-block rotation for navigation uncertainty; body-local odometry orientation variance; no diagonal-only shortcut or mixing current R with old P. |
+| 13.4 | Publish repeatedly without new measurement; vary sample cadence/status throttling; expire/fault then continue timer calls. | No fusion/filter/reset progress from reads; rate limit follows actual sample elapsed time (default navigation 12 ms at 4 ms ticks), fresh delivery cannot disguise stale estimate. |
+| 13.5 | Fail each topic delivery after startup; remove subscribers; restart with retained old subscriber data. | Delivery errors counted distinctly from absence of subscribers; state not rolled back; no atomic multi-topic claim. Consumers use timestamp/validity when another topic is old. |
+
+### I-14 — Reference points, geometry and internal origin migration
+
+**Contracts:** R-PX4-SENSOR-POSITIONS, R-PX4-FRAME-OUTPUT,
+R-PX4-ORIGIN-REBASE, PX4-OUT.
+**Reuse:** TC-R-NAV-OUTPUT-01/02/03 and sensor-input reference-point allocation.
+**Existing:** `rotating_sensor_geometry`, `body_reference_output`, `origin_*`,
+`automatic_origin`, `dateline_output`, `ProjectionProbe`/`analyze_frame.py`.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 14.1 | Zero/coincident/nonzero antenna/IMU/body offsets, tilt, gyro bias and rotation; compare startup, normal correction and reset. | Independent rotating-point derivative and ECEF geometry establish position/velocity/height signs and exactly-once compensation at each correct epoch. |
+| 14.2 | Cross antimeridian both ways; ordinary/high admitted latitude, height/distance/angle boundaries, nonzero datum separation. | Fixed PX4 spherical XY/MSL-Z and geographic outputs match independent geodesy within predeclared budgets. Raw malformed geography rejected; computed longitude normalized without reset. |
+| 14.3 | Explicit rebase after completed fusion, unequal main/current epochs, filled/wrapped histories, faults/LPFs and queued observations. | New origin is delayed estimated IMU point; full P/history/reference transport; external body pose/velocity and setpoint error invariant. Destination gravity refresh checked separately. |
+| 14.4 | Candidate failure in state/P/heading/tilt/output histories; simultaneous real recovery reset. | No partial coordinate commit, consumed observation or artificial reset; prior real successful operations remain. Retry uses intact pre-event bundle. |
+| 14.5 | Soft trigger/hard limit, exact dwell/retry, stale/distant datum and current-output span exceeding candidate envelope. | At most one eligible event; bounded retry, old-frame continuation within limits; correct capability withdrawal/restoration without fresh aiding fabricated. |
+| 14.6 | Repeated rebases and originless/first-attachment alternatives with actual consumer topics. | Public ref_lat/lon/alt/time stay fixed after attachment, real resets remain distinct; no controller reference changes for an internal-only event. Fixed-map domain qualification remains Q-02. |
+
+### I-15 — Actual Commander and controller consumption
+
+**Contracts:** R-PX4-STATUS, PX4-OUT/PX4-LIFE; staged and navigation-output plans.
+**Reuse:** TC-R-PX4-STATUS-STAGED-01..06; TC-R-NAV-OUTPUT-02/04.
+**Existing:** `staged_consumers` and `navigation_output_contract`; partial matrices.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 15.1 | Feed truthful module output into actual EstimatorChecks/ModeChecks for Stabilized, Altitude, Position and position Offboard requirements. | Allowed/denied modes follow pinned consumer prerequisites; no force arm, fake healthy fields or disabled checks. Full Commander/Offboard chain is also checked in S-02/S-03. |
+| 15.2 | Accuracy just below/equal/above configured COM_POS_FS_EPH/COM_VEL_FS_EVH, previously valid versus invalid, 1 s recovery and 1 s message-age boundaries. | Actual consumer's strict comparison, 2.5x retained-valid accuracy threshold and probation apply. Prefer controlled module prior/output fixtures for exact edges; mark seeded P as setup, not realistic flight. |
+| 15.3 | Genuine heading acquisition/reset with manual yaw lock and external attitude setpoints older/equal/newer than output. | Pinned attitude controller consumes the counter once; retain its known one-cycle manual yaw response and expected following-cycle recovery. Do not assert nonexistent zero impulse. |
+| 15.4 | Real position/height/velocity/heading recovery resets, multiple same-update resets, 255->0 rollover, older/equal/newer setpoints. | Actual position controller adjusts the appropriate setpoint/filter once according to its timestamp rule; signed net deltas and component/aggregate counters match. Numerical mutation setup alone is not recovery evidence. |
+| 15.5 | Source withdrawal, generic numerical/history fault, stale output and restart with fresh/old setpoints. | Consumer rejects unavailable/stale service and reacquires only its real prerequisites. Reading reset messages twice cannot double-adjust; internal rebase cannot trigger a controller reset. |
+
+### I-16 — Diagnostics and external bias-calibration consumer
+
+**Contracts:** R-PX4-STATUS, PX4-RT, R-BIAS-STABILITY; diagnostic reporting plan.
+**Reuse:** TC-R-PX4-STATUS-DIAG-01..07; TC-R-BIAS-STABILITY-04.
+**Existing:** `innovation_reporting`, `diagnostic_*`, `bias_confidence/stability`.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 16.1 | Real group corrections/rejections/resets/failures with signed unequal residuals and distinct observation/filter/publication epochs. | Convert residual sign once; preserve raw/applied/filtered meaning, valid NaNs and per-group provenance. Actual event clear -> measurement -> reset order; no filter update on publication. |
+| 16.2 | A->B->A masks between publications, two-bit change, no-IMU expiry, fault and uint32/uint8 wrap. | Count completed comparison boundaries, not changed bits or publications; masks/named flags agree; generic faults are not mislabelled accelerometer faults. |
+| 16.3 | Valid-not-stable, stable-paused, takeoff, source change and float-rounded variance edges around norm 0.1. | Bias validity/stability independent; Run publishes retained qualification then evaluates new estimate once; no bias-use gating or monitor time earned from timer-only reads. |
+| 16.4 | Actual module bias messages -> VehicleIMU candidate -> disarmed calibration save -> new IMU calibration metadata -> module. Add stale/ID mismatch/flags/autocal OFF cases. | Real consumer alone adopts/persists; one affected source reset returns through actual input. Retain existing fabricated candidate predicate tests, but add this complete loop. |
+| 16.5 | Slow/contended readers, exchange errors, varied reporting frequency and external logger loss. | Estimator trajectory unchanged by reads; coherent epoch/sequence and accumulated skip/error counts; logger drops explicitly distinguished from sensor loss/publication failure. I-18 owns actual scheduler/lifetime stress. |
+
+### I-17 — Failure composition and fault containment
+
+**Contracts:** PX4-LIFE/PX4-EXEC/PX4-OUT, R-PX4-DELAYED-FUSION, R-INS-SESSION.
+**Existing:** `fault`, `height_transaction_failure`, `height_output_failure`,
+`delayed_resets_and_failure`, isolated gravity/magnetic/navigation failures.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 17.1 | Valid cold start and steady operation, then inject nonfinite IMU, impossible periods/order, lost required history or feedback epoch mismatch. | Correct stage fault, retained committed horizons, invalid outputs and explicit restart requirement; a later valid sample cannot clear the latch. |
+| 17.2 | Reach real gate-pass/solve-failure or late reset/output failure after an earlier successful source; enumerate the supported correction groups. | Rejecting operation and its required reset participants remain atomic, earlier stage success retained; no consumable success event/count from failed work. Distinguish invalid-fixture numerical fault from valid-domain failure. |
+| 17.3 | Failure after fast attitude publication but before main completion/navigation/status. | Earlier attitude retains its actual epoch; no later topic claims failed work succeeded; eventual stale/fault consumer behavior explicit. No fictitious rollback of already published data. |
+| 17.4 | Aiding overflow/rejection, WMM unavailability, diagnostic contention and topic delivery failure alongside healthy IMU. | Recoverable source/service failures stay isolated as specified; no blanket core fault or fabricated progress. Nondefault compile paths must share the same failure discipline. |
+
+### I-18 — Actual scheduling, concurrency and bounded dependency use
+
+**Contracts:** PX4-OWN/PX4-EXEC/PX4-LIFE/PX4-RT/PX4-VERIFY.
+**Reuse:** diagnostic-06/07/08, staged-07, TC-PX4-SENSOR-INPUT-04.
+**Existing:** controlled `diagnostic_concurrency/shutdown`, stack witness and size
+checks; these do not execute the full real scheduling/lifetime envelope.
+
+| Unit | Setup and action | Required observation / oracle |
+|---|---|---|
+| 18.1 | Actual work queue and IMU callback plus backup timer, synchronized bursts and paused publishers. | Exactly one state writer/no reentrant Run; timer keeps expiry/status alive without fake propagation. If work queue is blocked, do not claim that its backup timer is an independent watchdog. |
+| 18.2 | Real status/stop/start concurrent with publishing/Run, repeated loops and long formatter outside snapshot lock. | No use-after-free, data race, deadlock, post-destruction callback or reader. Instrument actual relevant objects where supported; sanitizer unavailability is not a pass. |
+| 18.3 | In an isolated child process, delay the running work item across ModuleBase's forced-stop timeout. | Establish whether inherited forced deletion is lifetime-safe; detect with a controlled barrier and memory instrumentation. If not, report a production defect/design decision instead of weakening the test or calling normal-stop evidence sufficient. |
+| 18.4 | Audit/trace allocations, file/console/network writes and waits after startup under healthy, source-rejection and latched-fault paths. | Attribute dependency first-use and hot-path effects; no module-owned steady allocation or prohibited blocking. Include existing failure logging for inspection; compile flags alone are insufficient. |
+| 18.5 | Maximum histories, simultaneous aiding, rebase/reset, readers and logger under controlled host load; measure wall-clock phases. | Report distribution, observed maximum, queue wait, missed data, storage and stack separately. Establish bounded algorithmic work; do not label host/lockstep results hardware WCET. Board acceptance remains Q-01. |
+
+## Profile allocation
+
+Use named immutable packages and record effective settings. The following are
+qualification configurations, not a declaration that all are flight supported.
+All common lifecycle/time/output/fault cases apply unless a named dependency is
+absent; the resulting not-applicable result must explain that exclusion.
+
+| Profile selection | Required test allocation |
+|---|---|
+| Default direct 250 Hz | All default-applicable I-01..I-18; default system scenarios |
+| Codegen OFF; quaternion/reset approximation independently ON, including both ON | Build/definition binding plus targeted prediction/correction/reset/feedback/output composition; retain core's own full numerical matrix separately |
+| Magnetic tilt protection OFF | Magnetic numerical/output/reset paths; expected behavior follows the selected full-model contract, not protected-mode assertions |
+| Barometer OFF | IMU-only/GNSS startup, common timing/output/fault paths, no intake/height dependency; invalid ground-effect dependency request handled by configuration rules |
+| WMM OFF; geographic versus saved/zero heading | Actual fallback/startup/source-recovery/output paths, not the current WMM-required system startup helper |
+| Gravity compiled OFF; runtime FESKF_GRAV_EN=0 | Distinct sampling/refinement behavior, ZUPT ON/OFF interactions and honest unaligned result when no source can refine tilt |
+| ZUPT OFF | No stationary operation/progress; cold start/refinement remains correctly governed by remaining sources |
+| Ground effect ON, deadzone positive and zero | All 12 existing ground-effect partitions, actual producer, height and fault/output interactions; default OFF retained |
+| Accel/gyro learning disabled individually and together | Permissions, stored bias use, process noise and sensor-bias consumer flags remain distinct |
+| Live GNSS controls | Eight masks, ten individual check bits and invalid requests within the default binary; no rebuild per mask |
+| Direct 400 and 500 Hz | Full applicable common families with profile-derived timing/capacity, not only `--rate-profile`; experimental deployment label retained |
+| 250 Hz input with aggregate mode | Applicable common families plus I-07.2/3; explicit effective noise, distinct raw/aggregate endpoints and longer-lag budget |
+
+Do not take the full Cartesian product. Cover each changed branch and explicitly
+required interactions: gravity x ZUPT, barometer x ground effect, WMM x heading
+selection, GNSS mask x source loss, rate/accumulation x history/source/reset, and
+algorithm mode x recovery/reset. Freeze the case/profile matrix before claiming
+completion. A configuration being buildable is different from all its tests passing.
+
+## SITL system scenarios
+
+These execute actual Commander/controllers; they are not counted as native
+integration cases. Reuse `tests/system/px4/run.py`, `scenarios.py` and `analyze.py`.
+Extend the existing runner rather than creating a script for every scenario.
+
+| ID / priority | Setup and stimulus | Independent acceptance and existing scope |
+|---|---|---|
+| S-01 / first | Default package, clean normal startup/arming, 5 m hover, 8 x 8 m square, 45-degree yaw, return/land. | Retain existing square scorer's frozen criteria, SIH truth, sensor/output availability, normal health checks, reset and dropout checks. Landing/contact failure stays a visible result under T-21; no silent relaxation. Existing scenario, audit and register it. |
+| S-02 / first | Airborne default GNSS recovery: 5 s baseline, stop actual GNSS publisher 10 s, restore and observe 40 s. | Reuse TC-R-PX4-STATUS-STAGED-08: verify injection, horizontal withdrawal/fusion stop, sustained real Commander fallback, qualified recovery/reset coherence. Existing baseline/final RMSE limits 1.5 m/0.5 m/s, attitude RMSE 5 degrees/max 15 degrees; preserve original assessment windows and failures. Existing scenario, retain. |
+| S-03 / second | Start without GNSS/magnetic/baro; use real manual controls and angular-rate producer. Progress tilt-only -> relative altitude -> fully referenced navigation; later remove sources. | Real Stabilized/Altitude/Position/Offboard eligibility and response, truthful fields, no blanket heading veto. Use native I-15 for exact thresholds; system timeline verifies no bypass of full Commander. The current startup helper requires qualified GNSS/WMM and must become scenario-specific, not loosened globally. |
+| S-04 / second | Magnetic publisher outage and recovery with GNSS present, then without horizontal aiding; controlled field disturbance as a separate injection. | Actual input absence/change, correct alignment/aiding state and real heading reset; finite supported attitude and pinned controller response. Existing post-landing magnetic checks are a starting point, not airborne disturbance qualification. Do not claim physical magnetic robustness from SIH. |
+| S-05 / second | Barometer interruption/bad-altitude sequence with GNSS height; GNSS height interruption with barometer; return one source at a time. Separate genuine no-source interval. | Reference/activity and vertical usability match real input/fusion clocks; supported attitude continues; recovery uses qualified delayed sample and coherent Down/altitude resets. Independent SIH height truth; added transient error limits must be fixed before acceptance. QNH is handled as ordinary producer change. |
+| S-06 / third | On the ground, stop IMU delivery while sources/status continue, then restart module normally; separate an isolated real numerical/history fault run. | No timer-fabricated prediction or refreshed valid stale attitude; actual Commander invalidity and clean new alignment. No automatic recovery from a latched core fault. Repeat full shutdown/restart rather than only stopping a sensor. In-air terminal-fault safety is not qualified by this ground case. |
+
+For every system scenario: log actual sensor delivery, both estimator horizons,
+truth and consumer mode/reset outcomes. The driver's exit code is not the oracle.
+Record input-fault command and measured delivery effect separately. Compare local
+frames using declared geographic references, never best-fit away estimation error.
+Use held discrete modes, not interpolated booleans. Reject missing/frozen/gapped
+truth, unsuccessful injection, stale package/binary, wrong clock/frame and omitted
+assertions. Retain offline negative controls in `tests/unit/tools/px4/`.
+
+New physical error thresholds for S-03..S-06 are not copied from S-02 by convenience.
+Software transition/sign/time assertions can be implemented independently; an
+unagreed physical/transient bound keeps only that accuracy claim Pending.
+There is no requirement to fly the entire compile-option matrix in SIH.
+
+## Target and physical qualification retained separately
+
+| ID | Required work | Prerequisite / owner |
+|---|---|---|
+| Q-01 | Production board build; full call-chain stack/high-water, RAM, steady allocations, response including queue wait, missed inputs/deadlines, logging/readers and normal/forced stop. Compare default proposed 3.8 ms callback budget against measured real load. | T-49/T-50: selected board/compiler/profile/load and equipment. Existing 60 KiB host stack execution and object sizes are not target acceptance or WCET. |
+| Q-02 | Geographic operating envelope, fixed PX4 map distortion, datum age/separation uncertainty, high-latitude/long-range motion and accumulated/rebased output error. | T-09/T-48/T-50: approved domains/error criteria and independent reference. Native grid/analytic tests can proceed; do not resume paused T-48 or infer unlimited range from rebase success. |
+| Q-03 | Real sensor timing/noise/bandwidth, IMU handoff, magnetic/WMM/calibration disturbance, baro weather/mounting/ground effect, ZUPT false-rest and recovery accuracy; matched ON/OFF held-out data where applicable. | T-10/T-11/T-14/T-17/T-50: calibrated truth, predefined acceptance and representative data. SIH's simplified sensors/ground contact cannot substitute. |
+
+These are retained obligations, not blockers for the deterministic software cases.
+No new rangefinder/terrain/external-vision feature is implied by the qualification plan.
+
+## Organization and execution proposal
+
+Keep the already separated layers:
+
+- `apps/px4/`: deployable module, packaging and operation only.
+- `tests/integration/px4/`: package/configuration tests, actual module fixture,
+  consumer/producer cases and scheduled host integration.
+- `tests/system/px4/`: SIH driver, scenarios and independent assessment.
+- `tests/unit/tools/px4/`: runner/scorer negative controls, not flight evidence.
+
+Split ModuleTest gradually into cohesive family sources
+with one shared bounded fixture and one entry/registry. Reuse existing test-case
+selection/result conventions; keep actual PX4 tests opt-in in the external build.
+Do not introduce a generic sensor framework or per-case scripts/directories.
+Keep a separate scheduled fixture because its real clock/work queue cannot share
+the controlled-timer linker wrappers. Update installer exports and manifest tests
+when sources split; the flight binary still excludes test sources.
+
+| Existing execution entry | Planned role |
+|---|---|
+| `test_package.py`, `test_entrypoints.py` and existing Kconfig tests | I-01 package/configuration checks; retain the current runners |
+| `formal_eskf_module_test` and its CTest entry | Selectable deterministic I-family cases; extend this executable instead of adding a runner per family |
+| New separately linked scheduled fixture | I-02/I-18 real scheduler/lifetime cases; register in the same opt-in external PX4 build |
+| `test_core.sh` | Reused PX4-backend core evidence; it is not a substitute for module cases |
+| `tests/system/px4/run.py` and `analyze.py` | S-01..S-06 with scenario-specific setup and independently reviewed assertions |
+
+The scheduled fixture is the only new execution target proposed here. Specific
+case selectors and bindings are adopted with the registry, not presented as
+commands that already exist.
+
+Adopt one canonical specification per cohesive integration family under the test standard.
+The existing staged/ground-effect/baro/diagnostic plans retain their TC IDs;
+extract/link their integration allocation instead of copying a second authoritative
+table. Component rows remain owned by core/runtime plans. Use the test index as
+the entry and keep planned obligations distinct from executable registrations.
+
+### Commit/action order
+
+1. **Baseline reconciliation:** narrow obsolete status/supersession cleanup,
+   requirement-to-partition inventory, retained TC/source/profile bindings. Commit
+   only canonical necessary plan content when adopted, not execution diaries.
+2. **Fixture/registry foundation:** selectable named cases, explicit level/profile
+   applicability, isolated setup and machine-readable results. Preserve all unique
+   assertions, including direct-phase fixtures, before any cleanup. Test failure,
+   unknown selection and missing-registration reporting.
+3. **I-01 through I-18, in order:** one family per reviewable commit; if meaningful
+   fixture refactoring is large, separate its behavior-preserving commit from new
+   assertions. Each family reviews existing cases, fills actual gaps, runs relevant
+   profiles and self-reviews oracle/production binding. No blanket rewrite.
+4. **S-01 through S-06:** one scenario/scorer contract per commit, including its
+   false-pass controls. Retain the existing GNSS scenario rather than duplicating it.
+5. **CI binding:** cheap package/configuration and default deterministic module
+   selection first; remaining native profiles and default S-01/S-02 in a manual or
+   scheduled lane after measuring cost. A changed module/consumer/configuration
+   needs the relevant extended families before release. Share commands with local
+   runners; no test execution logic duplicated inside YAML. Cap concurrency for
+   memory; any caching policy is a separate user choice.
+6. **Final reconciliation:** every required row has a real binding, an explicitly
+   justified alternate evidence owner or a named unresolved prerequisite. Only then
+   retire duplicated assertions/obsolete fixtures; never turn missing data into Pass.
+
+### Completion record per family
+
+Record requirement/TC IDs, producer -> caller -> consumer binding, cases and
+partitions executed per profile, substitutions, independent oracle and tolerances,
+exact results and evidence identity. Self-review answers: what defect would this
+test detect; did the stimulus actually reach that branch; could the same bug appear
+on both sides; were earlier commits/failure boundaries checked; what remains untested?
+No closure from case count, line coverage, same-helper round trip or successful build alone.
+
+## Requirement allocation cross-check
+
+All 23 PX4 child contracts in the [integration catalog](../index/integration.md)
+have an owner below. Parent/portable numerical acceptance is reused by reference,
+not duplicated or counted as additional module tests.
+
+| Requirement | Primary families | Additional acceptance |
+|---|---|---|
+| PX4-OWN | I-02, I-18 | I-04, I-16 |
+| PX4-EXEC | I-04, I-07, I-17 | I-18, Q-01 |
+| PX4-TIME | I-03, I-04, I-07 | I-12, I-13 |
+| PX4-CONFIG | I-01, I-07 | Profile matrix; I-08, I-09, I-11, I-12 |
+| PX4-LIFE | I-02, I-05, I-17, I-18 | S-03, S-06 |
+| PX4-OUT | I-13, I-15 | I-14, I-17; S-01..S-06 |
+| PX4-RT | I-02, I-18 | Q-01 |
+| PX4-VERIFY | Registry/evidence, I-01..I-18 | S-01..S-06, Q-01..Q-03 |
+| R-PX4-IMU-HISTORY | I-03, I-04, I-06, I-07 | I-17 |
+| R-PX4-OBSERVATION-HISTORY | I-03, I-04 | I-08..I-12 |
+| R-PX4-DELAYED-FUSION | I-04, I-07, I-17 | I-05, I-13, I-14 |
+| R-PX4-OUTPUT-PREDICTOR | I-04, I-07, I-13 | I-14, I-15 |
+| R-PX4-GNSS-QUALITY | I-03, I-08 | I-15, S-02 |
+| R-PX4-GRAVITY | I-05, I-11 | I-06, Q-03 |
+| R-PX4-IMU-BIAS | I-06, I-16 | I-08..I-12 |
+| R-HEIGHT-FUSION | I-09 | I-03, I-12, I-14, S-05 |
+| R-PX4-MAGNETIC-AIDING | I-10 | I-15, S-04 |
+| R-PX4-MAGNETIC-MODEL | I-05, I-10 | I-14, Q-03 |
+| R-PX4-BARO-GROUND-EFFECT | I-12 | I-01, I-09, I-16, Q-03 |
+| R-PX4-SENSOR-POSITIONS | I-14 | I-01, I-08, I-09, I-15 |
+| R-PX4-FRAME-OUTPUT | I-13, I-14 | I-05, I-15, Q-02 |
+| R-PX4-ORIGIN-REBASE | I-14 | I-15, I-17, Q-01/Q-02 |
+| R-PX4-STATUS | I-05, I-13, I-15, I-16 | S-01..S-06 |
+
+## Review and unresolved acceptance
+
+Existing case bindings are candidates until each partition's actual assertions,
+producer/caller path and applicable profile have been reviewed. A name or old
+execution result is not an assertion-level coverage audit. Adopted case-family
+bindings retain their canonical TC IDs and requirement approval states.
+
+The plan does not approve Draft requirements, repair production, change tuning,
+rerun proofs or establish universal completeness. Genuine behavior conflicts,
+unsafe forced-stop behavior, new physical limits and unsupported target choices
+return for owner decision. Already-specified software cases can proceed without
+repeated permission within the authorized implementation scope.

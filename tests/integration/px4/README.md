@@ -75,8 +75,8 @@ python3 tests/integration/px4/analyze_frame.py "$PX4_ROOT"
 This writes the geographic grid, independent-oracle comparisons and source hashes
 under `output/px4-frame-envelope/`. Review measured differences and limitations
 under [F-05.2](../../../docs/roadmap.md#f-05--sensor-location-and-frames).
-The module has no geographic-range guard;
-normal validity flags do not establish a flight-qualified operating radius.
+The module applies the origin profile's geographic admission and migration limits;
+those guards do not establish a flight-qualified operating radius.
 
 ## Developer checks
 
