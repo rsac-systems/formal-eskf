@@ -471,6 +471,30 @@ explicit partial selections rather than an accepted full suite.
 | 10.5 | Missing/duplicate/stale magnetic data, ID/calibration replacement on ground/in air/unknown context; aided and unaided timeouts. | Correct alignment retention/loss, qualification/LPF handling and actual reset before resumed correction when required; never reset and correct the same sample twice. |
 | 10.6 | Tilted/nonzero-offset heading reset and failing reset participant; next fast output then consumer. | Real quaternion/local-heading/odometry notifications once, actual body-point changes included; failure leaves reset participants intact. I-15 owns controller response. |
 
+**Executable allocation:** [MagneticTest.cpp](../../../tests/integration/px4/MagneticTest.cpp)
+adds real uORB/Run sequences and narrowly identified owner-boundary injections.
+The table links these to retained magnetic cases in ModuleTest.cpp:
+
+| Units | Selectors / oracle and scope |
+|---|---|
+| 10.1 | `magnetic_declination.*` obtains the first model from genuinely qualified GNSS before heading/attachment. `magnetic_lookup.*` distinguishes the retained estimate from a rejected incoming fix. `magnetic_provider_geometry` checks degree/gauss conversion and independently constructed ECEF/NED bases across the dateline. Normal provider calls use the pinned PX4 table; this is adapter wiring evidence, not WMM accuracy validation. |
+| 10.2 | Eight `magnetic_declination.*` cases cover masks 0..3 with zero/nonzero saved declination. `test-wmm-off.config` repeats fallback selection with zero external calls. `magnetic_missing_model` supplies an unavailable external result: optional fallback permits compass service, required WMM inhibits it, and a later real lookup recovers through qualification/reset. Magnetic-north-only service cannot claim the true-North prerequisite for attachment. |
+| 10.3 | `magnetic_lookup.success/unavailable` checks exact attempt equality, the next eligible sample, unchanged references and throttled retry. `test-wmm-throttle.config` sets a 5 s external attempt interval; `magnetic_adoption.*` injects a changed external declination and observes deferred 10 s adoption, separate health/observation revisions and actual reset permission. Existing `magnetic_model_lookup` retains invalid-sample/origin-trigger checks; native reference-policy tests own exact change-threshold partitions. |
+| 10.4 | `magnetic_field.*` sends actual strength, inclination and horizontal-observability disturbances. Restored geometry alone does not clear an independently inconsistent heading latch. `magnetic_projection` isolates the production session correction caller with a nonzero-tilt prior and real field/lifecycle authorization; its Down-vector invariant distinguishes protected from full correction. `test-magnetic-full.config` compiles full correction, inclination checking and required WMM. Existing `magnetic_heading_history` supplies explicit aiding/excitation premises to the real owner phase; it does not simulate physical acceleration observability. |
+| 10.5 | `magnetic_source_sequence.*` uses real ground/aided-air context and physical/calibration replacement, including distinct generation, alignment loss/retention and exactly one magnetic reset when required. It checks reset and correction never consume the same event twice. Aggregate output counters may also report independent navigation recovery. Existing `magnetic_input.*`, `magnetic_source.*`, `magnetic_outage.*` and `magnetic_timeout.*` retain isolated owner checks for invalid epochs, unknown/stale context and unaided/timeout branches. |
+| 10.6 | `magnetic_tilted_reset` supplies tilted stationary force, nonzero body lever arm and real heading acquisition; it checks body-point reset effects, the next fast attitude delta, cadenced local/odometry counters and no repeated magnetic reset. `magnetic_reset_dependency` supplies replacement events to the real owner phase, faults the output participant through its checked API and checks preservation of nominal/P, all retained output payloads and reset counters. Existing `magnetic_failure.*` retains numerical failure coverage. Actual controller response remains I-15, including the open I-07 failure. |
+
+The external-function wrappers are test-link-only and normally delegate to the
+pinned implementation. Only explicitly named unavailable/adoption cases inject
+provider results. Model reference vectors use a 1e-10 microtesla comparison;
+the projection invariant uses 1e-12 on a unit Down vector. The tilted-reset
+publication comparison allows 2e-5 per quaternion coefficient for its intervening
+stationary propagation and binary32 topic conversion. These are fixture criteria,
+not sensor/model accuracy or flight-safety bounds. The three feature configs
+allocate direct-250; unrelated default-only cases are marked inapplicable rather
+than silently passing a different profile. Wider feature/rate combinations remain
+separate acceptance work.
+
 ### I-11 — Gravity correction and optional stationary update
 
 **Contracts:** R-PX4-GRAVITY, R-PX4-IMU-BIAS, R-PX4-STATUS; R-ZUPT.

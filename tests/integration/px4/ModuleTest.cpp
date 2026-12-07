@@ -6501,7 +6501,10 @@ enum class Allocation
     all_profiles,
     direct,
     aggregate,
-    barometer_off
+    barometer_off,
+    magnetic,
+    magnetic_model,
+    magnetic_adoption
 };
 
 struct Case
@@ -6521,6 +6524,14 @@ bool applicable(Case const & entry)
     {
         return false;
     }
+    bool const magnetic_variant = !ESKF_CFG_WMM || ESKF_CFG_MAG_REQUIRE_WMM || ESKF_CFG_MAG_CHECK_INCLINATION ||
+                                  !ESKF_MAG_TILT || ESKF_CFG_WMM_INTERVAL_MS != 10000;
+    if (magnetic_variant && entry.allocation != Allocation::magnetic &&
+        entry.allocation != Allocation::magnetic_model && entry.allocation != Allocation::magnetic_adoption &&
+        entry.allocation != Allocation::all_profiles)
+    {
+        return false;
+    }
     switch (entry.allocation)
     {
     case Allocation::all_profiles:
@@ -6532,6 +6543,13 @@ bool applicable(Case const & entry)
         return !ESKF_CFG_IMU_ACCUMULATION;
     case Allocation::aggregate:
         return ESKF_CFG_IMU_ACCUMULATION;
+    case Allocation::magnetic_adoption:
+        return ESKF_CFG_WMM && ESKF_CFG_WMM_INTERVAL_MS == 5000 && !ESKF_CFG_IMU_ACCUMULATION &&
+               profile::input_period_us == 4000;
+    case Allocation::magnetic_model:
+        return ESKF_CFG_WMM && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
+    case Allocation::magnetic:
+        return !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
     case Allocation::barometer_off:
         return !profile::height::barometer_enabled && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
     }
@@ -7191,6 +7209,70 @@ std::vector<Case> registered_cases()
     cases.push_back(
         {"PX4.height_outliers.falling", [] { formal_eskf::testing::height_simultaneous_outliers(true); }, false});
 
+    cases.push_back({"PX4.magnetic_provider_geometry", formal_eskf::testing::magnetic_provider_geometry, false, true,
+                     Allocation::magnetic});
+    cases.push_back({"PX4.magnetic_declination.0.zero", [] { formal_eskf::testing::magnetic_declination(0, false); },
+                     false, true, Allocation::magnetic});
+    cases.push_back({"PX4.magnetic_declination.0.saved", [] { formal_eskf::testing::magnetic_declination(0, true); },
+                     false, true, Allocation::magnetic});
+    cases.push_back({"PX4.magnetic_declination.1.zero", [] { formal_eskf::testing::magnetic_declination(1, false); },
+                     false, true, Allocation::magnetic});
+    cases.push_back({"PX4.magnetic_declination.1.saved", [] { formal_eskf::testing::magnetic_declination(1, true); },
+                     false, true, Allocation::magnetic});
+    cases.push_back({"PX4.magnetic_declination.2.zero", [] { formal_eskf::testing::magnetic_declination(2, false); },
+                     false, true, Allocation::magnetic});
+    cases.push_back({"PX4.magnetic_declination.2.saved", [] { formal_eskf::testing::magnetic_declination(2, true); },
+                     false, true, Allocation::magnetic});
+    cases.push_back({"PX4.magnetic_declination.3.zero", [] { formal_eskf::testing::magnetic_declination(3, false); },
+                     false, true, Allocation::magnetic});
+    cases.push_back({"PX4.magnetic_declination.3.saved", [] { formal_eskf::testing::magnetic_declination(3, true); },
+                     false, true, Allocation::magnetic});
+
+    cases.push_back({"PX4.magnetic_lookup.success", [] { formal_eskf::testing::magnetic_lookup_timing(false); }, false,
+                     true, Allocation::magnetic_model});
+    cases.push_back({"PX4.magnetic_lookup.unavailable", [] { formal_eskf::testing::magnetic_lookup_timing(true); },
+                     false, true, Allocation::magnetic_model});
+    cases.push_back({"PX4.magnetic_missing_model", formal_eskf::testing::magnetic_missing_model, false, true,
+                     Allocation::magnetic});
+    cases.push_back({"PX4.magnetic_field.strength",
+                     []
+                     { formal_eskf::testing::magnetic_field_rejection(formal_eskf::testing::MagneticField::strength); },
+                     false, true, Allocation::magnetic_model});
+    cases.push_back(
+        {"PX4.magnetic_field.inclination",
+         [] { formal_eskf::testing::magnetic_field_rejection(formal_eskf::testing::MagneticField::inclination); },
+         false, true, Allocation::magnetic_model});
+    cases.push_back(
+        {"PX4.magnetic_field.horizontal",
+         [] { formal_eskf::testing::magnetic_field_rejection(formal_eskf::testing::MagneticField::horizontal); }, false,
+         true, Allocation::magnetic_model});
+
+    cases.push_back({"PX4.magnetic_projection", formal_eskf::testing::magnetic_projection, false, true,
+                     Allocation::magnetic_model});
+    cases.push_back({"PX4.magnetic_source_sequence.device.ground",
+                     [] { formal_eskf::testing::magnetic_source_sequence(false, false); }, false, true,
+                     Allocation::magnetic_model});
+    cases.push_back({"PX4.magnetic_source_sequence.device.air",
+                     [] { formal_eskf::testing::magnetic_source_sequence(false, true); }, false, true,
+                     Allocation::magnetic_model});
+    cases.push_back({"PX4.magnetic_source_sequence.calibration.ground",
+                     [] { formal_eskf::testing::magnetic_source_sequence(true, false); }, false, true,
+                     Allocation::magnetic_model});
+    cases.push_back({"PX4.magnetic_source_sequence.calibration.air",
+                     [] { formal_eskf::testing::magnetic_source_sequence(true, true); }, false, true,
+                     Allocation::magnetic_model});
+
+    cases.push_back({"PX4.magnetic_adoption.geographic", [] { formal_eskf::testing::magnetic_adoption(true); }, false,
+                     true, Allocation::magnetic_adoption});
+    cases.push_back({"PX4.magnetic_adoption.health_only", [] { formal_eskf::testing::magnetic_adoption(false); }, false,
+                     true, Allocation::magnetic_adoption});
+
+    cases.push_back({"PX4.magnetic_tilted_reset", formal_eskf::testing::magnetic_tilted_reset, false, true,
+                     Allocation::magnetic_model});
+
+    cases.push_back({"PX4.magnetic_reset_dependency", formal_eskf::testing::magnetic_reset_dependency, false, true,
+                     Allocation::magnetic_model});
+
     return cases;
 }
 } // namespace
@@ -7231,11 +7313,17 @@ int main(int argc, char ** argv)
         }
     }
 
+    bool const magnetic_variant = !ESKF_CFG_WMM || ESKF_CFG_MAG_REQUIRE_WMM || ESKF_CFG_MAG_CHECK_INCLINATION ||
+                                  !ESKF_MAG_TILT || ESKF_CFG_WMM_INTERVAL_MS != 10000;
     bool const suite_supported =
-        profile::height::barometer_enabled || (!ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000);
+        magnetic_variant
+            ? (profile::height::barometer_enabled && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000)
+            : (profile::height::barometer_enabled || (!ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000));
     if (argc == 1 && !suite_supported)
     {
-        std::fprintf(stderr, "GAP: barometer-OFF suite is allocated only to direct-250; select individual cases.\n");
+        std::fprintf(
+            stderr,
+            "GAP: feature-variant suite is allocated only to its direct-250 config; select individual cases.\n");
         return 2;
     }
     bool const list = argc == 2 && std::strcmp(argv[1], "--list") == 0;

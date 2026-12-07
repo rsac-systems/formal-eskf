@@ -82,7 +82,13 @@ The [I-07 allocation and open consumer failure](../../../docs/spec/verification/
 remain visible acceptance limits. `test-barometer-off.config` selects the I-09
 direct-250 source-exclusion suite, including IMU-only startup and genuine GNSS
 height operation. Other OFF/rate combinations still report a suite coverage gap;
-individual applicable selections remain explicit partial evidence. Existing `--configuration`,
+individual applicable selections remain explicit partial evidence.
+`test-wmm-off.config`, `test-magnetic-full.config` and `test-wmm-throttle.config`
+select the I-10 direct-250 fallback, physical-check/full-correction and separate
+lookup/adoption-clock partitions. Test-only WMM wrappers observe real table calls;
+explicit fault/adoption cases may replace a result. They do not modify the flight
+binary or establish accuracy of the external magnetic model.
+Existing `--configuration`,
 `--rate-profile` and `--origin-benchmark` aliases select their named cases explicitly.
 
 For GCC 11 ASan builds, append `-fno-merge-all-constants` after PX4's inherited

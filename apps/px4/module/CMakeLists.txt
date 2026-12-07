@@ -41,7 +41,8 @@ if(FORMAL_ESKF_MODULE_TESTS)
 		tests/ImuTest.cpp
 		tests/ProfileTest.cpp
 		tests/GnssTest.cpp
-		tests/HeightTest.cpp)
+		tests/HeightTest.cpp
+		tests/MagneticTest.cpp)
 	target_include_directories(formal_eskf_module_test PRIVATE
 		"${CMAKE_CURRENT_SOURCE_DIR}"
 		"${CMAKE_CURRENT_SOURCE_DIR}/core/include"
@@ -64,6 +65,9 @@ if(FORMAL_ESKF_MODULE_TESTS)
 		-Wl,--wrap=pthread_mutex_trylock
 		-Wl,--wrap=_ZN4uORB7Manager11orb_publishEPK12orb_metadataPvPKv
 		-Wl,--wrap=_ZnwmRKSt9nothrow_t
+		-Wl,--wrap=_Z27get_mag_declination_degreesff
+		-Wl,--wrap=_Z27get_mag_inclination_degreesff
+		-Wl,--wrap=_Z22get_mag_strength_gaussff
 		-Wl,--wrap=perf_alloc -Wl,--wrap=perf_free
 		-Wl,--wrap=malloc -Wl,--wrap=calloc
 		-Wl,--wrap=_ZN4uORB7Manager17register_callbackEPvPNS_20SubscriptionCallbackE)

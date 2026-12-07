@@ -66,7 +66,9 @@ epoch and geographic frame until the attachment transaction adopts it; do not
 rotate it through a nonexistent fixed frame. Lookup success alone still cannot
 qualify the magnetic observation, heading or navigation. After attachment, retain
 the normal estimated-position lookup, bounded attempts and adoption rules above.
-This target binding has no implementation/consumer evidence yet.
+The [I-10 module fixtures](../../../verification/px4-integration-tests.md#i-10--magnetic-aiding-and-wmm)
+bind candidate lookup and subsequent attachment. Controller reset-consumption
+acceptance remains separate, including the documented I-07 accumulated-mode gap.
 
 ## Acceptance and verification
 

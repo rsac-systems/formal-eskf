@@ -26,6 +26,23 @@ public:
     uORB::Publication<vehicle_imu_s> publication{ORB_ID(vehicle_imu)};
 };
 
+void magnetic_declination(unsigned mask, bool nonzero);
+void magnetic_provider_geometry();
+void magnetic_projection();
+void magnetic_tilted_reset();
+void magnetic_reset_dependency();
+void magnetic_adoption(bool geographic);
+void magnetic_source_sequence(bool calibration, bool airborne);
+void magnetic_lookup_timing(bool unavailable);
+void magnetic_missing_model();
+enum class MagneticField
+{
+    strength,
+    inclination,
+    horizontal
+};
+void magnetic_field_rejection(MagneticField scenario);
+
 void configuration_boundaries();
 void configuration_precedence();
 void configuration_restart();
