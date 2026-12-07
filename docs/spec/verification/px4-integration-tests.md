@@ -820,6 +820,38 @@ hardware profile or all-rate/option qualification is claimed. I-07's accumulated
 heading-reset consumer failure remains open; this default-rate scenario does not
 resolve it.
 
+**S-04 bindings:** `magnetic-recovery` (S-04.1) and
+`magnetic-disturbance` (S-04.2) use separate fresh runs of the default direct-250
+package with real manual input and boot-to-shutdown logging.
+
+- S-04.1 starts with normal arming and a 5 m hover. Stop magnetic publication,
+  wait 3 s, observe 3 s; restore, wait 4 s and observe 3 s. GNSS/barometer/IMU
+  continue. Magnetic session/heading aiding and heading usability must withdraw,
+  but alignment and reset counters must be retained under horizontal aiding.
+- After normal landing, stop GNSS and wait 8.5 s for horizontal fusion to stop.
+  Repeat magnetic loss with 1.5 s settling and 3 s observation, then recovery
+  with 2 s settling and 3 s observation. This unaided stop must clear alignment;
+  recovery must produce one coherent quaternion/heading reset across topics.
+  A nonzero manual pitch command then reaches the actual Stabilized controller.
+- S-04.2 stays disarmed and adds +2 gauss using the pinned simulator's
+  `SIM_MAG_OFFSET_X`, separately from source loss. The logged selected field must
+  exceed 1 gauss during the disturbed phase, with raw and selected input still
+  advancing. This coarse injection check is far beyond nominal simulated noise;
+  it is not a sensor-accuracy threshold. A 2 s settling / 3 s observation window
+  remains below the 7 s fusion timeout: field rejection inhibits correction while
+  retaining the session/alignment. Real module correction counters must stop.
+  Restore the parameter to zero, wait 3 s and observe 3 s of resumed correction
+  without a spurious heading reset.
+
+ULog independently checks input delivery, flags, resets, physical ground/air state
+and actual controller mode/output. CLI snapshots supply actual committed
+correction counts; command success alone is insufficient. SIH truth errors are
+reported without new physical disturbance bounds. The unaided recovery and field
+injection are ground cases; neither qualifies airborne magnetic robustness or
+closes the separate I-07 accumulated-mode reset defect. Offline negative controls
+cover ineffective injection, correction through rejection, lost reset delivery,
+wrong controller mode and missing evidence.
+
 For every system scenario: log actual sensor delivery, both estimator horizons,
 truth and consumer mode/reset outcomes. The driver's exit code is not the oracle.
 Record input-fault command and measured delivery effect separately. Compare local

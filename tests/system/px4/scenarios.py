@@ -12,7 +12,9 @@ from pymavlink import mavutil
 # Stable acceptance IDs; discovery does not start PX4.
 SCENARIOS = {"square": ("S-01", "Normal startup, square flight and landing"),
              "gnss-recovery": ("S-02", "Airborne GNSS interruption and recovery"),
-             "staged-startup": ("S-03", "Partial startup, mode eligibility and source withdrawal")}
+             "staged-startup": ("S-03", "Partial startup, mode eligibility and source withdrawal"),
+             "magnetic-recovery": ("S-04.1", "Aided and unaided magnetic outage/recovery"),
+             "magnetic-disturbance": ("S-04.2", "Measured field disturbance and correction inhibition")}
 
 GNSS_RECOVERY = ("gnss_quality_recovery", "gnss_restart", "gnss_after_mag_restart", "gnss_height_recovery")
 
@@ -20,6 +22,14 @@ GNSS_RECOVERY = ("gnss_quality_recovery", "gnss_restart", "gnss_after_mag_restar
 def execute(FLIGHT, RESULT, ENV):
     if FLIGHT.args.scenario == "staged-startup":
         staged_startup(FLIGHT, RESULT, ENV)
+        return
+    if FLIGHT.args.scenario in ("magnetic-recovery", "magnetic-disturbance"):
+        FLIGHT.manual = (0, 0, 0, 0)
+        await_startup(FLIGHT, ENV)
+        if FLIGHT.args.scenario == "magnetic-recovery":
+            magnetic_recovery(FLIGHT, RESULT)
+        else:
+            magnetic_disturbance(FLIGHT, RESULT)
         return
     MODEL_INITIAL, DECL_TYPE, SAVED_DECL, EXPECTED_SOURCE = await_startup(FLIGHT, ENV)
     if FLIGHT.args.scenario == "gnss-recovery":
@@ -76,6 +86,7 @@ def prepare_logging(ROOTFS):
         "sensor_gps", "vehicle_gps_position", "vehicle_imu", "vehicle_magnetometer", "vehicle_air_data",
         "trajectory_setpoint", "vehicle_command", "vehicle_command_ack", "health_report",
         "manual_control_setpoint", "vehicle_angular_velocity", "vehicle_rates_setpoint",
+        "vehicle_attitude_setpoint", "sensor_mag", "sensor_baro",
     )
     # These two publications must retain matching sample epochs for the NaN /
     # availability oracle; independent logger decimation can discard one side.
@@ -346,13 +357,14 @@ def await_fields(FLIGHT, TOPIC, FIELDS):
     raise RuntimeError(f"Timed out waiting for {TOPIC}: {FIELDS}")
 
 
-def sensor_action(FLIGHT, RESULT, MODULE, ACTION):
-    FLIGHT.mark(RESULT, f"{MODULE}_{ACTION}_requested")
+def sensor_action(FLIGHT, RESULT, MODULE, ACTION, NAME=None):
+    EVENT = NAME or f"{MODULE}_{ACTION}"
+    FLIGHT.mark(RESULT, f"{EVENT}_requested")
     RESPONSE = FLIGHT.cli(MODULE, ACTION)
     RESULT.setdefault("sensor_actions", []).append(RESPONSE)
     if RESPONSE["returncode"] != 0:
         raise RuntimeError(f"Sensor operation failed: {RESPONSE}")
-    FLIGHT.mark(RESULT, f"{MODULE}_{ACTION}_completed")
+    FLIGHT.mark(RESULT, f"{EVENT}_completed")
 
 
 def hold_stage(FLIGHT, RESULT, NAME, DURATION=5.):
@@ -421,3 +433,65 @@ def prepare_staged_startup(ROOTFS):
         CONTENT += f"\nparam set SENS_EN_{SENSOR} 0\n"
     PATH.write_text(CONTENT)
     return (NAME,)
+
+
+def status_stage(FLIGHT, RESULT, NAME, DURATION=3.):
+    """Bind real module progress counters to a stable, logged observation phase."""
+    FLIGHT.mark(RESULT, f"{NAME}_start")
+    BEFORE = FLIGHT.cli("formal_eskf", "status")
+    FLIGHT.observe(DURATION)
+    AFTER = FLIGHT.cli("formal_eskf", "status")
+    FLIGHT.mark(RESULT, f"{NAME}_end")
+    RESULT.setdefault("status_stages", {})[NAME] = {"before": BEFORE, "after": AFTER}
+
+
+def parameter_action(FLIGHT, RESULT, NAME, PARAMETER, VALUE):
+    FLIGHT.mark(RESULT, f"{NAME}_requested")
+    RESPONSE = FLIGHT.cli("param", "set", PARAMETER, str(VALUE))
+    if RESPONSE["returncode"] != 0:
+        raise RuntimeError(f"Parameter injection failed: {RESPONSE}")
+    RESULT.setdefault("parameter_actions", []).append(RESPONSE)
+    FLIGHT.mark(RESULT, f"{NAME}_completed")
+
+
+def magnetic_recovery(FLIGHT, RESULT):
+    takeoff(FLIGHT)
+    RESULT["phases"].append(FLIGHT.phase("takeoff_hover", (0., 0., -5., 0.), 18.))
+    status_stage(FLIGHT, RESULT, "aided_baseline")
+    sensor_action(FLIGHT, RESULT, "sensor_mag_sim", "stop")
+    FLIGHT.observe(3.)
+    status_stage(FLIGHT, RESULT, "aided_outage")
+    sensor_action(FLIGHT, RESULT, "sensor_mag_sim", "start")
+    FLIGHT.observe(4.)
+    status_stage(FLIGHT, RESULT, "aided_recovery")
+    land(FLIGHT)
+
+    FLIGHT.command(mavutil.mavlink.MAV_CMD_DO_SET_MODE, [1., 7., 0.])
+    sensor_action(FLIGHT, RESULT, "sensor_gps_sim", "stop")
+    FLIGHT.observe(8.5)
+    status_stage(FLIGHT, RESULT, "unaided_baseline")
+    sensor_action(FLIGHT, RESULT, "sensor_mag_sim", "stop", "unaided_stop")
+    FLIGHT.observe(1.5)
+    status_stage(FLIGHT, RESULT, "unaided_outage")
+    sensor_action(FLIGHT, RESULT, "sensor_mag_sim", "start", "unaided_restart")
+    FLIGHT.observe(2.)
+    status_stage(FLIGHT, RESULT, "unaided_recovery")
+    FLIGHT.manual = (100, 0, 0, 0)
+    hold_stage(FLIGHT, RESULT, "manual_response", 2.)
+    FLIGHT.manual = (0, 0, 0, 0)
+    FLIGHT.observe(1.)
+
+
+def magnetic_disturbance(FLIGHT, RESULT):
+    FLIGHT.command(mavutil.mavlink.MAV_CMD_DO_SET_MODE, [1., 7., 0.])
+    status_stage(FLIGHT, RESULT, "field_baseline")
+    # Pinned SensorMagSim adds this body-X offset in gauss before publication.
+    parameter_action(FLIGHT, RESULT, "field_offset", "SIM_MAG_OFFSET_X", 2.)
+    try:
+        FLIGHT.observe(2.)
+        status_stage(FLIGHT, RESULT, "field_disturbed")
+    finally:
+        parameter_action(FLIGHT, RESULT, "field_restore", "SIM_MAG_OFFSET_X", 0.)
+    FLIGHT.observe(3.)
+    status_stage(FLIGHT, RESULT, "field_recovery")
+    FLIGHT.observe(1.)

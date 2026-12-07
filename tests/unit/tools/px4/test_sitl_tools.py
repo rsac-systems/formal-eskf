@@ -18,7 +18,7 @@ REPO_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO_DIR / "tests/system/px4"))
 
 import numpy as np
-from analyze import acceptance_checks, load_flight, assess_gnss_recovery, flight_variances, compare_truth, square_phase_checks, assess_staged_startup
+from analyze import acceptance_checks, load_flight, assess_gnss_recovery, flight_variances, compare_truth, square_phase_checks, assess_staged_startup, assess_magnetic_sequence
 from run import Flight
 import scenarios
 
@@ -678,6 +678,128 @@ class StagedStartupTests(unittest.TestCase):
             SELF.assertIn("vehicle_local_position 0 0", LINES)
             SELF.assertIn("vehicle_odometry 0 0", LINES)
             SELF.assertIn("health_report 20 0", LINES)
+
+
+def magnetic_fixture(FIELD_CASE=False):
+    FLIGHT, LOG, TOPICS = staged_fixture()
+    FLIGHT['scenario'] = 'magnetic-disturbance' if FIELD_CASE else 'magnetic-recovery'
+    T = TOPICS['vehicle_imu']['timestamp']
+    LOCAL, STATUS, FLAGS = (TOPICS[N] for N in ('vehicle_local_position', 'vehicle_status', 'estimator_status_flags'))
+    for K in ('xy_valid', 'v_xy_valid', 'z_valid', 'v_z_valid', 'heading_good_for_control', 'xy_global', 'z_global'):
+        LOCAL[K][:] = True
+    LOCAL['ref_timestamp'][:] = 1
+    for K in ('heading_reset_counter', 'xy_reset_counter', 'z_reset_counter', 'vxy_reset_counter', 'vz_reset_counter'):
+        LOCAL[K][:] = 4
+    TOPICS['vehicle_attitude']['quat_reset_counter'][:] = 4
+    TOPICS['estimator_status']['reset_count_quat'][:] = 4
+    for K in ('cs_mag', 'cs_mag_hdg', 'cs_yaw_align', 'cs_mag_heading_consistent', 'cs_gnss_pos', 'cs_gnss_vel'):
+        FLAGS[K] = np.ones(len(T), dtype=bool)
+    FLAGS['cs_mag_3d'] = np.zeros(len(T), dtype=bool)
+    FLAGS['cs_mag_field_disturbed'] = np.zeros(len(T), dtype=bool)
+    STATUS['arming_state'][:] = 1
+    STATUS['nav_state'][:] = 15
+    TOPICS['vehicle_land_detected']['landed'][:] = True
+    TOPICS['vehicle_rates_setpoint']['pitch'][:] = 0.
+    TOPICS['manual_control_setpoint']['pitch'][:] = 0.
+    FIELD = np.full(len(T), .3)
+    MAG_PRESENT, GPS_PRESENT = np.ones(len(T), dtype=bool), np.ones(len(T), dtype=bool)
+    if FIELD_CASE:
+        STAGES = (('field_baseline', 2, 5), ('field_disturbed', 8, 11), ('field_recovery', 16, 19))
+        BAD = (T >= 7_000_000) & (T < 13_000_000)
+        FLAGS['cs_mag_field_disturbed'][BAD] = True
+        FIELD[BAD] += 2.
+    else:
+        STAGES = (('aided_baseline', 2, 5), ('aided_outage', 8, 11), ('aided_recovery', 15, 18),
+                  ('unaided_baseline', 32, 35), ('unaided_outage', 38, 41), ('unaided_recovery', 45, 48), ('manual_response', 49, 51))
+        BAD = ((T >= 7_000_000) & (T < 13_000_000)) | ((T >= 37_000_000) & (T < 43_000_000))
+        MAG_PRESENT[BAD] = False
+        GPS_PRESENT[T >= 22_000_000] = False
+        for K in ('cs_gnss_pos', 'cs_gnss_vel'):
+            FLAGS[K][T >= 30_000_000] = False
+        FLAGS['cs_yaw_align'][(T >= 37_000_000) & (T < 43_000_000)] = False
+        FLAGS['cs_mag'][BAD] = False
+        for D, K in ((LOCAL, 'heading_reset_counter'), (TOPICS['vehicle_attitude'], 'quat_reset_counter'), (TOPICS['estimator_status'], 'reset_count_quat')):
+            D[K][T >= 43_000_000] = 5
+        STATUS['arming_state'][T < 20_000_000] = 2
+        STATUS['nav_state'][T < 20_000_000] = 14
+        TOPICS['vehicle_land_detected']['landed'][T < 20_000_000] = False
+        MANUAL = (T >= 49_000_000) & (T <= 51_000_000)
+        TOPICS['vehicle_rates_setpoint']['pitch'][MANUAL] = -.1
+        TOPICS['manual_control_setpoint']['pitch'][MANUAL] = .1
+    FLAGS['cs_mag_hdg'][BAD] = False
+    LOCAL['heading_good_for_control'][BAD] = False
+    TOPICS['vehicle_air_data'] = dict(timestamp=T.copy(), timestamp_sample=T.copy())
+    for N, PRESENT in (('sensor_gps', GPS_PRESENT), ('vehicle_gps_position', GPS_PRESENT), ('sensor_mag', MAG_PRESENT), ('vehicle_magnetometer', MAG_PRESENT)):
+        TOPICS[N] = dict(timestamp=T[PRESENT], timestamp_sample=T[PRESENT])
+    for I in range(3):
+        TOPICS['vehicle_magnetometer'][f'magnetometer_ga[{I}]'] = FIELD[MAG_PRESENT] if I == 0 else np.zeros(sum(MAG_PRESENT))
+    FLIGHT['milestones_us'], FLIGHT['status_stages'] = {}, {}
+    for NAME, BEGIN, END in STAGES:
+        FLIGHT['milestones_us'].update({f'{NAME}_start': BEGIN * 1_000_000, f'{NAME}_end': END * 1_000_000})
+        if NAME != 'manual_response':
+            GOOD = not NAME.endswith('outage') and NAME != 'field_disturbed'
+            FLIGHT['status_stages'][NAME] = {'before': dict(returncode=0, output='mag=100'),
+                                            'after': dict(returncode=0, output=f'mag={101 if GOOD else 100}')}
+    LOG.data_list = [SimpleNamespace(name=N) for N in TOPICS]
+    return FLIGHT, LOG, TOPICS
+
+
+class MagneticSequenceTests(unittest.TestCase):
+    def test_aided_unaided_and_field_contracts(SELF):
+        for FIELD in (False, True):
+            F, L, _ = magnetic_fixture(FIELD)
+            CHECKS, _ = assess_magnetic_sequence(F, L)
+            SELF.assertTrue(all(CHECKS.values()), [K for K, V in CHECKS.items() if not V])
+
+    def test_failed_injection_and_false_fusion_cannot_pass(SELF):
+        for FIELD in (False, True):
+            F, L, T = magnetic_fixture(FIELD)
+            PHASE = 'field_disturbed' if FIELD else 'aided_outage'
+            F['status_stages'][PHASE]['after']['output'] = 'mag=101'
+            CHECKS, _ = assess_magnetic_sequence(F, L)
+            SELF.assertFalse(CHECKS[f'{PHASE}_actual_correction_progress'])
+            F, L, T = magnetic_fixture(FIELD)
+            if FIELD:
+                T['vehicle_magnetometer']['magnetometer_ga[0]'][:] = .3
+                EXPECTED = 'field_disturbed_measured_field'
+            else:
+                T['sensor_mag'] = copy.deepcopy(T['vehicle_imu'])
+                EXPECTED = 'aided_outage_sensor_mag_delivery'
+            CHECKS, _ = assess_magnetic_sequence(F, L)
+            SELF.assertFalse(CHECKS[EXPECTED])
+
+    def test_reset_alignment_and_actual_flight_negative_controls(SELF):
+        for TOPIC, KEY, VALUE, EXPECTED in (
+            ('estimator_status_flags', 'cs_yaw_align', True, 'unaided_outage_cs_yaw_align'),
+            ('vehicle_attitude', 'quat_reset_counter', 4, 'unaided_recovery_notifies_one_reset'),
+            ('vehicle_status', 'arming_state', 1, 'aided_outage_actual_flight_state'),
+            ('vehicle_status', 'nav_state', 1, 'aided_outage_actual_controller_mode'),
+            ('vehicle_rates_setpoint', 'pitch', 0., 'real_manual_controller_response'),
+        ):
+            F, L, T = magnetic_fixture()
+            T[TOPIC][KEY][:] = VALUE
+            CHECKS, _ = assess_magnetic_sequence(F, L)
+            SELF.assertFalse(CHECKS[EXPECTED])
+
+    def test_sensor_sequence_rejects_stale_evidence(SELF):
+        F, L, T = magnetic_fixture()
+        T['vehicle_imu']['timestamp_sample'][:] = 1
+        with SELF.assertRaisesRegex(ValueError, 'sequence evidence'):
+            assess_magnetic_sequence(F, L)
+        F, L, _ = magnetic_fixture()
+        F['milestones_us']['aided_outage_end'] = F['milestones_us']['aided_outage_start'] + 1
+        with SELF.assertRaisesRegex(ValueError, 'sequence phase'):
+            assess_magnetic_sequence(F, L)
+
+    def test_missing_phase_and_unbound_diagnostics_fail(SELF):
+        F, L, _ = magnetic_fixture()
+        del F['milestones_us']['unaided_outage_end']
+        with SELF.assertRaises(KeyError):
+            assess_magnetic_sequence(F, L)
+        F, L, _ = magnetic_fixture(True)
+        F['status_stages']['field_disturbed']['before']['returncode'] = 1
+        with SELF.assertRaises(ValueError):
+            assess_magnetic_sequence(F, L)
 
 
 if __name__ == "__main__":

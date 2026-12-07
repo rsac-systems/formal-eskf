@@ -124,6 +124,26 @@ Output is `analysis.json`; navigation truth errors are descriptive measurements.
 This checks initialization and consumer integration, not partial-state flight
 accuracy. The detailed acceptance is [S-03](../../../docs/spec/verification/px4-integration-tests.md#sitl-system-scenarios).
 
+### S-04: Magnetic input loss and disturbance
+
+Run each case in a fresh directory:
+
+```bash
+for SCENARIO in magnetic-recovery magnetic-disturbance; do
+  RUN_DIR="output/px4-sitl/$SCENARIO/$(date +%Y%m%d-%H%M%S)"
+  python3 tests/system/px4/run.py --px4 "$PX4_ROOT" --scenario "$SCENARIO" --output "$RUN_DIR"
+  MPLCONFIGDIR="$(pwd)/output/matplotlib" python3 tests/system/px4/analyze.py "$RUN_DIR"
+done
+```
+
+`magnetic-recovery` tests airborne magnetic loss with GNSS aiding, then lands and
+checks unaided loss/recovery and the real heading reset. `magnetic-disturbance`
+uses a fresh ground run, applies a +2 gauss simulator offset and restores it.
+Actual input streams, flags, correction progress, resets and controller outputs
+must agree. A disturbed field must inhibit correction even though input continues.
+These are software integration checks; airborne disturbance robustness remains
+separate. Each case writes `analysis.json` and retains the original ULog.
+
 ## Where the dynamics run
 
 SIH's forces, torques and equations of motion are compiled into the same `build/px4_sitl_formal_eskf/bin/px4` executable. `simulator_sih`, simulated sensors, the estimator and controllers run as tasks in that process and communicate through uORB. The test uses a 4 ms dynamics step (250 Hz) and lockstep simulation time. SIH has no built-in 3D window; the analyzer supplies the flight plot.

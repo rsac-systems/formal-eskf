@@ -224,7 +224,7 @@ class Flight:
                    PX4_PARAM_FESKF_EN="1", PX4_PARAM_SENS_IMU_MODE="1",
                    PX4_PARAM_COM_RC_IN_MODE="4", PX4_PARAM_SDLOG_MODE="1",
                    PX4_PARAM_SDLOG_PROFILE="3")
-        if SELF.args.scenario == "staged-startup":
+        if SELF.args.scenario in ("staged-startup", "magnetic-recovery", "magnetic-disturbance"):
             ENV.update(PX4_PARAM_COM_RC_IN_MODE="1", PX4_PARAM_SDLOG_MODE="2")
         shutil.copytree(SELF.build / "etc", SELF.rootfs / "etc")
         scenarios.prepare_logging(SELF.rootfs)

@@ -3,6 +3,7 @@
 import argparse
 import json
 import hashlib
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -831,6 +832,140 @@ def analyze_staged_startup(DIRECTORY):
     return all(CHECKS.values())
 
 
+def sequence_intervals(FLIGHT, NAMES):
+    MARKS, PREVIOUS, RESULT = FLIGHT["milestones_us"], 0, {}
+    for NAME in NAMES:
+        BEGIN, END = MARKS[f"{NAME}_start"], MARKS[f"{NAME}_end"]
+        MINIMUM = 2_000_000 if NAME == "manual_response" else 3_000_000
+        if not isinstance(BEGIN, int) or not isinstance(END, int) or BEGIN <= PREVIOUS or END - BEGIN < MINIMUM:
+            raise ValueError(f"Invalid sequence phase: {NAME}")
+        RESULT[NAME] = (BEGIN, END)
+        PREVIOUS = END
+    return RESULT
+
+
+def status_value(FLIGHT, STAGE, WHEN, FIELD):
+    RESPONSE = FLIGHT["status_stages"][STAGE][WHEN]
+    MATCHES = re.findall(rf"\b{FIELD}=(\d+)(?=\s|$)", RESPONSE["output"])
+    if RESPONSE["returncode"] != 0 or len(MATCHES) != 1:
+        raise ValueError(f"Missing or ambiguous {FIELD} progress snapshot")
+    return int(MATCHES[0])
+
+
+def healthy_sequence(FLIGHT, LOG, START, END):
+    """Continuous IMU/attitude is a premise of sensor-aiding fault scenarios."""
+    NAMES = ("vehicle_local_position", "vehicle_attitude", "vehicle_imu", "estimator_status", "estimator_status_flags",
+             "vehicle_status", "failsafe_flags", "vehicle_land_detected", "vehicle_rates_setpoint",
+             "vehicle_local_position_groundtruth", "vehicle_attitude_groundtruth")
+    DATA = {N: LOG.get_dataset(N).data for N in NAMES}
+    for NAME in NAMES:
+        GAP = 2_000_000 if NAME in ("vehicle_status", "failsafe_flags", "vehicle_land_detected") else 500000
+        if not covered(DATA[NAME], START, END, MAX_GAP_US=GAP, ALLOW_DUPLICATES=GAP == 2_000_000):
+            raise ValueError(f"Missing, frozen or gapped sequence evidence: {NAME}")
+    ATT, STATUS, FAILSAFE = (DATA[N] for N in ("vehicle_attitude", "estimator_status", "failsafe_flags"))
+    Q = columns(ATT, [f"q[{I}]" for I in range(4)])[require_window(ATT, START, END)]
+    CHECKS = {"runner_completed": FLIGHT["result"] == "flight_pass_pending_ulog_analysis",
+              "no_ekf2_output": not any(D.name in ("ekf2_timestamps", "estimator_selector_status") for D in LOG.data_list),
+              "attitude_remains_usable": bool((FAILSAFE["attitude_invalid"][require_window(FAILSAFE, START, END)] == 0).all()),
+              "finite_unit_attitude": bool(np.isfinite(Q).all() and (np.abs(np.linalg.norm(Q, axis=1) - 1.) < 1e-5).all()),
+              "no_numerical_fault": bool((STATUS["filter_fault_flags"][require_window(STATUS, START, END)] == 0).all()),
+              "logging_complete": sum(D.duration for D in LOG.dropouts) * 1000 < .01 * (END - START)}
+    for NAME in ("vehicle_local_position", "vehicle_attitude"):
+        D = DATA[NAME]
+        AGE = D["timestamp"].astype(np.int64) - clock(D)
+        CHECKS[f"fresh_{NAME}"] = bool(((AGE[window(D, START, END)] >= 0) & (AGE[window(D, START, END)] <= 100000)).all())
+    C = compare_truth(DATA["vehicle_local_position"], DATA["vehicle_local_position_groundtruth"],
+                      ATT, DATA["vehicle_attitude_groundtruth"], START, END)
+    CHECKS["finite_truth_comparison"] = finite_errors(C)
+    VALUES = {"position_rmse_m": rms(C.position_error), "velocity_rmse_m_s": rms(C.velocity_error),
+              "attitude_rmse_deg": float(np.sqrt(np.mean(C.attitude_error_deg**2))), "duration_s": (END - START) * 1e-6}
+    return DATA, CHECKS, VALUES
+
+
+def magnetic_counter_checks(DATA, BASE, FINAL, EXPECTED_DELTA):
+    LOCAL, ATT, STATUS = (DATA[N] for N in ("vehicle_local_position", "vehicle_attitude", "estimator_status"))
+    BEFORE = LOCAL["heading_reset_counter"][require_window(LOCAL, *BASE)][-1]
+    COUNTERS = []
+    for D, K in ((LOCAL, "heading_reset_counter"), (ATT, "quat_reset_counter"), (STATUS, "reset_count_quat")):
+        V = D[K][require_window(D, *FINAL)]
+        COUNTERS.append(bool((V == V[-1]).all() and (int(V[-1]) - int(BEFORE)) % 256 == EXPECTED_DELTA))
+    return all(COUNTERS)
+
+
+def assess_magnetic_sequence(FLIGHT, LOG):
+    FIELD_CASE = FLIGHT["scenario"] == "magnetic-disturbance"
+    NAMES = (("field_baseline", "field_disturbed", "field_recovery") if FIELD_CASE else
+             ("aided_baseline", "aided_outage", "aided_recovery", "unaided_baseline", "unaided_outage", "unaided_recovery", "manual_response"))
+    INTERVALS = sequence_intervals(FLIGHT, NAMES)
+    START, END = INTERVALS[NAMES[0]][0], INTERVALS[NAMES[-1]][1]
+    DATA, CHECKS, VALUES = healthy_sequence(FLIGHT, LOG, START, END)
+    for N in ("sensor_mag", "vehicle_magnetometer", "sensor_gps", "vehicle_gps_position", "vehicle_air_data", "manual_control_setpoint"):
+        DATA[N] = LOG.get_dataset(N).data
+    if not covered(DATA["vehicle_air_data"], START, END):
+        raise ValueError("Barometric input was lost during magnetic test")
+    FLAGS, LOCAL = DATA["estimator_status_flags"], DATA["vehicle_local_position"]
+    CHECKS["manual_profile"] = LOG.initial_parameters.get("COM_RC_IN_MODE") == 1
+    for NAME, (BEGIN, FINISH) in INTERVALS.items():
+        FMASK, LMASK = require_window(FLAGS, BEGIN, FINISH), require_window(LOCAL, BEGIN, FINISH)
+        BAD = NAME in ("aided_outage", "unaided_outage", "field_disturbed")
+        ALIGNED = NAME != "unaided_outage"
+        AIDED = not NAME.startswith("unaided") and NAME != "manual_response"
+        EXPECTED = {"cs_mag": not NAME.endswith("outage"), "cs_mag_hdg": not BAD, "cs_yaw_align": ALIGNED, "cs_mag_3d": False,
+                    "cs_mag_field_disturbed": NAME == "field_disturbed", "cs_gnss_pos": AIDED, "cs_gnss_vel": AIDED}
+        for KEY, VALUE in EXPECTED.items():
+            CHECKS[f"{NAME}_{KEY}"] = bool((FLAGS[KEY][FMASK] == VALUE).all())
+        CHECKS[f"{NAME}_heading_usability"] = bool((LOCAL["heading_good_for_control"][LMASK] == (not BAD)).all())
+        if NAME != "manual_response":
+            BEFORE, AFTER = (status_value(FLIGHT, NAME, WHEN, "mag") for WHEN in ("before", "after"))
+            CHECKS[f"{NAME}_actual_correction_progress"] = AFTER == BEFORE if BAD else AFTER > BEFORE
+        for TOPIC in ("sensor_mag", "vehicle_magnetometer"):
+            D = DATA[TOPIC]
+            CHECKS[f"{NAME}_{TOPIC}_delivery"] = (not window(D, BEGIN, FINISH).any() if NAME.endswith("outage")
+                                                  else covered(D, BEGIN, FINISH))
+        for TOPIC in ("sensor_gps", "vehicle_gps_position"):
+            D = DATA[TOPIC]
+            CHECKS[f"{NAME}_{TOPIC}_delivery"] = covered(D, BEGIN, FINISH) if AIDED else not window(D, BEGIN, FINISH).any()
+        STATUS, LAND = DATA["vehicle_status"], DATA["vehicle_land_detected"]
+        AIR = NAME.startswith("aided_")
+        CHECKS[f"{NAME}_actual_flight_state"] = bool((LAND["landed"][require_window(LAND, BEGIN, FINISH)] == (not AIR)).all()
+            and (STATUS["arming_state"][require_window(STATUS, BEGIN, FINISH)] == (ARMED if AIR else 1)).all())
+        CHECKS[f"{NAME}_actual_controller_mode"] = bool((STATUS["nav_state"][require_window(STATUS, BEGIN, FINISH)] == (14 if AIR else 15)).all())
+        RATES = DATA["vehicle_rates_setpoint"]
+        CHECKS[f"{NAME}_finite_controller_output"] = bool(np.isfinite(columns(RATES, ["roll", "pitch", "yaw"])[require_window(RATES, BEGIN, FINISH)]).all())
+
+    if FIELD_CASE:
+        for NAME, DISTURBED in (("field_baseline", False), ("field_disturbed", True), ("field_recovery", False)):
+            D = DATA["vehicle_magnetometer"]
+            STRENGTH = np.linalg.norm(columns(D, [f"magnetometer_ga[{I}]" for I in range(3)])[require_window(D, *INTERVALS[NAME])], axis=1)
+            CHECKS[f"{NAME}_measured_field"] = bool(np.isfinite(STRENGTH).all() and ((STRENGTH > 1.) if DISTURBED else (STRENGTH < 1.)).all())
+        CHECKS["no_spurious_heading_reset"] = magnetic_counter_checks(DATA, INTERVALS["field_baseline"], INTERVALS["field_recovery"], 0)
+    else:
+        CHECKS["aided_recovery_keeps_alignment"] = magnetic_counter_checks(DATA, INTERVALS["aided_baseline"], INTERVALS["aided_recovery"], 0)
+        CHECKS["unaided_recovery_notifies_one_reset"] = magnetic_counter_checks(DATA, INTERVALS["unaided_baseline"], INTERVALS["unaided_recovery"], 1)
+        RATES, MANUAL = DATA["vehicle_rates_setpoint"], DATA["manual_control_setpoint"]
+        BEGIN, FINISH = INTERVALS["manual_response"]
+        RMASK, MMASK = require_window(RATES, BEGIN + 500000, FINISH), require_window(MANUAL, BEGIN + 500000, FINISH)
+        BASE = RATES["pitch"][require_window(RATES, *INTERVALS["unaided_recovery"])]
+        RESPONSE = RATES["pitch"][RMASK]
+        CHECKS["real_manual_controller_response"] = bool(np.allclose(MANUAL["pitch"][MMASK], .1, atol=1e-6, rtol=0)
+            and np.ptp(np.concatenate((BASE, RESPONSE))) > 0. and np.mean(RESPONSE) < min(0., np.mean(BASE)))
+    return CHECKS, VALUES
+
+
+def analyze_sensor_sequence(DIRECTORY):
+    FLIGHT, LOG, LOG_PATH = load_flight(DIRECTORY)
+    CHECKS, VALUES = assess_magnetic_sequence(FLIGHT, LOG)
+    REPORT = {"result": "pass" if all(CHECKS.values()) else "fail", "scenario": FLIGHT["scenario"],
+              "scenario_id": FLIGHT["scenario_id"], "checks": CHECKS, "metrics": VALUES,
+              "ulog": str(LOG_PATH.relative_to(DIRECTORY)), "ulog_sha256": hashlib.sha256(LOG_PATH.read_bytes()).hexdigest(),
+              "analyzer_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              "scope": "Default SIH software sensor-fault sequence; physical disturbance robustness and transient accuracy are not qualified."}
+    (DIRECTORY / "analysis.json").write_text(json.dumps(REPORT, indent=2, allow_nan=False))
+    show_checks(CHECKS)
+    print(json.dumps(VALUES, indent=2, allow_nan=False))
+    return all(CHECKS.values())
+
+
 def show_checks(CHECKS):
     COLOR = sys.stdout.isatty()
     for NAME, PASSED in CHECKS.items():
@@ -850,6 +985,8 @@ def main():
             PASSED = analyze_gnss_recovery(ARGS.directory)
         elif SCENARIO == "staged-startup":
             PASSED = analyze_staged_startup(ARGS.directory)
+        elif SCENARIO in ("magnetic-recovery", "magnetic-disturbance"):
+            PASSED = analyze_sensor_sequence(ARGS.directory)
         elif SCENARIO == "square":
             PASSED = analyze_square(ARGS.directory)
         else:
