@@ -98,4 +98,45 @@ void profile_timing(ProfileTiming timing);
 void profile_fault(bool feedback);
 void profile_aggregate_motion();
 void profile_source();
+
+enum class GnssCheck
+{
+    satellites,
+    pdop,
+    horizontal_accuracy,
+    vertical_accuracy,
+    speed_accuracy,
+    horizontal_drift,
+    vertical_drift,
+    horizontal_speed,
+    vertical_speed,
+    spoofed
+};
+
+void gnss_quality_check(GnssCheck check, bool enabled);
+void gnss_quality_recovery();
+void gnss_quality_initial();
+
+enum class GnssInvalid
+{
+    fix,
+    velocity_unavailable,
+    latitude,
+    dop,
+    nonfinite_accuracy,
+    negative_accuracy,
+    nonfinite_velocity
+};
+void gnss_mandatory(GnssInvalid kind);
+void gnss_source_recovery();
+void gnss_late_failure();
+void gnss_noise(float position_sigma, float velocity_sigma, bool rotating = false);
+enum class GnssLoss
+{
+    outage,
+    quality,
+    innovation
+};
+void gnss_loss_recovery(GnssLoss kind);
+void gnss_group_rejection(bool reject_position);
 } // namespace formal_eskf::testing

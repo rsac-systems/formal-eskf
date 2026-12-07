@@ -6667,6 +6667,119 @@ std::vector<Case> registered_cases()
     using Test = InsSessionTest;
     bool const ground_effect = formal_eskf::px4::profile::height::ground_effect_enabled;
     std::vector<Case> cases;
+    cases.push_back({"PX4.gnss_noise.mounting_reset", [] { formal_eskf::testing::gnss_noise(1.f, .6f, true); }, false});
+    cases.push_back({"PX4.gnss_loss.outage",
+                     [] { formal_eskf::testing::gnss_loss_recovery(formal_eskf::testing::GnssLoss::outage); }, false});
+    cases.push_back({"PX4.gnss_loss.quality",
+                     [] { formal_eskf::testing::gnss_loss_recovery(formal_eskf::testing::GnssLoss::quality); }, false});
+    cases.push_back({"PX4.gnss_loss.innovation",
+                     [] { formal_eskf::testing::gnss_loss_recovery(formal_eskf::testing::GnssLoss::innovation); },
+                     false});
+    cases.push_back({"PX4.gnss_quality.initial", formal_eskf::testing::gnss_quality_initial, false});
+    cases.push_back({"PX4.gnss_noise.below_floor", [] { formal_eskf::testing::gnss_noise(0.f, 0.f); }, false});
+    cases.push_back({"PX4.gnss_noise.floor", [] { formal_eskf::testing::gnss_noise(.5f, .3f); }, false});
+    cases.push_back({"PX4.gnss_noise.above_floor", [] { formal_eskf::testing::gnss_noise(1.f, .6f); }, false});
+    cases.push_back({"PX4.gnss_noise.cap", [] { formal_eskf::testing::gnss_noise(10.f, .4f); }, false});
+    cases.push_back({"PX4.gnss_noise.above_cap", [] { formal_eskf::testing::gnss_noise(15.f, .4f); }, false});
+    cases.push_back({"PX4.gnss_groups.late_failure", formal_eskf::testing::gnss_late_failure, false});
+    cases.push_back({"PX4.gnss_quality.source_recovery", formal_eskf::testing::gnss_source_recovery, false});
+    cases.push_back(
+        {"PX4.gnss_groups.position_rejected", [] { formal_eskf::testing::gnss_group_rejection(true); }, false});
+    cases.push_back(
+        {"PX4.gnss_groups.velocity_rejected", [] { formal_eskf::testing::gnss_group_rejection(false); }, false});
+    cases.push_back({"PX4.gnss_mandatory.fix",
+                     [] { formal_eskf::testing::gnss_mandatory(formal_eskf::testing::GnssInvalid::fix); }, false});
+    cases.push_back(
+        {"PX4.gnss_mandatory.velocity_unavailable",
+         [] { formal_eskf::testing::gnss_mandatory(formal_eskf::testing::GnssInvalid::velocity_unavailable); }, false});
+    cases.push_back({"PX4.gnss_mandatory.latitude",
+                     [] { formal_eskf::testing::gnss_mandatory(formal_eskf::testing::GnssInvalid::latitude); }, false});
+    cases.push_back({"PX4.gnss_mandatory.dop",
+                     [] { formal_eskf::testing::gnss_mandatory(formal_eskf::testing::GnssInvalid::dop); }, false});
+    cases.push_back(
+        {"PX4.gnss_mandatory.nonfinite_accuracy",
+         [] { formal_eskf::testing::gnss_mandatory(formal_eskf::testing::GnssInvalid::nonfinite_accuracy); }, false});
+    cases.push_back({"PX4.gnss_mandatory.negative_accuracy",
+                     [] { formal_eskf::testing::gnss_mandatory(formal_eskf::testing::GnssInvalid::negative_accuracy); },
+                     false});
+    cases.push_back(
+        {"PX4.gnss_mandatory.nonfinite_velocity",
+         [] { formal_eskf::testing::gnss_mandatory(formal_eskf::testing::GnssInvalid::nonfinite_velocity); }, false});
+    cases.push_back({"PX4.gnss_quality.recovery", formal_eskf::testing::gnss_quality_recovery, false});
+    cases.push_back(
+        {"PX4.gnss_quality.satellites.enabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::satellites, true); }, false});
+    cases.push_back(
+        {"PX4.gnss_quality.satellites.disabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::satellites, false); }, false});
+    cases.push_back({"PX4.gnss_quality.pdop.enabled",
+                     [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::pdop, true); },
+                     false});
+    cases.push_back({"PX4.gnss_quality.pdop.disabled",
+                     [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::pdop, false); },
+                     false});
+    cases.push_back(
+        {"PX4.gnss_quality.horizontal_accuracy.enabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::horizontal_accuracy, true); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.horizontal_accuracy.disabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::horizontal_accuracy, false); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.vertical_accuracy.enabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::vertical_accuracy, true); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.vertical_accuracy.disabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::vertical_accuracy, false); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.speed_accuracy.enabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::speed_accuracy, true); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.speed_accuracy.disabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::speed_accuracy, false); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.horizontal_drift.enabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::horizontal_drift, true); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.horizontal_drift.disabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::horizontal_drift, false); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.vertical_drift.enabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::vertical_drift, true); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.vertical_drift.disabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::vertical_drift, false); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.horizontal_speed.enabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::horizontal_speed, true); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.horizontal_speed.disabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::horizontal_speed, false); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.vertical_speed.enabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::vertical_speed, true); },
+         false});
+    cases.push_back(
+        {"PX4.gnss_quality.vertical_speed.disabled",
+         [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::vertical_speed, false); },
+         false});
+    cases.push_back({"PX4.gnss_quality.spoofed.enabled",
+                     [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::spoofed, true); },
+                     false});
+    cases.push_back({"PX4.gnss_quality.spoofed.disabled",
+                     [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::spoofed, false); },
+                     false});
     cases.push_back({"PX4.profile_source", formal_eskf::testing::profile_source, false, true, Allocation::common});
     cases.push_back({"PX4.profile_output", Test::profile_output, false, true, Allocation::common});
     cases.push_back(

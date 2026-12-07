@@ -400,6 +400,26 @@ R-GNSS-CONTROL/QUALITY/FUSION.
 | 08.5 | Noise floors/caps and Down variance multiplier at boundaries; nonzero mounting/rate during normal fusion and each recovery reset. | Correct sigma-to-variance and antenna-to-IMU preprocessing precedes gating/reset; no duplicate compensation. Independent selected-observation oracle. |
 | 08.6 | Quality failure versus publisher outage versus repeated innovation rejection; return valid samples and disable/re-enable controls. | Independent receipt/quality/fusion/validity clocks: dead reckoning, 5 s usability and configured 7 s lifecycle remain distinct; real reset/correction provenance and no horizontal progress from height. |
 
+**Executable allocation:** `GnssTest.cpp` drives real selected GNSS messages,
+historical land context, module Run and session fusion in the reference direct-250
+profile. It does not inject qualification or fusion verdicts.
+
+| Units | Selectors / oracle and scope |
+|---|---|
+| 08.1 | `gnss_quality.<check>.enabled/disabled` covers all ten checks, independent failure bits and in-air clearing of stationary checks. `gnss_mandatory.*` covers bad fix, missing velocity, malformed geography/DOP and invalid consumed numbers with optional checks disabled. `gnss_quality.initial/recovery` selects actual samples at the strict 10 s / 1 s boundaries. I-04 timing cases retain duplicate/stale/rate-limited admission coverage. |
+| 08.2 | `gnss_controls` drives all eight fusion masks, individual quality bits, rejected complete requests and deferred owner-boundary application through real parameter notifications. |
+| 08.3 | `gnss_quality.source_recovery`, `gnss_controls`, `delayed_source_changes`: physical A/B/blend/A continuity, bad replacement data and ordinary recovery. Genuine logical replacement is explicitly supplied at the session admission boundary; the adapter does not invent a second upstream stream. |
+| 08.4 | `gnss_groups.position_rejected/velocity_rejected` observes ordered evaluations of one real selected event and independent correction progress. `gnss_groups.late_failure` injects an indefinite position covariance block immediately before Run: actual velocity correction commits, the subsequent position solve fails and height work stops. This is corruption containment, not admission of non-PSD covariance. `navigation_fusion.*` retains cross-covariance/bias-permission checks at the fusion-owner boundary. |
+| 08.5 | `gnss_noise.*` applies actual live disable/re-enable requests, receiver sigmas at/below/above floors and the cap, then checks reset covariance: squared sigmas, the specified sum of horizontal variances, and the Down velocity multiplier. `mounting_reset` uses distinct configured IMU/antenna positions and an independent finite-difference rotation oracle during re-entry. Per-group reset receipts distinguish GNSS resets from other resets that also increment output counters. `rotating_sensor_geometry` retains initial reset and ordinary correction geometry at the owner boundary. |
+| 08.6 | `gnss_loss.outage/quality/innovation` distinguishes receipt, quality and correction clocks, 1 s dead reckoning, 5 s usability, 7 s stop/reset policy and recovery with real data. Stop reasons are checked at the transition; later waiting states need not retain the initiating reason. Live disable/re-enable is also exercised by `gnss_controls` and `gnss_noise.*`. |
+
+Noise-reset covariance residuals use an absolute 1e-10 bound in their declared
+variance units for the unchanged NED fixture. Rotating re-entry uses a 1e-6 s
+central difference and 2e-7 m / m/s residual bounds, matching the existing rig
+oracle. These are numerical fixture tolerances, not receiver accuracy claims.
+The corrupted-covariance case does not qualify arbitrary fault recovery or prove
+PSD preservation. Other-profile timing/startup acceptance remains in I-07.
+
 ### I-09 — Barometer, GNSS height and datum
 
 **Contracts:** R-HEIGHT-FUSION, R-PX4-SENSOR-POSITIONS, PX4-OUT;
