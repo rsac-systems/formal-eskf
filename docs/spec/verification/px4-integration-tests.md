@@ -68,8 +68,8 @@ this design.
 
 | Finding from source inspection | Treatment |
 |---|---|
-| `main()` selects a long fixed sequence; unknown single arguments become trace filenames. | Add explicit discovery/case selection and reject unknown options. Retain existing assertion behavior and intentional trace use. |
-| Accumulation builds return after `accumulated_profile`; barometer-OFF builds return after `barometer_disabled`. | Register all applicable common cases for each profile. A successful smoke branch cannot represent the rest of that build. |
+| Executable partitions have stable selectors, isolated process state and assertion-result delivery. Unknown selectors/options fail before execution. | Retain unique assertions and canonical TC bindings; the selector registry is not a requirement-coverage denominator. |
+| Common-suite applicability for accumulation, barometer OFF and alternate direct rates remains incomplete. Unselected runs report a gap; explicit smoke selectors remain available. | I-07 must qualify and register all applicable common cases. A successful smoke branch cannot represent the rest of that build. |
 | `navigation_tick` and `fuse_mag` call internal phases; some helpers seed qualification/permissions directly. | Retain as isolated composition checks; add real ingress/Run paths for claims about admission, phase ordering and source qualification. Mark setup accesses explicitly. |
 | `input_decoding`, `innovation_reporting` and several other cases are operation-level tests inside the module executable. | Keep their useful assertions, label their level; do not count them as complete sensor-to-consumer tests. Moving files is secondary to preserving assertions. |
 | `portable_session_equivalence` uses the same decoders and runtime on both sides. | Retain as adapter-sequencing differential evidence; it is not an independent oracle for decoding or filter equations. |

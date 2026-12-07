@@ -23,6 +23,15 @@ using formal_eskf::testing::InsSessionTest;
 #include <limits>
 #include <numbers>
 #include <chrono>
+#include <vector>
+#include <string>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <csignal>
+#include "support/test_support.hpp"
+#include <algorithm>
+#include <span>
+#include <string_view>
 #include <platforms/posix/apps.h>
 #include <uORB/uORBManager.hpp>
 #include <px4_platform_common/param.h>
@@ -37,8 +46,8 @@ namespace
 std::uint64_t clock_us = 1000000U;
 std::uint64_t watchdog_calls{};
 std::uint32_t watchdog_delay{};
-unsigned failures{};
-unsigned scenarios{};
+formal_eskf::test::Context * active_test{};
+char const * trace_path{};
 unsigned publications{};
 FILE * trace_file{};
 pthread_mutex_t * failed_init_mutex{};
@@ -47,14 +56,7 @@ pthread_mutex_t * failed_trylock_mutex{};
 orb_id_t failed_publication{};
 bool failed_allocation{}, failed_perf{};
 
-void expect(bool condition, char const * description)
-{
-    if (!condition)
-    {
-        ++failures;
-        std::fprintf(stderr, "FAIL: %s\n", description);
-    }
-}
+void expect(bool condition, char const * description) { active_test->expect(condition, "px4", description); }
 
 void trace_bytes(void const * data, std::size_t size)
 {
@@ -213,7 +215,6 @@ public:
 
     InsSessionTest()
     {
-        ++scenarios;
         clock_us += 100000000U;
         m_sample.timestamp_sample = clock_us;
         m_sample.delta_angle_dt = 4000U;
@@ -1592,7 +1593,6 @@ public:
 
     static void resource_failures()
     {
-        ++scenarios;
         {
             FormalEskf filter;
             failed_init_mutex = &filter.m_diagnostics_mutex;
@@ -1715,7 +1715,6 @@ public:
 
     static void diagnostic_shutdown()
     {
-        ++scenarios;
         auto * instance = new FormalEskf();
         FormalEskf::_object.store(instance);
         FormalEskf::_task_id = FormalEskf::task_id_is_work_queue;
@@ -3820,7 +3819,6 @@ public:
     // TC-R-ZUPT-05: real land context, session correction and output flags.
     static void zero_velocity()
     {
-        ++scenarios;
         InsSessionTest test;
         test.m_send_gps = test.m_send_magnetic = test.m_send_barometer = false;
         bool initial_variance = false, aligned_variance = false;
@@ -5430,7 +5428,6 @@ public:
     // TC-R-GNSS-CONTROL-05 / 07: actual parameters, uORB, Run and publications.
     static void gnss_controls()
     {
-        ++scenarios;
         InsSessionTest test;
         auto advance = [&](unsigned count)
         {
@@ -5541,7 +5538,6 @@ public:
 
     static void input_decoding()
     {
-        ++scenarios;
         vehicle_imu_s imu{};
         imu.timestamp = 9000000;
         imu.timestamp_sample = 8000000;
@@ -5951,238 +5947,493 @@ private:
     uORB::Publication<vehicle_status_s> m_status_pub{ORB_ID(vehicle_status)};
 }; /* end class InsSessionTest */
 
-int main(int argc, char ** argv)
+namespace
 {
-    if (argc > 2)
-    {
-        std::fprintf(stderr, "Usage: %s [trace-file | --configuration | --origin-benchmark | --rate-profile]\n",
-                     argv[0]);
-        return 2;
-    }
+struct Case
+{
+    std::string_view id;
+    void (*run)();
+    bool record;
+    bool default_run = true;
+};
 
-    bool const rate_only = argc == 2 && std::strcmp(argv[1], "--rate-profile") == 0;
-    bool const configuration_only = argc == 2 && std::strcmp(argv[1], "--configuration") == 0;
-    bool const origin_benchmark = argc == 2 && std::strcmp(argv[1], "--origin-benchmark") == 0;
-    if (argc == 2 && !configuration_only && !origin_benchmark && !rate_only)
+bool valid_registry(std::span<Case const> cases)
+{
+    if (cases.empty())
     {
-        trace_file = std::fopen(argv[1], "wb");
+        return false;
+    }
+    for (std::size_t i = 0; i < cases.size(); ++i)
+    {
+        auto const & entry = cases[i];
+        auto const previous = cases.first(i);
+        if (entry.id.empty() || entry.run == nullptr ||
+            std::any_of(previous.begin(), previous.end(), [&](Case const & other) { return entry.id == other.id; }))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool execute_case(Case const & entry)
+{
+    if (trace_path != nullptr && trace_file == nullptr)
+    {
+        trace_file = std::fopen(trace_path, "wb");
         if (trace_file == nullptr)
         {
-            return 2;
+            std::perror("open comparison trace");
+            return false;
         }
     }
 
-    uORB::Manager::initialize();
-    param_init();
-    if constexpr (ESKF_CFG_IMU_ACCUMULATION)
+    std::cout.flush();
+    std::cerr.flush();
+    std::fflush(nullptr);
+    int channel[2];
+    if (pipe(channel) != 0)
     {
-        InsSessionTest::accumulated_profile();
-        std::printf("PX4 accumulation: %u scenarios, %u failures\n", scenarios, failures);
-        return failures == 0 ? 0 : 1;
+        std::perror("open case result pipe");
+        return false;
+    }
+    pid_t const child = fork();
+    if (child == 0)
+    {
+        close(channel[0]);
+        alarm(60);
+        formal_eskf::test::Context checks;
+        active_test = &checks;
+        if (!entry.record)
+        {
+            trace_file = nullptr;
+        }
+
+        uORB::Manager::initialize();
+        param_init();
+        entry.run();
+        if (checks.assertions() == 0)
+        {
+            expect(false, "case performed no assertions");
+        }
+        if (trace_file != nullptr)
+        {
+            bool const written = std::ferror(trace_file) == 0;
+            int const closed = std::fclose(trace_file);
+            expect(written && closed == 0, "write complete comparison trace");
+        }
+
+        std::cout.flush();
+        std::cerr.flush();
+        std::fflush(nullptr);
+        std::array<std::uint64_t, 2> const report{checks.assertions(), std::uint64_t(checks.failures())};
+        ssize_t written;
+        do
+        {
+            written = write(channel[1], report.data(), sizeof(report));
+        } while (written < 0 && errno == EINTR);
+        close(channel[1]);
+        if (written != static_cast<ssize_t>(sizeof(report)))
+        {
+            _exit(2);
+        }
+        _exit(checks.failures() == 0 ? 0 : 1);
     }
 
-    if constexpr (!formal_eskf::px4::profile::height::barometer_enabled)
+    close(channel[1]);
+    int status{};
+    pid_t waited = -1;
+    if (child > 0)
     {
-        InsSessionTest::barometer_disabled();
-        std::printf("PX4 barometer disabled: %u scenarios, %u failures\n", scenarios, failures);
-        return failures == 0U ? 0 : 1;
+        do
+        {
+            waited = waitpid(child, &status, 0);
+        } while (waited < 0 && errno == EINTR);
+    }
+    std::array<std::uint64_t, 2> report{};
+    ssize_t received;
+    do
+    {
+        received = read(channel[0], report.data(), sizeof(report));
+    } while (received < 0 && errno == EINTR);
+    close(channel[0]);
+    bool const passed = child > 0 && waited == child && WIFEXITED(status) && WEXITSTATUS(status) == 0 &&
+                        received == static_cast<ssize_t>(sizeof(report)) && report[0] > 0 && report[1] == 0;
+    if (!passed)
+    {
+        std::fprintf(stderr, "FAIL: isolated case %.*s (wait=%d status=%d)\n", int(entry.id.size()), entry.id.data(),
+                     int(waited), status);
+    }
+    return passed;
+}
+
+bool check_runner()
+{
+    Case const good{"runner.pass", [] { expect(true, "positive control"); }, false};
+    Case const duplicate[]{good, good};
+    Case const no_id{"", good.run, false};
+    Case const no_operation{"missing", nullptr, false};
+    bool passed = valid_registry(std::span(&good, 1)) && !valid_registry({}) && !valid_registry(duplicate) &&
+                  !valid_registry(std::span(&no_id, 1)) && !valid_registry(std::span(&no_operation, 1));
+    passed = execute_case(good) && passed;
+    Case const rejected[] = {
+        {"runner.failure", [] { expect(false, "negative assertion control"); }, false},
+        {"runner.empty", [] {}, false},
+        {"runner.early_exit", [] { _exit(0); }, false},
+        {"runner.signal", [] { raise(SIGTERM); }, false},
+        {"runner.timeout",
+         []
+         {
+             alarm(1);
+             pause();
+         },
+         false},
+    };
+    for (auto const & entry : rejected)
+    {
+        passed = !execute_case(entry) && passed;
+    }
+    std::printf("Runner controls: %s\n", passed ? "PASS" : "FAIL");
+    return passed;
+}
+
+std::vector<Case> registered_cases()
+{
+    using Test = InsSessionTest;
+    bool const ground_effect = formal_eskf::px4::profile::height::ground_effect_enabled;
+    std::vector<Case> cases;
+    cases.push_back({"PX4.gnss_controls", Test::gnss_controls, true});
+    cases.push_back({"PX4.staged_consumers", Test::staged_consumers, true});
+    cases.push_back({"PX4.staged_attachment_failure", Test::staged_attachment_failure, true});
+    cases.push_back({"PX4.staged_stack_budget", Test::staged_stack_budget, true});
+    cases.push_back({"PX4.polar_heading_unavailable", Test::polar_heading_unavailable, true});
+    cases.push_back({"PX4.timing_parameters", Test::timing_parameters, true});
+    cases.push_back({"PX4.delayed_pipeline", Test::delayed_pipeline, true});
+    cases.push_back({"PX4.delayed_resets_and_failure", Test::delayed_resets_and_failure, true});
+    cases.push_back({"PX4.delayed_source_changes", Test::delayed_source_changes, true});
+    cases.push_back({"PX4.delayed_heading_reset", Test::delayed_heading_reset, true});
+    cases.push_back({"PX4.alignment_interval_admission", Test::alignment_interval_admission, true});
+    cases.push_back({"PX4.startup_parameters", Test::startup_parameters, true});
+    cases.push_back({"PX4.startup", Test::startup, true});
+    cases.push_back({"PX4.barometric_input", Test::barometric_input, true});
+    cases.push_back({"PX4.barometric_reference_change.gnss", [] { Test::barometric_reference_change(true); }, true});
+    cases.push_back(
+        {"PX4.barometric_reference_change.barometer", [] { Test::barometric_reference_change(false); }, true});
+    cases.push_back({"PX4.barometric_gnss_recovery", Test::barometric_gnss_recovery, true});
+    cases.push_back({"PX4.barometric_receipt", Test::barometric_receipt, true});
+    cases.push_back({"PX4.admission", Test::admission, true});
+    cases.push_back({"PX4.gaps_and_periods", Test::gaps_and_periods, true});
+    cases.push_back({"PX4.interval_boundaries", Test::interval_boundaries, true});
+    cases.push_back({"PX4.gravity_conditions.eligible",
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::eligible); }, true});
+    cases.push_back({"PX4.gravity_conditions.disabled",
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::disabled); }, true});
+    cases.push_back(
+        {"PX4.gravity_conditions.aided", [] { Test::gravity_conditions(InsSessionTest::GravityCase::aided); }, true});
+    cases.push_back({"PX4.gravity_conditions.high_force",
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::high_force); }, true});
+    cases.push_back({"PX4.gravity_conditions.rest_override",
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::rest_override); }, true});
+    cases.push_back({"PX4.gravity_conditions.stale_rest",
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::stale_rest); }, true});
+    cases.push_back({"PX4.gravity_conditions.clipped",
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::clipped); }, true});
+    cases.push_back({"PX4.gravity_conditions.unaligned",
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::unaligned); }, true});
+    cases.push_back({"PX4.gravity_conditions.unseeded",
+                     [] { Test::gravity_conditions(InsSessionTest::GravityCase::unseeded); }, true});
+    cases.push_back({"PX4.gravity_history", Test::gravity_history, true});
+    cases.push_back({"PX4.gravity_periods_and_bias", Test::gravity_periods_and_bias, true});
+    cases.push_back(
+        {"PX4.gravity_failure.tilt", [] { Test::gravity_failure(InsSessionTest::GravityFailure::tilt); }, true});
+    cases.push_back(
+        {"PX4.gravity_failure.sample", [] { Test::gravity_failure(InsSessionTest::GravityFailure::sample); }, true});
+    cases.push_back({"PX4.gravity_failure.correction",
+                     [] { Test::gravity_failure(InsSessionTest::GravityFailure::correction); }, true});
+    cases.push_back({"PX4.gravity_in_run.enabled", [] { Test::gravity_in_run(true); }, true});
+    cases.push_back({"PX4.gravity_in_run.disabled", [] { Test::gravity_in_run(false); }, true});
+    cases.push_back({"PX4.magnetic_outage.unaided", [] { Test::magnetic_outage(false); }, true});
+    cases.push_back({"PX4.magnetic_outage.aided", [] { Test::magnetic_outage(true); }, true});
+    cases.push_back(
+        {"PX4.magnetic_input.stale", [] { Test::magnetic_input(InsSessionTest::MagneticInputCase::stale); }, true});
+    cases.push_back(
+        {"PX4.magnetic_input.future", [] { Test::magnetic_input(InsSessionTest::MagneticInputCase::future); }, true});
+    cases.push_back({"PX4.magnetic_input.duplicate",
+                     [] { Test::magnetic_input(InsSessionTest::MagneticInputCase::duplicate); }, true});
+    cases.push_back({"PX4.magnetic_input.non_finite",
+                     [] { Test::magnetic_input(InsSessionTest::MagneticInputCase::non_finite); }, true});
+    cases.push_back({"PX4.magnetic_input.zero_field",
+                     [] { Test::magnetic_input(InsSessionTest::MagneticInputCase::zero_field); }, true});
+    cases.push_back({"PX4.magnetic_input.invalid_device",
+                     [] { Test::magnetic_input(InsSessionTest::MagneticInputCase::invalid_device); }, true});
+    cases.push_back({"PX4.magnetic_source.ground",
+                     [] { Test::magnetic_source(InsSessionTest::MagneticSourceCase::ground); }, true});
+    cases.push_back({"PX4.magnetic_source.aided_air",
+                     [] { Test::magnetic_source(InsSessionTest::MagneticSourceCase::aided_air); }, true});
+    cases.push_back({"PX4.magnetic_source.unaided_air",
+                     [] { Test::magnetic_source(InsSessionTest::MagneticSourceCase::unaided_air); }, true});
+    cases.push_back({"PX4.magnetic_source.unknown",
+                     [] { Test::magnetic_source(InsSessionTest::MagneticSourceCase::unknown); }, true});
+    cases.push_back({"PX4.magnetic_source.stale_land",
+                     [] { Test::magnetic_source(InsSessionTest::MagneticSourceCase::stale_land); }, true});
+    cases.push_back({"PX4.magnetic_source.land_overrides_arming",
+                     [] { Test::magnetic_source(InsSessionTest::MagneticSourceCase::land_overrides_arming); }, true});
+    cases.push_back({"PX4.magnetic_bias_and_field", Test::magnetic_bias_and_field, true});
+    cases.push_back({"PX4.magnetic_timeout.no_data", [] { Test::magnetic_timeout(false); }, true});
+    cases.push_back({"PX4.magnetic_timeout.disturbance", [] { Test::magnetic_timeout(true); }, true});
+    cases.push_back({"PX4.magnetic_failure.correction", [] { Test::magnetic_failure(false); }, true});
+    cases.push_back({"PX4.magnetic_failure.reset", [] { Test::magnetic_failure(true); }, true});
+    cases.push_back({"PX4.magnetic_heading_history", Test::magnetic_heading_history, true});
+    cases.push_back({"PX4.magnetic_model_lookup", Test::magnetic_model_lookup, true});
+    cases.push_back(
+        {"PX4.magnetic_reference_change.health_only", [] { Test::magnetic_reference_change(false); }, true});
+    cases.push_back({"PX4.magnetic_reference_change.geographic", [] { Test::magnetic_reference_change(true); }, true});
+    cases.push_back({"PX4.navigation_fusion.normal", [] { Test::navigation_fusion(false); }, true});
+    cases.push_back({"PX4.navigation_fusion.inhibited_bias", [] { Test::navigation_fusion(true); }, true});
+    cases.push_back({"PX4.navigation_admission.duplicate",
+                     [] { Test::navigation_admission(InsSessionTest::GnssInputCase::duplicate); }, true});
+    cases.push_back({"PX4.navigation_admission.future",
+                     [] { Test::navigation_admission(InsSessionTest::GnssInputCase::future); }, true});
+    cases.push_back({"PX4.navigation_admission.stale",
+                     [] { Test::navigation_admission(InsSessionTest::GnssInputCase::stale); }, true});
+    cases.push_back({"PX4.navigation_admission.velocity_invalid",
+                     [] { Test::navigation_admission(InsSessionTest::GnssInputCase::velocity_invalid); }, true});
+    cases.push_back({"PX4.navigation_admission.metadata_invalid",
+                     [] { Test::navigation_admission(InsSessionTest::GnssInputCase::metadata_invalid); }, true});
+    cases.push_back({"PX4.navigation_admission.receiver",
+                     [] { Test::navigation_admission(InsSessionTest::GnssInputCase::receiver); }, true});
+    cases.push_back({"PX4.navigation_admission.quality",
+                     [] { Test::navigation_admission(InsSessionTest::GnssInputCase::quality); }, true});
+    cases.push_back({"PX4.navigation_outage", Test::navigation_outage, true});
+    cases.push_back({"PX4.navigation_failure.correction", [] { Test::navigation_failure(false); }, true});
+    cases.push_back({"PX4.navigation_failure.reset", [] { Test::navigation_failure(true); }, true});
+    cases.push_back({"PX4.height_admission.duplicate",
+                     [] { Test::height_admission(InsSessionTest::HeightInputCase::duplicate); }, true});
+    cases.push_back(
+        {"PX4.height_admission.future", [] { Test::height_admission(InsSessionTest::HeightInputCase::future); }, true});
+    cases.push_back(
+        {"PX4.height_admission.stale", [] { Test::height_admission(InsSessionTest::HeightInputCase::stale); }, true});
+    cases.push_back({"PX4.height_admission.invalid",
+                     [] { Test::height_admission(InsSessionTest::HeightInputCase::invalid); }, true});
+    cases.push_back({"PX4.height_admission.calibration",
+                     [] { Test::height_admission(InsSessionTest::HeightInputCase::calibration); }, true});
+    cases.push_back({"PX4.height_admission.unqualified",
+                     [] { Test::height_admission(InsSessionTest::HeightInputCase::unqualified); }, true});
+    cases.push_back({"PX4.height_transaction_failure", Test::height_transaction_failure, true});
+    cases.push_back({"PX4.height_output_failure", Test::height_output_failure, true});
+    cases.push_back({"PX4.navigation_rejected_quality", Test::navigation_rejected_quality, true});
+    cases.push_back({"PX4.navigation_timeout", Test::navigation_timeout, true});
+    cases.push_back({"PX4.height_combined_resets", Test::height_combined_resets, true});
+    if (ground_effect)
+    {
+        cases.push_back({"PX4.ground_effect_producer.with_gnss", [] { Test::ground_effect_producer(true); }, true});
+    }
+    if (ground_effect)
+    {
+        cases.push_back({"PX4.ground_effect_producer.without_gnss", [] { Test::ground_effect_producer(false); }, true});
+    }
+    if (ground_effect)
+    {
+        cases.push_back({"PX4.ground_effect_binding", Test::ground_effect_binding, true});
+    }
+    if (ground_effect)
+    {
+        cases.push_back({"PX4.ground_effect_status_renewal", Test::ground_effect_status_renewal, true});
+    }
+    if (ground_effect)
+    {
+        cases.push_back({"PX4.ground_effect_in_run", Test::ground_effect_in_run, true});
+    }
+    if (ground_effect)
+    {
+        cases.push_back({"PX4.ground_effect_missing_context", Test::ground_effect_missing_context, true});
+    }
+    if (!ground_effect)
+    {
+        cases.push_back({"PX4.ground_effect_disabled", Test::ground_effect_disabled, true});
+    }
+    cases.push_back({"PX4.navigation_context.fresh_land", [] { Test::navigation_context(true, true); }, true});
+    cases.push_back({"PX4.navigation_context.arming_fallback", [] { Test::navigation_context(false, true); }, true});
+    cases.push_back({"PX4.navigation_context.no_context", [] { Test::navigation_context(false, false); }, true});
+    cases.push_back({"PX4.output_mapping.valid", [] { Test::output_mapping(false, false); }, true});
+    cases.push_back({"PX4.output_mapping.stale", [] { Test::output_mapping(true, false); }, true});
+    cases.push_back({"PX4.output_mapping.fault", [] { Test::output_mapping(false, true); }, true});
+    cases.push_back({"PX4.output_cadence", Test::output_cadence, true});
+    cases.push_back({"PX4.fault.non_finite", [] { Test::fault(InsSessionTest::Fault::non_finite); }, true});
+    cases.push_back({"PX4.fault.overlap", [] { Test::fault(InsSessionTest::Fault::overlap); }, true});
+    cases.push_back({"PX4.fault.outage", [] { Test::fault(InsSessionTest::Fault::outage); }, true});
+    cases.push_back({"PX4.fault.prediction", [] { Test::fault(InsSessionTest::Fault::prediction); }, true});
+    cases.push_back({"PX4.fault.quality", [] { Test::fault(InsSessionTest::Fault::quality); }, true});
+    cases.push_back({"PX4.input_decoding", Test::input_decoding, false});
+    cases.push_back({"PX4.imu_source_continuation", Test::imu_source_continuation, false});
+    cases.push_back({"PX4.publication_preparation", Test::publication_preparation, false});
+    cases.push_back({"PX4.resource_failures", Test::resource_failures, false});
+    cases.push_back({"PX4.diagnostic_contention", Test::diagnostic_contention, false});
+    cases.push_back({"PX4.diagnostic_concurrency", Test::diagnostic_concurrency, false});
+    cases.push_back({"PX4.diagnostic_shutdown", Test::diagnostic_shutdown, false});
+    cases.push_back({"PX4.sensor_position_parameters", Test::sensor_position_parameters, false});
+    cases.push_back({"PX4.rotating_sensor_geometry", Test::rotating_sensor_geometry, false});
+    cases.push_back({"PX4.body_reference_output", Test::body_reference_output, false});
+    cases.push_back({"PX4.confidence_capabilities.all_aiding",
+                     [] { Test::confidence_capabilities(InsSessionTest::CapabilityCase::all_aiding); }, false});
+    cases.push_back({"PX4.confidence_capabilities.height_only",
+                     [] { Test::confidence_capabilities(InsSessionTest::CapabilityCase::height_only); }, false});
+    cases.push_back({"PX4.confidence_capabilities.horizontal_only",
+                     [] { Test::confidence_capabilities(InsSessionTest::CapabilityCase::horizontal_only); }, false});
+    cases.push_back({"PX4.confidence_capabilities.velocity_without_height",
+                     [] { Test::confidence_capabilities(InsSessionTest::CapabilityCase::velocity_without_height); },
+                     false});
+    cases.push_back({"PX4.confidence_capabilities.source_changed",
+                     [] { Test::confidence_capabilities(InsSessionTest::CapabilityCase::source_changed); }, false});
+    cases.push_back({"PX4.confidence_capabilities.no_aiding",
+                     [] { Test::confidence_capabilities(InsSessionTest::CapabilityCase::no_aiding); }, false});
+    cases.push_back({"PX4.confidence_capabilities.no_tilt",
+                     [] { Test::confidence_capabilities(InsSessionTest::CapabilityCase::no_tilt); }, false});
+    cases.push_back({"PX4.confidence_capabilities.stale",
+                     [] { Test::confidence_capabilities(InsSessionTest::CapabilityCase::stale); }, false});
+    cases.push_back({"PX4.confidence_capabilities.fault",
+                     [] { Test::confidence_capabilities(InsSessionTest::CapabilityCase::fault); }, false});
+    cases.push_back({"PX4.bias_confidence", Test::bias_confidence, false});
+    cases.push_back({"PX4.innovation_reporting", Test::innovation_reporting, false});
+    cases.push_back({"PX4.heading_readiness.device", [] { Test::heading_readiness(false); }, false});
+    cases.push_back({"PX4.heading_readiness.calibration", [] { Test::heading_readiness(true); }, false});
+    cases.push_back({"PX4.diagnostic_mask_transitions", Test::diagnostic_mask_transitions, false});
+    cases.push_back({"PX4.diagnostic_flags", Test::diagnostic_flags, false});
+    cases.push_back({"PX4.navigation_covariance_frame", Test::navigation_covariance_frame, false});
+    cases.push_back({"PX4.dateline_output", Test::dateline_output, false});
+    cases.push_back({"PX4.origin_transaction", Test::origin_transaction, false});
+    cases.push_back({"PX4.origin_admission", Test::origin_admission, false});
+    cases.push_back({"PX4.automatic_origin.distance", [] { Test::automatic_origin(false); }, false});
+    cases.push_back({"PX4.automatic_origin.high_latitude", [] { Test::automatic_origin(true); }, false});
+    cases.push_back({"PX4.origin_retry", Test::origin_retry, false});
+    cases.push_back({"PX4.origin_unavailable", Test::origin_unavailable, false});
+    cases.push_back({"PX4.origin_current_span", Test::origin_current_span, false});
+    cases.push_back({"PX4.origin_failure.covariance",
+                     [] { Test::origin_failure(InsSessionTest::OriginFailure::covariance); }, false});
+    cases.push_back(
+        {"PX4.origin_failure.heading", [] { Test::origin_failure(InsSessionTest::OriginFailure::heading); }, false});
+    cases.push_back(
+        {"PX4.origin_failure.tilt", [] { Test::origin_failure(InsSessionTest::OriginFailure::tilt); }, false});
+    cases.push_back(
+        {"PX4.origin_failure.output", [] { Test::origin_failure(InsSessionTest::OriginFailure::output); }, false});
+    cases.push_back({"PX4.configured_profile", Test::configured_profile, false});
+    cases.push_back({"PX4.portable_session_equivalence", Test::portable_session_equivalence, false});
+    cases.push_back({"PX4.navigation_output_contract", Test::navigation_output_contract, false});
+    cases.push_back({"PX4.zero_velocity", Test::zero_velocity, false});
+    cases.push_back({"PX4.bias_stability", Test::bias_stability, false});
+    cases.push_back({"PX4.direct_rate_profile", Test::direct_rate_profile, false, false});
+    cases.push_back({"PX4.accumulated_profile", Test::accumulated_profile, false, false});
+    cases.push_back({"PX4.barometer_disabled", Test::barometer_disabled, false, false});
+    cases.push_back({"PX4.origin_benchmark", Test::origin_benchmark, false, false});
+
+    return cases;
+}
+} // namespace
+
+int main(int argc, char ** argv)
+{
+    if (argc == 2 && std::strcmp(argv[1], "--check-runner") == 0)
+    {
+        return check_runner() ? 0 : 1;
+    }
+    namespace profile = formal_eskf::px4::profile;
+    std::string const profile_name = std::string(ESKF_CFG_IMU_ACCUMULATION ? "aggregate-" : "direct-") +
+                                     std::to_string(1000000U / profile::input_period_us);
+    auto const cases = registered_cases();
+
+    // Existing smoke/benchmark commands remain explicit selections, never a full-suite claim.
+    char const * alias = nullptr;
+    if (argc == 2)
+    {
+        if (std::strcmp(argv[1], "--configuration") == 0)
+        {
+            alias = ESKF_CFG_IMU_ACCUMULATION
+                        ? "PX4.accumulated_profile"
+                        : (!profile::height::barometer_enabled ? "PX4.barometer_disabled" : "PX4.configured_profile");
+        }
+        else if (std::strcmp(argv[1], "--rate-profile") == 0)
+        {
+            alias = "PX4.direct_rate_profile";
+        }
+        else if (std::strcmp(argv[1], "--origin-benchmark") == 0)
+        {
+            alias = "PX4.origin_benchmark";
+        }
+        else if (argv[1][0] != '-')
+        {
+            trace_path = argv[1];
+            argc = 1;
+        }
     }
 
-    if (rate_only)
+    bool const common_profile =
+        !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000 && profile::height::barometer_enabled;
+    if (argc == 1 && !common_profile)
     {
-        InsSessionTest::direct_rate_profile();
-        std::printf("PX4 rate: %u scenarios, %u failures\n", scenarios, failures);
-        return failures == 0 ? 0 : 1;
+        std::fprintf(stderr, "GAP: common fixtures are not yet qualified for this profile. "
+                             "Use --list and explicit --case ID --profile PROFILE; smoke success is partial.\n");
+        return 2;
     }
 
-    if (origin_benchmark)
+    bool const list = argc == 2 && std::strcmp(argv[1], "--list") == 0;
+    bool const select = argc == 5 && std::strcmp(argv[1], "--case") == 0 && std::strcmp(argv[3], "--profile") == 0;
+    if (argc != 1 && !list && !select && alias == nullptr)
     {
-        InsSessionTest::origin_benchmark();
-        return failures == 0U ? 0 : 1;
+        std::fprintf(stderr,
+                     "Usage: %s [--list | --case ID --profile PROFILE | trace-file | "
+                     "--configuration | --rate-profile | --origin-benchmark]\n",
+                     argv[0]);
+        return 2;
+    }
+    std::string_view const selected_id = alias != nullptr ? alias : (select ? argv[2] : "");
+    if (select && profile_name != argv[4])
+    {
+        std::fprintf(stderr, "ERROR: profile does not match this binary: %s\n", argv[4]);
+        return 2;
+    }
+    if (!valid_registry(cases))
+    {
+        std::fprintf(stderr, "ERROR: empty, incomplete or duplicate case registry\n");
+        return 2;
+    }
+    bool const found =
+        std::any_of(cases.begin(), cases.end(), [&](Case const & entry) { return entry.id == selected_id; });
+    if ((select || alias != nullptr) && !found)
+    {
+        std::fprintf(stderr, "ERROR: unknown case: %.*s\n", int(selected_id.size()), selected_id.data());
+        return 2;
     }
 
-    if (configuration_only)
+    unsigned passed = 0, failed = 0;
+    bool const color = isatty(STDOUT_FILENO);
+    for (std::size_t i = 0; i < cases.size(); ++i)
     {
-        InsSessionTest::configured_profile();
-        std::printf("PX4 configuration: %u scenarios, %u failures\n", scenarios, failures);
-        return failures == 0U ? 0 : 1;
+        auto const & entry = cases[i];
+        if (list)
+        {
+            std::printf("%.*s %s %s\n", int(entry.id.size()), entry.id.data(), profile_name.c_str(),
+                        entry.default_run ? (common_profile ? "default" : "pending") : "explicit");
+        }
+        else if (entry.id == selected_id || (selected_id.empty() && entry.default_run))
+        {
+            std::printf("RUN %.*s %s\n", int(entry.id.size()), entry.id.data(), profile_name.c_str());
+            bool const success = execute_case(entry);
+            passed += success ? 1 : 0;
+            failed += success ? 0 : 1;
+            std::printf("%s[%s]%s %.*s (%s)\n", color ? (success ? "\033[32;01m" : "\033[31;01m") : "",
+                        success ? "Pass" : "Fail", color ? "\033[0m" : "", int(entry.id.size()), entry.id.data(),
+                        profile_name.c_str());
+        }
     }
-
-    InsSessionTest::gnss_controls();
-    InsSessionTest::staged_consumers();
-    InsSessionTest::staged_attachment_failure();
-    InsSessionTest::staged_stack_budget();
-    InsSessionTest::polar_heading_unavailable();
-    InsSessionTest::timing_parameters();
-    InsSessionTest::delayed_pipeline();
-    InsSessionTest::delayed_resets_and_failure();
-    InsSessionTest::delayed_source_changes();
-    InsSessionTest::delayed_heading_reset();
-    InsSessionTest::alignment_interval_admission();
-    InsSessionTest::startup_parameters();
-    InsSessionTest::startup();
-    InsSessionTest::barometric_input();
-    InsSessionTest::barometric_reference_change(true);
-    InsSessionTest::barometric_reference_change(false);
-    InsSessionTest::barometric_gnss_recovery();
-    InsSessionTest::barometric_receipt();
-    InsSessionTest::admission();
-    InsSessionTest::gaps_and_periods();
-    InsSessionTest::interval_boundaries();
-    using GravityCase = InsSessionTest::GravityCase;
-    for (auto scenario : {GravityCase::eligible, GravityCase::disabled, GravityCase::aided, GravityCase::high_force,
-                          GravityCase::rest_override, GravityCase::stale_rest, GravityCase::clipped,
-                          GravityCase::unaligned, GravityCase::unseeded})
+    if (trace_file != nullptr && std::fclose(trace_file) != 0)
     {
-        InsSessionTest::gravity_conditions(scenario);
+        std::fprintf(stderr, "FAIL: close comparison trace\n");
+        ++failed;
     }
-
-    InsSessionTest::gravity_history();
-    InsSessionTest::gravity_periods_and_bias();
-    InsSessionTest::gravity_failure(InsSessionTest::GravityFailure::tilt);
-    InsSessionTest::gravity_failure(InsSessionTest::GravityFailure::sample);
-    InsSessionTest::gravity_failure(InsSessionTest::GravityFailure::correction);
-    InsSessionTest::gravity_in_run(true);
-    InsSessionTest::gravity_in_run(false);
-    InsSessionTest::magnetic_outage(false);
-    InsSessionTest::magnetic_outage(true);
-    using MagneticInputCase = InsSessionTest::MagneticInputCase;
-    for (auto scenario :
-         {MagneticInputCase::stale, MagneticInputCase::future, MagneticInputCase::duplicate,
-          MagneticInputCase::non_finite, MagneticInputCase::zero_field, MagneticInputCase::invalid_device})
+    if (!list)
     {
-        InsSessionTest::magnetic_input(scenario);
+        std::printf("PX4 cases: %u passed, %u failed; configuration=%016llx\n", passed, failed,
+                    static_cast<unsigned long long>(ESKF_CFG_CONFIGURATION_ID));
     }
-
-    using MagneticSourceCase = InsSessionTest::MagneticSourceCase;
-    for (auto scenario :
-         {MagneticSourceCase::ground, MagneticSourceCase::aided_air, MagneticSourceCase::unaided_air,
-          MagneticSourceCase::unknown, MagneticSourceCase::stale_land, MagneticSourceCase::land_overrides_arming})
-    {
-        InsSessionTest::magnetic_source(scenario);
-    }
-
-    InsSessionTest::magnetic_bias_and_field();
-    InsSessionTest::magnetic_timeout(false);
-    InsSessionTest::magnetic_timeout(true);
-    InsSessionTest::magnetic_failure(false);
-    InsSessionTest::magnetic_failure(true);
-    InsSessionTest::magnetic_heading_history();
-    InsSessionTest::magnetic_model_lookup();
-    InsSessionTest::magnetic_reference_change(false);
-    InsSessionTest::magnetic_reference_change(true);
-    InsSessionTest::navigation_fusion(false);
-    InsSessionTest::navigation_fusion(true);
-    using GnssInputCase = InsSessionTest::GnssInputCase;
-    for (auto scenario :
-         {GnssInputCase::duplicate, GnssInputCase::future, GnssInputCase::stale, GnssInputCase::velocity_invalid,
-          GnssInputCase::metadata_invalid, GnssInputCase::receiver, GnssInputCase::quality})
-    {
-        InsSessionTest::navigation_admission(scenario);
-    }
-
-    InsSessionTest::navigation_outage();
-    InsSessionTest::navigation_failure(false);
-    InsSessionTest::navigation_failure(true);
-    using HeightInputCase = InsSessionTest::HeightInputCase;
-    for (auto scenario : {HeightInputCase::duplicate, HeightInputCase::future, HeightInputCase::stale,
-                          HeightInputCase::invalid, HeightInputCase::calibration, HeightInputCase::unqualified})
-    {
-        InsSessionTest::height_admission(scenario);
-    }
-
-    InsSessionTest::height_transaction_failure();
-    InsSessionTest::height_output_failure();
-    InsSessionTest::navigation_rejected_quality();
-    InsSessionTest::navigation_timeout();
-    InsSessionTest::height_combined_resets();
-    if constexpr (formal_eskf::px4::profile::height::ground_effect_enabled)
-    {
-        InsSessionTest::ground_effect_producer(true);
-        InsSessionTest::ground_effect_producer(false);
-        InsSessionTest::ground_effect_binding();
-        InsSessionTest::ground_effect_status_renewal();
-        InsSessionTest::ground_effect_in_run();
-        InsSessionTest::ground_effect_missing_context();
-    }
-    else
-    {
-        InsSessionTest::ground_effect_disabled();
-    }
-
-    InsSessionTest::navigation_context(true, true);
-    InsSessionTest::navigation_context(false, true);
-    InsSessionTest::navigation_context(false, false);
-    InsSessionTest::output_mapping(false, false);
-    InsSessionTest::output_mapping(true, false);
-    InsSessionTest::output_mapping(false, true);
-    InsSessionTest::output_cadence();
-    using Fault = InsSessionTest::Fault;
-    for (auto fault : {Fault::non_finite, Fault::overlap, Fault::outage, Fault::prediction, Fault::quality})
-    {
-        InsSessionTest::fault(fault);
-    }
-
-    FILE * comparison_trace = trace_file;
-    trace_file = nullptr; // Deliberate diagnostic/startup changes have independent assertions.
-    InsSessionTest::input_decoding();
-    InsSessionTest::imu_source_continuation();
-    InsSessionTest::publication_preparation();
-    InsSessionTest::resource_failures();
-    InsSessionTest::diagnostic_contention();
-    InsSessionTest::diagnostic_concurrency();
-    InsSessionTest::diagnostic_shutdown();
-    // New installation scenarios have independent oracles; preserve the prior comparison trace.
-    InsSessionTest::sensor_position_parameters();
-    InsSessionTest::rotating_sensor_geometry();
-    InsSessionTest::body_reference_output();
-    using CapabilityCase = InsSessionTest::CapabilityCase;
-    for (auto scenario :
-         {CapabilityCase::all_aiding, CapabilityCase::height_only, CapabilityCase::horizontal_only,
-          CapabilityCase::velocity_without_height, CapabilityCase::source_changed, CapabilityCase::no_aiding,
-          CapabilityCase::no_tilt, CapabilityCase::stale, CapabilityCase::fault})
-    {
-        InsSessionTest::confidence_capabilities(scenario);
-    }
-
-    InsSessionTest::bias_confidence();
-    InsSessionTest::innovation_reporting();
-    InsSessionTest::heading_readiness(false);
-    InsSessionTest::heading_readiness(true);
-    InsSessionTest::diagnostic_mask_transitions();
-    InsSessionTest::diagnostic_flags();
-    InsSessionTest::navigation_covariance_frame();
-    InsSessionTest::dateline_output();
-    InsSessionTest::origin_transaction();
-    InsSessionTest::origin_admission();
-    InsSessionTest::automatic_origin(false);
-    InsSessionTest::automatic_origin(true);
-    InsSessionTest::origin_retry();
-    InsSessionTest::origin_unavailable();
-    InsSessionTest::origin_current_span();
-    using OriginFailure = InsSessionTest::OriginFailure;
-    for (auto failure : {OriginFailure::covariance, OriginFailure::heading, OriginFailure::tilt, OriginFailure::output})
-    {
-        InsSessionTest::origin_failure(failure);
-    }
-
-    InsSessionTest::configured_profile();
-    InsSessionTest::portable_session_equivalence();
-    InsSessionTest::navigation_output_contract();
-    InsSessionTest::zero_velocity();
-    InsSessionTest::bias_stability();
-    trace_file = comparison_trace;
-    if (trace_file != nullptr)
-    {
-        bool const written = std::ferror(trace_file) == 0;
-        int const closed = std::fclose(trace_file);
-        expect(written && closed == 0, "write complete comparison trace");
-    }
-
-    std::printf("Ground-effect resources: enabled=%d event_bytes=%zu owner_bytes=%zu module_bytes=%zu\n",
-                int(formal_eskf::px4::profile::height::ground_effect_enabled),
-                sizeof(formal_eskf::runtime::GroundEffectEvent), sizeof(FormalEskf::session_type::ground_effect_type),
-                sizeof(FormalEskf));
-    std::printf("PX4 module: %u scenarios, %u failures\n", scenarios, failures);
-    return failures == 0U ? 0 : 1;
+    return failed == 0 ? 0 : 1;
 }

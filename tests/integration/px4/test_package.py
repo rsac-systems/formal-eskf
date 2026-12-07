@@ -127,6 +127,7 @@ class PackageTests(unittest.TestCase):
         FIXTURE_DIR = REPO / "tests/integration/px4"
         FIXTURE_DIR.mkdir(parents=True)
         shutil.copy2(REPO_DIR / "tests/integration/px4/ModuleTest.cpp", FIXTURE_DIR / "ModuleTest.cpp")
+        shutil.copytree(REPO_DIR / "tests/support", REPO / "tests/support")
         shutil.copytree(REPO_DIR / "include", REPO / "include")
         shutil.copy2(REPO_DIR / "LICENSE", REPO / "LICENSE")
         (SOURCE / "module/.FormalEskf.cpp.swp").write_bytes(b"Editor scratch data\x00")

@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Check the real PX4 shell entry points without installing or starting PX4."""
+"""Check PX4 shell commands and, when supplied, the native module test entry point."""
 
+import argparse
 from pathlib import Path
 import subprocess
+import sys
+import tempfile
 import unittest
 
 REPO_DIR = Path(__file__).resolve().parents[3]
+MODULE_BINARY = None
 
 
 class CommandTests(unittest.TestCase):
@@ -16,5 +20,65 @@ class CommandTests(unittest.TestCase):
             SELF.assertNotEqual(subprocess.run([SCRIPT], capture_output=True).returncode, 0)
 
 
+class ModuleCommandTests(unittest.TestCase):
+    def setUp(SELF):
+        if MODULE_BINARY is None:
+            SELF.skipTest("supply --module-binary to exercise the real PX4 fixture")
+
+    def run_module(SELF, *ARGS, CWD=None):
+        return subprocess.run([str(MODULE_BINARY), *ARGS], cwd=CWD,
+                              capture_output=True, text=True, timeout=90)
+
+    def test_discovery_does_not_execute(SELF):
+        RESULT = SELF.run_module("--list")
+        SELF.assertEqual(RESULT.returncode, 0, RESULT.stdout + RESULT.stderr)
+        SELF.assertEqual(RESULT.stderr, "")
+        ENTRIES = [LINE.split() for LINE in RESULT.stdout.splitlines()]
+        SELF.assertTrue(ENTRIES)
+        SELF.assertTrue(all(len(ENTRY) == 3 and ENTRY[0].startswith("PX4.")
+                            and ENTRY[2] in ("default", "explicit", "pending") for ENTRY in ENTRIES))
+        SELF.assertEqual(len({ENTRY[0] for ENTRY in ENTRIES}), len(ENTRIES))
+        SELF.assertEqual(SELF.run_module("--list").stdout, RESULT.stdout)
+
+    def test_exact_selection(SELF):
+        LISTED = SELF.run_module("--list")
+        SELF.assertEqual(LISTED.returncode, 0, LISTED.stderr)
+        PROFILE = LISTED.stdout.splitlines()[0].split()[1]
+        RESULT = SELF.run_module("--case", "PX4.input_decoding", "--profile", PROFILE)
+        SELF.assertEqual(RESULT.returncode, 0, RESULT.stdout + RESULT.stderr)
+        SELF.assertEqual([LINE for LINE in RESULT.stdout.splitlines() if LINE.startswith("RUN ")],
+                         [f"RUN PX4.input_decoding {PROFILE}"])
+        SELF.assertIn(f"[Pass] PX4.input_decoding ({PROFILE})", RESULT.stdout)
+        SELF.assertIn("1 passed, 0 failed", RESULT.stdout)
+
+    def test_invalid_selection_has_no_execution_or_file_effect(SELF):
+        PROFILE = SELF.run_module("--list").stdout.splitlines()[0].split()[1]
+        INVALID = (("--unknown",), ("--case",),
+                   ("--case", "", "--profile", PROFILE),
+                   ("--case", "missing", "--profile", PROFILE),
+                   ("--case", "PX4.input_decoding", "--profile", "wrong"),
+                   ("--case", "PX4.input_decoding", "--case", "PX4.input_decoding"))
+        with tempfile.TemporaryDirectory() as TEMP:
+            for ARGS in INVALID:
+                with SELF.subTest(arguments=ARGS):
+                    RESULT = SELF.run_module(*ARGS, CWD=TEMP)
+                    SELF.assertEqual(RESULT.returncode, 2, RESULT.stdout + RESULT.stderr)
+                    SELF.assertNotIn("RUN ", RESULT.stdout)
+                    SELF.assertNotIn("[Pass]", RESULT.stdout)
+                    SELF.assertEqual(list(Path(TEMP).iterdir()), [])
+
+    def test_runner_rejects_false_pass_controls(SELF):
+        RESULT = SELF.run_module("--check-runner")
+        SELF.assertEqual(RESULT.returncode, 0, RESULT.stdout + RESULT.stderr)
+        SELF.assertIn("Runner controls: PASS", RESULT.stdout)
+        for NAME in ("failure", "empty", "early_exit", "signal", "timeout"):
+            SELF.assertIn(f"isolated case runner.{NAME}", RESULT.stderr)
+        SELF.assertNotIn("[Pass] PX4.", RESULT.stdout)
+
+
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    PARSER = argparse.ArgumentParser(description=__doc__)
+    PARSER.add_argument("--module-binary", type=Path, help="Built pinned-PX4 module fixture")
+    ARGS = PARSER.parse_args()
+    MODULE_BINARY = ARGS.module_binary.resolve() if ARGS.module_binary else None
+    unittest.main(argv=[sys.argv[0]], verbosity=2)

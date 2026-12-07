@@ -26,14 +26,15 @@ cmake -S "$PX4_ROOT" -B "$PX4_ROOT/build/px4_sitl_formal_eskf" \
 cmake --build "$PX4_ROOT/build/px4_sitl_formal_eskf" \
   --target formal_eskf_module_test --parallel 2
 "$PX4_ROOT/build/px4_sitl_formal_eskf/formal_eskf_module_test"
+ctest --test-dir "$PX4_ROOT/build/px4_sitl_formal_eskf/src/modules/formal_eskf" \
+  --output-on-failure --no-tests=error
 ```
 
 The fixture executes production `Run()` with real PX4 messages and uORB, using
 controlled time and timer dispatch. It checks startup settings, IMU admission,
 gap boundaries, sensor sequencing and changes, failure latching, resets,
 publication and diagnostic snapshots. The work-queue manager is not started;
-unavailable-queue and injected-failure messages are expected. The final scenario
-summary and exit code determine success. Scheduler/concurrent-access correctness,
+unavailable-queue and injected-failure messages are expected. Per-case results and the exit code determine success. Scheduler/concurrent-access correctness,
 dependency internals and target timing require separate evidence.
 
 `formal_eskf_module_test --origin-benchmark` measures the production origin
@@ -42,9 +43,42 @@ wall-clock samples do not establish a flight-target execution deadline. See the
 [origin profile](../../../docs/spec/profiles/px4-origin-rebasing.md) for scope and
 reproduction dependencies.
 
-The executable optionally takes a trace filename to record state, covariance
-and the seven topic payloads for deterministic before/after comparison. The test
-target is opt-in and is not linked into the flight binary.
+List the executable partitions or select exactly one:
+
+```bash
+MODULE_TEST="$PX4_ROOT/build/px4_sitl_formal_eskf/formal_eskf_module_test"
+"$MODULE_TEST" --list
+"$MODULE_TEST" --case PX4.input_decoding --profile direct-250
+python3 tests/integration/px4/test_entrypoints.py --module-binary "$MODULE_TEST"
+```
+
+`--list` runs no PX4 operations. Its columns are the stable executable selector,
+compiled input-mode/rate label and `default`, `explicit` or `pending` allocation.
+The label does not identify all configuration options: execution also reports the
+packaged configuration ID; retain its manifest and binary hash with results.
+Selectors identify executable partitions, not new requirement/TC IDs. Canonical
+case families retain their IDs and bind the relevant selectors as they are reviewed
+under the [integration acceptance](../../../docs/spec/verification/px4-integration-tests.md).
+
+Each selected partition starts a separate child process with fresh parameter/uORB
+state. Required assertions are active in optimized builds. A crash, 60-second
+wall-time timeout, empty case, or exit without an assertion report fails. Unknown
+options/cases/profiles return 2 before execution; test failures return 1. Terminal
+results use green `[Pass]` and red `[Fail]`; redirected output contains no ANSI codes.
+`--check-runner` checks positive/negative runner controls, including duplicate and
+empty registries; those controls are tooling evidence, not estimator cases.
+
+The default common suite currently uses direct 250 Hz with barometer enabled.
+Other rates, barometer OFF and accumulation return an explicit coverage gap for
+an unselected full-suite request, instead of silently running only a smoke test.
+Named smoke selectors remain available; a pass does not close the pending common
+coverage allocated to I-07. Existing `--configuration`, `--rate-profile` and
+`--origin-benchmark` aliases select their named cases explicitly.
+
+The executable also accepts a trace filename for selected historical state,
+covariance and topic comparisons. Isolated cases now start from the same clock
+baseline; traces are not byte-compatible with the former shared-process sequence.
+The test target is opt-in and is not linked into the flight binary.
 
 `formal_eskf_module_test --configuration` runs the profile smoke scenario on
 stationary sensor data followed by ground effect and a GNSS outage. That fixture

@@ -43,7 +43,7 @@ if(FORMAL_ESKF_MODULE_TESTS)
 		${FORMAL_ESKF_ALGORITHMS})
 	# The fixture invokes the pinned land detector's private Run; production builds retain access checks.
 	target_compile_options(formal_eskf_module_test PRIVATE -fno-access-control -fno-fast-math -ffp-contract=off
-		-fno-exceptions -fno-rtti -Wno-float-equal)
+		-fno-exceptions -fno-rtti -Wno-float-equal -Werror)
 	target_link_libraries(formal_eskf_module_test PRIVATE modules__formal_eskf
 		px4_layer px4_platform uORB systemlib cdev px4_work_queue px4_daemon
 		work_queue parameters events perf tinybson uorb_msgs geo world_magnetic_model
@@ -58,4 +58,7 @@ if(FORMAL_ESKF_MODULE_TESTS)
 		-Wl,--wrap=perf_alloc)
 	enable_testing()
 	add_test(NAME formal_eskf.module COMMAND formal_eskf_module_test)
+	add_test(NAME formal_eskf.module.registry COMMAND formal_eskf_module_test --check-runner)
+	set_tests_properties(formal_eskf.module PROPERTIES TIMEOUT 600)
+	set_tests_properties(formal_eskf.module.registry PROPERTIES TIMEOUT 15)
 endif()
