@@ -6,6 +6,7 @@
 #include <lib/geo/geo.h>
 #include <modules/commander/HealthAndArmingChecks/checks/estimatorCheck.hpp>
 #include <modules/commander/HealthAndArmingChecks/checks/modeCheck.hpp>
+#include <modules/commander/HealthAndArmingChecks/checks/offboardCheck.hpp>
 #include <modules/commander/ModeUtil/mode_requirements.hpp>
 #include <modules/mc_att_control/mc_att_control.hpp>
 #include <modules/mc_pos_control/MulticopterPositionControl.hpp>
@@ -503,12 +504,19 @@ public:
         Context context{vehicle};
         EstimatorChecks estimator;
         ModeChecks modes;
+        OffboardChecks offboard;
+        uORB::Publication<offboard_control_mode_s> offboard_pub{ORB_ID(offboard_control_mode)};
         failsafe_flags_s flags{};
         mode_util::getModeRequirements(vehicle.vehicle_type, flags);
         auto verify_modes = [&](bool attitude_valid, bool height_valid, bool position_valid)
         {
             Report report{flags};
             estimator.checkAndReport(context, report);
+            offboard_control_mode_s request{};
+            request.timestamp = clock_us;
+            request.position = true;
+            offboard_pub.publish(request);
+            offboard.checkAndReport(context, report);
             modes.checkAndReport(context, report);
             auto const allowed = static_cast<std::uint32_t>(report.armingCheckResults().can_run);
             expect(flags.attitude_invalid != attitude_valid && flags.local_position_invalid != position_valid &&
@@ -516,8 +524,10 @@ public:
                    "actual EstimatorChecks independently admits tilt, altitude and positioning");
             expect(((allowed & (1U << vehicle_status_s::NAVIGATION_STATE_STAB)) != 0) == attitude_valid &&
                        ((allowed & (1U << vehicle_status_s::NAVIGATION_STATE_POSCTL)) != 0) == position_valid &&
-                       ((allowed & (1U << vehicle_status_s::NAVIGATION_STATE_ALTCTL)) != 0) == height_valid,
-                   "actual ModeChecks permits only the modes supported by real staged capabilities");
+                       ((allowed & (1U << vehicle_status_s::NAVIGATION_STATE_ALTCTL)) != 0) == height_valid &&
+                       ((allowed & (1U << vehicle_status_s::NAVIGATION_STATE_OFFBOARD)) != 0) == position_valid &&
+                       flags.offboard_control_signal_lost != position_valid,
+                   "actual mode and position-Offboard checks admit only real staged capabilities");
         };
         uORB::Publication<vehicle_angular_velocity_s> angular_pub{ORB_ID(vehicle_angular_velocity)};
         vehicle_angular_velocity_s angular{};
@@ -639,6 +649,419 @@ public:
         clock_us += 1000001;
         verify_modes(false, false, false);
         param_set_no_notification(mode, &saved);
+    }
+
+    static void consumer_accuracy(bool velocity)
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        vehicle_status_s vehicle{};
+        vehicle.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+        vehicle.arming_state = vehicle_status_s::ARMING_STATE_ARMED;
+        Context context{vehicle};
+        float limit{};
+        param_get(param_find(velocity ? "COM_VEL_FS_EVH" : "COM_POS_FS_EPH"), &limit);
+        expect(limit > 0 && std::isfinite(limit), "real configured consumer accuracy threshold");
+        uORB::Publication<vehicle_angular_velocity_s> angular_pub{ORB_ID(vehicle_angular_velocity)};
+        vehicle_angular_velocity_s angular{};
+        angular.timestamp = angular.timestamp_sample = clock_us;
+        angular_pub.publish(angular);
+        uORB::Publication<offboard_control_mode_s> request_pub{ORB_ID(offboard_control_mode)};
+        offboard_control_mode_s request{};
+        request.timestamp = clock_us;
+        request.position = !velocity;
+        request.velocity = velocity;
+        request_pub.publish(request);
+
+        for (bool previously_valid : {false, true})
+        {
+            float const boundary = previously_valid ? 2.5f * limit : limit;
+            for (int side : {-1, 0, 1})
+            {
+                float const sigma = side == 0 ? boundary : std::nextafter(boundary, side < 0 ? 0.f : INFINITY);
+                // A positive isotropic covariance block fixes the published float
+                // uncertainty exactly; no integration runs on this boundary prior.
+                std::size_t const first = velocity ? 3 : 0;
+                for (std::size_t row = 0; row < 3; ++row)
+                {
+                    for (std::size_t column = 0; column < 3; ++column)
+                    {
+                        f.m_session.m_covariance(first + row, first + column) =
+                            row == column ? double(sigma) * double(sigma) * .5 : 0.;
+                    }
+                }
+                f.m_last_output = f.m_session.output_predictor().current().time_us - 10000;
+                f.publish(FormalEskf::decode_imu(test.m_sample).mean_rates());
+                vehicle_local_position_s local{};
+                orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local);
+                expect((velocity ? local.evh : local.eph) == sigma && local.xy_valid && local.v_xy_valid,
+                       "actual module publication reaches the selected binary32 boundary with valid aiding");
+
+                EstimatorChecks estimator;
+                // Previous failure predates the completed consumer probation.
+                estimator._last_lpos_fail_time_us = estimator._last_lvel_fail_time_us =
+                    estimator._last_lpos_relaxed_fail_time_us = clock_us - 1000001;
+                failsafe_flags_s flags{};
+                mode_util::getModeRequirements(vehicle.vehicle_type, flags);
+                flags.local_position_invalid = flags.local_velocity_invalid = !previously_valid;
+                Report report{flags};
+                estimator.setModeRequirementFlags(context, false, false, false, local, f.m_gps, flags, report);
+                expect((velocity ? flags.local_velocity_invalid : flags.local_position_invalid) == (side >= 0),
+                       "pinned consumer uses strict threshold and retained-valid 2.5x hysteresis");
+                OffboardChecks offboard;
+                ModeChecks modes;
+                offboard.checkAndReport(context, report);
+                modes.checkAndReport(context, report);
+                auto const allowed = static_cast<std::uint32_t>(report.armingCheckResults().can_run);
+                expect(((allowed & (1U << vehicle_status_s::NAVIGATION_STATE_OFFBOARD)) != 0) == (side < 0) &&
+                           (allowed & (1U << vehicle_status_s::NAVIGATION_STATE_POSCTL)) != 0,
+                       "requested Offboard accuracy is strict while manual Position uses relaxed position validity");
+            }
+        }
+
+        // Exact consumer timing edges use the actual topic's sample, validity and
+        // uncertainty. Only prior failure time is a declared consumer-state fixture.
+        vehicle_local_position_s local{};
+        orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local);
+        EstimatorChecks estimator;
+        for (std::uint64_t probation : {999999ULL, 1000000ULL, 1000001ULL})
+        {
+            hrt_abstime last_failure = clock_us - probation;
+            auto const original = last_failure;
+            bool const valid = estimator.checkPosVelValidity(clock_us, local.xy_valid, local.eph, INFINITY,
+                                                             local.timestamp, last_failure, false);
+            expect(valid == (probation > 1000000) && last_failure == original,
+                   "good data preserves failure time and recovers strictly after one second");
+        }
+        for (std::uint64_t age : {999999ULL, 1000000ULL, 1000001ULL})
+        {
+            hrt_abstime last_failure = 0;
+            auto const now = local.timestamp + age;
+            bool const valid = estimator.checkPosVelValidity(now, local.xy_valid, local.eph, INFINITY, local.timestamp,
+                                                             last_failure, true);
+            expect(valid == (age <= 1000000) && last_failure == (age > 1000000 ? now : 0),
+                   "paused actual publication is stale strictly after one second and records the failure epoch");
+        }
+    }
+
+    static void consumer_external_heading(int relative_time)
+    {
+        InsSessionTest test;
+        test.m_send_gps = test.m_send_magnetic = test.m_send_barometer = false;
+        for (unsigned tick = 0; tick < profile_ticks(12000); ++tick)
+        {
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
+            test.tick();
+        }
+        expect(test.m_filter.m_session.capabilities(clock_us).attitude.available &&
+                   !test.m_filter.m_session.heading_aligned(),
+               "real tilt-only initialization precedes heading");
+
+        struct ControlledAttitude : MulticopterAttitudeControl
+        {
+            using ::px4::WorkItem::Run;
+        };
+
+        ControlledAttitude controller;
+        uORB::Publication<vehicle_control_mode_s> mode_pub{ORB_ID(vehicle_control_mode)};
+        uORB::Publication<vehicle_attitude_setpoint_s> target_pub{ORB_ID(vehicle_attitude_setpoint)};
+        vehicle_control_mode_s mode{};
+        mode.timestamp = clock_us;
+        mode.flag_control_attitude_enabled = true;
+        mode_pub.publish(mode);
+        controller.Run();
+        uORB::Subscription attitude_sub{ORB_ID(vehicle_attitude)};
+        vehicle_attitude_s attitude{};
+        attitude_sub.copy(&attitude);
+        auto const old_counter = attitude.quat_reset_counter;
+        test.m_send_magnetic = true;
+        test.m_magnetic_east = .15f;
+        bool observed = false;
+        for (unsigned tick = 0; tick < profile_ticks(6000) && !observed; ++tick)
+        {
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
+            test.tick();
+            if (!attitude_sub.update(&attitude) || attitude.quat_reset_counter == old_counter)
+            {
+                controller.Run();
+                continue;
+            }
+            observed = true;
+            vehicle_attitude_setpoint_s target{};
+            target.timestamp =
+                relative_time < 0 ? attitude.timestamp - 1 : attitude.timestamp + static_cast<unsigned>(relative_time);
+            matrix::Quatf const requested(matrix::Eulerf(.2f, -.1f, .4f));
+            requested.copyTo(target.q_d);
+            target.thrust_body[2] = -.5f;
+            expect(target_pub.publish(target), "external setpoint uses the real topic");
+            controller.Run();
+            matrix::Quatf const expected =
+                relative_time < 0 ? matrix::Quatf(attitude.delta_q_reset) * requested : requested;
+            auto const & actual = controller._attitude_control._attitude_setpoint_q;
+            expect(std::abs(actual.dot(expected)) > 1.f - 2e-6f &&
+                       controller._quat_reset_counter == attitude.quat_reset_counter,
+                   "real heading acquisition adjusts only an older external attitude target");
+            auto const retained = actual;
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
+            test.tick();
+            controller.Run();
+            expect(controller._attitude_control._attitude_setpoint_q == retained,
+                   "next actual update cannot apply the same reset to the external target again");
+        }
+        expect(observed, "actual magnetic producer delivered the first-heading reset");
+    }
+
+    static void consumer_reset_matrix()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        // Counter rollover is an explicit prior. Both following events use the
+        // production output transaction, not fabricated published reset messages.
+        session.m_resets = {};
+        session.m_resets.position_count = session.m_resets.velocity_count = session.m_resets.height_count = 255;
+        session.m_resets.vertical_velocity_count = session.m_resets.attitude_count = 255;
+        session.m_resets.odometry_count = 254;
+        auto publish = [&]()
+        {
+            f.m_last_output = session.output_predictor().current().time_us - 10000;
+            ++clock_us;
+            f.publish(FormalEskf::decode_imu(test.m_sample).mean_rates());
+            vehicle_local_position_s local{};
+            orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local);
+            return local;
+        };
+        auto const before = publish();
+        auto const body_before = session.body_output();
+        FormalEskf::quaternion_type delta;
+        expect(formal_eskf::succeeded(formal_eskf::so3::exp(FormalEskf::vector3(0., 0., .3), 1e-6, delta)),
+               "nonzero heading transaction");
+        expect(session.reset_output(delta, FormalEskf::vector3(.2, -.3, .4), FormalEskf::vector3(1., -2., .5),
+                                    {.attitude = true,
+                                     .horizontal_position = true,
+                                     .velocity = true,
+                                     .vertical_velocity = true,
+                                     .height_count = 1}),
+               "first production reset");
+        auto const wrapped = publish();
+        expect(wrapped.xy_reset_counter == 0 && wrapped.z_reset_counter == 0 && wrapped.vxy_reset_counter == 0 &&
+                   wrapped.vz_reset_counter == 0 && wrapped.heading_reset_counter == 0 &&
+                   session.resets().odometry_count == 0,
+               "all byte counters wrap through zero on the real transaction");
+        expect(session.reset_output(delta, FormalEskf::vector3(-.1, .2, -.3), FormalEskf::vector3(-.2, .3, -.1),
+                                    {.attitude = true,
+                                     .horizontal_position = true,
+                                     .velocity = true,
+                                     .vertical_velocity = true,
+                                     .height_count = 1}),
+               "second same-epoch production reset");
+        auto const combined = publish();
+        auto const body_after = session.body_output();
+        for (std::size_t axis = 0; axis < 3; ++axis)
+        {
+            double const dp = body_after.position_n(axis) - body_before.position_n(axis);
+            double const dv = body_after.velocity_n(axis) - body_before.velocity_n(axis);
+            expect(std::abs(double(axis == 2 ? combined.delta_z : combined.delta_xy[axis]) - dp) < 2e-6 &&
+                       std::abs(double(axis == 2 ? combined.delta_vz : combined.delta_vxy[axis]) - dv) < 2e-7,
+                   "published same-epoch deltas retain net signed physical changes");
+        }
+        expect(combined.xy_reset_counter == 1 && combined.z_reset_counter == 1 && combined.vxy_reset_counter == 1 &&
+                   combined.vz_reset_counter == 1 && combined.heading_reset_counter == 1 &&
+                   session.resets().odometry_count == 2,
+               "multiple resets retain distinct counters and aggregate odometry count");
+        for (auto const & message : {wrapped, combined})
+        {
+            for (int relative_time : {-1, 0, 1, 2})
+            {
+                MulticopterPositionControl controller;
+                trajectory_setpoint_s target{};
+                controller.adjustSetpointForEKFResets(before, target);
+                controller._vel_xy_lp_filter.reset(matrix::Vector2f(.7f, -.8f));
+                controller._vel_z_lp_filter.reset(.9f);
+                target.timestamp = relative_time == 2  ? 0
+                                   : relative_time < 0 ? message.timestamp - 1
+                                                       : message.timestamp + static_cast<unsigned>(relative_time);
+                target.position[0] = 2.f;
+                target.position[1] = -3.f;
+                target.position[2] = .4f;
+                target.velocity[0] = -.2f;
+                target.velocity[1] = .3f;
+                target.velocity[2] = -.4f;
+                target.yaw = 3.f;
+                auto const prior = target;
+                controller.adjustSetpointForEKFResets(message, target);
+                bool const old = relative_time < 0;
+                for (std::size_t axis = 0; axis < 3; ++axis)
+                {
+                    float const dp = axis == 2 ? message.delta_z : message.delta_xy[axis];
+                    float const dv = axis == 2 ? message.delta_vz : message.delta_vxy[axis];
+                    expect(target.position[axis] == prior.position[axis] + (old ? dp : 0.f) &&
+                               target.velocity[axis] == prior.velocity[axis] + (old ? dv : 0.f),
+                           "pinned position controller shifts only a nonzero older setpoint");
+                }
+                float const expected_yaw =
+                    old ? std::atan2(std::sin(3.f + message.delta_heading), std::cos(3.f + message.delta_heading))
+                        : 3.f;
+                expect(std::abs(target.yaw - expected_yaw) < 1e-6f &&
+                           controller._vel_xy_lp_filter.getState()(0) == .7f + message.delta_vxy[0] &&
+                           controller._vel_xy_lp_filter.getState()(1) == -.8f + message.delta_vxy[1] &&
+                           controller._vel_z_lp_filter.getState() == .9f + message.delta_vz,
+                       "yaw wraps and velocity filter resets independently of setpoint age");
+                auto const once = object_bytes(target);
+                auto const filter_xy = controller._vel_xy_lp_filter.getState();
+                auto const filter_z = controller._vel_z_lp_filter.getState();
+                controller.adjustSetpointForEKFResets(message, target);
+                expect(object_bytes(target) == once && controller._vel_xy_lp_filter.getState() == filter_xy &&
+                           controller._vel_z_lp_filter.getState() == filter_z,
+                       "duplicate message cannot reapply reset to target or filters");
+            }
+        }
+    }
+
+    static void consumer_recovery()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        test.m_send_gps = test.m_send_barometer = false;
+        for (unsigned tick = 0; tick < profile_ticks(10000); ++tick)
+        {
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
+            test.tick();
+        }
+        expect(!session.gnss_state().lifecycle.state().horizontal_position.active &&
+                   !session.gnss_state().lifecycle.state().velocity.active &&
+                   !session.capabilities(clock_us).vertical_position.available,
+               "real publisher outages expire independent navigation groups before recovery");
+
+        // Explicit drifting prior supplies distinguishable recovery deltas; the
+        // receipt, qualification, selected sample and reset are production work.
+        auto const dp = FormalEskf::vector3(1., -2., .8);
+        auto const dv = FormalEskf::vector3(.4, -.3, .2);
+        session.m_state.p_n = session.m_state.p_n + dp;
+        session.m_state.v_n = session.m_state.v_n + dv;
+        expect(session.m_output.apply_reset({}, dv, dp), "declared drift affects both retained state horizons");
+        using Group = FormalEskf::session_type::Group;
+        auto const pos_resets = session.report(Group::gnss_position).counts.resets;
+        auto const vel_resets = session.report(Group::gnss_velocity).counts.resets;
+        auto const height_resets = session.report(Group::gnss_height).counts.resets;
+        uORB::Subscription local_sub{ORB_ID(vehicle_local_position)};
+        vehicle_local_position_s previous{};
+        local_sub.copy(&previous);
+        MulticopterPositionControl controller;
+        trajectory_setpoint_s target{};
+        controller.adjustSetpointForEKFResets(previous, target);
+        target.timestamp = clock_us;
+        target.position[0] = 3.f;
+        target.position[1] = -4.f;
+        target.position[2] = .5f;
+        target.velocity[0] = -.3f;
+        target.velocity[1] = .4f;
+        target.velocity[2] = -.5f;
+        target.yaw = .1f;
+        bool xy = false, z = false, vxy = false, vz = false;
+        test.m_send_gps = true;
+        for (unsigned tick = 0; tick < profile_ticks(10000) && !(xy && z && vxy && vz); ++tick)
+        {
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
+            test.tick();
+            vehicle_local_position_s local{};
+            if (!local_sub.update(&local))
+            {
+                continue;
+            }
+            auto const prior = target;
+            controller.adjustSetpointForEKFResets(local, target);
+            bool const p = local.xy_reset_counter != previous.xy_reset_counter;
+            bool const h = local.z_reset_counter != previous.z_reset_counter;
+            bool const v = local.vxy_reset_counter != previous.vxy_reset_counter;
+            bool const w = local.vz_reset_counter != previous.vz_reset_counter;
+            expect(target.position[0] == prior.position[0] + (p ? local.delta_xy[0] : 0.f) &&
+                       target.position[1] == prior.position[1] + (p ? local.delta_xy[1] : 0.f) &&
+                       target.position[2] == prior.position[2] + (h ? local.delta_z : 0.f) &&
+                       target.velocity[0] == prior.velocity[0] + (v ? local.delta_vxy[0] : 0.f) &&
+                       target.velocity[1] == prior.velocity[1] + (v ? local.delta_vxy[1] : 0.f) &&
+                       target.velocity[2] == prior.velocity[2] + (w ? local.delta_vz : 0.f),
+                   "actual controller consumes every delivered sensor-recovery delta once");
+            xy |= p;
+            z |= h;
+            vxy |= v;
+            vz |= w;
+            auto const once = object_bytes(target);
+            controller.adjustSetpointForEKFResets(local, target);
+            expect(object_bytes(target) == once, "duplicate recovery message cannot shift the target twice");
+            previous = local;
+        }
+        expect(xy && z && vxy && vz && !session.fault() &&
+                   session.report(Group::gnss_position).counts.resets > pos_resets &&
+                   session.report(Group::gnss_velocity).counts.resets > vel_resets &&
+                   session.report(Group::gnss_height).counts.resets > height_resets,
+               "genuine qualified position/height/velocity recovery supplies every observed controller reset");
+    }
+
+    static void consumer_fault_restart()
+    {
+        std::int32_t const single = 1;
+        param_set_no_notification(param_find("SENS_IMU_MODE"), &single);
+        vehicle_status_s vehicle{};
+        vehicle.vehicle_type = vehicle_status_s::VEHICLE_TYPE_ROTARY_WING;
+        vehicle.arming_state = vehicle_status_s::ARMING_STATE_ARMED;
+        Context context{vehicle};
+        EstimatorChecks estimator;
+        ModeChecks modes;
+        failsafe_flags_s flags{};
+        mode_util::getModeRequirements(vehicle.vehicle_type, flags);
+        uORB::Publication<vehicle_angular_velocity_s> angular_pub{ORB_ID(vehicle_angular_velocity)};
+        auto check = [&](bool valid)
+        {
+            vehicle_angular_velocity_s angular{};
+            angular.timestamp = angular.timestamp_sample = clock_us;
+            angular_pub.publish(angular); // Sensor-rate service stays independent of estimator failure.
+            Report report{flags};
+            estimator.checkAndReport(context, report);
+            modes.checkAndReport(context, report);
+            expect(flags.attitude_invalid != valid && flags.local_position_invalid != valid &&
+                       flags.local_altitude_invalid != valid,
+                   "actual consumer capabilities match retained-topic freshness or fresh initialization");
+            auto const allowed = static_cast<std::uint32_t>(report.armingCheckResults().can_run);
+            for (auto mode : {vehicle_status_s::NAVIGATION_STATE_STAB, vehicle_status_s::NAVIGATION_STATE_ALTCTL,
+                              vehicle_status_s::NAVIGATION_STATE_POSCTL})
+            {
+                expect(((allowed & (1U << mode)) != 0) == valid,
+                       "pinned mode checks withdraw and restore each corresponding service");
+            }
+        };
+        {
+            InsSessionTest test;
+            test.warmup();
+            check(true);
+            auto const epoch = test.m_filter.m_session.fusion_time_us();
+            test.m_sample.delta_angle[0] = NAN;
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
+            test.tick();
+            expect(test.m_filter.m_session.fault() && test.m_filter.m_session.fusion_time_us() == epoch,
+                   "real input failure latches without a fabricated completed estimate");
+            check(true); // Pinned consumer retains the last valid attitude/local messages until their age expires.
+            clock_us += 1000001;
+            test.m_filter.Run();
+            check(false);
+            test.m_sample.delta_angle[0] = 0.f;
+            test.m_sample.timestamp_sample = clock_us + formal_eskf::px4::profile::input_period_us;
+            test.tick();
+            check(false);
+            expect(test.m_filter.m_session.fault(), "new IMU data cannot reset the terminal fault");
+        }
+        {
+            InsSessionTest restarted;
+            check(false);
+            restarted.warmup();
+            check(true);
+            expect(!restarted.m_filter.m_session.fault() && restarted.m_filter.m_session.tilt_alignment().aligned(),
+                   "new owner must actually initialize before consumer capability returns");
+        }
     }
 
     static void polar_heading_unavailable()
@@ -7872,6 +8295,19 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.configuration_restart", formal_eskf::testing::configuration_restart, false});
     cases.push_back({"PX4.gnss_controls", Test::gnss_controls, true});
     cases.push_back({"PX4.staged_consumers", Test::staged_consumers, true, true, Allocation::common});
+    cases.push_back(
+        {"PX4.consumer_accuracy.position", [] { Test::consumer_accuracy(false); }, false, true, Allocation::common});
+    cases.push_back(
+        {"PX4.consumer_accuracy.velocity", [] { Test::consumer_accuracy(true); }, false, true, Allocation::common});
+    cases.push_back(
+        {"PX4.consumer_heading.older", [] { Test::consumer_external_heading(-1); }, false, true, Allocation::common});
+    cases.push_back(
+        {"PX4.consumer_heading.equal", [] { Test::consumer_external_heading(0); }, false, true, Allocation::common});
+    cases.push_back(
+        {"PX4.consumer_heading.newer", [] { Test::consumer_external_heading(1); }, false, true, Allocation::common});
+    cases.push_back({"PX4.consumer_reset_matrix", Test::consumer_reset_matrix, false, true, Allocation::common});
+    cases.push_back({"PX4.consumer_recovery", Test::consumer_recovery, false, true, Allocation::common});
+    cases.push_back({"PX4.consumer_fault_restart", Test::consumer_fault_restart, false, true, Allocation::common});
     cases.push_back({"PX4.staged_attachment_failure", Test::staged_attachment_failure, true, true, Allocation::common});
     cases.push_back({"PX4.staged_stack_budget", Test::staged_stack_budget, true});
     cases.push_back({"PX4.polar_heading_unavailable", Test::polar_heading_unavailable, true});

@@ -140,6 +140,11 @@ components and MSL fields. Repeated publication cannot create estimator progress
 or replay resets. See the [publication allocation](../../../docs/spec/verification/px4-integration-tests.md#i-13--seven-topic-publication-contract)
 for boundary-injection and numerical-comparison scope.
 
+The [I-15 consumer allocation](../../../docs/spec/verification/px4-integration-tests.md#i-15--actual-commander-and-controller-consumption)
+uses pinned Commander checks and multicopter controllers for accuracy, freshness,
+recovery resets and setpoint timing. It retains the aggregate manual-heading
+failure; native consumer calls do not replace the separately planned system modes.
+
 ## Geographic frame checks
 
 The module uses a fixed PX4 spherical projection and MSL height differences;

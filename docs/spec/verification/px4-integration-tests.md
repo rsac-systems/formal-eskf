@@ -643,6 +643,24 @@ concurrent scheduler. I-18 and Q-01/Q-02 retain those separate obligations.
 | 15.4 | Real position/height/velocity/heading recovery resets, multiple same-update resets, 255->0 rollover, older/equal/newer setpoints. | Actual position controller adjusts the appropriate setpoint/filter once according to its timestamp rule; signed net deltas and component/aggregate counters match. Numerical mutation setup alone is not recovery evidence. |
 | 15.5 | Source withdrawal, generic numerical/history fault, stale output and restart with fresh/old setpoints. | Consumer rejects unavailable/stale service and reacquires only its real prerequisites. Reading reset messages twice cannot double-adjust; internal rebase cannot trigger a controller reset. |
 
+Implemented allocation (case suffixes below have the `PX4.` prefix):
+
+| Unit | Binding and discriminating checks |
+|---|---|
+| 15.1 | `staged_consumers` runs actual EstimatorChecks, OffboardChecks and ModeChecks across tilt-only, relative altitude, navigation, source withdrawal and recovery. Position Offboard receives a real position request; an independent angular-rate topic supplies sensor health. No forced arming or healthy estimator fields are injected. The fixture's armed context selects in-flight checks, not full arming approval. |
+| 15.2 | `consumer_accuracy.position/velocity` publishes the configured threshold's adjacent float values from declared covariance priors and checks strict versus 2.5x hysteresis through the actual consumer. Position/velocity Offboard uses the respective strict capability; manual Position uses relaxed position validity. A declared previous consumer failure epoch isolates the exact probation boundary; paused real output isolates the age boundary. |
+| 15.3 | `staged_consumers` retains real manual heading acquisition and the known aggregate failure. `consumer_heading.older/equal/newer` delivers the actual magnetic acquisition reset to the unchanged attitude controller with external target timestamps; only the older target rotates and a following update cannot rotate it again. |
+| 15.4 | `consumer_recovery` withdraws real GNSS/barometer publishers, supplies an explicit drifting prior, then restores GNSS through qualification and delayed fusion. Actual position/height/velocity reset receipts and published deltas reach the pinned position controller. `consumer_reset_matrix` separately exercises owner transactions, same-epoch signed accumulation, byte-counter wrap, older/equal/newer/zero target timestamps and velocity-filter reset/deduplication. It does not substitute for sensor recovery. |
+| 15.5 | `consumer_fault_restart` injects invalid IMU through Run, retains the terminal fault across good data, reconstructs the owner and requires real initialization. Actual Commander retains old valid attitude/local messages until its own age limit expires; fresh status invalidity is not an immediate withdrawal of those retained topics. `staged_consumers` covers source loss/staleness, while I-14's `origin_consumer_continuity` covers coordinate-only events. CLI resource ownership remains I-02; concurrent stop remains I-18. |
+
+These cases are allocated to the direct/aggregate common profile group. Boundary
+priors and controlled clock calls establish software consumption, not realistic
+covariance evolution or full Commander scheduling. Reset comparisons use the
+existing output budgets (2e-6 m, 2e-7 m/s, 1e-6 rad; quaternion dot residual
+2e-6 for binary32 normalization). Equality/counter/unchanged-object checks remain
+exact. The I-07 aggregate manual-heading defect remains unresolved; external
+target acceptance does not repair it. S-02/S-03 retain the full system mode chain.
+
 ### I-16 — Diagnostics and external bias-calibration consumer
 
 **Contracts:** R-PX4-STATUS, PX4-RT, R-BIAS-STABILITY; diagnostic reporting plan.
