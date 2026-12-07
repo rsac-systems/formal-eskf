@@ -34,4 +34,9 @@ unsigned live_module_perf_counters();
 void lifecycle_commands();
 void lifecycle_resources();
 void lifecycle_publication(orb_id_t topic, bool allocation_failure);
+void input_imu();
+void input_gnss();
+void input_magnetic();
+void input_air_data();
+void input_context();
 } // namespace formal_eskf::testing

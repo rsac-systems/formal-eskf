@@ -199,6 +199,23 @@ R-PX4-GNSS-QUALITY, R-PX4-MAGNETIC-AIDING, R-HEIGHT-FUSION.
 | 03.4 | Run actual VehicleAirData pressure/QNH producer and feed its output to the module; include ordinary supplied-altitude ingress separately. | Metres admitted once, pressure is not fused again; source/epoch preserved. QNH-only changes do not invent calibration/rebase events. Scalar converter tests remain separate. |
 | 03.5 | Independently update land/status and create zero/future/stale producer timestamps. | Recorded known-at context retains provenance; no unknown input becomes rest or alignment permission. Ground-effect-specific defaults remain confined to I-12. |
 
+[InputTest.cpp](../../../tests/integration/px4/InputTest.cpp) binds units 03.1,
+03.2, 03.3 and 03.5 to `PX4.input_imu`, `PX4.input_gnss`,
+`PX4.input_magnetic` and `PX4.input_context` under TC-PX4-SENSOR-INPUT-01.
+All enter through real uORB and `Run`, then inspect admitted/selected records and
+their actual consumers. The GNSS case checks quality failure bits and the 47 m
+height-datum separation; numerical correction/noise binding continues in I-08.
+`PX4.input_decoding` retains the zero-sample-time rejection partition.
+
+Unit 03.4 extends TC-R-HEIGHT-FUSION-BARO-01 with `PX4.input_air_data`:
+the pinned `VehicleAirData` producer runs at its 20 Hz default with bounded,
+varying pressure, followed by actual module admission. A double-precision
+standard-atmosphere calculation checks its altitude within 0.02 m, allowing
+binary32 producer rounding. This is a unit/conversion oracle, not atmospheric
+accuracy qualification. A QNH-only change retains calibration/generation and
+does not invent an origin reset. Existing `PX4.barometric_input` retains ordinary
+supplied-altitude ingress and delayed source recovery.
+
 ### I-04 — Time, selection and delayed execution
 
 **Contracts:** PX4-TIME, PX4-EXEC, R-PX4-IMU-HISTORY,

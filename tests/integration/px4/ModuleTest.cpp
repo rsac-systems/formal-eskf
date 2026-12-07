@@ -6195,6 +6195,11 @@ std::vector<Case> registered_cases()
     using Test = InsSessionTest;
     bool const ground_effect = formal_eskf::px4::profile::height::ground_effect_enabled;
     std::vector<Case> cases;
+    cases.push_back({"PX4.input_imu", formal_eskf::testing::input_imu, false});
+    cases.push_back({"PX4.input_gnss", formal_eskf::testing::input_gnss, false});
+    cases.push_back({"PX4.input_magnetic", formal_eskf::testing::input_magnetic, false});
+    cases.push_back({"PX4.input_air_data", formal_eskf::testing::input_air_data, false});
+    cases.push_back({"PX4.input_context", formal_eskf::testing::input_context, false});
     cases.push_back({"PX4.lifecycle_commands", formal_eskf::testing::lifecycle_commands, false});
     cases.push_back({"PX4.lifecycle_resources", formal_eskf::testing::lifecycle_resources, false});
     cases.push_back({"PX4.lifecycle_publication.vehicle_attitude",
