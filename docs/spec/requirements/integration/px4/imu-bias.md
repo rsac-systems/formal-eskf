@@ -55,7 +55,11 @@ No separate continuous-good recovery timer is used.
   not a claim of identical EKF2 clipping/fault timelines at its downsampled cadence.
   Missing/rejected IMU data resets health history and clears learning permission;
   held prediction rates never update peaks or health. Real measured peaks survive
-  gaps. Source/calibration discontinuities retain the restart-required policy.
+  gaps. Admissible source/calibration changes follow
+  [R-IMU-SOURCE](../../runtime/imu/source-change.md): reset only the affected
+  bias/learning qualification at ingress, retain chronological history and
+  continue the session. Invalid timing/payload and numerical faults remain
+  restart-required; replacement identity does not waive their checks.
 - After initialization, valid accelerometer-clipping flags no longer reject the
   IMU interval: `R-IMU-PROCESS-NOISE` selects its uncertainty before prediction.
   The same flags inhibit the corresponding accel-bias axes and reach the current

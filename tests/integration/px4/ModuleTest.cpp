@@ -5998,6 +5998,52 @@ public:
                "actual Run cannot substitute a valid receipt/publication clock for missing measurement time");
     }
 
+    static void imu_health_order()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & session = test.m_filter.m_session;
+        expect(!session.vertical_health().state().bad_vertical_acceleration,
+               "independent real height sources begin without a held acceleration fault");
+        test.m_landed = test.m_at_rest = false;
+        test.m_armed = true;
+        for (unsigned step = 0; step < 100; ++step)
+        {
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+        }
+        test.m_gps_altitude += 20.;
+        test.m_baro_altitude += 20.f;
+        bool detected = false;
+        for (unsigned step = 0; step < 500 && !detected; ++step)
+        {
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+            detected = session.vertical_health().state().bad_vertical_acceleration;
+            expect(!session.fault(), "rejected height observations feed health without a terminal numerical fault");
+        }
+        expect(
+            detected &&
+                session.vertical_health().state().likelihood == FormalEskf::vertical_health_type::Likelihood::high &&
+                session.bias_learning_result().bias_update.accelerometer == std::array<bool, 3>{true, true, true},
+            "two actual positive height innovations detect falling after this horizon's preceding-fault permissions");
+        test.m_sample.timestamp_sample += 4000;
+        test.tick();
+        expect(session.bias_learning_result().bias_update.accelerometer == std::array<bool, 3>{false, false, false} &&
+                   session.bias_learning_result().bias_update.gyroscope == std::array<bool, 3>{true, true, true},
+               "the next real horizon consumes the newly held fault and inhibits accel learning only");
+        test.m_gps_altitude -= 20.;
+        test.m_baro_altitude -= 20.f;
+        for (unsigned step = 0; step < 1500; ++step)
+        {
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+        }
+        expect(!session.fault() && !session.vertical_health().state().bad_vertical_acceleration &&
+                   session.bias_learning_result().bias_update.accelerometer == std::array<bool, 3>{true, true, true},
+               "real source recovery expires the held fault and restores learning without restarting");
+    }
+
     static void imu_source_continuation()
     {
         InsSessionTest test;
@@ -6457,6 +6503,37 @@ std::vector<Case> registered_cases()
     using Test = InsSessionTest;
     bool const ground_effect = formal_eskf::px4::profile::height::ground_effect_enabled;
     std::vector<Case> cases;
+    cases.push_back(
+        {"PX4.imu_reset.accelerometer", [] { formal_eskf::testing::imu_reset_commit(true, false); }, false});
+    cases.push_back({"PX4.imu_reset.gyroscope", [] { formal_eskf::testing::imu_reset_commit(false, true); }, false});
+    cases.push_back({"PX4.imu_reset.both", [] { formal_eskf::testing::imu_reset_commit(true, true); }, false});
+    using ImuFailure = formal_eskf::testing::ImuFailure;
+    cases.push_back(
+        {"PX4.imu_change.duplicate", [] { formal_eskf::testing::imu_change_failure(ImuFailure::duplicate); }, false});
+    cases.push_back(
+        {"PX4.imu_change.nonfinite", [] { formal_eskf::testing::imu_change_failure(ImuFailure::nonfinite); }, false});
+    cases.push_back({"PX4.imu_change.gyro_clipped",
+                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::gyro_clipped); }, false});
+    cases.push_back({"PX4.imu_change.unknown_clipping",
+                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::unknown_clipping); }, false});
+    cases.push_back({"PX4.imu_change.oversized_gap",
+                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::oversized_gap); }, false});
+    cases.push_back({"PX4.imu_change.reset_variance",
+                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::reset_variance); }, false});
+    cases.push_back({"PX4.imu_health_order", Test::imu_health_order, false});
+    cases.push_back({"PX4.imu_source_history", formal_eskf::testing::imu_source_history, false});
+    cases.push_back({"PX4.imu_clipping_health", formal_eskf::testing::imu_clipping_health, false});
+    cases.push_back({"PX4.imu_noise.none", [] { formal_eskf::testing::imu_noise_prediction(0, false); }, false});
+    cases.push_back({"PX4.imu_noise.x", [] { formal_eskf::testing::imu_noise_prediction(1, false); }, false});
+    cases.push_back({"PX4.imu_noise.y", [] { formal_eskf::testing::imu_noise_prediction(2, false); }, false});
+    cases.push_back({"PX4.imu_noise.xy", [] { formal_eskf::testing::imu_noise_prediction(3, false); }, false});
+    cases.push_back({"PX4.imu_noise.z", [] { formal_eskf::testing::imu_noise_prediction(4, false); }, false});
+    cases.push_back({"PX4.imu_noise.xz", [] { formal_eskf::testing::imu_noise_prediction(5, false); }, false});
+    cases.push_back({"PX4.imu_noise.yz", [] { formal_eskf::testing::imu_noise_prediction(6, false); }, false});
+    cases.push_back({"PX4.imu_noise.xyz", [] { formal_eskf::testing::imu_noise_prediction(7, false); }, false});
+    cases.push_back({"PX4.imu_noise.prior_fault", [] { formal_eskf::testing::imu_noise_prediction(0, true); }, false});
+    cases.push_back({"PX4.imu_noise_recovery", formal_eskf::testing::imu_noise_recovery, false});
+    cases.push_back({"PX4.imu_peaks_and_holds", formal_eskf::testing::imu_peaks_and_holds, false});
     cases.push_back({"PX4.staged_seed.nonfinite", [] { Test::staged_seed(Test::SeedInput::nonfinite); }, false});
     cases.push_back({"PX4.staged_seed.clipped", [] { Test::staged_seed(Test::SeedInput::clipped); }, false});
     cases.push_back({"PX4.staged_seed.rotating", [] { Test::staged_seed(Test::SeedInput::rotating); }, false});

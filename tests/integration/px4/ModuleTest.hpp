@@ -68,4 +68,22 @@ enum class TimingFault
 };
 
 void timing_fault(TimingFault kind);
+
+enum class ImuFailure
+{
+    duplicate,
+    nonfinite,
+    gyro_clipped,
+    unknown_clipping,
+    oversized_gap,
+    reset_variance
+};
+
+void imu_reset_commit(bool accel, bool gyro);
+void imu_change_failure(ImuFailure failure);
+void imu_source_history();
+void imu_clipping_health();
+void imu_noise_prediction(unsigned clipping, bool prior_fault);
+void imu_noise_recovery();
+void imu_peaks_and_holds();
 } // namespace formal_eskf::testing

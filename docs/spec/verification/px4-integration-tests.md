@@ -307,6 +307,37 @@ R-IMU-SOURCE and the linked health/noise/bias requirements.
 | 06.4 | High force/rate and preceding/current vertical-health fault, separate durations, fresh/stale rest; real and held intervals. | Correct prior/current health order; same six bias permissions reach all admitted corrections; held gaps create no peaks/clipping evidence. Limiting follows successful updates, not rejections. |
 | 06.5 | Construct distinguishable prior bias variances around process-noise thresholds; then real recovery. | Actual predictor receives correct per-sample variances/density scaling and suppression/release. Unrelated noise remains unchanged; fault rejects the operation without false progress. |
 
+The direct-250 bindings in [ImuTest.cpp](../../../tests/integration/px4/ImuTest.cpp)
+exercise the actual module ingress and delayed prediction:
+
+- `PX4.imu_reset.*` checks all selected bias/P blocks, the complementary frame,
+  retained source provenance and controller reset counters at a deliberately
+  injected later output failure. The ingress reset remains committed.
+- `PX4.imu_change.*` combines replacement identity with invalid time, payload,
+  clipping, gap or consumed reset variance. Failed admission/reset cannot commit
+  a handoff. Reset-variance corruption is an explicit post-configuration fault
+  injection, not an accepted parameter or an assertion that reset validates P.
+- `PX4.imu_source_history` covers calibration-counter wrap and a held interval,
+  then drains old/new history without resetting the replacement bias twice.
+  `PX4.imu_source_continuation` retains actual IDs/calibration, A-B-A, unchanged
+  metadata and successful publication checks.
+- `PX4.imu_clipping_health` exercises every defined accel mask through uORB,
+  independent gyro permission, real clipping-count recovery and expiry of rest.
+- `PX4.imu_noise.*` checks every mask and the preceding vertical fault, with
+  below/equal/above bias thresholds on distinct axes. Explicitly selected noise
+  feeds an independent invocation of the core; a later selection fault exposes
+  the prediction boundary. This verifies caller policy and wiring, not an
+  independent derivation of the core equations. Bias increments also have a
+  separate `density * dt` oracle (absolute tolerance 1e-14 in squared bias units).
+- `PX4.imu_noise_recovery` checks normal Run suppression/release/restoration;
+  `PX4.imu_peaks_and_holds` checks separate IMU durations, decaying peaks,
+  high-dynamics permissions, held-gap exclusion and prior/current health order.
+- `PX4.imu_health_order` in ModuleTest.cpp uses real GNSS/barometer height outliers
+  and recovery: the new health verdict affects the next prediction's permissions.
+  Existing magnetic, gravity and navigation/height correction cases retain bias
+  forwarding and post-success limiting checks; I-08 through I-11 add their sensor
+  lifecycle/fusion partitions. Alternate mode allocation belongs to I-07.
+
 ### I-07 — Direct-rate and accumulated-IMU profiles
 
 **Contracts:** PX4-CONFIG/PX4-EXEC/PX4-TIME, R-NAV-RATE, R-IMU-ACCUMULATION.
