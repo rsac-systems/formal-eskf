@@ -145,6 +145,9 @@ for boundary-injection and numerical-comparison scope.
 The module uses a fixed PX4 spherical projection and MSL height differences;
 replay uses fixed-origin WGS84 ECEF/NED with ellipsoidal heights. Geographic
 coordinates, altitude datums and velocity frames must be compared accordingly.
+The [I-14 allocation](../../../docs/spec/verification/px4-integration-tests.md#i-14--reference-points-geometry-and-internal-origin-migration)
+checks occupied history/queue preservation, candidate failure stages and actual
+position-controller setpoint continuity through internal migration.
 Local heading/tilt variance uses delayed navigation-frame rotation covariance;
 odometry orientation variance remains body-frame. Computed longitudes wrap to
 `[-180,180)` without changing the local origin.

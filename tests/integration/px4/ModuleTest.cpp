@@ -86,6 +86,15 @@ template <typename Matrix> bool same_bits(Matrix const & a, Matrix const & b)
     return true;
 }
 
+// Snapshot the actual object representation when a transaction must not write
+// an owner at all. Do not compare independently copied objects' padding.
+template <typename T> std::array<std::byte, sizeof(T)> object_bytes(T const & object)
+{
+    std::array<std::byte, sizeof(T)> result;
+    std::memcpy(result.data(), &object, sizeof(object));
+    return result;
+}
+
 // Independent forward geometry oracle. No production inverse or frame transform.
 matrix::Vector3<double> oracle_ecef(double latitude, double longitude, double height)
 {
@@ -5543,8 +5552,15 @@ public:
         test.warmup(); // Several wraps of both retained IMU/output histories.
         auto & f = test.m_filter;
         f.m_session.m_sensor_positions.imu_b = FormalEskf::vector3(0.3, -0.2, 0.1);
-        auto const translation = FormalEskf::vector3(600., 400., -120.);
-        f.m_session.m_state.p_n = f.m_session.m_state.p_n + translation;
+        constexpr double latitude = 47.403742, longitude = 8.549594, height = 655.;
+        auto const old_basis = oracle_ned(47.397742, 8.545594);
+        auto const new_basis = oracle_ned(latitude, longitude);
+        auto const old_ecef = oracle_ecef(47.397742, 8.545594, 535.);
+        auto const new_ecef = oracle_ecef(latitude, longitude, height);
+        matrix::Vector3<double> const position = old_basis * (new_ecef - old_ecef);
+        auto const next_position = FormalEskf::vector3(position(0), position(1), position(2));
+        auto const translation = next_position - f.m_session.m_state.p_n;
+        f.m_session.m_state.p_n = next_position;
         expect(f.m_session.m_output.apply_reset({}, {}, translation), "move a physical trajectory before the event");
 
         // Current output is a different point and epoch from the selected delayed origin.
@@ -5553,11 +5569,13 @@ public:
         auto const before = f.m_session.body_output();
         auto const old_state = f.m_session.m_state;
         auto const old_P = f.m_session.m_covariance;
-        auto const old_frame = f.m_session.m_navigation_frame.working();
         auto const before_output = f.m_session.m_output.current();
         auto const resets = f.m_session.m_resets;
         auto const origin = f.m_session.m_origin;
         auto const heading = f.m_session.m_magnetic.heading.state();
+        auto const heading_acceleration = f.m_session.m_magnetic.heading.m_acceleration;
+        auto const height_history = object_bytes(f.m_session.m_height_aiding);
+        auto const vertical_health = object_bytes(f.m_session.m_vertical_health);
         auto const tilt = f.m_session.m_tilt_alignment.aligned();
         auto const bias = f.m_session.m_height_aiding.session(FormalEskf::height_type::Source::barometer).bias;
         auto const imu_entries = f.m_session.m_imu_history.entries();
@@ -5566,6 +5584,18 @@ public:
         auto const datum_epoch = f.m_session.m_height_datum.time_us();
         auto const corrections = f.m_session.m_gnss.corrections;
         auto const reference = f.m_session.m_magnetic_model.reference_id();
+        auto const raw_imu = object_bytes(f.m_session.m_imu_history);
+        auto const queued = object_bytes(f.m_session.m_observations);
+        auto const history = f.m_session.m_output.m_history.m_samples;
+        auto const history_count = f.m_session.m_output.m_history.entries();
+        auto const history_length = f.m_session.m_output.m_history.get_length();
+        auto const history_oldest = f.m_session.m_output.m_history.get_oldest_index();
+        auto const gravity = f.m_session.m_parameters.gravity_n;
+        expect(history_count == history_length && f.m_session.statistics().predictions > 10 * history_length &&
+                   f.m_session.m_observations.m_gnss.entries() > 0 &&
+                   f.m_session.m_observations.m_magnetic.entries() > 0 &&
+                   f.m_session.m_observations.m_barometer.entries() > 0,
+               "wrapped histories and all three pending sensor queues make preservation non-vacuous");
         expect(request_origin(f) == formal_eskf::Status::success, "prepare and commit live owner transaction");
 
         auto const after = f.m_session.body_output();
@@ -5606,17 +5636,87 @@ public:
                 same_bits(f.m_session.m_state.b_a, old_state.b_a) && same_bits(f.m_session.m_state.b_g, old_state.b_g),
             "migration neither consumes samples nor refreshes source health, alignment or body bias history");
 
-        formal_eskf::geodesy::NedTransform<FormalEskf::backend_type> transform;
-        expect(old_frame.transform_to(f.m_session.m_navigation_frame.working(), transform) ==
-                   formal_eskf::Status::success,
-               "obtain independent full covariance oracle transform");
-
-        auto J = FormalEskf::covariance_type::identity();
-        J.set_block<0, 0>(transform.rotation);
-        J.set_block<3, 3>(transform.rotation);
-        expect(formal_eskf::linalg::max_abs(f.m_session.m_covariance - J * old_P * formal_eskf::linalg::transpose(J)) <
-                   1e-10,
-               "live transaction transports all covariance cross-blocks");
+        auto const rotation = new_basis * old_basis.transpose();
+        matrix::Vector3<double> const offset = new_basis * (old_ecef - new_ecef);
+        matrix::SquareMatrix<double, 15> J;
+        J.setIdentity();
+        matrix::SquareMatrix<double, 15> prior_covariance;
+        for (std::size_t row = 0; row < 15; ++row)
+        {
+            for (std::size_t column = 0; column < 15; ++column)
+            {
+                prior_covariance(row, column) = old_P(row, column);
+            }
+        }
+        for (std::size_t row = 0; row < 3; ++row)
+        {
+            for (std::size_t column = 0; column < 3; ++column)
+            {
+                J(row, column) = J(3 + row, 3 + column) = rotation(row, column);
+            }
+        }
+        expect(std::abs(old_P(0, 3)) + std::abs(old_P(3, 9)) > 1e-8,
+               "full covariance oracle has nonzero cross-block input");
+        auto const expected_P = J * prior_covariance * J.transpose();
+        for (std::size_t row = 0; row < 15; ++row)
+        {
+            for (std::size_t column = 0; column < 15; ++column)
+            {
+                expect(std::abs(f.m_session.covariance()(row, column) - expected_P(row, column)) < 1e-10,
+                       "independent known-origin bases transport every covariance coefficient");
+            }
+        }
+        auto const & rebased = f.m_session.m_output.m_history;
+        auto index = history_oldest;
+        for (std::size_t count = 0; count < history_count; ++count)
+        {
+            auto const & old = history[index];
+            auto const & actual = rebased[index];
+            matrix::Vector3<double> const old_p(old.p_n(0), old.p_n(1), old.p_n(2));
+            matrix::Vector3<double> const old_v(old.v_n(0), old.v_n(1), old.v_n(2));
+            matrix::Vector3<double> const expected_p = rotation * old_p + offset;
+            matrix::Vector3<double> const expected_v = rotation * old_v;
+            auto const oq = old.q_nb.coefficients();
+            auto const aq = actual.q_nb.coefficients();
+            matrix::Dcm<double> const old_R(matrix::Quaternion<double>(oq(0), oq(1), oq(2), oq(3)));
+            matrix::Dcm<double> const actual_R(matrix::Quaternion<double>(aq(0), aq(1), aq(2), aq(3)));
+            expect(actual.time_us == old.time_us && actual.start_time_us == old.start_time_us &&
+                       actual.angular_period_us == old.angular_period_us,
+                   "every retained interval keeps its original timestamps and period");
+            for (std::size_t row = 0; row < 3; ++row)
+            {
+                expect(std::abs(actual.p_n(row) - expected_p(row)) < 2e-7 &&
+                           std::abs(actual.v_n(row) - expected_v(row)) < 1e-10,
+                       "every occupied predictor slot is transformed once without losing intervening motion");
+                for (std::size_t column = 0; column < 3; ++column)
+                {
+                    expect(std::abs(actual_R(row, column) - (rotation * old_R)(row, column)) < 1e-12,
+                           "every retained attitude preserves its physical orientation");
+                }
+            }
+            index = (index + 1) % history_length;
+        }
+        matrix::Vector3<double> const force(heading_acceleration(0), heading_acceleration(1), heading_acceleration(2));
+        matrix::Vector3<double> const transformed_force = rotation * force;
+        expect(force.norm() > 1., "nonzero force history distinguishes retained and rotated LPF state");
+        for (std::size_t axis = 0; axis < 3; ++axis)
+        {
+            expect(std::abs(f.m_session.m_magnetic.heading.m_acceleration(axis) - transformed_force(axis)) < 1e-12,
+                   "heading LPF reexpresses the complete retained force in the new frame");
+        }
+        expect(!f.m_session.m_magnetic.heading.state().innovation_valid &&
+                   !f.m_session.m_magnetic.heading.state().observable &&
+                   f.m_session.m_magnetic.heading.m_heading_seed_pending &&
+                   object_bytes(f.m_session.m_height_aiding) == height_history &&
+                   object_bytes(f.m_session.m_vertical_health) == vertical_health,
+               "coordinate change invalidates scalar heading history without rewriting height or health evidence");
+        expect(rebased.get_oldest_index() == history_oldest && object_bytes(f.m_session.m_imu_history) == raw_imu &&
+                   object_bytes(f.m_session.m_observations) == queued,
+               "raw IMU and queued sensor/context payloads, ordering and watermarks remain untouched");
+        expect(same_bits(gravity, f.m_session.m_parameters.gravity_n) && gravity(0) == 0 && gravity(1) == 0 &&
+                   gravity(2) == f.m_session.m_output.m_parameters.gravity_m_s2 &&
+                   std::abs(rotation(0, 2) * gravity(2)) > 1e-6,
+               "new NED keeps the configured vertical gravity, distinct from rotating the old gravity vector");
 
         auto const predictions = f.m_session.m_statistics.predictions;
         test.m_sample.timestamp_sample += 4000;
@@ -5657,6 +5757,8 @@ public:
 
     enum class OriginFailure
     {
+        state,
+        history,
         covariance,
         heading,
         tilt,
@@ -5668,8 +5770,29 @@ public:
         InsSessionTest test;
         test.warmup();
         auto & f = test.m_filter;
-        f.m_session.m_state.p_n(0) += 1200.;
-        if (fault == OriginFailure::covariance)
+        f.m_session.m_state.p_n(0) += 600.;
+        auto const epoch = f.m_session.m_output.current().time_us;
+        auto const main = f.m_session.frame_admission(f.m_session.state().p_n, f.m_session.state().v_n, epoch);
+        auto const current =
+            f.m_session.frame_admission(f.m_session.m_output.current().p_n, f.m_session.m_output.current().v_n, epoch);
+        expect(main.within_domain && current.within_domain && main.datum_usable && current.datum_usable &&
+                   f.m_session.m_output.fusion_time_us() == f.m_session.fusion_time_us() &&
+                   f.m_session.imu_history().fusion_time_us() == f.m_session.fusion_time_us(),
+               "candidate failures start inside coordinate/datum admission at a completed fusion boundary");
+        auto & history = f.m_session.m_output.m_history;
+        auto const last = (history.get_oldest_index() + history.entries() - 1) % history.get_length();
+        auto const saved_last = history[last];
+        if (fault == OriginFailure::state)
+        {
+            // Deliberately corrupted owned prior; no production API creates this quaternion.
+            f.m_session.m_state.q_nb = FormalEskf::quaternion_type(0., 0., 0., 0.);
+        }
+        else if (fault == OriginFailure::history)
+        {
+            expect(history.entries() > 2, "late-entry failure follows multiple valid retained samples");
+            history[last].v_n(1) = NAN;
+        }
+        else if (fault == OriginFailure::covariance)
         {
             f.m_session.m_covariance(0, 0) = -1.;
         }
@@ -5698,8 +5821,19 @@ public:
         auto const reference = f.m_session.m_origin;
         auto const generation = f.m_session.m_navigation_frame.generation();
         auto const gps = f.m_session.m_gnss.sample_time_us;
+        auto const raw_imu = object_bytes(f.m_session.m_imu_history);
+        auto const queued = object_bytes(f.m_session.m_observations);
+        auto const prior_history = object_bytes(history);
+        auto const prior_heading = object_bytes(f.m_session.m_magnetic.heading);
+        auto const prior_tilt = object_bytes(f.m_session.m_tilt_alignment);
+        auto const resets = object_bytes(f.m_session.m_resets);
+        auto const expected = fault == OriginFailure::state        ? formal_eskf::Status::invalid_quaternion_norm
+                              : fault == OriginFailure::covariance ? formal_eskf::Status::domain_error
+                                                                   : formal_eskf::Status::non_finite_result;
+        auto const status = request_origin(f);
+        expect(status == expected, "failure identifies the intended candidate operation, not an earlier guard");
         expect(
-            request_origin(f) != formal_eskf::Status::success && !f.m_session.m_fault &&
+            status != formal_eskf::Status::success && !f.m_session.m_fault &&
                 f.m_session.m_navigation_frame.generation() == generation &&
                 same_bits(f.m_session.m_state.p_n, prior.p_n) &&
                 same_bits(f.m_session.m_state.q_nb.coefficients(), prior.q_nb.coefficients()) &&
@@ -5707,8 +5841,155 @@ public:
                 f.m_session.m_output.current().time_us == output.time_us && f.m_session.m_gnss.sample_time_us == gps &&
                 f.m_session.m_magnetic.heading.state().innovation_valid == heading.innovation_valid &&
                 f.m_session.m_magnetic.heading.state().consistent == heading.consistent &&
-                f.m_session.m_origin.time_us == reference.time_us,
+                f.m_session.m_origin.time_us == reference.time_us && same_bits(f.m_session.m_state.v_n, prior.v_n) &&
+                same_bits(f.m_session.m_state.b_a, prior.b_a) && same_bits(f.m_session.m_state.b_g, prior.b_g) &&
+                same_bits(f.m_session.m_output.current().v_n, output.v_n) &&
+                same_bits(f.m_session.m_output.current().q_nb.coefficients(), output.q_nb.coefficients()) &&
+                object_bytes(f.m_session.m_imu_history) == raw_imu &&
+                object_bytes(f.m_session.m_observations) == queued && object_bytes(history) == prior_history &&
+                object_bytes(f.m_session.m_magnetic.heading) == prior_heading &&
+                object_bytes(f.m_session.m_tilt_alignment) == prior_tilt &&
+                object_bytes(f.m_session.m_resets) == resets,
             "failure at each prepared owner preserves the whole pre-event bundle without faulting completed fusion");
+        if (fault == OriginFailure::history)
+        {
+            auto const first = history.get_oldest_index();
+            expect(!same_bits(f.m_session.m_output.m_staged[first].p_n, history[first].p_n),
+                   "late failure actually follows preparation of earlier scratch slots");
+            history[last] = saved_last;
+            expect(request_origin(f) == formal_eskf::Status::success &&
+                       f.m_session.m_navigation_frame.generation() == generation + 1 &&
+                       object_bytes(f.m_session.m_imu_history) == raw_imu &&
+                       object_bytes(f.m_session.m_observations) == queued,
+                   "repairing the single corrupt input permits retry from the intact committed bundle");
+        }
+    }
+
+    static void origin_consumer_continuity()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        session.m_sensor_positions.imu_b = FormalEskf::vector3(.3, -.2, .1);
+        test.move_origin_estimate(FormalEskf::vector3(600., 300., -12.));
+        expect(session.reset_output({}, {}, FormalEskf::vector3(.4, -.2, .1),
+                                    {.horizontal_position = true, .height_count = 1}),
+               "real output-reset record precedes the coordinate-only events");
+        auto const imu = FormalEskf::decode_imu(test.m_sample).mean_rates();
+        f.m_last_output = session.output_predictor().current().time_us - 10000;
+        f.publish(imu);
+        vehicle_local_position_s before{};
+        vehicle_global_position_s global_before{};
+        orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &before);
+        orb_copy(ORB_ID(vehicle_global_position), test.m_outputs[2], &global_before);
+        MulticopterPositionControl controller;
+        trajectory_setpoint_s setpoint{};
+        controller.adjustSetpointForEKFResets(before, setpoint); // Consume the preceding real reset once.
+        setpoint.timestamp = before.timestamp - 1;
+        setpoint.position[0] = 700.f;
+        setpoint.position[1] = 400.f;
+        setpoint.position[2] = -20.f;
+        setpoint.velocity[0] = 1.f;
+        setpoint.velocity[1] = -2.f;
+        setpoint.velocity[2] = .3f;
+        setpoint.yaw = .2f;
+        auto const prior_setpoint = object_bytes(setpoint);
+        auto const resets = object_bytes(session.resets());
+        auto const generation = session.navigation_frame().generation();
+        for (unsigned event = 0; event < 3; ++event)
+        {
+            if (event != 0)
+            {
+                // A distinct delayed prior selects another valid origin; the newer
+                // physical output is deliberately frozen for the interface oracle.
+                session.m_state.p_n = session.m_state.p_n + FormalEskf::vector3(100., 50., 0.);
+            }
+            expect(request_origin(f) == formal_eskf::Status::success &&
+                       session.navigation_frame().generation() == generation + event + 1,
+                   "each explicit completed-epoch transaction actually changes the working frame");
+            f.m_last_output = session.output_predictor().current().time_us - 10000;
+            ++clock_us;
+            f.publish(imu);
+            vehicle_local_position_s local{};
+            vehicle_global_position_s global{};
+            vehicle_odometry_s odometry{};
+            orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local);
+            orb_copy(ORB_ID(vehicle_global_position), test.m_outputs[2], &global);
+            orb_copy(ORB_ID(vehicle_odometry), test.m_outputs[3], &odometry);
+            controller.adjustSetpointForEKFResets(local, setpoint);
+            expect(object_bytes(setpoint) == prior_setpoint && object_bytes(session.resets()) == resets,
+                   "actual pinned controller does not adjust an older setpoint for internal migration");
+            expect(local.timestamp == clock_us && local.timestamp_sample == before.timestamp_sample &&
+                       local.ref_timestamp == before.ref_timestamp && local.ref_lat == before.ref_lat &&
+                       local.ref_lon == before.ref_lon && local.ref_alt == before.ref_alt &&
+                       global.lat_lon_reset_counter == global_before.lat_lon_reset_counter &&
+                       global.alt_reset_counter == global_before.alt_reset_counter &&
+                       odometry.reset_counter == session.resets().odometry_count,
+                   "new delivery retains public reference, sample epoch and genuine reset counters");
+            std::array const old_position{before.x, before.y, before.z};
+            std::array const new_position{local.x, local.y, local.z};
+            for (std::size_t axis = 0; axis < 3; ++axis)
+            {
+                double const ulp = double(std::nextafter(old_position[axis], INFINITY) - old_position[axis]);
+                double const old_error = double(setpoint.position[axis]) - double(old_position[axis]);
+                double const new_error = double(setpoint.position[axis]) - double(new_position[axis]);
+                expect(std::abs(new_error - old_error) <= 2e-6 + ulp && odometry.position[axis] == new_position[axis],
+                       "controller position error is continuous within frozen-point and one-ULP output budget");
+            }
+        }
+    }
+
+    static void origin_recovery_failure()
+    {
+        InsSessionTest test;
+        test.m_latitude_deg = 85.; // Geometric fixture declares heading, as in automatic_origin.
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        auto controls = session.gnss_controls();
+        controls.fusion.horizontal_position = controls.fusion.height = false;
+        controls.fusion.velocity = true;
+        expect(session.configure_gnss(controls), "retain velocity aiding while separating the position prior");
+        test.move_origin_estimate(FormalEskf::vector3(0., 600., 0.));
+        test.m_send_gps = true;
+        session.m_gnss.lifecycle.reset(); // Declared inactive lifecycle; the real producer must perform recovery.
+        session.m_navigation_frame.m_generation = UINT64_MAX; // Exhaustion fails only candidate frame preparation.
+        auto const reset_count = session.resets().velocity_count;
+        auto const attempts = session.statistics().rejections;
+        auto const progress = session.m_gnss.corrections;
+        auto const initial_time = session.fusion_time_us();
+        auto const & pending = session.m_observations.m_gnss;
+        expect(pending.entries() > 0 && pending.get_oldest().time_us > initial_time,
+               "a real pending GNSS sample determines the next recovery opportunity");
+        auto const steps = (pending.get_oldest().time_us - initial_time + 3999) / 4000;
+        auto const recovery_epoch = initial_time + steps * 4000;
+        // A prior failed attempt's ordinary retry hold expires on that tick.
+        // Do not clear the hold on each Run or manufacture a fusion receipt.
+        session.m_origin_control.attempt_time_us = recovery_epoch - session.m_settings.origin.retry_interval_us;
+        bool observed = false;
+        for (unsigned tick = 0; tick < 100 && !observed; ++tick)
+        {
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+            observed = session.resets().velocity_count != reset_count;
+        }
+        expect(observed && !session.fault() && session.fusion_time_us() > initial_time &&
+                   session.m_gnss.corrections == progress && session.gnss_state().lifecycle.state().velocity.active &&
+                   session.m_velocity_seed_time_us == session.fusion_time_us() &&
+                   session.gnss_state().lifecycle.state().velocity.last_reset_time_us == session.fusion_time_us() &&
+                   session.m_gnss.sample.quality == formal_eskf::runtime::GnssQualityDecision::accepted,
+               "real Run consumes qualified retained GNSS and commits a velocity-recovery reset");
+        expect(session.statistics().rejections > attempts && session.navigation_frame().generation() == UINT64_MAX &&
+                   session.origin_control().attempt_time_us == session.fusion_time_us() &&
+                   session.fusion_time_us() == recovery_epoch && session.origin_control().success_time_us == 0 &&
+                   session.resets().velocity_count == std::uint8_t(reset_count + 1),
+               "same-tick failed coordinate candidate cannot erase or duplicate the preceding genuine reset");
+        auto const receipt = session.resets().velocity_count;
+        session.m_navigation_frame.m_generation = 0;
+        expect(request_origin(f) == formal_eskf::Status::success && session.navigation_frame().generation() == 1 &&
+                   session.resets().velocity_count == receipt && !session.fault(),
+               "explicit retry of the repaired candidate commits without replaying successful aiding");
     }
 
     void move_origin_estimate(FormalEskf::vector3_type const & shift)
@@ -5788,6 +6069,21 @@ public:
                "full North convergence triggers below one kilometre and enforces its own hard limit");
         expect(!f.m_session.frame_admission(FormalEskf::vector3(100., 0., 0.), zero, epoch).within_domain,
                "crossing the admitted latitude boundary revokes admission");
+
+        // At the equator, zero/east-free coordinates isolate the exact radial
+        // height edge without latitude-dependent inverse-geodesy roundoff.
+        for (double boundary : {-1000., 10000.})
+        {
+            f.m_session.m_navigation_frame = {};
+            expect(f.m_session.m_navigation_frame.initialize({0., 0., boundary}) == formal_eskf::Status::success,
+                   "equatorial height-boundary frame");
+            for (double change : {-.001, 0., .001})
+            {
+                auto const edge = f.m_session.frame_admission(FormalEskf::vector3(0., 0., -change), zero, epoch);
+                expect(edge.within_domain == (boundary + change >= -1000. && boundary + change <= 10000.),
+                       "height admits exact closed boundaries and rejects the outward millimetre");
+            }
+        }
     }
 
     static void automatic_origin(bool high_latitude)
@@ -7857,6 +8153,8 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.diagnostic_flags", Test::diagnostic_flags, false});
     cases.push_back({"PX4.navigation_covariance_frame", Test::navigation_covariance_frame, false});
     cases.push_back({"PX4.dateline_output", Test::dateline_output, false});
+    cases.push_back({"PX4.origin_consumer_continuity", Test::origin_consumer_continuity, false});
+    cases.push_back({"PX4.origin_recovery_failure", Test::origin_recovery_failure, false});
     cases.push_back({"PX4.origin_transaction", Test::origin_transaction, false});
     cases.push_back({"PX4.origin_admission", Test::origin_admission, false});
     cases.push_back({"PX4.automatic_origin.distance", [] { Test::automatic_origin(false); }, false});
@@ -7864,6 +8162,10 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.origin_retry", Test::origin_retry, false});
     cases.push_back({"PX4.origin_unavailable", Test::origin_unavailable, false});
     cases.push_back({"PX4.origin_current_span", Test::origin_current_span, false});
+    cases.push_back(
+        {"PX4.origin_failure.state", [] { Test::origin_failure(InsSessionTest::OriginFailure::state); }, false});
+    cases.push_back(
+        {"PX4.origin_failure.history", [] { Test::origin_failure(InsSessionTest::OriginFailure::history); }, false});
     cases.push_back({"PX4.origin_failure.covariance",
                      [] { Test::origin_failure(InsSessionTest::OriginFailure::covariance); }, false});
     cases.push_back(

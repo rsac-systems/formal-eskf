@@ -610,6 +610,25 @@ R-PX4-ORIGIN-REBASE, PX4-OUT.
 | 14.5 | Soft trigger/hard limit, exact dwell/retry, stale/distant datum and current-output span exceeding candidate envelope. | At most one eligible event; bounded retry, old-frame continuation within limits; correct capability withdrawal/restoration without fresh aiding fabricated. |
 | 14.6 | Repeated rebases and originless/first-attachment alternatives with actual consumer topics. | Public ref_lat/lon/alt/time stay fixed after attachment, real resets remain distinct; no controller reference changes for an internal-only event. Fixed-map domain qualification remains Q-02. |
 
+Implemented allocation:
+
+| Unit | Production binding and discriminating checks |
+|---|---|
+| 14.1 | `rotating_sensor_geometry` differentiates tilted antenna/IMU point motion independently, including gyro bias, initial reset, regular correction and coincident installation. `body_reference_output` checks newer body output and same-step reset deltas. I-01/I-03 own actual mounting-parameter binding; I-08 retains reset/noise interaction. |
+| 14.2 | `dateline_output` checks both computed longitude crossings through actual publication and WMM; `origin_admission` covers admitted geometry, distance/speed/datum edges and exact closed equatorial height limits with outward-millimetre rejection. Existing independent geodesy/projection grid checks remain finite numerical evidence, not Q-02 operating-domain qualification. |
+| 14.3 | `origin_transaction` selects an independently constructed geographic IMU point, checks full `J P J^T` against known NED bases and checks every occupied predictor interval after ring wrap. Raw IMU and queued GNSS/magnetic/barometer/context representations stay untouched; heading force LPF rotates while height and vertical-health evidence remain unchanged. Gravity retains configured `[0,0,+g]` in the new frame, separately from frozen-point coordinate invariance. |
+| 14.4 | `origin_failure.state/history/covariance/heading/tilt/output` asserts datum/epoch admission before injection and operation-specific failure status. Late-history failure proves earlier scratch entries were prepared, preserves committed owners and succeeds after repairing only the damaged entry. `origin_recovery_failure` uses a declared inactive velocity lifecycle and exhausted frame generation: actual qualified GNSS and `Run` commit a velocity reset before the coordinate candidate fails; repairing the frame candidate cannot replay that reset. The high-latitude geometry fixture supplies a declared heading reference, not WMM observability evidence. |
+| 14.5 | `automatic_origin.distance/high_latitude`, `origin_retry`, `origin_current_span` and `origin_unavailable` retain actual callback eligibility, exact dwell/retry, angular span, stale datum and capability recovery checks. |
+| 14.6 | `origin_consumer_continuity` publishes three distinct explicit frame events with a frozen current physical point and prior genuine reset record. The unmodified pinned position controller leaves its older setpoint unchanged; public reference, sample epoch and reset records persist. `navigation_output_contract` and staged attachment tests own the originless/first-attachment alternatives. |
+
+Comparison budgets retain the [origin profile](../profiles/px4-origin-rebasing.md):
+2e-7 m for retained history positions, 1e-10 m/s for velocity, 1e-12 for rotation
+coefficients and 1e-10 for the covariance fixture. Published frozen position/error
+uses 2e-6 m plus one binary32 ULP. Byte snapshots apply only to owners the event
+must not write; candidate scratch may change on failure. Explicit priors and
+injected corruption test transaction composition, not a physical flight or
+concurrent scheduler. I-18 and Q-01/Q-02 retain those separate obligations.
+
 ### I-15 — Actual Commander and controller consumption
 
 **Contracts:** R-PX4-STATUS, PX4-OUT/PX4-LIFE; staged and navigation-output plans.
