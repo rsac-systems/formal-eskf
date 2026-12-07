@@ -270,6 +270,28 @@ CAPABILITIES/CONTINUITY/ATTACHMENT.
 | 05.4 | Fail geometry/P/height/history/output preparation during attachment; retry after removing only the injected fault. | All transaction participants/reset records remain consistent; no partial new reference or healthy capability leaks. Earlier independent stages retain their commits. |
 | 05.5 | Lose each source, combine GNSS+mag loss, maintain IMU/baro, then recover and finally stop IMU. | Capability degradation/recovery follows evidence, not covariance size alone. Numerical continuity does not masquerade as real aiding; source return does not restart the full INS. Actual consumers are checked in I-15. |
 
+The staged family in [ModuleTest.cpp](../../../tests/integration/px4/ModuleTest.cpp)
+extends the existing TC-R-PX4-STATUS-STAGED cases without changing their IDs:
+
+- `PX4.staged_seed.*` covers nonfinite, clipped, rotating and free-fall input,
+  deferred seed, explicit nonzero priors and subsequent real gravity refinement.
+- `PX4.staged_order.*` covers heading-first, barometer/GNSS-first and velocity-only
+  acquisition. Nonzero magnetic East, sensor lever arms and a 47 m height-datum
+  separation prevent identity-frame coincidences. An independent ECEF/rotation
+  oracle checks the first IMU origin to 1e-5 m for this binary64 fixture, not a
+  global accuracy claim. Source/main/output epochs remain distinct.
+- `PX4.staged_outage.*` covers each aiding source and combined GNSS/magnetic loss,
+  independent retained capabilities, actual recovery and final IMU expiry.
+- `PX4.staged_attachment_failure` retains the declared transaction injections and
+  retry, with complete nominal/P and every committed output-history payload checked
+  after failure. Real publication/reset comparisons remain in that case.
+- `PX4.staged_consumers` retains actual Commander/controller acceptance and one-time
+  heading-reset delivery; `PX4.polar_heading_unavailable` retains weak-field refusal.
+
+These are controlled native source schedules, not physical motion or flight
+qualification. I-07 owns the gravity/ZUPT and alternate-profile build allocation;
+I-15 owns the broader consumer mode/reset matrix.
+
 ### I-06 — IMU source, clipping and bias protection composition
 
 **Contracts:** R-PX4-IMU-HISTORY, R-PX4-IMU-BIAS, R-PX4-DELAYED-FUSION,

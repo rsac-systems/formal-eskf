@@ -692,6 +692,13 @@ public:
             auto const state = session.m_state;
             auto const P = session.m_covariance;
             auto const height = session.m_height_aiding;
+            auto const output_history = session.m_output.m_history.m_samples;
+            auto const history_entries = session.m_output.m_history.entries();
+            auto const history_oldest = session.m_output.m_history.get_oldest_index();
+            auto const history_length = session.m_output.m_history.get_length();
+            auto const output_current = session.m_output.current();
+            auto const tracking = session.m_output.tracking_error();
+            auto const feedback_time = session.m_output.fusion_time_us();
             auto const time = session.m_time_us;
             auto const latitude = session.m_gnss.input.sample.latitude_deg;
             auto const sensors = session.m_sensor_positions;
@@ -717,10 +724,31 @@ public:
 
             auto const injected_P = session.m_covariance;
             expect(!session.attach_navigation() && !session.m_navigation_frame.initialized() &&
-                       same_bits(session.m_state.p_n, state.p_n) &&
+                       same_bits(session.m_state.p_n, state.p_n) && same_bits(session.m_state.v_n, state.v_n) &&
+                       same_bits(session.m_state.b_a, state.b_a) && same_bits(session.m_state.b_g, state.b_g) &&
                        same_bits(session.m_state.q_nb.coefficients(), state.q_nb.coefficients()) &&
                        same_bits(session.m_covariance, injected_P),
                    "failed attachment participant commits neither geographic state nor covariance");
+            auto same_output = [](auto const & a, auto const & b)
+            {
+                return a.time_us == b.time_us && a.start_time_us == b.start_time_us &&
+                       a.angular_period_us == b.angular_period_us && same_bits(a.p_n, b.p_n) &&
+                       same_bits(a.v_n, b.v_n) && same_bits(a.q_nb.coefficients(), b.q_nb.coefficients());
+            };
+            auto const & retained = session.m_output.m_history;
+            expect(same_output(session.m_output.current(), output_current) && retained.entries() == history_entries &&
+                       retained.get_oldest_index() == history_oldest && retained.get_length() == history_length &&
+                       session.m_output.fusion_time_us() == feedback_time &&
+                       same_bits(session.m_output.tracking_error().attitude_b, tracking.attitude_b) &&
+                       same_bits(session.m_output.tracking_error().velocity_n, tracking.velocity_n) &&
+                       same_bits(session.m_output.tracking_error().position_n, tracking.position_n),
+                   "failed first attachment preserves current output, feedback and history ownership");
+            for (std::size_t n = 0; n < history_entries; ++n)
+            {
+                auto const index = (history_oldest + n) % history_length;
+                expect(same_output(retained[index], output_history[index]),
+                       "every retained output payload and epoch survives failed attachment");
+            }
 
             // Remove only the injected fault; retain the actual post-attempt
             // state, history, references and reset notifications for comparison.
@@ -3476,6 +3504,218 @@ public:
         test.snapshot("barometric_gnss_recovery");
     }
 
+    enum class SeedInput
+    {
+        nonfinite,
+        clipped,
+        rotating,
+        free_fall
+    };
+
+    static void staged_seed(SeedInput input)
+    {
+        InsSessionTest test;
+        test.m_send_gps = test.m_send_magnetic = test.m_send_barometer = false;
+        auto const valid = test.m_sample;
+        switch (input)
+        {
+        case SeedInput::nonfinite:
+            test.m_sample.delta_velocity[0] = NAN;
+            break;
+        case SeedInput::clipped:
+            test.m_sample.delta_velocity_clipping = vehicle_imu_s::CLIPPING_X;
+            break;
+        case SeedInput::rotating:
+            test.m_sample.delta_angle[0] = .004f; // 1 rad/s exceeds the seed-motion limit.
+            break;
+        case SeedInput::free_fall:
+            test.m_sample.delta_velocity[2] = 0.f;
+            break;
+        }
+        auto & session = test.m_filter.m_session;
+        for (unsigned step = 0; step < 10; ++step)
+        {
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+            auto const cap = session.capabilities(clock_us);
+            expect(!session.initialized() && !session.fault() && !cap.attitude.available &&
+                       !cap.horizontal_position.available && session.imu_history().entries() == 0,
+                   "unqualified seed input defers startup without healthy output, history or a terminal fault");
+        }
+        auto const epoch = test.m_sample.timestamp_sample;
+        test.m_sample = valid;
+        test.m_sample.timestamp_sample = epoch;
+        for (unsigned step = 0; step < 1000 && !session.initialized(); ++step)
+        {
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+        }
+        expect(session.initialized() && !session.fault() && session.statistics().predictions == 0 &&
+                   !session.output_predictor().ready() && !session.tilt_alignment().aligned() &&
+                   !session.capabilities(clock_us).heading.available && !session.navigation_frame().initialized(),
+               "qualifying IMU alone seeds once; alignment, history and referenced heading remain separate");
+        expect(session.m_covariance(0, 0) == .25 && session.m_covariance(3, 3) == .09 &&
+                   session.m_covariance(6, 6) > .001 && session.m_covariance(9, 9) > 0,
+               "real seed priors retain explicit position, velocity, tilt and bias uncertainty");
+        auto const seed = session.m_seed_time_us;
+        for (unsigned step = 0; step < 3000; ++step)
+        {
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+        }
+        auto const cap = session.capabilities(clock_us);
+        expect(!session.fault() && session.m_seed_time_us == seed && cap.attitude.available && !cap.heading.available &&
+                   !cap.horizontal_position.available && !cap.global_position.available,
+               "real gravity refinement provides tilt service without fictitious navigation measurements");
+    }
+
+    static void staged_order(bool barometer_first, bool velocity_only)
+    {
+        // Nonzero installation offsets must participate in the real first attachment.
+        float const imu_x = .1f, gps_x = .4f, gps_y = -.4f, gps_z = .2f;
+        expect(param_set_no_notification(param_find("FESKF_IMU_POS_X"), &imu_x) == 0 &&
+                   param_set_no_notification(param_find("FESKF_GPS_POS_X"), &gps_x) == 0 &&
+                   param_set_no_notification(param_find("FESKF_GPS_POS_Y"), &gps_y) == 0 &&
+                   param_set_no_notification(param_find("FESKF_GPS_POS_Z"), &gps_z) == 0,
+               "configure actual sensor lever arms before startup");
+        if (velocity_only)
+        {
+            std::int32_t const mask = 4;
+            expect(param_set_no_notification(param_find("FESKF_GPS_CTRL"), &mask) == 0,
+                   "select real velocity-only GNSS controls");
+        }
+        InsSessionTest test;
+        test.m_send_gps = test.m_send_magnetic = test.m_send_barometer = false;
+        test.m_magnetic_east = .15f;
+        test.m_baro_altitude = 538.f;
+        auto & session = test.m_filter.m_session;
+        auto advance = [&](unsigned count)
+        {
+            for (unsigned step = 0; step < count; ++step)
+            {
+                test.m_sample.timestamp_sample += 4000;
+                test.tick();
+            }
+            expect(!session.fault(), "ordinary source acquisition keeps one healthy INS instance");
+        };
+        advance(3000);
+        auto const seed = session.m_seed_time_us;
+        expect(session.capabilities(clock_us).attitude.available && !session.heading_aligned(),
+               "begin with real tilt-only service and a relative yaw gauge");
+
+        if (barometer_first)
+        {
+            test.m_send_barometer = true;
+            advance(1000);
+            auto const cap = session.capabilities(clock_us);
+            expect(cap.vertical_position.available && !cap.msl_altitude.available && !cap.heading.available,
+                   "barometer alone supplies relative height, neither MSL nor heading");
+            test.m_send_gps = true;
+            advance(4000);
+            expect(session.gnss_state().quality_result.qualified && !session.navigation_frame().initialized(),
+                   "qualified GNSS before heading cannot manufacture a geographic attachment");
+            test.m_send_magnetic = true;
+        }
+        else
+        {
+            test.m_send_magnetic = true;
+            advance(1000);
+            expect(session.capabilities(clock_us).heading.available && !session.navigation_frame().initialized(),
+                   "magnetic reference alone supplies heading without a position anchor");
+            test.m_send_barometer = true;
+            advance(1000);
+            test.m_send_gps = true;
+        }
+
+        bool attached = false;
+        for (unsigned step = 0; step < 6000; ++step)
+        {
+            auto const was_attached = session.navigation_frame().initialized();
+            advance(1);
+            if (!was_attached && session.navigation_frame().initialized())
+            {
+                attached = true;
+                auto const & gps = session.gnss_state().input.sample;
+                auto const antenna = oracle_ecef(gps.latitude_deg, gps.longitude_deg, gps.altitude_ellipsoid_m);
+                auto const C_ne = oracle_ned(gps.latitude_deg, gps.longitude_deg);
+                auto const & q = session.m_state.q_nb.coefficients();
+                matrix::Dcm<double> const R{matrix::Quaternion<double>{q(0), q(1), q(2), q(3)}};
+                matrix::Vector3<double> const lever{double(gps_x) - double(imu_x), double(gps_y), double(gps_z)};
+                auto const expected = antenna - C_ne.transpose() * (R * lever);
+                auto const & actual = session.navigation_frame().working().m_origin_e;
+                expect((matrix::Vector3<double>{actual(0), actual(1), actual(2)} - expected).norm() < 1e-5 &&
+                           session.m_height_datum.separation_m() == 47. &&
+                           session.gnss_state().input.time_us < session.fusion_time_us() &&
+                           session.output_predictor().current().time_us > session.fusion_time_us(),
+                       "first origin uses the lever-corrected IMU point with paired datum and distinct "
+                       "source/main/output epochs");
+            }
+        }
+        auto const cap = session.capabilities(clock_us);
+        expect(session.m_seed_time_us == seed && cap.attitude.available && cap.heading.available &&
+                   cap.horizontal_velocity.available && cap.vertical_position.available &&
+                   session.gnss_state().corrections > 0,
+               "source acquisition promotes only real supported capabilities without reseeding the INS");
+        expect(velocity_only ? (!attached && !cap.geographic_attached && !cap.horizontal_position.available &&
+                                !cap.global_position.available && session.navigation_frame().axes_known())
+                             : (attached && cap.geographic_attached && cap.horizontal_position.available &&
+                                cap.global_position.available),
+               "velocity-only startup establishes directions, while enabled position attaches the actual geographic "
+               "frame");
+    }
+
+    enum class MissingSource
+    {
+        gnss,
+        magnetic,
+        barometer,
+        gnss_and_magnetic
+    };
+
+    static void staged_source_outage(MissingSource source)
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & session = test.m_filter.m_session;
+        auto const seed = session.m_seed_time_us;
+        auto const before = session.capabilities(clock_us);
+        expect(before.horizontal_position.available && before.heading.available && before.vertical_position.available,
+               "outage starts from genuine fused navigation");
+        test.m_send_gps = source != MissingSource::gnss && source != MissingSource::gnss_and_magnetic;
+        test.m_send_magnetic = source != MissingSource::magnetic && source != MissingSource::gnss_and_magnetic;
+        test.m_send_barometer = source != MissingSource::barometer;
+        auto advance = [&](unsigned count)
+        {
+            for (unsigned step = 0; step < count; ++step)
+            {
+                test.m_sample.timestamp_sample += 4000;
+                test.tick();
+            }
+        };
+        advance(3000);
+        auto const lost = session.capabilities(clock_us);
+        expect(!session.fault() && session.m_seed_time_us == seed && lost.attitude.available &&
+                   lost.horizontal_position.available == test.m_send_gps &&
+                   lost.heading.available == test.m_send_magnetic && lost.vertical_position.available,
+               "source outage withdraws its capabilities but retains tilt and independently supported height");
+        expect(session.height_aiding().session(FormalEskf::height_type::Source::barometer).active ==
+                   test.m_send_barometer,
+               "barometric lifecycle activity distinguishes missing barometer from GNSS-supported altitude");
+        test.m_send_gps = test.m_send_magnetic = test.m_send_barometer = true;
+        advance(15000);
+        auto const recovered = session.capabilities(clock_us);
+        expect(!session.fault() && session.m_seed_time_us == seed && recovered.attitude.available &&
+                   recovered.heading.available && recovered.horizontal_position.available &&
+                   recovered.vertical_position.available,
+               "real source requalification and correction restore navigation in the original session");
+        clock_us += 100000;
+        test.m_filter.Run();
+        auto const stopped = session.capabilities(clock_us);
+        expect(!stopped.attitude.available && !stopped.heading.available && !stopped.horizontal_position.available &&
+                   !stopped.vertical_position.available,
+               "loss of required current IMU withdraws all dependent outputs even after aiding recovery");
+    }
+
     static void startup()
     {
         InsSessionTest test;
@@ -6217,6 +6457,20 @@ std::vector<Case> registered_cases()
     using Test = InsSessionTest;
     bool const ground_effect = formal_eskf::px4::profile::height::ground_effect_enabled;
     std::vector<Case> cases;
+    cases.push_back({"PX4.staged_seed.nonfinite", [] { Test::staged_seed(Test::SeedInput::nonfinite); }, false});
+    cases.push_back({"PX4.staged_seed.clipped", [] { Test::staged_seed(Test::SeedInput::clipped); }, false});
+    cases.push_back({"PX4.staged_seed.rotating", [] { Test::staged_seed(Test::SeedInput::rotating); }, false});
+    cases.push_back({"PX4.staged_seed.free_fall", [] { Test::staged_seed(Test::SeedInput::free_fall); }, false});
+    cases.push_back({"PX4.staged_order.heading_first", [] { Test::staged_order(false, false); }, false});
+    cases.push_back({"PX4.staged_order.barometer_first", [] { Test::staged_order(true, false); }, false});
+    cases.push_back({"PX4.staged_order.velocity_only", [] { Test::staged_order(false, true); }, false});
+    cases.push_back({"PX4.staged_outage.gnss", [] { Test::staged_source_outage(Test::MissingSource::gnss); }, false});
+    cases.push_back(
+        {"PX4.staged_outage.magnetic", [] { Test::staged_source_outage(Test::MissingSource::magnetic); }, false});
+    cases.push_back(
+        {"PX4.staged_outage.barometer", [] { Test::staged_source_outage(Test::MissingSource::barometer); }, false});
+    cases.push_back({"PX4.staged_outage.gnss_and_magnetic",
+                     [] { Test::staged_source_outage(Test::MissingSource::gnss_and_magnetic); }, false});
     cases.push_back({"PX4.timing_history", formal_eskf::testing::timing_history, false});
     cases.push_back({"PX4.timing_offsets", formal_eskf::testing::timing_offsets, false});
     cases.push_back({"PX4.timing_gnss_schedule", formal_eskf::testing::timing_gnss_schedule, false});
