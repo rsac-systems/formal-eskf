@@ -1,8 +1,10 @@
 # Optional Barometric Height Profile
 
-**Status:** Draft. Conversion, admission, receipt timing and compile-time source
-exclusion are implemented. Staged relative-startup composition remains a target.
-Existing deployment evidence retains its original scope.
+**Status:** Draft. Conversion, admission, receipt timing, compile-time source
+exclusion and staged relative startup are implemented. Native/module evidence
+retains its declared partitions; physical and target qualification remain open.
+The [I-09 allocation](../verification/px4-integration-tests.md#i-09--barometer-gnss-height-and-datum)
+binds the actual PX4 composition tests.
 
 This profile instantiates [R-BAROMETRIC-ALTITUDE](../requirements/runtime/barometric-altitude.md)
 and [R-HEIGHT-AIDING](../requirements/runtime/height-aiding.md), with the
@@ -48,8 +50,9 @@ Kconfig binding or change existing PX4 source settings in this implementation.
 ## Converter numerical realization
 
 The standalone converter is implemented for binary32/binary64; optional-source
-and staged composition below remain targets. Configuration is explicit and
-transactional: a failed replacement preserves the entire previous usable model.
+and staged composition use the separate runtime/adapter contracts below.
+Configuration is explicit and transactional: a failed replacement preserves the
+entire previous usable model.
 An unconfigured converter rejects finite samples as a domain error. Nonfinite
 inputs/settings take precedence over domain errors. An empty model/sensor
 intersection is out of range; invalid settings are domain errors. Nonfinite
@@ -186,8 +189,9 @@ an air-data subscription. Its explicit receive methods are no-ops. The common
 fixed session/history layout (including unused barometer backing storage) and
 height bookkeeping remain allocated; source exclusion is not a zero-RAM claim.
 History timing/capacity configuration retains the common supported profile.
-GNSS/magnetic readiness and numeric/IMU faults remain independent prerequisites;
-this exclusion does not implement IMU-only staged startup.
+GNSS/magnetic readiness and numeric/IMU faults retain their independent meanings.
+The staged session can supply IMU/gravity tilt service without barometer or GNSS;
+source exclusion alone does not grant navigation or absolute-height validity.
 
 Keep the existing ordinary innovation, bias and reset rules. Source identity and
 calibration changes requalify that source without restarting the whole INS.

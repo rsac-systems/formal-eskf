@@ -435,6 +435,27 @@ R-HEIGHT-AIDING/R-HEIGHT-DATUM/R-BAROMETRIC-ALTITUDE.
 | 09.4 | Device/calibration switch across delayed horizon, invalid altitude flooding, receipt exactly 400 ms old, upstream QNH change/reversal. | Old generation cannot borrow new receipt; invalid traffic does not refresh it. Ordinary bias/gate/recovery only; no QNH-specific watcher or unreported reset. |
 | 09.5 | Barometer OFF with IMU-only and GNSS starts; ON reset/output dependency failure with simultaneous earlier success. | No OFF subscription/work/dummy sample dependency; real ON transaction preserves failed participants and reports only committed resets. No claim of zero common storage. |
 
+**Executable allocation:** the reference direct-250 package binds the following
+partitions. `HeightTest.cpp` publishes real air-data/GNSS/context messages through
+Run; the existing owner-boundary fault fixtures retain their explicitly narrower
+scope. No fake source qualification is used by the new streaming fixtures.
+
+| Units | Selectors / oracle and scope |
+|---|---|
+| 09.1 | `height_relative.upward/downward` checks actual opposite-sign Down residual/correction without an MSL or geographic datum. `staged_order.barometer_first` supplies barometer first, qualified GNSS before heading, then genuine attachment using unequal paired heights and a nonzero antenna lever arm. |
+| 09.2 | `height_warmup.default/extended` checks the exact N/N+1 start boundary, independent LPF recurrence, frozen selected epoch, duplicate/nonfinite arrival exclusion and 128-slot storage independence. Effective delays of 200/239 ms produce N=50/60 at 4 ms; the extended case also sets 40 ms barometer delay. `timing_parameters` retains invalid/frozen parameter checks. |
+| 09.3 | `height_loss.barometer/gnss` verifies continued independent height support. `barometric_gnss_recovery` checks the actual qualified delayed sample, IMU lever arm, reset variance and output counter after unqualified return. `height_outliers.opposed/falling` distinguishes ordinary rejection from the existing acceleration-fault exception: agreeing apparent-falling evidence permits a signed five-sigma bounded correction while preserving raw ratios greater than one. No new quality, gate or reset policy is introduced. |
+| 09.4 | `height_source.device/calibration` replaces a source with old packets still queued, checks their retirement and delayed requalification. `barometric_input/receipt` checks invalid traffic and exact receipt expiry. `barometric_reference_change.*` checks QNH-like changes/reversals with either reference through ordinary bias/gate rules. |
+| 09.5 | `test-barometer-off.config` allocates IMU startup/timing/fault/resource cases and `barometer_disabled`, which starts real GNSS height despite invalid air-data traffic. The latter observes zero barometer admission, receipt, warmup and fusion; the compiled class excludes its subscription. `height_transaction_failure/height_output_failure/height_combined_resets` retain explicit owner-boundary failure and reset-accounting fixtures; output failure preserves a preceding real GNSS velocity correction while rolling back the subsequent height transaction. `gnss_groups.late_failure` separately retains a real Run's earlier successful operation when later work fails. These are distinct transaction boundaries, not a whole-callback rollback claim. |
+
+The relative-sign fixture uses a 1e-3 m residual allowance for its nearly
+stationary two-metre step, not a barometer accuracy claim. LPF residuals use
+1e-10 m; the bounded-innovation check uses 1e-12 m against the independently
+calculated signed limit. Neither synthetic pressure changes nor an accepted
+limited correction establish physical atmospheric/fault-detection accuracy.
+Barometer OFF is allocated at direct-250; other OFF/rate combinations remain
+explicit partial selections rather than an accepted full suite.
+
 ### I-10 — Magnetic aiding and WMM
 
 **Contracts:** R-PX4-MAGNETIC-AIDING/MODEL, PX4-OUT, R-PX4-STATUS.

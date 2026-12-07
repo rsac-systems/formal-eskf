@@ -79,8 +79,10 @@ plus reference-250 timing/configuration partitions and aggregate-specific cases.
 Use the configs in `configs/` with the application's installer, then rebuild the
 whole module/test target; changing a selector cannot change the compiled profile.
 The [I-07 allocation and open consumer failure](../../../docs/spec/verification/px4-integration-tests.md#i-07--direct-rate-and-accumulated-imu-profiles)
-remain visible acceptance limits. Barometer OFF still reports an explicit common
-suite coverage gap pending I-09 allocation. Existing `--configuration`,
+remain visible acceptance limits. `test-barometer-off.config` selects the I-09
+direct-250 source-exclusion suite, including IMU-only startup and genuine GNSS
+height operation. Other OFF/rate combinations still report a suite coverage gap;
+individual applicable selections remain explicit partial evidence. Existing `--configuration`,
 `--rate-profile` and `--origin-benchmark` aliases select their named cases explicitly.
 
 For GCC 11 ASan builds, append `-fno-merge-all-constants` after PX4's inherited

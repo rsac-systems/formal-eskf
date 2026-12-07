@@ -40,7 +40,8 @@ if(FORMAL_ESKF_MODULE_TESTS)
 		tests/TimingTest.cpp
 		tests/ImuTest.cpp
 		tests/ProfileTest.cpp
-		tests/GnssTest.cpp)
+		tests/GnssTest.cpp
+		tests/HeightTest.cpp)
 	target_include_directories(formal_eskf_module_test PRIVATE
 		"${CMAKE_CURRENT_SOURCE_DIR}"
 		"${CMAKE_CURRENT_SOURCE_DIR}/core/include"

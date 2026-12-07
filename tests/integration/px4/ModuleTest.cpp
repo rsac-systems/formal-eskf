@@ -1437,6 +1437,24 @@ public:
         expect(!session.height_aiding().session(FormalEskf::height_type::Source::gnss).active,
                "stop height source before testing its real reset");
 
+        clock_us += 20000;
+        session.m_time_us = clock_us;
+        session.m_gnss.sample = {clock_us, formal_eskf::runtime::GnssQualityDecision::accepted};
+        session.m_gnss.quality_result.decision = formal_eskf::runtime::GnssQualityDecision::accepted;
+        f.m_gps.timestamp_sample = f.m_baro.timestamp_sample = clock_us;
+        f.m_gps.vel_n_m_s = .01f;
+        f.m_gps.altitude_msl_m += 3.;
+        test.select_navigation_inputs();
+        auto const preceding_velocity = session.state().v_n;
+        session.fuse_gps({});
+        using Group = FormalEskf::session_type::Group;
+        auto const corrections = session.m_gnss.corrections;
+        expect(!session.fault() &&
+                   session.report(Group::gnss_velocity).outcome ==
+                       formal_eskf::runtime::FusionDiagnostic::Outcome::corrected &&
+                   session.state().v_n(0) != preceding_velocity(0),
+               "the preceding real velocity correction commits before the failing height transaction");
+
         auto const output = session.m_output.current();
         auto const prior = session.state();
         auto const covariance = session.covariance();
@@ -1450,19 +1468,14 @@ public:
         expect(!session.m_output.apply_reset({}, {}, FormalEskf::vector3(NAN, 0., 0.)),
                "inject a failed output participant through its checked operation");
 
-        clock_us += 20000;
-        session.m_time_us = clock_us;
-        session.m_gnss.sample = {clock_us, formal_eskf::runtime::GnssQualityDecision::accepted};
-        session.m_gnss.quality_result.decision = formal_eskf::runtime::GnssQualityDecision::accepted;
-        f.m_gps.timestamp_sample = f.m_baro.timestamp_sample = clock_us;
-        f.m_gps.altitude_msl_m += 3.;
-        test.select_navigation_inputs();
         session.fuse_height(test.navigation_receipt());
         auto const event = session.m_innovations.height[1];
         f.update_innovations();
         expect(session.fault() && !event.reset && session.height_aiding().progress_time() == progress &&
                    session.height_aiding().reference() == reference &&
                    formal_eskf::linalg::max_abs(session.state().p_n - prior.p_n) == 0 &&
+                   formal_eskf::linalg::max_abs(session.state().v_n - prior.v_n) == 0 &&
+                   session.m_gnss.corrections == corrections &&
                    formal_eskf::linalg::max_abs(session.covariance() - covariance) == 0,
                "staged height recovery commits neither main state nor owner when output preparation fails");
         expect(session.resets().height_count == resets && f.m_last_output == published &&
@@ -6485,6 +6498,7 @@ enum class Allocation
 {
     reference_250,
     common,
+    all_profiles,
     direct,
     aggregate,
     barometer_off
@@ -6502,8 +6516,14 @@ struct Case
 bool applicable(Case const & entry)
 {
     namespace profile = formal_eskf::px4::profile;
+    if (!profile::height::barometer_enabled && entry.allocation != Allocation::barometer_off &&
+        entry.allocation != Allocation::all_profiles)
+    {
+        return false;
+    }
     switch (entry.allocation)
     {
+    case Allocation::all_profiles:
     case Allocation::common:
         return true;
     case Allocation::reference_250:
@@ -6513,7 +6533,7 @@ bool applicable(Case const & entry)
     case Allocation::aggregate:
         return ESKF_CFG_IMU_ACCUMULATION;
     case Allocation::barometer_off:
-        return !profile::height::barometer_enabled;
+        return !profile::height::barometer_enabled && !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
     }
     return false;
 }
@@ -6780,7 +6800,8 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.gnss_quality.spoofed.disabled",
                      [] { formal_eskf::testing::gnss_quality_check(formal_eskf::testing::GnssCheck::spoofed, false); },
                      false});
-    cases.push_back({"PX4.profile_source", formal_eskf::testing::profile_source, false, true, Allocation::common});
+    cases.push_back(
+        {"PX4.profile_source", formal_eskf::testing::profile_source, false, true, Allocation::all_profiles});
     cases.push_back({"PX4.profile_output", Test::profile_output, false, true, Allocation::common});
     cases.push_back(
         {"PX4.profile_partial.reset", [] { Test::profile_partial_group(false); }, false, true, Allocation::aggregate});
@@ -6790,17 +6811,17 @@ std::vector<Case> registered_cases()
                      Allocation::aggregate});
     using ProfileTiming = formal_eskf::testing::ProfileTiming;
     cases.push_back({"PX4.profile_timing.nominal", [] { formal_eskf::testing::profile_timing(ProfileTiming::nominal); },
-                     false, true, Allocation::common});
+                     false, true, Allocation::all_profiles});
     cases.push_back({"PX4.profile_timing.minimum", [] { formal_eskf::testing::profile_timing(ProfileTiming::minimum); },
-                     false, true, Allocation::common});
+                     false, true, Allocation::all_profiles});
     cases.push_back({"PX4.profile_timing.maximum", [] { formal_eskf::testing::profile_timing(ProfileTiming::maximum); },
-                     false, true, Allocation::common});
+                     false, true, Allocation::all_profiles});
     cases.push_back({"PX4.profile_timing.jitter", [] { formal_eskf::testing::profile_timing(ProfileTiming::jitter); },
-                     false, true, Allocation::common});
+                     false, true, Allocation::all_profiles});
     cases.push_back({"PX4.profile_fault.ingress", [] { formal_eskf::testing::profile_fault(false); }, false, true,
-                     Allocation::common});
+                     Allocation::all_profiles});
     cases.push_back({"PX4.profile_fault.feedback", [] { formal_eskf::testing::profile_fault(true); }, false, true,
-                     Allocation::common});
+                     Allocation::all_profiles});
     cases.push_back(
         {"PX4.imu_reset.accelerometer", [] { formal_eskf::testing::imu_reset_commit(true, false); }, false});
     cases.push_back({"PX4.imu_reset.gyroscope", [] { formal_eskf::testing::imu_reset_commit(false, true); }, false});
@@ -6839,13 +6860,13 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.imu_noise_recovery", formal_eskf::testing::imu_noise_recovery, false});
     cases.push_back({"PX4.imu_peaks_and_holds", formal_eskf::testing::imu_peaks_and_holds, false});
     cases.push_back({"PX4.staged_seed.nonfinite", [] { Test::staged_seed(Test::SeedInput::nonfinite); }, false, true,
-                     Allocation::common});
+                     Allocation::all_profiles});
     cases.push_back({"PX4.staged_seed.clipped", [] { Test::staged_seed(Test::SeedInput::clipped); }, false, true,
-                     Allocation::common});
+                     Allocation::all_profiles});
     cases.push_back({"PX4.staged_seed.rotating", [] { Test::staged_seed(Test::SeedInput::rotating); }, false, true,
-                     Allocation::common});
+                     Allocation::all_profiles});
     cases.push_back({"PX4.staged_seed.free_fall", [] { Test::staged_seed(Test::SeedInput::free_fall); }, false, true,
-                     Allocation::common});
+                     Allocation::all_profiles});
     cases.push_back(
         {"PX4.staged_order.heading_first", [] { Test::staged_order(false, false); }, false, true, Allocation::common});
     cases.push_back(
@@ -6887,7 +6908,7 @@ std::vector<Case> registered_cases()
     cases.push_back(
         {"PX4.lifecycle_commands", formal_eskf::testing::lifecycle_commands, false, true, Allocation::common});
     cases.push_back(
-        {"PX4.lifecycle_resources", formal_eskf::testing::lifecycle_resources, false, true, Allocation::common});
+        {"PX4.lifecycle_resources", formal_eskf::testing::lifecycle_resources, false, true, Allocation::all_profiles});
     cases.push_back({"PX4.lifecycle_publication.vehicle_attitude",
                      [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_attitude), false); }, false, true,
                      Allocation::common});
@@ -7095,7 +7116,7 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.fault.outage", [] { Test::fault(InsSessionTest::Fault::outage); }, true});
     cases.push_back({"PX4.fault.prediction", [] { Test::fault(InsSessionTest::Fault::prediction); }, true});
     cases.push_back({"PX4.fault.quality", [] { Test::fault(InsSessionTest::Fault::quality); }, true});
-    cases.push_back({"PX4.input_decoding", Test::input_decoding, false, true, Allocation::common});
+    cases.push_back({"PX4.input_decoding", Test::input_decoding, false, true, Allocation::all_profiles});
     cases.push_back({"PX4.imu_source_continuation", Test::imu_source_continuation, false});
     cases.push_back({"PX4.publication_preparation", Test::publication_preparation, false, true, Allocation::common});
     cases.push_back({"PX4.resource_failures", Test::resource_failures, false});
@@ -7154,8 +7175,21 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.bias_stability", Test::bias_stability, false});
     cases.push_back({"PX4.direct_rate_profile", Test::direct_rate_profile, false, true, Allocation::direct});
     cases.push_back({"PX4.accumulated_profile", Test::accumulated_profile, false, true, Allocation::aggregate});
-    cases.push_back({"PX4.barometer_disabled", Test::barometer_disabled, false, false, Allocation::barometer_off});
+    cases.push_back({"PX4.barometer_disabled", Test::barometer_disabled, false, true, Allocation::barometer_off});
     cases.push_back({"PX4.origin_benchmark", Test::origin_benchmark, false, false});
+
+    cases.push_back({"PX4.height_relative.upward", [] { formal_eskf::testing::height_relative_sign(true); }, false});
+    cases.push_back({"PX4.height_relative.downward", [] { formal_eskf::testing::height_relative_sign(false); }, false});
+    cases.push_back({"PX4.height_warmup.default", [] { formal_eskf::testing::height_warmup(false); }, false});
+    cases.push_back({"PX4.height_warmup.extended", [] { formal_eskf::testing::height_warmup(true); }, false});
+    cases.push_back({"PX4.height_source.device", [] { formal_eskf::testing::height_source_change(false); }, false});
+    cases.push_back({"PX4.height_source.calibration", [] { formal_eskf::testing::height_source_change(true); }, false});
+    cases.push_back({"PX4.height_loss.barometer", [] { formal_eskf::testing::height_other_source(true); }, false});
+    cases.push_back({"PX4.height_loss.gnss", [] { formal_eskf::testing::height_other_source(false); }, false});
+    cases.push_back(
+        {"PX4.height_outliers.opposed", [] { formal_eskf::testing::height_simultaneous_outliers(false); }, false});
+    cases.push_back(
+        {"PX4.height_outliers.falling", [] { formal_eskf::testing::height_simultaneous_outliers(true); }, false});
 
     return cases;
 }
@@ -7197,14 +7231,13 @@ int main(int argc, char ** argv)
         }
     }
 
-    bool const common_profile = profile::height::barometer_enabled;
-    if (argc == 1 && !common_profile)
+    bool const suite_supported =
+        profile::height::barometer_enabled || (!ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000);
+    if (argc == 1 && !suite_supported)
     {
-        std::fprintf(stderr, "GAP: common fixtures are not yet qualified for this profile. "
-                             "Use --list and explicit --case ID --profile PROFILE; smoke success is partial.\n");
+        std::fprintf(stderr, "GAP: barometer-OFF suite is allocated only to direct-250; select individual cases.\n");
         return 2;
     }
-
     bool const list = argc == 2 && std::strcmp(argv[1], "--list") == 0;
     bool const select = argc == 5 && std::strcmp(argv[1], "--case") == 0 && std::strcmp(argv[3], "--profile") == 0;
     if (argc != 1 && !list && !select && alias == nullptr)
@@ -7245,7 +7278,7 @@ int main(int argc, char ** argv)
             std::printf("%.*s %s %s\n", int(entry.id.size()), entry.id.data(), profile_name.c_str(),
                         !applicable(entry)
                             ? "not-applicable"
-                            : (entry.default_run ? (common_profile ? "default" : "pending") : "explicit"));
+                            : (entry.default_run ? (suite_supported ? "default" : "pending") : "explicit"));
         }
         else if (entry.id == selected_id || (selected_id.empty() && entry.default_run && applicable(entry)))
         {

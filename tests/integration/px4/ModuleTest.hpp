@@ -139,4 +139,9 @@ enum class GnssLoss
 };
 void gnss_loss_recovery(GnssLoss kind);
 void gnss_group_rejection(bool reject_position);
+void height_warmup(bool extended);
+void height_relative_sign(bool upward);
+void height_source_change(bool calibration);
+void height_other_source(bool lose_barometer);
+void height_simultaneous_outliers(bool falling);
 } // namespace formal_eskf::testing
