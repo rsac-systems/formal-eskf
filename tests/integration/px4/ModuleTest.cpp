@@ -11,12 +11,14 @@
 #include <modules/mc_pos_control/MulticopterPositionControl.hpp>
 #include <matrix/matrix/math.hpp>
 using formal_eskf::testing::clock_us;
+using formal_eskf::testing::dependency_failures;
 using formal_eskf::testing::expect;
 using formal_eskf::testing::InsSessionTest;
 
 #include <array>
 #include <atomic>
 #include <thread>
+#include <mutex>
 #include <new>
 #include <cerrno>
 #include <bit>
@@ -52,11 +54,9 @@ formal_eskf::test::Context * active_test{};
 char const * trace_path{};
 unsigned publications{};
 FILE * trace_file{};
-pthread_mutex_t * failed_init_mutex{};
-pthread_mutex_t * failed_lock_mutex{};
-pthread_mutex_t * failed_trylock_mutex{};
-orb_id_t failed_publication{};
-bool failed_allocation{}, failed_perf{};
+std::vector<perf_counter_t> module_perf_counters;
+std::mutex module_perf_mutex;
+thread_local std::size_t failed_topic_allocation_size{};
 
 void trace_bytes(void const * data, std::size_t size)
 {
@@ -118,6 +118,14 @@ matrix::SquareMatrix<double, 3> oracle_ned(double latitude, double longitude)
 } // namespace
 
 std::uint64_t formal_eskf::testing::clock_us = 1000000U;
+formal_eskf::testing::DependencyFailures formal_eskf::testing::dependency_failures;
+thread_local std::atomic<bool> * formal_eskf::testing::module_lock_probe{};
+
+unsigned formal_eskf::testing::live_module_perf_counters()
+{
+    std::lock_guard guard(module_perf_mutex);
+    return static_cast<unsigned>(module_perf_counters.size());
+}
 
 void formal_eskf::testing::expect(bool condition, char const * description)
 {
@@ -146,21 +154,25 @@ extern "C" int __real_pthread_mutex_init(pthread_mutex_t *, pthread_mutexattr_t 
 
 extern "C" int __wrap_pthread_mutex_init(pthread_mutex_t * mutex, pthread_mutexattr_t const * attr)
 {
-    return mutex == failed_init_mutex ? ENOMEM : __real_pthread_mutex_init(mutex, attr);
+    return mutex == dependency_failures.init_mutex ? ENOMEM : __real_pthread_mutex_init(mutex, attr);
 }
 
 extern "C" int __real_pthread_mutex_lock(pthread_mutex_t *);
 
 extern "C" int __wrap_pthread_mutex_lock(pthread_mutex_t * mutex)
 {
-    return mutex == failed_lock_mutex ? EINVAL : __real_pthread_mutex_lock(mutex);
+    if (mutex == &px4_modules_mutex && formal_eskf::testing::module_lock_probe != nullptr)
+    {
+        formal_eskf::testing::module_lock_probe->store(true);
+    }
+    return mutex == dependency_failures.lock_mutex ? EINVAL : __real_pthread_mutex_lock(mutex);
 }
 
 extern "C" int __real_pthread_mutex_trylock(pthread_mutex_t *);
 
 extern "C" int __wrap_pthread_mutex_trylock(pthread_mutex_t * mutex)
 {
-    return mutex == failed_trylock_mutex ? EINVAL : __real_pthread_mutex_trylock(mutex);
+    return mutex == dependency_failures.trylock_mutex ? EINVAL : __real_pthread_mutex_trylock(mutex);
 }
 
 extern "C" int __real__ZN4uORB7Manager11orb_publishEPK12orb_metadataPvPKv(orb_id_t, orb_advert_t, void const *);
@@ -168,23 +180,97 @@ extern "C" int __real__ZN4uORB7Manager11orb_publishEPK12orb_metadataPvPKv(orb_id
 extern "C" int __wrap__ZN4uORB7Manager11orb_publishEPK12orb_metadataPvPKv(orb_id_t topic, orb_advert_t handle,
                                                                           void const * data)
 {
-    return topic == failed_publication
-               ? PX4_ERROR
-               : __real__ZN4uORB7Manager11orb_publishEPK12orb_metadataPvPKv(topic, handle, data);
+    if (topic == dependency_failures.publication)
+    {
+        return PX4_ERROR;
+    }
+    // Limit allocator failure to the actual data write for one chosen topic.
+    failed_topic_allocation_size = topic == dependency_failures.first_write ? topic->o_size * topic->o_queue : 0;
+    int const result = __real__ZN4uORB7Manager11orb_publishEPK12orb_metadataPvPKv(topic, handle, data);
+    failed_topic_allocation_size = 0;
+    return result;
 }
 
 extern "C" void * __real__ZnwmRKSt9nothrow_t(std::size_t, std::nothrow_t const &);
 
 extern "C" void * __wrap__ZnwmRKSt9nothrow_t(std::size_t size, std::nothrow_t const & tag)
 {
-    return failed_allocation ? nullptr : __real__ZnwmRKSt9nothrow_t(size, tag);
+    return dependency_failures.allocation ? nullptr : __real__ZnwmRKSt9nothrow_t(size, tag);
 }
 
 extern "C" perf_counter_t __real_perf_alloc(perf_counter_type, char const *);
 
 extern "C" perf_counter_t __wrap_perf_alloc(perf_counter_type type, char const * name)
 {
-    return failed_perf ? nullptr : __real_perf_alloc(type, name);
+    if (dependency_failures.perf ||
+        (dependency_failures.perf_name != nullptr && std::strcmp(dependency_failures.perf_name, name) == 0))
+    {
+        return nullptr;
+    }
+    auto counter = __real_perf_alloc(type, name);
+    if (counter != nullptr && std::string_view(name).starts_with("formal_eskf:"))
+    {
+        std::lock_guard guard(module_perf_mutex);
+        module_perf_counters.push_back(counter);
+    }
+    return counter;
+}
+
+extern "C" void __real_perf_free(perf_counter_t);
+
+extern "C" void __wrap_perf_free(perf_counter_t counter)
+{
+    {
+        std::lock_guard guard(module_perf_mutex);
+        auto const found = std::find(module_perf_counters.begin(), module_perf_counters.end(), counter);
+        if (found != module_perf_counters.end())
+        {
+            module_perf_counters.erase(found);
+        }
+    }
+    __real_perf_free(counter);
+}
+
+extern "C" bool __real__ZN4uORB7Manager17register_callbackEPvPNS_20SubscriptionCallbackE(void *,
+                                                                                         uORB::SubscriptionCallback *);
+
+extern "C" bool
+__wrap__ZN4uORB7Manager17register_callbackEPvPNS_20SubscriptionCallbackE(void * node,
+                                                                         uORB::SubscriptionCallback * callback)
+{
+    if (dependency_failures.callback)
+    {
+        ++dependency_failures.callback_failures;
+        return false;
+    }
+    return __real__ZN4uORB7Manager17register_callbackEPvPNS_20SubscriptionCallbackE(node, callback);
+}
+
+extern "C" void * __real_malloc(std::size_t);
+extern "C" void * __real_calloc(std::size_t, std::size_t);
+
+extern "C" void * __wrap_malloc(std::size_t size)
+{
+    if (failed_topic_allocation_size != 0 && size == failed_topic_allocation_size)
+    {
+        failed_topic_allocation_size = 0;
+        ++dependency_failures.allocation_failures;
+        return nullptr;
+    }
+    return __real_malloc(size);
+}
+
+extern "C" void * __wrap_calloc(std::size_t count, std::size_t size)
+{
+    // GCC may combine the pinned uORB malloc + memset into calloc.
+    if (failed_topic_allocation_size != 0 && size != 0 && count <= SIZE_MAX / size &&
+        count * size == failed_topic_allocation_size)
+    {
+        failed_topic_allocation_size = 0;
+        ++dependency_failures.allocation_failures;
+        return nullptr;
+    }
+    return __real_calloc(count, size);
 }
 
 class formal_eskf::testing::InsSessionTest
@@ -1586,9 +1672,9 @@ public:
         auto & f = test.m_filter;
         f.m_last_output = clock_us - 10000U;
         auto const state = f.m_session.m_state;
-        failed_publication = ORB_ID(vehicle_attitude);
+        dependency_failures.publication = ORB_ID(vehicle_attitude);
         f.publish_attitude(clock_us);
-        failed_publication = nullptr;
+        dependency_failures.publication = nullptr;
         expect(f.m_publication_failures == 1U && !f.m_session.m_fault && same_bits(state.p_n, f.m_session.m_state.p_n),
                "publication error is counted without pretending estimator failure or delivery success");
 
@@ -1602,16 +1688,16 @@ public:
     {
         {
             FormalEskf filter;
-            failed_init_mutex = &filter.m_diagnostics_mutex;
+            dependency_failures.init_mutex = &filter.m_diagnostics_mutex;
             expect(!filter.init() && !filter.m_diagnostics_ready, "mutex setup failure prevents callback startup");
 
-            failed_init_mutex = nullptr;
+            dependency_failures.init_mutex = nullptr;
         }
 
         {
-            failed_perf = true;
+            dependency_failures.perf = true;
             FormalEskf filter;
-            failed_perf = false;
+            dependency_failures.perf = false;
             expect(!filter.init(), "perf allocation failure prevents callback startup");
         }
 
@@ -1620,17 +1706,17 @@ public:
                                ORB_ID(estimator_status_flags), ORB_ID(estimator_sensor_bias)})
         {
             FormalEskf filter;
-            failed_publication = topic;
+            dependency_failures.publication = topic;
             expect(!filter.init(), "each failed topic preparation prevents startup");
 
-            failed_publication = nullptr;
+            dependency_failures.publication = nullptr;
         }
 
-        failed_allocation = true;
+        dependency_failures.allocation = true;
         expect(FormalEskf::task_spawn(0, nullptr) == PX4_ERROR && FormalEskf::get_instance() == nullptr,
                "module allocation failure returns an error without constructing a session");
 
-        failed_allocation = false;
+        dependency_failures.allocation = false;
     }
 
     static void diagnostic_contention()
@@ -1656,15 +1742,15 @@ public:
                    after.skipped == before.skipped + 1U && after.sample_time_us == f.m_session.m_time_us,
                "later snapshot exposes missed sequence and resumes with current state");
 
-        failed_lock_mutex = &f.m_diagnostics_mutex;
+        dependency_failures.lock_mutex = &f.m_diagnostics_mutex;
         auto const old_sequence = after.sequence;
         expect(!f.read_diagnostics(after) && after.sequence == old_sequence,
                "failed reader does not expose live state");
 
-        failed_lock_mutex = nullptr;
-        failed_trylock_mutex = &f.m_diagnostics_mutex;
+        dependency_failures.lock_mutex = nullptr;
+        dependency_failures.trylock_mutex = &f.m_diagnostics_mutex;
         f.update_diagnostics(clock_us);
-        failed_trylock_mutex = nullptr;
+        dependency_failures.trylock_mutex = nullptr;
         f.update_diagnostics(clock_us);
         expect(f.read_diagnostics(after) && after.exchange_errors == 1U && !f.m_session.m_fault,
                "exchange error is observable and does not stop estimation");
@@ -6109,6 +6195,40 @@ std::vector<Case> registered_cases()
     using Test = InsSessionTest;
     bool const ground_effect = formal_eskf::px4::profile::height::ground_effect_enabled;
     std::vector<Case> cases;
+    cases.push_back({"PX4.lifecycle_commands", formal_eskf::testing::lifecycle_commands, false});
+    cases.push_back({"PX4.lifecycle_resources", formal_eskf::testing::lifecycle_resources, false});
+    cases.push_back({"PX4.lifecycle_publication.vehicle_attitude",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_attitude), false); }, false});
+    cases.push_back({"PX4.lifecycle_publication.vehicle_local_position",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_local_position), false); },
+                     false});
+    cases.push_back({"PX4.lifecycle_publication.vehicle_global_position",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_global_position), false); },
+                     false});
+    cases.push_back({"PX4.lifecycle_publication.vehicle_odometry",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_odometry), false); }, false});
+    cases.push_back({"PX4.lifecycle_publication.estimator_status",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_status), false); }, false});
+    cases.push_back({"PX4.lifecycle_publication.estimator_status_flags",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_status_flags), false); },
+                     false});
+    cases.push_back({"PX4.lifecycle_publication.estimator_sensor_bias",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_sensor_bias), false); }, false});
+    cases.push_back({"PX4.lifecycle_first_write.vehicle_attitude",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_attitude), true); }, false});
+    cases.push_back({"PX4.lifecycle_first_write.vehicle_local_position",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_local_position), true); }, false});
+    cases.push_back({"PX4.lifecycle_first_write.vehicle_global_position",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_global_position), true); },
+                     false});
+    cases.push_back({"PX4.lifecycle_first_write.vehicle_odometry",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_odometry), true); }, false});
+    cases.push_back({"PX4.lifecycle_first_write.estimator_status",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_status), true); }, false});
+    cases.push_back({"PX4.lifecycle_first_write.estimator_status_flags",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_status_flags), true); }, false});
+    cases.push_back({"PX4.lifecycle_first_write.estimator_sensor_bias",
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_sensor_bias), true); }, false});
     cases.push_back({"PX4.configuration_boundaries", formal_eskf::testing::configuration_boundaries, false});
     cases.push_back({"PX4.configuration_precedence", formal_eskf::testing::configuration_precedence, false});
     cases.push_back({"PX4.configuration_restart", formal_eskf::testing::configuration_restart, false});

@@ -37,6 +37,11 @@ publication and diagnostic snapshots. The work-queue manager is not started;
 unavailable-queue and injected-failure messages are expected. Per-case results and the exit code determine success. Scheduler/concurrent-access correctness,
 dependency internals and target timing require separate evidence.
 
+The lifecycle family also calls the real start/status/stop CLI, tests each startup
+resource and topic-storage failure, and checks cleanup with populated histories and
+a diagnostic reader. Its timer dispatch remains controlled; actual scheduled and
+forced-timeout shutdown acceptance is separately allocated to I-18.
+
 `formal_eskf_module_test --origin-benchmark` measures the production origin
 transaction and publication conversion with the maximum retained history. Host
 wall-clock samples do not establish a flight-target execution deadline. See the

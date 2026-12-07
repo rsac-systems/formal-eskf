@@ -61,10 +61,9 @@ this test-design task and are not resumed by this plan.
 ## Existing bindings and retained gaps
 
 The [module fixture](../../../tests/integration/px4/ModuleTest.cpp) already
-contains useful real-uORB, geometry, reset, failure and consumer checks. The
-scenario counter increments on fixture creation and selected functions; it is
-not a requirement-coverage denominator. Execution records remain separate from
-this design.
+contains useful real-uORB, geometry, reset, failure and consumer checks. Its
+executable partition count is not a requirement-coverage denominator. Execution
+records remain separate from this design.
 
 | Finding from source inspection | Treatment |
 |---|---|
@@ -76,7 +75,7 @@ this design.
 | Native fixture does not start the work-queue manager; normal mutex/reader shutdown is tested separately with controlled dispatch. | Add actual scheduled lifecycle tests. Existing results do not qualify queue interference or forced-stop lifetime. |
 | Actual Commander checks, attitude/position controllers, land detector and VehicleIMU are linked. Some consumer inputs are deliberately fabricated boundary candidates. | Retain predicate tests, then connect actual module-produced messages for complete-chain claims. Do not replace these consumers with local policy copies. |
 | Default `tick()` publishes most sensors every IMU tick and relies on admission rate limits. | Add independently scheduled 250 Hz IMU, 20 Hz GNSS, 100 Hz magnetic and 200 Hz barometer streams, then jitter/burst partitions. Keep overload tests separately. |
-| Packaging has eight tests; SITL scorer has offline tests; core PX4-backend tests have their own runner. | Reuse them at their respective levels, rather than claiming estimator coverage from installer/scorer success. |
+| Packaging/build checks, offline SITL scorer tests and core PX4-backend tests have their own runners. | Reuse them at their respective levels, rather than claiming estimator coverage from installer/scorer success. |
 | Real SIH square flight and airborne GNSS recovery exist. | Retain them. Only the GNSS recovery case currently has its detailed retained contract and independent recovery assessment; inspect each extension's oracle before reuse. |
 | SIH GPS sets MSL and ellipsoid altitude to the same value. | Use independent nonzero-separation fixtures for datum/sign/attachment tests. SIH flight alone cannot expose those mistakes. |
 | GitHub CI has native/tool/static/sanitizer/Lean jobs but no actual PX4 build/module/SITL job. | Add a bounded PX4 integration lane after local selection/registration is trustworthy; system and target tests have separate scheduling. |
@@ -165,6 +164,25 @@ Real CLI restart belongs to I-02; alternate-rate common execution belongs to I-0
 | 02.2 | Inject module allocation, each perf allocation, mutex initialization and callback registration failure separately. | Startup fails, resources/callbacks are released, no usable output; subsequent clean startup works. Registration failure needs a real dependency seam, not an invented init return value. |
 | 02.3 | Fail preparation of each of the seven topics, including first-write allocation. | No fabricated valid startup estimate; short-circuited preparation and cleanup are safe; no stale healthy topic is refreshed on retry. |
 | 02.4 | Stop with populated histories, pending aiding/model phase and a diagnostic reader; restart with new source identities. | No callback/reader survives destruction; no old qualification, watermark, reset delta or deferred event is adopted by the new session. Real scheduled contention belongs also to I-18. |
+
+The adopted lifecycle cases are bound in
+[LifecycleTest.cpp](../../../tests/integration/px4/LifecycleTest.cpp):
+
+| Case ID | Unit | Executable partitions |
+|---|---|---|
+| TC-PX4-LIFE-01 | 02.1 | `PX4.lifecycle_commands`: real ModuleBase CLI, one owner, duplicate start, normal stop/status and restart with a new IMU identity. |
+| TC-PX4-LIFE-02 | 02.2 | `PX4.lifecycle_resources`: module allocation, each named perf counter, diagnostics mutex and actual uORB callback-registration dependency; cleanup and successful retry. |
+| TC-PX4-LIFE-03 | 02.3 | `PX4.lifecycle_publication.*` and `PX4.lifecycle_first_write.*`: each of seven topics, cold first-write allocator failure, no callback/seed, resource cleanup and invalid startup record on retry. Existing `PX4.publication_preparation` checks all seven invalid message layouts. |
+| TC-PX4-LIFE-04 | 02.4 | `PX4.lifecycle_commands`: qualified/fusing session, 54 retained IMU records, pending observations and actual lifecycle-lock contention during cleanup; replacement is cold. |
+
+Normal CLI shutdown dispatch is controlled here. The cleanup-lock probe confirms
+that owner deletion actually waits while a diagnostic reader holds the existing
+PX4 lifecycle guard; it does not replace that mutex. WMM lookup and fusion completion
+are synchronous within `Run`, so no independently suspended model request exists
+between callbacks. Stopping during scheduled in-flight work, queue interference
+and forced timeout remain I-18. Allocator failure targets only the selected topic's
+real first data write; successful uORB storage from another case cannot hide that
+partition because each selector starts a fresh process.
 
 ### I-03 — Input field, unit and provenance binding
 
