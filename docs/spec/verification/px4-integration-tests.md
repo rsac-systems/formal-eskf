@@ -706,6 +706,21 @@ scheduling and concurrent lifecycle acceptance remain I-18.
 | 17.3 | Failure after fast attitude publication but before main completion/navigation/status. | Earlier attitude retains its actual epoch; no later topic claims failed work succeeded; eventual stale/fault consumer behavior explicit. No fictitious rollback of already published data. |
 | 17.4 | Aiding overflow/rejection, WMM unavailability, diagnostic contention and topic delivery failure alongside healthy IMU. | Recoverable source/service failures stay isolated as specified; no blanket core fault or fabricated progress. Nondefault compile paths must share the same failure discipline. |
 
+Implemented native bindings:
+
+| Unit | Production binding and fault model |
+|---|---|
+| 17.1 | `failure_input.seed/mature.nonfinite/period/duplicate` exercise real ingress at two lifecycle phases and verify complete state/P preservation, first-failure origin/count and a retained terminal latch. `timing_history_fault`, `timing_gap_fault` and `profile_fault.ingress/feedback` distinguish admission, observation selection and feedback; `fault.prediction/quality` retain numerical-stage partitions. Existing startup rejection and `consumer_fault_restart` cover pre-seed rejection and explicit reconstruction. |
+| 17.2 | `gnss_groups.late_failure` reaches a real accepted position gate and failing solve after a committed velocity correction. `height_output_failure` preserves earlier GNSS work across failed staged height/output recovery. `height_transaction_failure`, `gravity_late_failure.gravity/stationary`, `magnetic_failure.correction/reset` and `navigation_failure.correction/reset` cover the remaining producers and reset participants. They inject documented numerical/storage failures; indefinite/NaN priors are not claimed to be legal covariance inputs or spontaneous valid-domain failures. |
+| 17.3 | `delayed_resets_and_failure` inspects actual attitude and all three navigation topics across a late prediction fault, then checks capability withdrawal, retained epochs and no further valid publication. I-15's `consumer_fault_restart` supplies the actual consumer freshness/restart behavior. |
+| 17.4 | `service_failure_composition` combines rejected GNSS quality, unavailable WMM refresh, contended diagnostics and failed odometry delivery with genuine prediction/recovery. `timing_overflow` separately exercises constrained observation storage and accounts for overwrite/supersession. These are recoverable dependency/source conditions, not core-fault fixtures. |
+
+Input fault and profile feedback selectors are allocated across configured feature,
+rate and accumulation profiles. The combined service fixture uses direct 250 Hz,
+including WMM-OFF with an explicit saved declination and full magnetic-model allocations. Existing algorithm and
+source-exclusion families retain their separate bindings. Corruption injections
+check containment after a fault; they do not establish its physical probability.
+
 ### I-18 — Actual scheduling, concurrency and bounded dependency use
 
 **Contracts:** PX4-OWN/PX4-EXEC/PX4-LIFE/PX4-RT/PX4-VERIFY.

@@ -317,5 +317,18 @@ void timing_fault(TimingFault kind)
     auto const committed = kind == TimingFault::oversized_gap ? fusion : fusion + 4000;
     expect(session.fusion_time_us() == committed,
            "late selection failure retains the preceding prediction commit; rejected raw input does not predict");
+    auto const operation = kind == TimingFault::oversized_gap ? runtime::InsOperation::input
+                                                              : runtime::InsOperation::observation_selection;
+    auto const predictions = session.statistics().predictions;
+    expect(session.m_failure_operation == operation && session.statistics().errors == 1,
+           "history/admission failure reports its actual first failed phase");
+    for (unsigned tick = 0; tick < 20; ++tick)
+    {
+        test.step();
+        expect(session.fault() && session.m_failure_operation == operation && session.statistics().errors == 1 &&
+                   session.fusion_time_us() == committed && session.statistics().predictions == predictions &&
+                   session.output_predictor().fusion_time_us() == fusion,
+               "later good input neither repairs missing history implicitly nor acknowledges failed work");
+    }
 }
 } // namespace formal_eskf::testing

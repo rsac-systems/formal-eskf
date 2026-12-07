@@ -35,6 +35,7 @@ if(FORMAL_ESKF_MODULE_TESTS)
 	add_executable(formal_eskf_module_test EXCLUDE_FROM_ALL
 		tests/ModuleTest.cpp
 		tests/DiagnosticsTest.cpp
+		tests/FailureTest.cpp
 		tests/ConfigurationTest.cpp
 		tests/LifecycleTest.cpp
 		tests/InputTest.cpp

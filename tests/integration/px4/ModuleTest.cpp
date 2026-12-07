@@ -7267,6 +7267,12 @@ public:
         auto const output_epoch = f.m_session.m_output.current().time_us;
         auto const fusion_epoch = f.m_session.m_time_us;
         auto const last_navigation = f.m_last_output;
+        vehicle_local_position_s local_before{}, local_after{};
+        vehicle_global_position_s global_before{}, global_after{};
+        vehicle_odometry_s odometry_before{}, odometry_after{};
+        orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local_before);
+        orb_copy(ORB_ID(vehicle_global_position), test.m_outputs[2], &global_before);
+        orb_copy(ORB_ID(vehicle_odometry), test.m_outputs[3], &odometry_before);
         f.m_session.m_covariance(0, 0) = std::numeric_limits<double>::quiet_NaN();
         test.m_sample.timestamp_sample += 4000U;
         test.tick();
@@ -7276,6 +7282,32 @@ public:
                    f.m_session.m_time_us == fusion_epoch && f.m_last_output == last_navigation,
                "fast attitude retains its current epoch when subsequent delayed prediction fails; no navigation is "
                "published");
+
+        orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local_after);
+        orb_copy(ORB_ID(vehicle_global_position), test.m_outputs[2], &global_after);
+        orb_copy(ORB_ID(vehicle_odometry), test.m_outputs[3], &odometry_after);
+        expect(local_before.timestamp != 0 && global_before.timestamp != 0 && odometry_before.timestamp != 0 &&
+                   local_after.timestamp == local_before.timestamp &&
+                   global_after.timestamp == global_before.timestamp &&
+                   odometry_after.timestamp == odometry_before.timestamp &&
+                   odometry_after.timestamp_sample == odometry_before.timestamp_sample,
+               "actual navigation topics retain earlier publication epochs, never the failed callback's new epoch");
+        auto const current_attitude_time = attitude.timestamp_sample;
+        auto const errors = f.m_session.statistics().errors;
+        f.publish_status(clock_us);
+        estimator_status_s status{};
+        orb_copy(ORB_ID(estimator_status), test.m_outputs[4], &status);
+        expect((status.solution_status_flags & 0x3fU) == 0 && !f.m_session.output_validity(clock_us).healthy,
+               "status revokes capability without pretending an already delivered attitude can be rolled back");
+        for (unsigned tick = 0; tick < 30; ++tick)
+        {
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+        }
+        orb_copy(ORB_ID(vehicle_attitude), test.m_outputs[0], &attitude);
+        expect(attitude.timestamp_sample == current_attitude_time && f.m_last_output == last_navigation &&
+                   f.m_session.statistics().errors == errors && f.m_session.fault(),
+               "later valid input cannot republish stale estimates or recount the terminal failure");
     }
 
     static void alignment_interval_admission()
@@ -8887,6 +8919,26 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.imu_source_continuation", Test::imu_source_continuation, false});
     cases.push_back({"PX4.publication_preparation", Test::publication_preparation, false, true, Allocation::common});
     cases.push_back({"PX4.resource_failures", Test::resource_failures, false});
+    cases.push_back({"PX4.failure_input.seed.nonfinite",
+                     [] { formal_eskf::testing::failure_input(formal_eskf::testing::FailureInput::nonfinite, false); },
+                     false, true, Allocation::all_profiles});
+    cases.push_back({"PX4.failure_input.seed.period",
+                     [] { formal_eskf::testing::failure_input(formal_eskf::testing::FailureInput::period, false); },
+                     false, true, Allocation::all_profiles});
+    cases.push_back({"PX4.failure_input.seed.duplicate",
+                     [] { formal_eskf::testing::failure_input(formal_eskf::testing::FailureInput::duplicate, false); },
+                     false, true, Allocation::all_profiles});
+    cases.push_back({"PX4.failure_input.mature.nonfinite",
+                     [] { formal_eskf::testing::failure_input(formal_eskf::testing::FailureInput::nonfinite, true); },
+                     false, true, Allocation::all_profiles});
+    cases.push_back({"PX4.failure_input.mature.period",
+                     [] { formal_eskf::testing::failure_input(formal_eskf::testing::FailureInput::period, true); },
+                     false, true, Allocation::all_profiles});
+    cases.push_back({"PX4.failure_input.mature.duplicate",
+                     [] { formal_eskf::testing::failure_input(formal_eskf::testing::FailureInput::duplicate, true); },
+                     false, true, Allocation::all_profiles});
+    cases.push_back({"PX4.service_failure_composition", formal_eskf::testing::service_failure_composition, false, true,
+                     Allocation::magnetic});
     cases.push_back({"PX4.diagnostic_noninterference", formal_eskf::testing::diagnostic_noninterference, false});
     cases.push_back({"PX4.diagnostic_logger_loss", formal_eskf::testing::diagnostic_logger_loss, false});
     cases.push_back({"PX4.diagnostic_contention", Test::diagnostic_contention, false});

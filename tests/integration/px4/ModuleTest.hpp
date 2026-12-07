@@ -26,6 +26,15 @@ public:
     uORB::Publication<vehicle_imu_s> publication{ORB_ID(vehicle_imu)};
 };
 
+enum class FailureInput
+{
+    nonfinite,
+    period,
+    duplicate
+};
+void failure_input(FailureInput kind, bool mature);
+void service_failure_composition();
+
 void diagnostic_noninterference();
 void diagnostic_logger_loss();
 

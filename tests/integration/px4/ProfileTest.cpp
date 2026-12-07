@@ -338,10 +338,23 @@ void profile_fault(bool feedback)
                session.output_predictor().fusion_time_us() == completed &&
                (feedback ? session.fusion_time_us() > before : session.fusion_time_us() == before),
            "invalid ingress cannot advance main state; missing feedback retains prior stage commits but no completion");
+    auto const operation = feedback ? runtime::InsOperation::output_feedback : runtime::InsOperation::input;
+    expect(session.m_failure_operation == operation && session.statistics().errors == 1,
+           "the first failed phase owns the terminal diagnostic exactly once");
+    auto const state = session.state();
+    auto const covariance = session.covariance();
+    auto const committed = session.fusion_time_us();
     auto const predictions = session.statistics().predictions;
     test.imu.delta_angle_clipping = 0;
-    test.step();
-    expect(session.fault() && session.statistics().predictions == predictions,
-           "a later valid sample cannot silently clear the terminal profile fault");
+    for (unsigned tick = 0; tick < 20; ++tick)
+    {
+        test.step();
+        expect(session.fault() && session.statistics().predictions == predictions &&
+                   session.m_failure_operation == operation && session.statistics().errors == 1 &&
+                   session.fusion_time_us() == committed && same_bits(session.covariance(), covariance) &&
+                   same_bits(session.state().p_n, state.p_n) && same_bits(session.state().v_n, state.v_n) &&
+                   same_bits(session.state().q_nb.coefficients(), state.q_nb.coefficients()),
+               "valid data after failure cannot clear the latch, replace its origin or modify earlier commits");
+    }
 }
 } // namespace formal_eskf::testing

@@ -270,6 +270,68 @@ void magnetic_provider_geometry()
            "invalid reference coordinates cannot produce an adopted field");
 }
 
+void service_failure_composition()
+{
+    if (!ESKF_CFG_WMM)
+    {
+        std::int32_t const selection = 2;
+        float const declination = 17.f;
+        expect(param_set_no_notification(param_find("FESKF_DECL_TYPE"), &selection) == 0 &&
+                   param_set_no_notification(param_find("FESKF_MAG_DECL"), &declination) == 0,
+               "WMM-excluded navigation declares an explicit saved true-North reference");
+    }
+    MagneticFixture test;
+    test.navigate();
+    auto & filter = test.input.filter;
+    auto & session = filter.m_session;
+    auto const predictions = session.statistics().predictions;
+    auto const missing = session.statistics().mag_model_unavailable;
+    auto const rejected = session.statistics().rejections;
+    auto const published = filter.m_publication_failures;
+    auto const skipped = filter.m_diagnostics_skipped;
+    auto const generation_loss = filter.m_generation_loss;
+    auto const model_revision = session.m_magnetic_model.model_revision();
+    unsigned busy = 0;
+    model_calls.unavailable = true;
+    dependency_failures.publication = ORB_ID(vehicle_odometry);
+
+    for (unsigned tick = 0; tick < 3000; ++tick)
+    {
+        // Invalid GNSS quality is recoverable, independently of absent WMM
+        // refreshes, failed external delivery and a busy diagnostic reader.
+        test.gps.fix_type = tick < 200 ? 2 : 3;
+        bool const locked = tick % 11 == 0;
+        if (locked)
+        {
+            expect(pthread_mutex_lock(&filter.m_diagnostics_mutex) == 0, "hold only the snapshot exchange");
+            ++busy;
+        }
+        test.step();
+        if (locked)
+        {
+            expect(pthread_mutex_unlock(&filter.m_diagnostics_mutex) == 0, "release snapshot reader after Run");
+        }
+        expect(!session.fault() && session.statistics().errors == 0,
+               "simultaneous source/service failures do not fabricate a terminal estimator fault");
+    }
+    dependency_failures.publication = nullptr;
+    model_calls.unavailable = false;
+    expect(session.statistics().predictions == predictions + 3000 &&
+               session.statistics().mag_model_unavailable == missing + unsigned(ESKF_CFG_WMM) &&
+               session.m_magnetic_model.model_revision() == model_revision &&
+               filter.m_publication_failures > published && filter.m_diagnostics_skipped == skipped + busy &&
+               filter.m_generation_loss == generation_loss && session.statistics().rejections > rejected &&
+               session.gnss_state().quality_result.decision == runtime::GnssQualityDecision::accepted,
+           "healthy IMU progresses while failures retain separate provider, quality, delivery and reader evidence");
+
+    auto const delivery_failures = filter.m_publication_failures;
+    auto const output_before = filter.m_last_output;
+    test.advance(1200);
+    expect(!session.fault() && filter.m_publication_failures == delivery_failures &&
+               filter.m_last_output > output_before && session.gnss_state().corrections > 0,
+           "removing external delivery contention restores publication without resetting the estimator");
+}
+
 void magnetic_lookup_timing(bool unavailable)
 {
     MagneticFixture test;

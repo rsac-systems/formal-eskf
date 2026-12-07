@@ -427,12 +427,17 @@ void gnss_late_failure()
     session.m_covariance = FormalEskf::covariance_type::identity();
     session.m_covariance(0, 1) = session.m_covariance(1, 0) = 3.;
     auto const prior_velocity = session.state().v_n;
+    auto const position_counts = session.report(Group::gnss_position).counts;
     test.input.step();
     auto const & velocity = session.report(Group::gnss_velocity);
     auto const & position = session.report(Group::gnss_position);
     expect(session.fault() && velocity.epoch.raw_time_us == epoch && position.epoch.raw_time_us == epoch &&
-               velocity.outcome == Outcome::corrected && position.outcome == Outcome::failed &&
-               velocity.epoch.order < position.epoch.order && session.m_gnss.corrections == corrections + 1 &&
+               velocity.outcome == Outcome::corrected && position.outcome == Outcome::failed && position.gate_valid &&
+               position.test_ratio[0] < 1 && position.test_ratio[1] < 1 &&
+               position.counts.attempts == position_counts.attempts + 1 &&
+               position.counts.failed == position_counts.failed + 1 &&
+               position.counts.corrected == position_counts.corrected && velocity.epoch.order < position.epoch.order &&
+               session.m_gnss.corrections == corrections + 1 &&
                session.report(Group::gnss_height).last_correction_us == height_before &&
                session.state().v_n(0) != prior_velocity(0),
            "a late position solve failure preserves the real earlier velocity commit and stops later height work");
