@@ -779,6 +779,15 @@ Extend the existing runner rather than creating a script for every scenario.
 | S-05 / second | Barometer interruption/bad-altitude sequence with GNSS height; GNSS height interruption with barometer; return one source at a time. Separate genuine no-source interval. | Reference/activity and vertical usability match real input/fusion clocks; supported attitude continues; recovery uses qualified delayed sample and coherent Down/altitude resets. Independent SIH height truth; added transient error limits must be fixed before acceptance. QNH is handled as ordinary producer change. |
 | S-06 / third | On the ground, stop IMU delivery while sources/status continue, then restart module normally; separate an isolated real numerical/history fault run. | No timer-fabricated prediction or refreshed valid stale attitude; actual Commander invalidity and clean new alignment. No automatic recovery from a latched core fault. Repeat full shutdown/restart rather than only stopping a sensor. In-air terminal-fault safety is not qualified by this ground case. |
 
+**S-01 binding:** `run.py --scenario square` records all five phase epochs and
+logs actual trajectory commands, consumer modes and landing state. `analyze.py`
+rechecks command delivery, armed/OFFBOARD operation, the existing 1 m settled
+tracking bound, truth errors, output freshness and landing/disarming. Missing
+phases, frozen commands, altered evidence and unsupported selections fail closed.
+The known SIH ground-contact issue retains the original 0.5 m final-ground bound;
+commanded 45-degree yaw delivery does not establish a new physical yaw-tracking
+accuracy envelope. Offline scorer controls are tool tests, not flight passes.
+
 For every system scenario: log actual sensor delivery, both estimator horizons,
 truth and consumer mode/reset outcomes. The driver's exit code is not the oracle.
 Record input-fault command and measured delivery effect separately. Compare local

@@ -2,6 +2,7 @@
 """Unit checks for SITL scoring, fault predicates and mocked flight lifecycle."""
 
 import json
+import hashlib
 import copy
 from pathlib import Path
 import subprocess
@@ -17,7 +18,7 @@ REPO_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO_DIR / "tests/system/px4"))
 
 import numpy as np
-from analyze import acceptance_checks, load_flight, assess_gnss_recovery, flight_variances, compare_truth
+from analyze import acceptance_checks, load_flight, assess_gnss_recovery, flight_variances, compare_truth, square_phase_checks
 from run import Flight
 import scenarios
 
@@ -80,6 +81,90 @@ class AcceptanceTests(unittest.TestCase):
             (ROOT / "flight.json").write_text(json.dumps({"result": "fail", "ulogs": []}))
             with SELF.assertRaisesRegex(RuntimeError, "Live flight checks"):
                 load_flight(ROOT)
+
+
+class SquareEvidenceTests(unittest.TestCase):
+    def fixture(SELF):
+        PHASES = []
+        TIMES, POSITIONS, YAW = [], [], []
+        BEGIN = 1_000_000
+        # Independently declared mission observations, no estimator-produced oracle.
+        for NAME, POINT, DURATION in (("takeoff_hover", (0, 0, -5, 0), 18),
+                                      ("north", (8, 0, -5, 0), 12),
+                                      ("east_yaw", (8, 8, -5, np.pi / 4), 12),
+                                      ("south", (0, 8, -5, np.pi / 4), 12),
+                                      ("return_hover", (0, 0, -5, 0), 12)):
+            END = BEGIN + DURATION * 1_000_000
+            PHASES.append(dict(phase=NAME, setpoint=POINT, duration_s=DURATION, start_us=BEGIN, end_us=END))
+            for TIME in np.arange(BEGIN, END + 1, 20000):
+                TIMES.append(TIME)
+                POSITIONS.append(POINT[:3])
+                YAW.append(POINT[3])
+            BEGIN = END + 20000
+        T, P = np.array(TIMES), np.array(POSITIONS, dtype=float)
+        LOCAL = dict(timestamp=T, x=P[:, 0], y=P[:, 1], z=P[:, 2])
+        STATUS = dict(timestamp=T, arming_state=np.full(len(T), 2), nav_state=np.full(len(T), 14))
+        COMMANDS = {"timestamp": T, "yaw": np.array(YAW)}
+        COMMANDS.update({f"position[{I}]": P[:, I].copy() for I in range(3)})
+        return dict(phases=PHASES), LOCAL, STATUS, COMMANDS
+
+    def test_square_logged_phase_contract(SELF):
+        SELF.assertTrue(all(square_phase_checks(*SELF.fixture()).values()))
+        for TARGET, FIELD, VALUE, EXPECTED in (
+            (1, "x", 99., "settled_tracking_north"),
+            (2, "nav_state", 1, "armed_offboard_north"),
+            (2, "arming_state", 1, "armed_offboard_north"),
+            (3, "yaw", 0., "received_command_east_yaw"),
+        ):
+            ARGS = SELF.fixture()
+            ARGS[TARGET][FIELD][:] = VALUE
+            SELF.assertFalse(square_phase_checks(*ARGS)[EXPECTED])
+
+    def test_missing_short_or_reordered_mission_fails(SELF):
+        for CHANGE in (lambda P: P.pop(), lambda P: P[1].update(end_us=P[1]["start_us"] + 1),
+                       lambda P: P[1].update(start_us=1)):
+            ARGS = SELF.fixture()
+            CHANGE(ARGS[0]["phases"])
+            with SELF.assertRaises(ValueError):
+                square_phase_checks(*ARGS)
+
+    def test_frozen_command_stream_cannot_pass(SELF):
+        ARGS = SELF.fixture()
+        ARGS[3]["timestamp"] = np.ones_like(ARGS[3]["timestamp"])
+        with SELF.assertRaises(ValueError):
+            square_phase_checks(*ARGS)
+
+    def test_load_binds_log_and_provenance(SELF):
+        with tempfile.TemporaryDirectory() as TEMP:
+            ROOT = Path(TEMP)
+            PROVENANCE = b'{"scenario_id":"S-01"}'
+            (ROOT / "provenance.json").write_bytes(PROVENANCE)
+            (ROOT / "flight.ulg").write_bytes(b"test log")
+            FLIGHT = dict(result="flight_pass_pending_ulog_analysis", scenario_id="S-01", ulogs=["flight.ulg"],
+                          ulog_sha256={"flight.ulg": hashlib.sha256(b"test log").hexdigest()},
+                          provenance_sha256=hashlib.sha256(PROVENANCE).hexdigest())
+            (ROOT / "flight.json").write_text(json.dumps(FLIGHT))
+            with patch("analyze.ULog", return_value=object()):
+                load_flight(ROOT)
+                (ROOT / "flight.ulg").write_bytes(b"changed")
+                with SELF.assertRaisesRegex(ValueError, "ULog content"):
+                    load_flight(ROOT)
+                (ROOT / "flight.ulg").write_bytes(b"test log")
+                (ROOT / "provenance.json").write_bytes(b"changed")
+                with SELF.assertRaisesRegex(ValueError, "Provenance content"):
+                    load_flight(ROOT)
+
+    def test_discovery_and_invalid_selection_do_not_launch(SELF):
+        SCRIPT = REPO_DIR / "tests/system/px4/run.py"
+        with tempfile.TemporaryDirectory() as TEMP:
+            RESULT = subprocess.run([sys.executable, str(SCRIPT), "--list"], cwd=TEMP, capture_output=True, text=True)
+            SELF.assertEqual(RESULT.returncode, 0, RESULT.stderr)
+            SELF.assertIn("S-01 square:", RESULT.stdout)
+            SELF.assertIn("S-02 gnss-recovery:", RESULT.stdout)
+            for ARGS in ([], ["--scenario", "missing"], ["--scenario", "square"]):
+                RESULT = subprocess.run([sys.executable, str(SCRIPT), *ARGS], cwd=TEMP, capture_output=True)
+                SELF.assertEqual(RESULT.returncode, 2)
+            SELF.assertEqual(list(Path(TEMP).iterdir()), [])
 
 
 def listener(TEXT):

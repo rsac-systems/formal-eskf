@@ -9,6 +9,10 @@ import time
 from pymavlink import mavutil
 
 
+# Stable acceptance IDs; discovery does not start PX4.
+SCENARIOS = {"square": ("S-01", "Normal startup, square flight and landing"),
+             "gnss-recovery": ("S-02", "Airborne GNSS interruption and recovery")}
+
 GNSS_RECOVERY = ("gnss_quality_recovery", "gnss_restart", "gnss_after_mag_restart", "gnss_height_recovery")
 
 
@@ -56,7 +60,7 @@ def await_startup(FLIGHT, ENV):
     return MODEL_INITIAL, DECL_TYPE, SAVED_DECL, EXPECTED_SOURCE
 
 
-def prepare_gnss_recovery(ROOTFS):
+def prepare_logging(ROOTFS):
     """Log observations and outputs frequently enough to resolve the outage."""
     DIRECTORY = ROOTFS / "etc/logging"
     DIRECTORY.mkdir(parents=True, exist_ok=True)
@@ -66,6 +70,7 @@ def prepare_gnss_recovery(ROOTFS):
         "vehicle_global_position_groundtruth", "vehicle_status", "vehicle_land_detected",
         "vehicle_control_mode", "offboard_control_mode", "failsafe_flags", "estimator_status", "estimator_status_flags",
         "sensor_gps", "vehicle_imu", "vehicle_magnetometer", "vehicle_air_data",
+        "trajectory_setpoint", "vehicle_command", "vehicle_command_ack",
     )
     (DIRECTORY / "logger_topics.txt").write_text("".join(f"{NAME} 20\n" for NAME in TOPICS))
 

@@ -14,6 +14,18 @@ python3 -m pip install -r tests/system/px4/requirements.txt
 independently checks the recorded ULog. Offline tests of those tools live in
 [`tests/unit/tools/px4/`](../../unit/tools/px4/); they do not establish a system-test pass.
 
+## Select a scenario
+
+```bash
+python3 tests/system/px4/run.py --list
+```
+
+The stable IDs bind the [system acceptance](../../../docs/spec/verification/px4-integration-tests.md#sitl-system-scenarios).
+Discovery starts no PX4 process. Execution requires a fresh output directory;
+unknown selections fail before creating it. ULog and provenance hashes bind the
+recorded run. Reassessment records the current scorer hash separately; changing
+an assessment does not overwrite raw inputs or turn an old verdict into evidence.
+
 ## Automatic flight
 
 ### GNSS interruption and recovery
@@ -56,7 +68,7 @@ remain separate. Offline scorer checks run with:
 MPLCONFIGDIR="$(pwd)/output/matplotlib" python3 tests/unit/tools/px4/test_sitl_tools.py
 ```
 
-### Square flight and ground faults
+### S-01: Square flight and ground faults
 
 Run from the formal-eskf repository root in a system terminal:
 
@@ -76,7 +88,12 @@ The script sends MAVLink commands without the force-arm flag. `COM_RC_IN_MODE=4`
 
 On a host running other builds or verification tools, PX4 boot can exceed the default 60-second startup deadline. Use `--startup-timeout 180` to allow longer startup; the selected deadline is recorded in `provenance.json`. Flight tracking, estimator validity and offline acceptance thresholds remain the same.
 
-Artifacts include `flight.json`, `faults.json`, `provenance.json`, `px4.log` and the original ULog under `rootfs/log/`. The independent analyzer produces `analysis.json` and `flight.png`, comparing estimates against SIH ground truth. It checks finite states and published covariance diagonals, tracking, attitude error, estimate validity, failsafes, automatic landing/disarming and logging dropouts. Both commands must succeed for full acceptance.
+Artifacts include `flight.json`, `faults.json`, `provenance.json`, `px4.log` and the original ULog under `rootfs/log/`. The independent analyzer produces `analysis.json` and `flight.png`, comparing estimates against SIH ground truth. It checks finite states and published covariance diagonals, tracking, attitude error, estimate validity, failsafes, automatic landing/disarming and logging dropouts. Both commands must succeed for full acceptance. Each phase records its simulation
+epochs; the scorer independently checks all five expected commands (including yaw),
+actual armed/OFFBOARD state and the existing 1 m settled tracking limit from ULog.
+It also checks output freshness, odometry coverage and logged landing/disarming.
+The landing/contact bound remains an ordinary failure when violated; no expected-pass
+status is used. Command delivery is not a separate physical yaw-tracking qualification.
 
 ## Where the dynamics run
 

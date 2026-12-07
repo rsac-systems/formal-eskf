@@ -173,7 +173,8 @@ class Flight:
         SELF.event(f"{NAME}: final 3 s position tracking RMSE = {RMS:.3f} m")
         if RMS > 1.0:
             raise RuntimeError(f"Tracking error too high in {NAME}: {RMS:.3f} m")
-        return {"phase": NAME, "setpoint": POINT, "duration_s": DURATION, "final_tracking_rmse_m": RMS}
+        return {"phase": NAME, "setpoint": POINT, "duration_s": DURATION, "final_tracking_rmse_m": RMS,
+                "start_us": START, "end_us": SELF.simulation_time_us()}
 
     def shutdown(SELF, RESULT):
         """Reap only this run's process, even when the PX4 shutdown command fails."""
@@ -206,12 +207,12 @@ class Flight:
                    PX4_PARAM_COM_RC_IN_MODE="4", PX4_PARAM_SDLOG_MODE="1",
                    PX4_PARAM_SDLOG_PROFILE="3")
         shutil.copytree(SELF.build / "etc", SELF.rootfs / "etc")
-        if SELF.args.scenario == "gnss-recovery":
-            scenarios.prepare_gnss_recovery(SELF.rootfs)
+        scenarios.prepare_logging(SELF.rootfs)
         PROVENANCE = {
             "px4_commit": subprocess.check_output(["git", "-C", str(SELF.args.px4), "rev-parse", "HEAD"], text=True).strip(),
             "package": json.loads((SELF.args.px4 / "src/modules/formal_eskf/package-manifest.json").read_text()),
             "binary_sha256": hashlib.sha256((SELF.build / "bin/px4").read_bytes()).hexdigest(),
+            "scenario_id": scenarios.SCENARIOS[SELF.args.scenario][0],
             "startup_timeout_s": SELF.args.startup_timeout,
             "board_config": (SELF.build / "px4_boardconfig.h").read_text(),
             "px4_environment": {KEY: VALUE for KEY, VALUE in ENV.items() if KEY.startswith("PX4_")},
@@ -226,6 +227,10 @@ class Flight:
         RESULT["events"] = SELF.events
         RESULT["wall_duration_s"] = time.monotonic() - SELF.started
         RESULT["ulogs"] = [str(P.relative_to(SELF.output)) for P in SELF.rootfs.glob("log/**/*.ulg")]
+        RESULT["ulog_sha256"] = {NAME: hashlib.sha256((SELF.output / NAME).read_bytes()).hexdigest()
+                                  for NAME in RESULT["ulogs"]}
+        PROVENANCE = SELF.output / "provenance.json"
+        RESULT["provenance_sha256"] = hashlib.sha256(PROVENANCE.read_bytes()).hexdigest() if PROVENANCE.exists() else None
         (SELF.output / "flight.json").write_text(json.dumps(RESULT, indent=2, allow_nan=False))
         (SELF.output / "telemetry.json").write_text(json.dumps(SELF.samples, allow_nan=False))
 
@@ -251,6 +256,7 @@ class Flight:
 
     def run(SELF):
         RESULT = {"result": "fail", "scenario": SELF.args.scenario,
+                  "scenario_id": scenarios.SCENARIOS[SELF.args.scenario][0],
                   "simulator": "PX4 SIH quadx", "instance": SELF.args.instance,
                   "normal_arming": True, "phases": []}
         FAILURE = None
@@ -288,13 +294,20 @@ class Flight:
 
 def main():
     PARSER = argparse.ArgumentParser(description=__doc__)
-    PARSER.add_argument("--px4", type=Path, required=True, help="PX4 checkout containing the installed and built package")
-    PARSER.add_argument("--output", type=Path, required=True, help="New evidence directory")
-    PARSER.add_argument("--scenario", choices=("square", "gnss-recovery"), default="square")
+    PARSER.add_argument("--px4", type=Path, help="PX4 checkout containing the installed and built package")
+    PARSER.add_argument("--output", type=Path, help="New evidence directory")
+    PARSER.add_argument("--scenario", choices=tuple(scenarios.SCENARIOS), default="square")
+    PARSER.add_argument("--list", action="store_true", help="List scenario IDs without building or starting PX4")
     PARSER.add_argument("--instance", type=int, default=1, choices=range(1, 10))
     PARSER.add_argument("--startup-timeout", type=float, default=60., help="Seconds allowed for startup on a busy host (default: 60)")
     PARSER.add_argument("--check-faults", action="store_true", help="After landing, test GNSS/magnetometer rejection, timeouts and recovery")
     ARGS = PARSER.parse_args()
+    if ARGS.list:
+        for NAME, (ID, DESCRIPTION) in scenarios.SCENARIOS.items():
+            print(f"{ID} {NAME}: {DESCRIPTION}")
+        return
+    if ARGS.px4 is None or ARGS.output is None:
+        PARSER.error("--px4 and --output are required for execution")
     if ARGS.check_faults and ARGS.scenario != "square":
         PARSER.error("--check-faults belongs to the square scenario")
     if not math.isfinite(ARGS.startup_timeout) or ARGS.startup_timeout <= 0:

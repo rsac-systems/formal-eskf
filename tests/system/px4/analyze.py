@@ -3,6 +3,7 @@
 import argparse
 import json
 import hashlib
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -119,12 +120,22 @@ def load_flight(DIRECTORY):
     PATHS = [DIRECTORY / PATH for PATH in FLIGHT["ulogs"]]
     if len(PATHS) != 1:
         raise RuntimeError(f"Expected one ULog, found {len(PATHS)}")
-    LOG = ULog(str(PATHS[0]))
+    PATH = PATHS[0].resolve()
+    if not PATH.is_relative_to(DIRECTORY.resolve()):
+        raise ValueError("ULog path leaves the evidence directory")
+    if hashlib.sha256(PATH.read_bytes()).hexdigest() != FLIGHT.get("ulog_sha256", {}).get(FLIGHT["ulogs"][0]):
+        raise ValueError("ULog content does not match the recorded flight")
+    PROVENANCE = (DIRECTORY / "provenance.json").read_bytes()
+    if hashlib.sha256(PROVENANCE).hexdigest() != FLIGHT.get("provenance_sha256"):
+        raise ValueError("Provenance content does not match the recorded flight")
+    RECORD = json.loads(PROVENANCE)
+    if RECORD["scenario_id"] != FLIGHT["scenario_id"]:
+        raise ValueError("Scenario identity differs between flight and provenance")
+    LOG = ULog(str(PATH))
     return FLIGHT, LOG, PATHS[0]
 
 
-def analyze_square(DIRECTORY):
-    FLIGHT, LOG, LOG_PATH = load_flight(DIRECTORY)
+def assess_square(FLIGHT, LOG):
     LOCAL = LOG.get_dataset("vehicle_local_position").data
     TRUTH = LOG.get_dataset("vehicle_local_position_groundtruth").data
     ATTITUDE = LOG.get_dataset("vehicle_attitude").data
@@ -140,10 +151,12 @@ def analyze_square(DIRECTORY):
     for DATA in (LOCAL, ATTITUDE, TRUTH, TRUE_ATTITUDE):
         if not covered(DATA, START, END):
             raise ValueError("Missing, frozen or gapped flight output/truth")
-    for DATA in (STATUS, ESTIMATOR):
+    for DATA in (STATUS, ESTIMATOR, LAND):
         if not covered(DATA, START, END, MAX_GAP_US=2_000_000, ALLOW_DUPLICATES=True):
             raise ValueError("Missing flight status coverage")
 
+    if ODOMETRY is None or not covered(ODOMETRY, START, END):
+        raise ValueError("Missing, frozen or gapped flight odometry")
     COMPARISON = compare_truth(LOCAL, TRUTH, ATTITUDE, TRUE_ATTITUDE, START, END)
     LOCAL_WINDOW = require_window(LOCAL, START, END)
     STATUS_WINDOW = require_window(STATUS, START, END)
@@ -172,14 +185,67 @@ def analyze_square(DIRECTORY):
     }
     CHECKS = acceptance_checks(FLIGHT, LOG, VALUES, FINITE, COVARIANCE_DIAGONALS,
                                ESTIMATOR["filter_fault_flags"][ESTIMATOR_WINDOW], STATUS["failsafe"][STATUS_WINDOW])
-    REPORT = {"result": "pass" if all(CHECKS.values()) else "fail", "checks": CHECKS, "metrics": VALUES,
+    CHECKS.update(square_phase_checks(FLIGHT, LOCAL, STATUS, LOG.get_dataset("trajectory_setpoint").data))
+    CHECKS["logged_automatic_landing"] = bool(LAND["landed"][-1] and STATUS["arming_state"][-1] != ARMED
+                                             and clock(LAND)[-1] >= END and clock(STATUS)[-1] >= END)
+    for NAME, SOURCE in (("local_position", LOCAL), ("attitude", ATTITUDE), ("odometry", ODOMETRY)):
+        MASK = window(SOURCE, START, END)
+        AGE = SOURCE["timestamp"][MASK].astype(np.int64) - clock(SOURCE)[MASK]
+        CHECKS[f"sample_age_{NAME}"] = bool(((AGE >= 0) & (AGE <= 100000)).all())
+    return CHECKS, VALUES, COMPARISON
+
+
+def analyze_square(DIRECTORY):
+    FLIGHT, LOG, LOG_PATH = load_flight(DIRECTORY)
+    CHECKS, VALUES, COMPARISON = assess_square(FLIGHT, LOG)
+    REPORT = {"result": "pass" if all(CHECKS.values()) else "fail", "scenario": "square", "scenario_id": "S-01",
+              "checks": CHECKS, "metrics": VALUES,
+              "ulog_sha256": hashlib.sha256(LOG_PATH.read_bytes()).hexdigest(),
+              "analyzer_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               "ulog": str(LOG_PATH.relative_to(DIRECTORY)),
               "scope": "PX4 v1.16.2 SIH quadx, default simulated sensor noise, single IMU/GNSS/magnetometer/barometer. No hardware or fault-tolerance qualification."}
     (DIRECTORY / "analysis.json").write_text(json.dumps(REPORT, indent=2, allow_nan=False))
     plot_comparison(DIRECTORY, REPORT, COMPARISON)
+    show_checks(CHECKS)
     print(json.dumps({"result": REPORT["result"], "checks": CHECKS,
                       "metrics": {KEY: VALUE for KEY, VALUE in VALUES.items() if KEY != "logged_topics"}}, indent=2))
     return all(CHECKS.values())
+
+
+def square_phase_checks(FLIGHT, LOCAL, STATUS, COMMANDS):
+    """Independent expected mission and logged command/control observations."""
+    EXPECTED = (("takeoff_hover", (0., 0., -5., 0.), 18),
+                ("north", (8., 0., -5., 0.), 12),
+                ("east_yaw", (8., 8., -5., np.pi / 4), 12),
+                ("south", (0., 8., -5., np.pi / 4), 12),
+                ("return_hover", (0., 0., -5., 0.), 12))
+    if len(FLIGHT["phases"]) != len(EXPECTED):
+        raise ValueError("Missing or extra square-flight phase")
+    CHECKS = {}
+    PREVIOUS = 0
+    for PHASE, (NAME, POINT, DURATION) in zip(FLIGHT["phases"], EXPECTED):
+        BEGIN, END = PHASE["start_us"], PHASE["end_us"]
+        if (not isinstance(BEGIN, int) or not isinstance(END, int) or BEGIN < PREVIOUS
+                or END - BEGIN < DURATION * 1_000_000):
+            raise ValueError("Invalid square-flight phase timing")
+        PREVIOUS = END
+        CHECKS[f"mission_{NAME}"] = bool(PHASE["phase"] == NAME and PHASE["duration_s"] == DURATION
+                                          and np.allclose(PHASE["setpoint"], POINT, atol=1e-6, rtol=0))
+        FINISH = END - 3_000_000
+        if not covered(COMMANDS, FINISH, END) or not covered(LOCAL, FINISH, END):
+            raise ValueError("Missing logged command or position during phase")
+        CMASK = require_window(COMMANDS, FINISH, END)
+        SENT = columns(COMMANDS, ["position[0]", "position[1]", "position[2]", "yaw"])[CMASK]
+        CHECKS[f"received_command_{NAME}"] = bool(np.isfinite(SENT).all()
+                                                  and np.allclose(SENT, POINT, atol=1e-6, rtol=0))
+        LMASK = require_window(LOCAL, FINISH, END)
+        # The existing 1 m settled tracking bound is rechecked from ULog.
+        ERROR = columns(LOCAL, ["x", "y", "z"])[LMASK] - np.array(POINT[:3])
+        CHECKS[f"settled_tracking_{NAME}"] = rms(ERROR) <= 1.
+        SMASK = require_window(STATUS, BEGIN, END)
+        CHECKS[f"armed_offboard_{NAME}"] = bool((STATUS["arming_state"][SMASK] == ARMED).all()
+                                                 and (STATUS["nav_state"][SMASK] == NAV_OFFBOARD).all())
+    return CHECKS
 
 
 def clock(DATA, FIELD="timestamp_sample"):
@@ -552,10 +618,17 @@ def analyze_gnss_recovery(DIRECTORY):
               "scope": "Pinned PX4 SIH; one airborne GNSS outage/recovery. Landing/contact, hardware and broad accuracy qualification excluded."}
     (DIRECTORY / "analysis.json").write_text(json.dumps(REPORT, indent=2, allow_nan=False))
     plot_gnss_recovery(DIRECTORY, FLIGHT["milestones_us"], COMPARISON, LOG)
-    for NAME, PASSED in CHECKS.items():
-        print(f"[{'Pass' if PASSED else 'Fail'}] {NAME}")
+    show_checks(CHECKS)
     print(json.dumps(VALUES, indent=2, allow_nan=False))
     return all(CHECKS.values())
+
+
+def show_checks(CHECKS):
+    COLOR = sys.stdout.isatty()
+    for NAME, PASSED in CHECKS.items():
+        PREFIX = ("\033[32;1m" if PASSED else "\033[31;1m") if COLOR else ""
+        SUFFIX = "\033[0m" if COLOR else ""
+        print(f"{PREFIX}[{'Pass' if PASSED else 'Fail'}]{SUFFIX} {NAME}")
 
 
 def main():
