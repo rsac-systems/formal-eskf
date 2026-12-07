@@ -107,6 +107,12 @@ exclusion at the ordinary budget. The
 [I-12 allocation](../../../docs/spec/verification/px4-integration-tests.md#i-12--ground-effect-producer-to-height-path)
 separates functional evidence from the open resource and physical qualifications.
 
+The [I-16 diagnostic cases](../../../docs/spec/verification/px4-integration-tests.md#i-16--diagnostics-and-external-bias-calibration-consumer)
+include actual bias publication/calibration feedback and the pinned logger's
+buffer-overflow accounting. The latter uses a temporary local file, removes it
+on normal completion, and distinguishes logger loss from module input/output
+failures. It is a native delivery test, not a complete ULog or disk qualification.
+
 Existing `--configuration`,
 `--rate-profile` and `--origin-benchmark` aliases select their named cases explicitly.
 

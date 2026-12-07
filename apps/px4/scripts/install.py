@@ -81,7 +81,7 @@ def collect_sources(CONFIG):
     for NAME in (
         "ModuleTest.cpp", "ModuleTest.hpp", "ConfigurationTest.cpp", "LifecycleTest.cpp",
         "InputTest.cpp", "TimingTest.cpp", "ImuTest.cpp", "ProfileTest.cpp", "GnssTest.cpp", "HeightTest.cpp",
-        "MagneticTest.cpp", "GravityTest.cpp",
+        "MagneticTest.cpp", "GravityTest.cpp", "DiagnosticsTest.cpp",
     ):
         FILES[f"{MODULE}/tests/{NAME}"] = (REPO_DIR / "tests/integration/px4" / NAME).read_bytes()
     FILES[f"{MODULE}/tests/support/test_support.hpp"] = (REPO_DIR / "tests/support/test_support.hpp").read_bytes()

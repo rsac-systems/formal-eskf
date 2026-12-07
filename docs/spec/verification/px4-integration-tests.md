@@ -675,6 +675,24 @@ target acceptance does not repair it. S-02/S-03 retain the full system mode chai
 | 16.4 | Actual module bias messages -> VehicleIMU candidate -> disarmed calibration save -> new IMU calibration metadata -> module. Add stale/ID mismatch/flags/autocal OFF cases. | Real consumer alone adopts/persists; one affected source reset returns through actual input. Retain existing fabricated candidate predicate tests, but add this complete loop. |
 | 16.5 | Slow/contended readers, exchange errors, varied reporting frequency and external logger loss. | Estimator trajectory unchanged by reads; coherent epoch/sequence and accumulated skip/error counts; logger drops explicitly distinguished from sensor loss/publication failure. I-18 owns actual scheduler/lifetime stress. |
 
+Native bindings (`PX4.` prefix; direct-250):
+
+| Units | Executable binding and boundary |
+|---|---|
+| 16.1 | `diagnostic_events` follows actual GNSS position/velocity/height, barometer and magnetic evaluations into exchanged snapshots and signed reporting filters. Health-only velocity checks retain fresh evidence without claiming fusion. `diagnostic_reset_events` follows real source/calibration withdrawal and recovery; successful resets override measurement filtering. Explicit adapter-only event partitions additionally isolate clear/measurement/reset ordering without claiming another producer execution. `height_outliers.opposed/falling` distinguish raw rejected residuals from the bounded residual actually fused. Earlier source-failure cases retain their numerical producer checks. |
+| 16.2 | `diagnostic_mask_transitions`, `diagnostic_flags` and I-15's `consumer_reset_matrix` retain whole-mask comparison, no-IMU expiry, generic-fault mapping and modulo counter boundaries. Mask injection tests are mapping evidence, not sensor failure detectors. |
+| 16.3–16.4 | `bias_calibration_roundtrip` uses an explicit nonzero estimated-bias/positive covariance prior, then earns qualification through completed estimates before the actual VehicleIMU adopts, saves and publishes corrected IMU data with new calibration versions. `bias_monitor_transitions` exercises real clipping pause and delayed takeoff. `bias_confidence` checks binary32 variance-norm boundaries; `bias_stability` retains the independent consumer eligibility/strict-save tests. This does not establish physical bias convergence. |
+| 16.5 | `diagnostic_noninterference` compares two real owners given identical publications while only one faces exchange contention/errors and extra reads/publications; state, covariance and occupied output history must agree exactly. `diagnostic_logger_loss` runs the real pinned logger buffer/dropout implementation with a deliberately stalled disk writer and then resumes its disk thread. Slow uORB reading, logger overflow, module input loss and publication errors remain separate counts. Existing concurrency/shutdown tests retain their narrower controlled-clock scope. |
+
+The filter oracle uses the specified 0.5 s reporting constant and residual sign,
+with a 1e-12 absolute comparison on dimensionless ratios. It does not recompute
+the numerical observation model. Calibration arithmetic comparisons use 1e-8 m/s
+and 1e-9 rad on the single binary32 4 ms producer interval. Event counters, source
+versions and required preservation remain exact. The logger test supplies payloads
+to its real write path; it does not claim a complete ULog schema or storage-device
+qualification. Its clock is frozen during disk-thread execution. Real module
+scheduling and concurrent lifecycle acceptance remain I-18.
+
 ### I-17 — Failure composition and fault containment
 
 **Contracts:** PX4-LIFE/PX4-EXEC/PX4-OUT, R-PX4-DELAYED-FUSION, R-INS-SESSION.

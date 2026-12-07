@@ -307,6 +307,21 @@ void height_simultaneous_outliers(bool falling)
                    aid.fusion.decision ==
                        (falling ? runtime::FusionDecision::fused : runtime::FusionDecision::rejected),
                "opposed height errors reject; agreeing apparent-falling evidence permits bounded vertical fusion");
+        using Group = FormalEskf::session_type::Group;
+        using Outcome = runtime::FusionDiagnostic::Outcome;
+        auto const group = source == Source::barometer ? Group::barometer : Group::gnss_height;
+        auto const & report = session.report(group);
+        FormalEskf::Diagnostics snapshot{};
+        expect(test.input.filter.read_diagnostics(snapshot), "read actual height diagnostic exchange");
+        auto const & wire = snapshot.session.groups[static_cast<std::size_t>(group)];
+        expect(report.gate_valid && report.dimension == 1 && report.innovation_limited == falling &&
+                   report.outcome == (falling ? Outcome::corrected : Outcome::rejected) &&
+                   report.innovation[0] == aid.fusion.innovation(0) &&
+                   report.fusion_innovation[0] == aid.fusion_innovation && wire.innovation == report.innovation &&
+                   wire.fusion_innovation == report.fusion_innovation && wire.test_ratio == report.test_ratio &&
+                   wire.outcome == report.outcome && wire.epoch.selection_time_us == aid.sample_time &&
+                   wire.epoch.evaluation_time_us <= session.fusion_time_us(),
+               "real height diagnostics preserve rejected raw evidence separately from the bounded applied residual");
         if (falling)
         {
             double const expected =

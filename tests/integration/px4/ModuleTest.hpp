@@ -26,6 +26,9 @@ public:
     uORB::Publication<vehicle_imu_s> publication{ORB_ID(vehicle_imu)};
 };
 
+void diagnostic_noninterference();
+void diagnostic_logger_loss();
+
 void gravity_startup(bool parameter_enabled);
 void gravity_rest_producer(bool vibration);
 void gravity_delayed_sample();

@@ -5154,10 +5154,10 @@ public:
         };
 
         for (auto const & sample :
-             {Case{{0.f, 0.f, 0.f}, false}, Case{{0.1f, 0.f, 0.f}, true},
-              Case{{std::nextafter(0.1f, INFINITY), 0.f, 0.f}, false}, Case{{0.05f, 0.05f, 0.05f}, true},
-              Case{{0.06f, 0.06f, 0.06f}, false}, Case{{-0.01f, 0.01f, 0.f}, false}, Case{{NAN, 0.f, 0.f}, false},
-              Case{{INFINITY, 0.f, 0.f}, false}})
+             {Case{{0.f, 0.f, 0.f}, false}, Case{{std::nextafter(0.1f, 0.f), 0.f, 0.f}, true},
+              Case{{0.1f, 0.f, 0.f}, true}, Case{{std::nextafter(0.1f, INFINITY), 0.f, 0.f}, false},
+              Case{{0.05f, 0.05f, 0.05f}, true}, Case{{0.06f, 0.06f, 0.06f}, false}, Case{{-0.01f, 0.01f, 0.f}, false},
+              Case{{NAN, 0.f, 0.f}, false}, Case{{INFINITY, 0.f, 0.f}, false}})
         {
             for (std::size_t axis = 0; axis < 3; ++axis)
             {
@@ -5365,6 +5365,337 @@ public:
         module.process_imu(input);
         expect(!session.accelerometer_stability().stable && !session.gyroscope_stability().stable,
                "consumer calibration feedback clears affected monitors at admitted source boundary");
+    }
+
+    static void bias_calibration_roundtrip(bool transitions)
+    {
+        // Advertise the real producer first so it owns vehicle_imu instance zero.
+        sensors::VehicleIMU consumer(0, 0, 0, ::px4::wq_configurations::INS0);
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        // Declared estimated-bias/PSD prior, not a physical convergence claim.
+        // The real monitor must earn qualification on subsequent completed Run calls.
+        session.m_state.b_a = FormalEskf::vector3(.12, 0., 0.);
+        session.m_state.b_g = FormalEskf::vector3(.025, 0., 0.);
+        for (unsigned row = 9; row < 15; ++row)
+        {
+            for (unsigned col = 0; col < 15; ++col)
+            {
+                session.m_covariance(row, col) = session.m_covariance(col, row) = row == col ? .0001 : 0.;
+            }
+        }
+        auto const initial_source = session.imu_history().source();
+        session.m_accelerometer_stability.reset(initial_source.accelerometer_id,
+                                                initial_source.accelerometer_calibration);
+        session.m_gyroscope_stability.reset(initial_source.gyroscope_id, initial_source.gyroscope_calibration);
+        test.m_sample.delta_velocity[0] = .12f * .004f;
+        test.m_sample.delta_angle[0] = .025f * .004f;
+        estimator_sensor_bias_s wire{};
+        bool qualified = false;
+        for (unsigned tick = 0; tick < 7500 && !qualified; ++tick)
+        {
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+            orb_copy(ORB_ID(estimator_sensor_bias), test.m_outputs[6], &wire);
+            qualified =
+                wire.accel_bias_valid && wire.accel_bias_stable && wire.gyro_bias_valid && wire.gyro_bias_stable;
+        }
+        expect(qualified && !session.fault() && wire.accel_bias[0] > .01f && wire.gyro_bias[0] > .01f,
+               "real completed estimates earn ten-second qualification and publish eligible nonzero bias");
+        if (!qualified)
+        {
+            return;
+        }
+        if (transitions)
+        {
+            test.m_sample.delta_velocity_clipping = 1;
+            for (unsigned tick = 0; tick < 100; ++tick)
+            {
+                test.m_sample.timestamp_sample += 4000;
+                test.tick();
+            }
+            expect(session.accelerometer_stability().stable && !session.accelerometer_stability().learning &&
+                       session.state().b_a(0) > .01 && !session.fault(),
+                   "actual clipping pauses qualification while retained stable bias remains in use");
+            auto const eligible = session.accelerometer_stability().eligible_us;
+            f.Run();
+            expect(session.accelerometer_stability().eligible_us == eligible,
+                   "a timer-only report cannot earn additional paused eligibility");
+            test.m_landed = test.m_at_rest = false;
+            for (unsigned tick = 0; tick < 100; ++tick)
+            {
+                test.m_sample.timestamp_sample += 4000;
+                test.tick();
+            }
+            f.publish_status(clock_us);
+            orb_copy(ORB_ID(estimator_sensor_bias), test.m_outputs[6], &wire);
+            expect(!session.accelerometer_stability().stable && !session.gyroscope_stability().stable &&
+                       !wire.accel_bias_stable && !wire.gyro_bias_stable && wire.accel_bias_valid &&
+                       wire.gyro_bias_valid && session.state().b_a(0) > .01 && session.state().b_g(0) > .01 &&
+                       !session.fault(),
+                   "delayed actual takeoff clears qualification without invalidating or discarding the bias estimates");
+            return;
+        }
+        consumer._accel_calibration.set_device_id(wire.accel_device_id);
+        consumer._gyro_calibration.set_device_id(wire.gyro_device_id);
+        (void)consumer.ParametersUpdate(true);
+        consumer._param_sens_imu_autocal.set(false);
+        consumer._armed = true;
+        consumer._in_flight_calibration_check_timestamp_last = 0;
+        consumer.Run();
+        expect(!consumer._accel_learned_calibration[0].valid && !consumer._gyro_learned_calibration[0].valid,
+               "external auto-calibration OFF ignores the actual eligible module message");
+        consumer._param_sens_imu_autocal.set(true);
+        consumer.Run();
+        expect(consumer._accel_learned_calibration[0].valid && consumer._gyro_learned_calibration[0].valid &&
+                   consumer._accel_calibration.offset().norm() == 0.f &&
+                   consumer._gyro_calibration.offset().norm() == 0.f,
+               "armed actual consumer retains the real candidate without committing offsets");
+        auto const accel = consumer._accel_learned_calibration[0].offset;
+        auto const gyro = consumer._gyro_learned_calibration[0].offset;
+        for (std::size_t axis = 0; axis < 3; ++axis)
+        {
+            expect(accel(axis) == wire.accel_bias[axis] && gyro(axis) == wire.gyro_bias[axis],
+                   "zero-installation calibration adopts the published nonzero bias and no other estimate");
+        }
+        consumer._armed = false;
+        consumer._in_flight_calibration_check_timestamp_last = clock_us;
+        consumer.Run();
+        expect(consumer._accel_calibration.offset() == accel && consumer._gyro_calibration.offset() == gyro,
+               "disarmed VehicleIMU commits the candidates through real calibration owners");
+        float saved_accel{}, saved_gyro{};
+        param_get(param_find("CAL_ACC0_XOFF"), &saved_accel);
+        param_get(param_find("CAL_GYRO0_XOFF"), &saved_gyro);
+        expect(saved_accel == accel(0) && saved_gyro == gyro(0), "only external consumer persists calibration values");
+        auto const original = session.imu_history().source();
+        auto const admissions = session.diagnostics(clock_us).imu_admissions;
+        // Only VehicleIMU publishes this interval; keep both uORB handles alive
+        // because unadvertise invalidates the shared node, not just one handle.
+        expect(consumer._vehicle_imu_pub.get_instance() == 0, "actual producer owns the selected IMU instance");
+        matrix::Vector3f const raw_accel{.12f, 0.f, -9.80665f}, raw_gyro{.025f, 0.f, 0.f};
+        // One raw interval per 4 ms output in this producer-boundary fixture.
+        consumer._accel_integrator.set_reset_samples(1);
+        consumer._gyro_integrator.set_reset_samples(1);
+        consumer._accel_integrator.put(raw_accel, 0.f);
+        consumer._gyro_integrator.put(raw_gyro, 0.f);
+        consumer._accel_integrator.put(raw_accel, .004f);
+        consumer._gyro_integrator.put(raw_gyro, .004f);
+        test.m_sample.timestamp_sample += 4000;
+        clock_us = test.m_sample.timestamp_sample;
+        consumer._gyro_timestamp_sample_last = clock_us;
+        consumer._gyro_timestamp_last = clock_us;
+        expect(consumer.Publish(), "actual calibrated producer integrates and publishes the next IMU interval");
+        uORB::Subscription delivered{ORB_ID(vehicle_imu)};
+        unsigned delivered_count = 0;
+        while (delivered.update(&test.m_sample))
+        {
+            ++delivered_count;
+        }
+        expect(delivered_count > 0 && test.m_sample.accel_calibration_count != original.accelerometer_calibration &&
+                   test.m_sample.gyro_calibration_count != original.gyroscope_calibration &&
+                   std::abs(test.m_sample.delta_velocity[0] - (.12f - accel(0)) * .004f) < 1e-8f &&
+                   std::abs(test.m_sample.delta_angle[0] - (.025f - gyro(0)) * .004f) < 1e-9f,
+               "real producer applies saved offsets and supplies new versions on instance zero");
+        f.Run();
+        expect(!session.fault() &&
+                   session.imu_history().source().accelerometer_calibration == test.m_sample.accel_calibration_count &&
+                   session.imu_history().source().gyroscope_calibration == test.m_sample.gyro_calibration_count &&
+                   !session.accelerometer_stability().stable && !session.gyroscope_stability().stable &&
+                   session.diagnostics(clock_us).imu_admissions == admissions + 1 &&
+                   session.imu_source_changes().accelerometer_time_us == clock_us &&
+                   session.imu_source_changes().gyroscope_time_us == clock_us,
+               "actual uORB input applies the calibration change once and clears both qualifications");
+        auto const source = session.imu_history().source();
+        auto const changed_at = clock_us;
+        for (unsigned tick = 0; tick < 70; ++tick)
+        {
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+        }
+        expect(session.imu_history().source().matches(source) && !session.fault() &&
+                   session.accelerometer_stability().eligible_us < 1000000 &&
+                   session.gyroscope_stability().eligible_us < 1000000 &&
+                   session.imu_source_changes().accelerometer_time_us == changed_at &&
+                   session.imu_source_changes().gyroscope_time_us == changed_at,
+               "draining old delayed history cannot restore old-sensor qualification");
+    }
+
+    static void diagnostic_events()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        using Group = FormalEskf::session_type::Group;
+        using Ratio = formal_eskf::px4::InnovationRatio;
+        std::array<unsigned, 6> evaluations{}, fusion_events{};
+        bool positive = false, negative = false;
+        test.m_latitude_deg += .00002;
+        test.m_longitude_deg -= .00003;
+        test.m_gps_altitude += .2;
+        test.m_baro_altitude += .3f;
+        test.m_magnetic_east = .02f;
+        for (unsigned tick = 0; tick < 300; ++tick)
+        {
+            auto const previous = session.m_reports;
+            auto const position = f.m_position_ratios;
+            auto const velocity = f.m_velocity_ratios;
+            auto const magnetic = f.m_magnetic_ratios;
+            auto const height = f.m_height_ratios;
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+            FormalEskf::Diagnostics view{};
+            expect(f.read_diagnostics(view) && view.time_us == clock_us &&
+                       view.sample_time_us == session.fusion_time_us(),
+                   "snapshot capture and delayed estimate epochs remain distinct");
+            for (Group group :
+                 {Group::gnss_position, Group::gnss_velocity, Group::gnss_height, Group::barometer, Group::magnetic})
+            {
+                auto const index = static_cast<std::size_t>(group);
+                auto const & report = session.report(group);
+                if (report.counts.evaluations == previous[index].counts.evaluations || !report.gate_valid)
+                {
+                    continue;
+                }
+                ++evaluations[index];
+                auto const & captured = view.session.groups[index];
+                expect(captured.epoch.order == report.epoch.order &&
+                           captured.epoch.raw_time_us == report.epoch.raw_time_us &&
+                           captured.epoch.selection_time_us == report.epoch.selection_time_us &&
+                           captured.epoch.arrival_time_us == report.epoch.arrival_time_us &&
+                           captured.epoch.evaluation_time_us == session.fusion_time_us() &&
+                           captured.epoch.device_id == report.epoch.device_id && captured.outcome == report.outcome &&
+                           captured.innovation == report.innovation && captured.variance == report.variance &&
+                           captured.test_ratio == report.test_ratio &&
+                           captured.fusion_innovation == report.fusion_innovation &&
+                           report.epoch.selection_time_us < report.epoch.raw_time_us &&
+                           report.epoch.raw_time_us == report.epoch.arrival_time_us &&
+                           report.epoch.evaluation_time_us < view.time_us,
+                       "actual group residuals retain raw/selection/arrival/evaluation provenance in the exchanged "
+                       "snapshot");
+                for (unsigned axis = 0; axis < report.dimension; ++axis)
+                {
+                    Ratio const & before = group == Group::gnss_position   ? position[axis]
+                                           : group == Group::gnss_velocity ? velocity[axis]
+                                           : group == Group::magnetic      ? magnetic[axis]
+                                                                           : height[group == Group::barometer ? 0 : 1];
+                    Ratio const & after = group == Group::gnss_position   ? f.m_position_ratios[axis]
+                                          : group == Group::gnss_velocity ? f.m_velocity_ratios[axis]
+                                          : group == Group::magnetic
+                                              ? f.m_magnetic_ratios[axis]
+                                              : f.m_height_ratios[group == Group::barometer ? 0 : 1];
+                    if (report.outcome == formal_eskf::runtime::FusionDiagnostic::Outcome::checked)
+                    {
+                        expect(after.time_us == before.time_us && after.filtered == before.filtered &&
+                                   report.last_correction_us == previous[index].last_correction_us,
+                               "health-only gate evaluation is fresh evidence but cannot claim a fusion or update its "
+                               "reporting filter");
+                        continue;
+                    }
+                    ++fusion_events[index];
+                    expect(before.time_us != 0 && std::isfinite(before.filtered) &&
+                               report.epoch.selection_time_us > before.time_us,
+                           "reporting sequence has an actual finite preceding measurement, not a seed fallback");
+                    double const dt = double(report.epoch.selection_time_us - before.time_us) * 1e-6;
+                    expect(dt >= .001 && dt <= 1., "fixture isolates the interior reporting-filter interval");
+                    double const input = report.innovation[axis] > 0   ? -report.test_ratio[axis]
+                                         : report.innovation[axis] < 0 ? report.test_ratio[axis]
+                                                                       : 0.;
+                    double const expected = (.5 * before.filtered + dt * input) / (.5 + dt);
+                    expect(after.time_us == report.epoch.selection_time_us &&
+                               std::abs(after.filtered - expected) < 1e-12,
+                           "real selected-event wiring reverses residual sign exactly once and updates the reporting "
+                           "filter once");
+                    positive |= report.innovation[axis] > 1e-4;
+                    negative |= report.innovation[axis] < -1e-4;
+                }
+            }
+            auto const ratios = object_bytes(f.m_height_ratios);
+            auto const order = session.m_evaluation_order;
+            for (unsigned repeat = 0; repeat < 3; ++repeat)
+            {
+                f.publish_status(clock_us);
+                expect(f.read_diagnostics(view), "repeat read/publication without new measurement");
+            }
+            expect(ratios == object_bytes(f.m_height_ratios) && session.m_evaluation_order == order,
+                   "extra reporting does not re-evaluate or re-filter a consumed observation");
+        }
+        expect(!session.fault() && positive && negative && evaluations[0] > 0 && evaluations[1] > 0 &&
+                   evaluations[2] > 0 && evaluations[3] > 0 && evaluations[5] > 0 && fusion_events[0] > 0 &&
+                   fusion_events[1] > 0 && fusion_events[2] > 0 && fusion_events[3] > 0 && fusion_events[5] > 0,
+               "all five gated source groups are actually exercised with both residual signs");
+    }
+
+    static void diagnostic_reset_events()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        using Group = FormalEskf::session_type::Group;
+        std::array<Group, 4> const groups{Group::gnss_position, Group::gnss_velocity, Group::gnss_height,
+                                          Group::magnetic};
+        std::array<std::uint64_t, 4> resets{};
+        std::array<bool, 4> reset{};
+        bool magnetic_cleared = false;
+        for (unsigned group = 0; group < groups.size(); ++group)
+        {
+            resets[group] = session.report(groups[group]).counts.resets;
+        }
+        ++test.m_gps_device;
+        ++test.m_baro_device;
+        ++test.m_mag_calibration;
+        for (unsigned tick = 0; tick < 6000; ++tick)
+        {
+            test.m_sample.timestamp_sample += 4000;
+            test.tick();
+            for (unsigned group = 0; group < groups.size(); ++group)
+            {
+                auto const & report = session.report(groups[group]);
+                auto const & ratio = group == 0   ? f.m_position_ratios[0]
+                                     : group == 1 ? f.m_velocity_ratios[0]
+                                     : group == 2 ? f.m_height_ratios[1]
+                                                  : f.m_magnetic_ratios[0];
+                magnetic_cleared |= group == 3 && ratio.time_us == 0 && std::isnan(ratio.filtered);
+                if (report.counts.resets > resets[group])
+                {
+                    expect(report.reset.committed && ratio.filtered == 0. &&
+                               ratio.time_us == report.reset.epoch.selection_time_us,
+                           "actual source recovery reset overrides any same-cycle measurement filter result");
+                    reset[group] = true;
+                    resets[group] = report.counts.resets;
+                }
+            }
+        }
+        expect(!session.fault() && magnetic_cleared &&
+                   std::all_of(reset.begin(), reset.end(), [](bool seen) { return seen; }),
+               "real source/calibration changes clear old reporting history and reach all four independent recovery "
+               "resets");
+        // Adapter ordering partitions with explicit event fixtures. The real
+        // source/reset producer path is checked above; these isolate simultaneous flags.
+        auto const covariance = session.covariance();
+        for (unsigned stage = 0; stage < 3; ++stage)
+        {
+            for (auto & ratio : f.m_position_ratios)
+            {
+                ratio = {clock_us - 1000, 7.};
+            }
+            for (auto & event : session.m_innovations.position)
+            {
+                event = {true, stage >= 1, stage == 2, clock_us, 3., 2.};
+            }
+            f.update_innovations();
+            for (auto const & ratio : f.m_position_ratios)
+            {
+                expect(stage == 0 ? ratio.time_us == 0 && std::isnan(ratio.filtered)
+                                  : ratio.time_us == clock_us && ratio.filtered == (stage == 1 ? 2. : 0.),
+                       "clear precedes unsigned first-measurement seed; reset follows that measurement");
+            }
+            expect(same_bits(covariance, session.covariance()),
+                   "report event processing does not touch estimator covariance");
+        }
     }
 
     static void innovation_reporting()
@@ -8556,6 +8887,8 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.imu_source_continuation", Test::imu_source_continuation, false});
     cases.push_back({"PX4.publication_preparation", Test::publication_preparation, false, true, Allocation::common});
     cases.push_back({"PX4.resource_failures", Test::resource_failures, false});
+    cases.push_back({"PX4.diagnostic_noninterference", formal_eskf::testing::diagnostic_noninterference, false});
+    cases.push_back({"PX4.diagnostic_logger_loss", formal_eskf::testing::diagnostic_logger_loss, false});
     cases.push_back({"PX4.diagnostic_contention", Test::diagnostic_contention, false});
     cases.push_back({"PX4.diagnostic_concurrency", Test::diagnostic_concurrency, false});
     cases.push_back({"PX4.diagnostic_shutdown", Test::diagnostic_shutdown, false});
@@ -8581,7 +8914,11 @@ std::vector<Case> registered_cases()
                      [] { Test::confidence_capabilities(InsSessionTest::CapabilityCase::stale); }, false});
     cases.push_back({"PX4.confidence_capabilities.fault",
                      [] { Test::confidence_capabilities(InsSessionTest::CapabilityCase::fault); }, false});
+    cases.push_back({"PX4.bias_calibration_roundtrip", [] { Test::bias_calibration_roundtrip(false); }, false});
+    cases.push_back({"PX4.bias_monitor_transitions", [] { Test::bias_calibration_roundtrip(true); }, false});
     cases.push_back({"PX4.bias_confidence", Test::bias_confidence, false});
+    cases.push_back({"PX4.diagnostic_reset_events", Test::diagnostic_reset_events, false});
+    cases.push_back({"PX4.diagnostic_events", Test::diagnostic_events, false});
     cases.push_back({"PX4.innovation_reporting", Test::innovation_reporting, false});
     cases.push_back({"PX4.heading_readiness.device", [] { Test::heading_readiness(false); }, false});
     cases.push_back({"PX4.heading_readiness.calibration", [] { Test::heading_readiness(true); }, false});
