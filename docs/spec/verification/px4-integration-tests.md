@@ -813,8 +813,9 @@ MAVLink manual input continue; estimator and Commander checks remain enabled.
 
 The logger retains an observation tail after the last phase. Only instance zero
 is requested except for the three sequential raw barometer instances used by
-S-05; this bounded selection avoids logger subscription exhaustion. Local-position and odometry logging retain matching sample epochs
-without independent decimation for the validity/NaN checks. Navigation truth errors are reported as measurements, not compared
+S-05; this bounded selection avoids logger subscription exhaustion. Local-position
+and odometry logging retain matching sample epochs without independent decimation
+for the validity/NaN checks. Navigation truth errors are reported as measurements, not compared
 against newly invented limits. No partial-state flight accuracy, alternate
 hardware profile or all-rate/option qualification is claimed. I-07's accumulated
 heading-reset consumer failure remains open; this default-rate scenario does not
@@ -888,6 +889,48 @@ negative controls cover failed injection, false correction progress, wrong
 reference, stale input, missing delivery, retained unsupported outputs and
 incorrect reset count/sign. Truth height error is reported, not qualified against
 an unapproved transient bound.
+
+**S-06 bindings:** `imu-timeout` (S-06.1) and `imu-history-fault`
+(S-06.2) use separate fresh, disarmed runs. These are actual module/Commander
+sequences, not private estimator mutations or fabricated fault flags.
+
+- Start from qualified navigation in Stabilized mode. Observe 3 s and retain a
+  1 s tail so delayed status brackets the healthy baseline. Stop `sensors`, wait
+  2 s and observe 3 s. The selected IMU pipeline stops, while SIH continues raw
+  accelerometer/gyro, magnetic, pressure and GNSS publication and physical truth.
+  Selected aiding pipelines also stop; this case does not claim their continuity.
+- S-06.1 normally stops the estimator, restarts the sensor pipeline, waits 1 s,
+  then normally starts the estimator. S-06.2 first restarts sensors while the old
+  estimator is alive. The real IMU gap exceeds the direct profile's 50 ms limit;
+  input admission must latch the history fault. Observe another 3 s after 2 s
+  settling: fresh IMU delivery cannot silently restore the faulted session.
+  Then stop/start the estimator explicitly. No forced stop, altered health flag,
+  private fault hook or force-arm command is used.
+- Missing/faulted intervals must have no new attitude/local/global/odometry
+  publication, including re-publication of an old sample under a fresh timestamp.
+  Prediction and correction counts and the fusion epoch remain unchanged. Real
+  Commander reports attitude invalid, while periodic estimator fault/status and
+  raw source clocks continue. Under R-PX4-STATUS a history fault appears in
+  module fault/error diagnostics and clears usable solution bits; it must not
+  masquerade as an accelerometer fault in the PX4 sensor-fault mask. An ordinary
+  input timeout is distinct from the latched input/history fault.
+- Each normal restart must produce a new session epoch, requalify through the
+  normal startup path and resume real prediction and usable, finite attitude.
+  Both before and after phases retain independent SIH truth measurements. Tests
+  require actual stop/status/start and a grounded, disarmed vehicle throughout.
+
+The test clock is MAVLink `SYSTEM_TIME.time_boot_ms`, produced from PX4 HRT,
+requested at 10 Hz. It must not depend on stale estimator output or host wall
+clock. In the isolated per-run `rcS` copy only, logger's polling topic changes
+from `vehicle_imu` to continuing raw `sensor_gyro`. Otherwise stopping the
+selected pipeline deadlocks SIH lockstep through logger and cannot exercise
+consumer timeout. The startup-copy hash is recorded; the installed PX4 source,
+production logger default, estimator and controllers remain unchanged. Missing
+clock/status/source evidence fails the test. Offline negative controls cover
+ineffective injection, refreshed stale output, fabricated prediction, missing
+latch/consumer invalidity, stale status and absent explicit restart. This does not
+qualify airborne terminal-fault safety, forced-stop resource lifetime (I-18),
+or every numerical fault mode.
 
 For every system scenario: log actual sensor delivery, both estimator horizons,
 truth and consumer mode/reset outcomes. The driver's exit code is not the oracle.

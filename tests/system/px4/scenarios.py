@@ -16,7 +16,9 @@ SCENARIOS = {"square": ("S-01", "Normal startup, square flight and landing"),
              "magnetic-recovery": ("S-04.1", "Aided and unaided magnetic outage/recovery"),
              "magnetic-disturbance": ("S-04.2", "Measured field disturbance and correction inhibition"),
              "height-recovery": ("S-05.1", "Independent height outages and recovery"),
-             "height-disturbance": ("S-05.2", "Pressure disturbance with retained GNSS height")}
+             "height-disturbance": ("S-05.2", "Pressure disturbance with retained GNSS height"),
+             "imu-timeout": ("S-06.1", "IMU delivery loss and normal module restart"),
+             "imu-history-fault": ("S-06.2", "Real IMU discontinuity, latched fault and restart")}
 
 GNSS_RECOVERY = ("gnss_quality_recovery", "gnss_restart", "gnss_after_mag_restart", "gnss_height_recovery")
 
@@ -25,7 +27,7 @@ def execute(FLIGHT, RESULT, ENV):
     if FLIGHT.args.scenario == "staged-startup":
         staged_startup(FLIGHT, RESULT, ENV)
         return
-    if FLIGHT.args.scenario in ("magnetic-recovery", "magnetic-disturbance", "height-recovery", "height-disturbance"):
+    if FLIGHT.args.scenario not in ("square", "gnss-recovery"):
         FLIGHT.manual = (0, 0, 0, 0)
         await_startup(FLIGHT, ENV)
         if FLIGHT.args.scenario == "magnetic-recovery":
@@ -34,8 +36,10 @@ def execute(FLIGHT, RESULT, ENV):
             magnetic_disturbance(FLIGHT, RESULT)
         elif FLIGHT.args.scenario == "height-recovery":
             height_recovery(FLIGHT, RESULT, ENV)
-        else:
+        elif FLIGHT.args.scenario == "height-disturbance":
             height_disturbance(FLIGHT, RESULT)
+        else:
+            imu_failure(FLIGHT, RESULT, ENV)
         return
     MODEL_INITIAL, DECL_TYPE, SAVED_DECL, EXPECTED_SOURCE = await_startup(FLIGHT, ENV)
     if FLIGHT.args.scenario == "gnss-recovery":
@@ -92,7 +96,7 @@ def prepare_logging(ROOTFS):
         "sensor_gps", "vehicle_gps_position", "vehicle_imu", "vehicle_magnetometer", "vehicle_air_data",
         "trajectory_setpoint", "vehicle_command", "vehicle_command_ack", "health_report",
         "manual_control_setpoint", "vehicle_angular_velocity", "vehicle_rates_setpoint",
-        "vehicle_attitude_setpoint", "sensor_mag", "sensor_baro",
+        "vehicle_attitude_setpoint", "sensor_mag", "sensor_baro", "sensor_accel", "sensor_gyro",
     )
     # These two publications must retain matching sample epochs for the NaN /
     # availability oracle; independent logger decimation can discard one side.
@@ -544,3 +548,47 @@ def height_disturbance(FLIGHT, RESULT):
     FLIGHT.observe(3.)
     status_stage(FLIGHT, RESULT, "pressure_recovery")
     FLIGHT.observe(1.)
+
+
+def imu_failure(FLIGHT, RESULT, ENV):
+    FLIGHT.command(mavutil.mavlink.MAV_CMD_DO_SET_MODE, [1., 7., 0.])
+    # The scenario clock must survive estimator silence. SYSTEM_TIME uses PX4
+    # hrt_absolute_time, not a stale LOCAL_POSITION_NED sample or host wall time.
+    FLIGHT.command(mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, [2., 100000.])
+    FLIGHT.wait_for(lambda: "SYSTEM_TIME" in FLIGHT.messages, 5., "Independent PX4 boot clock available")
+    FLIGHT.clock_message = "SYSTEM_TIME"
+    status_stage(FLIGHT, RESULT, "imu_baseline")
+    FLIGHT.observe(1.)  # Bracket the healthy delayed-status epoch before loss.
+    # SIH continues publishing raw IMU/mag/baro/GNSS and advancing lockstep time.
+    # Stop the selected-sensor pipeline, not simulator_sih (which owns the clock).
+    sensor_action(FLIGHT, RESULT, "sensors", "stop")
+    FLIGHT.observe(2.)
+    status_stage(FLIGHT, RESULT, "imu_missing")
+    HISTORY_FAULT = FLIGHT.args.scenario == "imu-history-fault"
+    if HISTORY_FAULT:
+        sensor_action(FLIGHT, RESULT, "sensors", "start")
+        FLIGHT.observe(2.)
+        status_stage(FLIGHT, RESULT, "imu_latched")
+    sensor_action(FLIGHT, RESULT, "formal_eskf", "stop")
+    RESULT["stopped_status"] = FLIGHT.cli("formal_eskf", "status")
+    if not HISTORY_FAULT:
+        sensor_action(FLIGHT, RESULT, "sensors", "start")
+    FLIGHT.observe(1.)
+    sensor_action(FLIGHT, RESULT, "formal_eskf", "start")
+    await_startup(FLIGHT, ENV)
+    FLIGHT.observe(2.)
+    status_stage(FLIGHT, RESULT, "imu_recovered")
+    FLIGHT.observe(1.)
+
+
+def prepare_imu_failure(ROOTFS):
+    # Keep the test's logger/lockstep alive when the selected-IMU pipeline stops.
+    # Change only this run's startup copy; raw SIH gyro continues independently.
+    NAME = "etc/init.d-posix/rcS"
+    PATH = ROOTFS / NAME
+    CONTENT = PATH.read_text()
+    EXPECTED = 'set LOGGER_ARGS "-p vehicle_imu"'
+    if CONTENT.count(EXPECTED) != 1:
+        raise ValueError("Pinned formal-eskf logger startup changed")
+    PATH.write_text(CONTENT.replace(EXPECTED, 'set LOGGER_ARGS "-p sensor_gyro"'))
+    return (NAME,)

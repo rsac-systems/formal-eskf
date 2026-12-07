@@ -256,22 +256,22 @@ def clock(DATA, FIELD="timestamp_sample"):
     return VALUES.astype(np.int64)
 
 
-def window(DATA, START, END):
-    T = clock(DATA)
+def window(DATA, START, END, FIELD="timestamp_sample"):
+    T = clock(DATA, FIELD)
     return (T >= START) & (T <= END)
 
 
-def covered(DATA, START, END, MAX_GAP_US=500000, ALLOW_DUPLICATES=False):
+def covered(DATA, START, END, MAX_GAP_US=500000, ALLOW_DUPLICATES=False, FIELD="timestamp_sample"):
     """Require real coverage, not interpolated/extrapolated replacements."""
-    T = clock(DATA)
+    T = clock(DATA, FIELD)
     T = T[(T >= START - MAX_GAP_US) & (T <= END + MAX_GAP_US)]
     ORDERED = (np.diff(T) >= 0).all() if ALLOW_DUPLICATES else (np.diff(T) > 0).all()
     return bool(len(T) >= 2 and T[0] <= START and T[-1] >= END
                 and ORDERED and np.max(np.diff(T)) <= MAX_GAP_US)
 
 
-def require_window(DATA, START, END, MIN_SAMPLES=2):
-    MASK = window(DATA, START, END)
+def require_window(DATA, START, END, MIN_SAMPLES=2, FIELD="timestamp_sample"):
+    MASK = window(DATA, START, END, FIELD)
     if np.count_nonzero(MASK) < MIN_SAMPLES:
         raise ValueError("Insufficient samples in required assessment window")
     return MASK
@@ -849,7 +849,7 @@ def status_value(FLIGHT, STAGE, WHEN, FIELD, LINE=None):
     OUTPUT = RESPONSE["output"]
     if LINE is not None:
         OUTPUT = "\n".join(L for L in OUTPUT.splitlines() if LINE in L)
-    MATCHES = re.findall(rf"\b{FIELD}=(\d+)(?=\s|$)", OUTPUT)
+    MATCHES = re.findall(rf"\b{FIELD}=(\d+)(?=[;\s]|$)", OUTPUT)
     if RESPONSE["returncode"] != 0 or len(MATCHES) != 1:
         raise ValueError(f"Missing or ambiguous {FIELD} progress snapshot")
     return int(MATCHES[0])
@@ -1027,9 +1027,84 @@ def assess_height_sequence(FLIGHT, LOG):
     return CHECKS, VALUES
 
 
+
+def assess_imu_sequence(FLIGHT, LOG):
+    LATCHED = FLIGHT["scenario"] == "imu-history-fault"
+    NAMES = (("imu_baseline", "imu_missing", "imu_latched", "imu_recovered") if LATCHED else
+             ("imu_baseline", "imu_missing", "imu_recovered"))
+    INTERVALS = sequence_intervals(FLIGHT, NAMES)
+    START, END = INTERVALS[NAMES[0]][0], INTERVALS[NAMES[-1]][1]
+    TOPICS = ("sensor_accel", "sensor_gyro", "sensor_mag", "sensor_baro", "sensor_gps", "vehicle_imu",
+              "vehicle_attitude", "vehicle_local_position", "vehicle_global_position", "vehicle_odometry",
+              "estimator_status", "estimator_status_flags", "failsafe_flags", "vehicle_status", "vehicle_land_detected",
+              "vehicle_local_position_groundtruth", "vehicle_attitude_groundtruth")
+    DATA = {N: LOG.get_dataset(N).data for N in TOPICS}
+    CHECKS, VALUES = {}, {}
+    for NAME in ("imu_baseline", "imu_recovered"):
+        _, PHASE_CHECKS, MEASUREMENTS = healthy_sequence(FLIGHT, LOG, *INTERVALS[NAME])
+        CHECKS.update({f"{NAME}_{K}": V for K, V in PHASE_CHECKS.items()})
+        VALUES.update({f"{NAME}_{K}": V for K, V in MEASUREMENTS.items()})
+        for WHEN in ("before", "after"):
+            CHECKS[f"{NAME}_{WHEN}_healthy_session"] = status_value(FLIGHT, NAME, WHEN, "initialized", "initialized=") == 1 and status_value(FLIGHT, NAME, WHEN, "fault", "initialized=") == 0
+        P0, P1 = (status_value(FLIGHT, NAME, WHEN, "predictions", "initialized=") for WHEN in ("before", "after"))
+        CHECKS[f"{NAME}_prediction_progress"] = P1 > P0
+    for NAME in NAMES[1:-1]:
+        BEGIN, FINISH = INTERVALS[NAME]
+        for TOPIC in ("sensor_accel", "sensor_gyro", "sensor_mag", "sensor_baro", "sensor_gps",
+                      "vehicle_local_position_groundtruth", "vehicle_attitude_groundtruth"):
+            CHECKS[f"{NAME}_{TOPIC}_continues"] = source_delivery(LOG, TOPIC, BEGIN, FINISH, True)
+        CHECKS[f"{NAME}_selected_imu_delivery"] = source_delivery(LOG, "vehicle_imu", BEGIN, FINISH, NAME == "imu_latched")
+        for TOPIC in ("vehicle_attitude", "vehicle_local_position", "vehicle_global_position", "vehicle_odometry"):
+            # Publication time detects forbidden refreshing of an old sample too.
+            CHECKS[f"{NAME}_no_new_{TOPIC}"] = not window(DATA[TOPIC], BEGIN, FINISH, FIELD="timestamp").any()
+        for TOPIC in ("estimator_status", "estimator_status_flags", "failsafe_flags", "vehicle_status"):
+            if not covered(DATA[TOPIC], BEGIN, FINISH, MAX_GAP_US=2_000_000, FIELD="timestamp"):
+                raise ValueError(f"Missing failure-status publication: {TOPIC}")
+        STATUS, FAILSAFE = DATA["estimator_status"], DATA["failsafe_flags"]
+        SMASK = require_window(STATUS, BEGIN, FINISH, FIELD="timestamp")
+        EXPECT_FAULT = NAME == "imu_latched"
+        # R-PX4-STATUS: history failure has no generic PX4 sensor-fault bit.
+        # Report it through session diagnostics and withdraw solution usability.
+        CHECKS[f"{NAME}_no_fabricated_sensor_fault"] = bool((STATUS["filter_fault_flags"][SMASK] == 0).all())
+        CHECKS[f"{NAME}_solution_unavailable"] = bool((STATUS["solution_status_flags"][SMASK] & 0x3f == 0).all())
+        CHECKS[f"{NAME}_no_fabricated_fusion_epoch"] = bool(np.ptp(STATUS["timestamp_sample"][SMASK]) == 0)
+        CHECKS[f"{NAME}_commander_rejects_attitude"] = bool(FAILSAFE["attitude_invalid"][require_window(FAILSAFE, BEGIN, FINISH)].all())
+        for FIELD in ("predictions", "gps", "mag", "baro"):
+            P0, P1 = (status_value(FLIGHT, NAME, WHEN, FIELD, "initialized=") for WHEN in ("before", "after"))
+            CHECKS[f"{NAME}_no_{FIELD}_progress"] = P1 == P0
+        CHECKS[f"{NAME}_latched_state"] = all(status_value(FLIGHT, NAME, WHEN, "fault", "initialized=") == int(EXPECT_FAULT) for WHEN in ("before", "after"))
+        if EXPECT_FAULT:
+            # InsOperation::input: the failure must originate at real admission.
+            CHECKS["history_fault_at_input"] = all(status_value(FLIGHT, NAME, WHEN, "failing_operation") == 1 for WHEN in ("before", "after"))
+    BASE_SESSION = status_value(FLIGHT, "imu_baseline", "after", "session")
+    NEW_SESSION = status_value(FLIGHT, "imu_recovered", "before", "session")
+    RESTART = FLIGHT["milestones_us"]["formal_eskf_start_requested"]
+    CHECKS["explicit_restart_new_session"] = NEW_SESSION > BASE_SESSION and NEW_SESSION >= RESTART
+    for NAME in NAMES[1:-1]:
+        CHECKS[f"{NAME}_no_automatic_session_restart"] = all(status_value(FLIGHT, NAME, WHEN, "session") == BASE_SESSION for WHEN in ("before", "after"))
+    if LATCHED:
+        IMU = DATA["vehicle_imu"]
+        T = clock(IMU)[window(IMU, INTERVALS["imu_baseline"][0], INTERVALS["imu_latched"][1])]
+        # The pinned direct profile permits at most 50 ms between real samples.
+        CHECKS["actual_history_discontinuity"] = bool(len(T) > 2 and np.max(np.diff(T)) > 50000)
+    CHECKS["module_stopped_before_restart"] = FLIGHT["stopped_status"]["returncode"] != 0 and "not running" in FLIGHT["stopped_status"]["output"].lower()
+    for NAME in NAMES:
+        BEGIN, FINISH = INTERVALS[NAME]
+        STATUS, LAND = DATA["vehicle_status"], DATA["vehicle_land_detected"]
+        CHECKS[f"{NAME}_ground_unarmed"] = bool((STATUS["arming_state"][require_window(STATUS, BEGIN, FINISH)] == 1).all() and LAND["landed"][require_window(LAND, BEGIN, FINISH)].all())
+    CHECKS["logging_complete"] = sum(D.duration for D in LOG.dropouts) * 1000 < .01 * (END - START)
+    VALUES["duration_s"] = (END - START) * 1e-6
+    return CHECKS, VALUES
+
+
 def analyze_sensor_sequence(DIRECTORY):
     FLIGHT, LOG, LOG_PATH = load_flight(DIRECTORY)
-    SCORER = assess_height_sequence if FLIGHT["scenario"].startswith("height-") else assess_magnetic_sequence
+    if FLIGHT["scenario"].startswith("imu-"):
+        SCORER = assess_imu_sequence
+    elif FLIGHT["scenario"].startswith("height-"):
+        SCORER = assess_height_sequence
+    else:
+        SCORER = assess_magnetic_sequence
     CHECKS, VALUES = SCORER(FLIGHT, LOG)
     REPORT = {"result": "pass" if all(CHECKS.values()) else "fail", "scenario": FLIGHT["scenario"],
               "scenario_id": FLIGHT["scenario_id"], "checks": CHECKS, "metrics": VALUES,
@@ -1061,7 +1136,7 @@ def main():
             PASSED = analyze_gnss_recovery(ARGS.directory)
         elif SCENARIO == "staged-startup":
             PASSED = analyze_staged_startup(ARGS.directory)
-        elif SCENARIO in ("magnetic-recovery", "magnetic-disturbance", "height-recovery", "height-disturbance"):
+        elif SCENARIO in ("magnetic-recovery", "magnetic-disturbance", "height-recovery", "height-disturbance", "imu-timeout", "imu-history-fault"):
             PASSED = analyze_sensor_sequence(ARGS.directory)
         elif SCENARIO == "square":
             PASSED = analyze_square(ARGS.directory)

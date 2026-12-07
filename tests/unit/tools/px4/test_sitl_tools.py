@@ -18,7 +18,7 @@ REPO_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO_DIR / "tests/system/px4"))
 
 import numpy as np
-from analyze import acceptance_checks, load_flight, assess_gnss_recovery, flight_variances, compare_truth, square_phase_checks, assess_staged_startup, assess_magnetic_sequence, assess_height_sequence
+from analyze import acceptance_checks, load_flight, assess_gnss_recovery, flight_variances, compare_truth, square_phase_checks, assess_staged_startup, assess_magnetic_sequence, assess_height_sequence, assess_imu_sequence
 from run import Flight
 import scenarios
 
@@ -162,6 +162,10 @@ class SquareEvidenceTests(unittest.TestCase):
             SELF.assertIn("S-01 square:", RESULT.stdout)
             SELF.assertIn("S-02 gnss-recovery:", RESULT.stdout)
             SELF.assertIn("S-03 staged-startup:", RESULT.stdout)
+            for ID, NAME in (("S-04.1", "magnetic-recovery"), ("S-04.2", "magnetic-disturbance"),
+                             ("S-05.1", "height-recovery"), ("S-05.2", "height-disturbance"),
+                             ("S-06.1", "imu-timeout"), ("S-06.2", "imu-history-fault")):
+                SELF.assertIn(f"{ID} {NAME}:", RESULT.stdout)
             for ARGS in ([], ["--scenario", "missing"], ["--scenario", "square"]):
                 RESULT = subprocess.run([sys.executable, str(SCRIPT), *ARGS], cwd=TEMP, capture_output=True)
                 SELF.assertEqual(RESULT.returncode, 2)
@@ -894,6 +898,100 @@ class HeightSequenceTests(unittest.TestCase):
         T["vehicle_imu"]["timestamp_sample"][:] = 1
         with SELF.assertRaises(ValueError):
             assess_height_sequence(F, L)
+
+
+def imu_fixture(LATCHED=False):
+    F, L, T = height_fixture(True)
+    F["scenario"] = "imu-history-fault" if LATCHED else "imu-timeout"
+    TIME = T["vehicle_imu"]["timestamp"]
+    NAMES = [("imu_baseline", 2, 5), ("imu_missing", 8, 11)]
+    if LATCHED:
+        NAMES.append(("imu_latched", 14, 17))
+    NAMES.append(("imu_recovered", 23, 26))
+    F["milestones_us"], F["status_stages"] = {"formal_eskf_start_requested": 21_000_000}, {}
+    for NAME, BEGIN, END in NAMES:
+        F["milestones_us"].update({f"{NAME}_start": BEGIN * 1_000_000, f"{NAME}_end": END * 1_000_000})
+        BAD = NAME in ("imu_missing", "imu_latched")
+        SESSION = 22_000_000 if NAME == "imu_recovered" else 100000
+        F["status_stages"][NAME] = {}
+        for WHEN, INCREMENT in (("before", 0), ("after", int(not BAD))):
+            TEXT = (f"initialized=1 fault={int(NAME == 'imu_latched')} predictions={100 + INCREMENT} gps={100 + INCREMENT} "
+                    f"mag={100 + INCREMENT} baro={100 + INCREMENT}\nsession={SESSION} failing_operation={int(NAME == 'imu_latched')}; GNSS evaluated=1")
+            F["status_stages"][NAME][WHEN] = dict(returncode=0, output=TEXT)
+    F["stopped_status"] = dict(returncode=1, output="not running")
+    BAD = (TIME >= 6_000_000) & (TIME < 22_000_000)
+    T["failsafe_flags"]["attitude_invalid"][BAD] = True
+    T["estimator_status"]["filter_fault_flags"][:] = 0
+    T["estimator_status"]["solution_status_flags"] = np.full(len(TIME), 0x3f)
+    T["estimator_status"]["solution_status_flags"][BAD] = 0
+    T["estimator_status"]["timestamp_sample"][BAD] = 6_000_000
+    for N in ("sensor_accel", "sensor_gyro", "sensor_mag", "sensor_baro", "sensor_gps", "vehicle_imu"):
+        PRESENT = ~((TIME >= 6_000_000) & (TIME < (12_000_000 if LATCHED else 20_000_000))) if N == "vehicle_imu" else np.ones(len(TIME), dtype=bool)
+        T[N] = dict(timestamp=TIME[PRESENT], timestamp_sample=TIME[PRESENT])
+    for N in ("vehicle_attitude", "vehicle_local_position", "vehicle_global_position", "vehicle_odometry"):
+        T[N] = {K: V[~BAD] for K, V in T[N].items()}
+    L.data_list = [SimpleNamespace(name=N, multi_id=0) for N in T]
+    return F, L, T
+
+
+class ImuSequenceTests(unittest.TestCase):
+    def test_timeout_and_history_latch_contracts(SELF):
+        for LATCH in (False, True):
+            F, L, _ = imu_fixture(LATCH)
+            CHECKS, _ = assess_imu_sequence(F, L)
+            SELF.assertTrue(all(CHECKS.values()), [K for K, V in CHECKS.items() if not V])
+
+    def test_false_clock_refresh_and_prediction_fail(SELF):
+        F, L, T = imu_fixture()
+        # Refreshed publication time must fail even if the sample epoch is old.
+        D = T["vehicle_attitude"]
+        for K in D:
+            D[K] = np.append(D[K], 9_000_000 if K == "timestamp" else D[K][0])
+        SELF.assertFalse(assess_imu_sequence(F, L)[0]["imu_missing_no_new_vehicle_attitude"])
+        F, L, T = imu_fixture()
+        F["status_stages"]["imu_missing"]["after"]["output"] = F["status_stages"]["imu_missing"]["after"]["output"].replace("predictions=100", "predictions=101")
+        SELF.assertFalse(assess_imu_sequence(F, L)[0]["imu_missing_no_predictions_progress"])
+
+    def test_ineffective_loss_and_automatic_fault_recovery_fail(SELF):
+        F, L, T = imu_fixture(True)
+        T["vehicle_imu"] = copy.deepcopy(T["sensor_gyro"])
+        SELF.assertFalse(assess_imu_sequence(F, L)[0]["imu_missing_selected_imu_delivery"])
+        F["status_stages"]["imu_latched"]["after"]["output"] = F["status_stages"]["imu_latched"]["after"]["output"].replace("fault=1", "fault=0")
+        SELF.assertFalse(assess_imu_sequence(F, L)[0]["imu_latched_latched_state"])
+        T["estimator_status"]["solution_status_flags"][:] = 0x3f
+        SELF.assertFalse(assess_imu_sequence(F, L)[0]["imu_latched_solution_unavailable"])
+        T["failsafe_flags"]["attitude_invalid"][:] = False
+        SELF.assertFalse(assess_imu_sequence(F, L)[0]["imu_latched_commander_rejects_attitude"])
+
+    def test_stale_status_or_missing_restart_fail(SELF):
+        F, L, T = imu_fixture(True)
+        F["stopped_status"]["returncode"] = 0
+        SELF.assertFalse(assess_imu_sequence(F, L)[0]["module_stopped_before_restart"])
+        F, L, T = imu_fixture(True)
+        T["estimator_status"]["timestamp"][:] = 1
+        with SELF.assertRaisesRegex(ValueError, "failure-status"):
+            assess_imu_sequence(F, L)
+
+    def test_fault_clock_and_logger_are_independent_of_selected_imu(SELF):
+        RUN = object.__new__(Flight)
+        RUN.clock_message = "SYSTEM_TIME"
+        RUN.messages = {"SYSTEM_TIME": (10., SimpleNamespace(time_boot_ms=2000)),
+                        "LOCAL_POSITION_NED": (0., SimpleNamespace(time_boot_ms=1))}
+        with patch("run.time.monotonic", return_value=10.1):
+            SELF.assertEqual(RUN.simulation_time_us(), 2_000_000)
+        with patch("run.time.monotonic", return_value=12.):
+            with SELF.assertRaisesRegex(RuntimeError, "SYSTEM_TIME"):
+                RUN.simulation_time_us()
+        with tempfile.TemporaryDirectory() as TEMP:
+            ROOT = Path(TEMP)
+            FILE = ROOT / "etc/init.d-posix/rcS"
+            FILE.parent.mkdir(parents=True)
+            FILE.write_text('before\nset LOGGER_ARGS "-p vehicle_imu"\nafter\n')
+            SELF.assertEqual(scenarios.prepare_imu_failure(ROOT), ("etc/init.d-posix/rcS",))
+            SELF.assertEqual(FILE.read_text(), 'before\nset LOGGER_ARGS "-p sensor_gyro"\nafter\n')
+            with SELF.assertRaises(ValueError):
+                scenarios.prepare_imu_failure(ROOT)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

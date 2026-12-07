@@ -29,6 +29,7 @@ class Flight:
         SELF.connection = None
         SELF.target = ARGS.instance + 1
         SELF.messages = {}
+        SELF.clock_message = "LOCAL_POSITION_NED"
         SELF.acks = {}
         SELF.last_heartbeat_s = 0.
         SELF.last_setpoint_s = 0.
@@ -46,9 +47,9 @@ class Flight:
         print(json.dumps(ENTRY), flush=True)
 
     def simulation_time_us(SELF):
-        ITEM = SELF.messages.get("LOCAL_POSITION_NED")
+        ITEM = SELF.messages.get(SELF.clock_message)
         if not ITEM or time.monotonic() - ITEM[0] > 1.:
-            raise RuntimeError("Local-position clock is missing or stale")
+            raise RuntimeError(f"{SELF.clock_message} clock is missing or stale")
         return int(ITEM[1].time_boot_ms) * 1000
 
     def mark(SELF, RESULT, NAME):
@@ -224,11 +225,15 @@ class Flight:
                    PX4_PARAM_FESKF_EN="1", PX4_PARAM_SENS_IMU_MODE="1",
                    PX4_PARAM_COM_RC_IN_MODE="4", PX4_PARAM_SDLOG_MODE="1",
                    PX4_PARAM_SDLOG_PROFILE="3")
-        if SELF.args.scenario in ("staged-startup", "magnetic-recovery", "magnetic-disturbance", "height-recovery", "height-disturbance"):
+        if SELF.args.scenario not in ("square", "gnss-recovery"):
             ENV.update(PX4_PARAM_COM_RC_IN_MODE="1", PX4_PARAM_SDLOG_MODE="2")
         shutil.copytree(SELF.build / "etc", SELF.rootfs / "etc")
         scenarios.prepare_logging(SELF.rootfs)
-        STARTUP_FILES = scenarios.prepare_staged_startup(SELF.rootfs) if SELF.args.scenario == "staged-startup" else ()
+        STARTUP_FILES = ()
+        if SELF.args.scenario == "staged-startup":
+            STARTUP_FILES = scenarios.prepare_staged_startup(SELF.rootfs)
+        elif SELF.args.scenario.startswith("imu-"):
+            STARTUP_FILES = scenarios.prepare_imu_failure(SELF.rootfs)
         PROVENANCE = {
             "px4_commit": subprocess.check_output(["git", "-C", str(SELF.args.px4), "rev-parse", "HEAD"], text=True).strip(),
             "package": json.loads((SELF.args.px4 / "src/modules/formal_eskf/package-manifest.json").read_text()),

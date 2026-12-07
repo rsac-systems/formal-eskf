@@ -144,6 +144,27 @@ must agree. A disturbed field must inhibit correction even though input continue
 These are software integration checks; airborne disturbance robustness remains
 separate. Each case writes `analysis.json` and retains the original ULog.
 
+### S-05: Height-source failures and recovery
+
+Use `--scenario height-recovery` (S-05.1) and `--scenario height-disturbance`
+(S-05.2), each with a fresh output directory and the same run/analyze commands
+above. These ground cases check actual source outages, pressure rejection,
+reference switching and coherent local/global height reset notifications.
+Physical disturbance accuracy remains unqualified.
+
+### S-06: IMU loss, history fault and restart
+
+Use `--scenario imu-timeout` (S-06.1) and `--scenario imu-history-fault` (S-06.2).
+Both run on the ground and restart the actual module. They check that missing
+IMU cannot produce fresh valid output, Commander detects unavailable attitude,
+a real excessive IMU gap latches a fault, and only explicit restart recovers it.
+
+The isolated startup copy makes logger poll continuing raw gyro so stopping the
+selected-IMU pipeline cannot stall SIH lockstep. MAVLink's independent PX4 boot
+clock drives the observation intervals. Startup changes, original ULog and
+provenance remain in the run directory; production source is unchanged. These
+cases do not qualify airborne failure safety or forced-stop lifetime behavior.
+
 ## Where the dynamics run
 
 SIH's forces, torques and equations of motion are compiled into the same `build/px4_sitl_formal_eskf/bin/px4` executable. `simulator_sih`, simulated sensors, the estimator and controllers run as tasks in that process and communicate through uORB. The test uses a 4 ms dynamics step (250 Hz) and lockstep simulation time. SIH has no built-in 3D window; the analyzer supplies the flight plot.
@@ -162,8 +183,3 @@ flowchart LR
 ```
 
 For artifact retention and claim boundaries, see [validation evidence](../../../apps/px4/README.md#validation-evidence).
-
-Height-source sequences use `--scenario height-recovery` (S-05.1) and
-`--scenario height-disturbance` (S-05.2). They exercise real ground-level source
-outages, pressure rejection, reference switching and reset notification. Analyze
-each output with `analyze.py`; physical disturbance accuracy remains unqualified.
