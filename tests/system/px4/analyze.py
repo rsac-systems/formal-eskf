@@ -396,9 +396,10 @@ def reset_checks(LOCAL, ESTIMATOR, MARKS):
 def recovery_data(LOG, START, END):
     CONTINUOUS = ("vehicle_local_position", "vehicle_attitude", "vehicle_local_position_groundtruth",
                   "vehicle_attitude_groundtruth", "estimator_status_flags", "estimator_status",
-                  "vehicle_odometry", "offboard_control_mode")
+                  "vehicle_odometry", "offboard_control_mode", "vehicle_imu",
+                  "vehicle_magnetometer", "vehicle_air_data")
     PERIODIC = ("vehicle_status", "failsafe_flags", "vehicle_land_detected")
-    TOPICS = CONTINUOUS + PERIODIC + ("sensor_gps",)
+    TOPICS = CONTINUOUS + PERIODIC + ("sensor_gps", "vehicle_gps_position")
     DATA = {NAME: LOG.get_dataset(NAME).data for NAME in TOPICS}
     CHECKS = {}
     for NAME in CONTINUOUS:
@@ -531,7 +532,13 @@ def assess_gnss_recovery(FLIGHT, LOG):
     ESTIMATOR = DATA["estimator_status"]
     GPS = DATA["sensor_gps"]
     CHECKS.update(odometry_checks(LOCAL, DATA["vehicle_odometry"], START, END))
-    CHECKS["gnss_sample_clock_ordered"] = bool((np.diff(clock(GPS)) > 0).all())
+    for NAME in ("sensor_gps", "vehicle_gps_position"):
+        SOURCE = DATA[NAME]
+        CHECKS[f"ordered_{NAME}"] = bool((np.diff(clock(SOURCE)) > 0).all())
+        CHECKS[f"outage_{NAME}"] = not bool(((SOURCE["timestamp"] > STOP + 500000)
+                                              & (SOURCE["timestamp"] < RESTART_REQUESTED - 500000)).any())
+        CHECKS[f"before_after_{NAME}"] = bool(window(SOURCE, STOP_REQUESTED - 1_000_000, STOP_REQUESTED).any()
+                                               and window(SOURCE, RESTART, RESTART + 1_000_000).any())
     for NAME in ("vehicle_local_position", "vehicle_attitude", "vehicle_odometry"):
         SOURCE = DATA[NAME]
         AGE = SOURCE["timestamp"][window(SOURCE, START, END)].astype(np.int64) - clock(SOURCE)[window(SOURCE, START, END)]
@@ -611,7 +618,7 @@ def plot_gnss_recovery(DIRECTORY, MARKS, COMPARISON, LOG):
 def analyze_gnss_recovery(DIRECTORY):
     FLIGHT, LOG, LOG_PATH = load_flight(DIRECTORY)
     CHECKS, VALUES, COMPARISON = assess_gnss_recovery(FLIGHT, LOG)
-    REPORT = {"result": "pass" if all(CHECKS.values()) else "fail", "scenario": "gnss-recovery",
+    REPORT = {"result": "pass" if all(CHECKS.values()) else "fail", "scenario": "gnss-recovery", "scenario_id": "S-02",
               "checks": CHECKS, "metrics": VALUES, "ulog": str(LOG_PATH.relative_to(DIRECTORY)),
               "ulog_sha256": hashlib.sha256(LOG_PATH.read_bytes()).hexdigest(),
               "analyzer_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),

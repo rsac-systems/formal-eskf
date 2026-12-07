@@ -65,7 +65,10 @@ All durations use simulation time; wall-clock limits detect a stalled run.
 Required observations and predeclared acceptance:
 
 - Prove the fault occurred: GNSS samples exist before/after and are absent from
-  the interior of the commanded outage. The outage starts airborne in OFFBOARD.
+  the interior of the commanded outage, in both raw `sensor_gps` and selected
+  `vehicle_gps_position` delivery. IMU, magnetic and barometric input streams must
+  continue across the assessment; an unintended multi-sensor outage is not this
+  case. The outage starts airborne in OFFBOARD.
 - Keep attitude/current-output samples finite and fresh, with no numerical fault.
   Current local-position, attitude and odometry sample age at publication must
   be nonnegative and at most the profile's 100 ms output-age bound.

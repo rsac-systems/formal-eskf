@@ -28,7 +28,7 @@ an assessment does not overwrite raw inputs or turn an old verdict into evidence
 
 ## Automatic flight
 
-### GNSS interruption and recovery
+### S-02: GNSS interruption and recovery
 
 This scenario exercises normal startup, a 5 m hover, a 10 s GNSS publisher
 outage and 40 s recovery. IMU, magnetometer and barometer continue. Commander
@@ -36,8 +36,8 @@ uses its normal failsafe: with the default parameters, loss of position-based
 Offboard availability falls back through Position to Altitude. The independent
 analyzer checks actual sensor delivery, truth errors, capability withdrawal,
 fusion restart, sustained Commander fallback and reset notifications. Returning
-to position Offboard before Commander eligibility recovers is a failure. A
-successful driver exit is not a pass.
+to position Offboard before Commander eligibility recovers is a failure. The raw and selected GNSS topics must both show the outage, while IMU, magnetic
+and barometric input streams continue. A successful driver exit is not a pass.
 
 From the repository root, using the existing pinned PX4 checkout:
 

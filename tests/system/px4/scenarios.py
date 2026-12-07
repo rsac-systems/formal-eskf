@@ -69,7 +69,7 @@ def prepare_logging(ROOTFS):
         "vehicle_odometry", "vehicle_attitude_groundtruth", "vehicle_local_position_groundtruth",
         "vehicle_global_position_groundtruth", "vehicle_status", "vehicle_land_detected",
         "vehicle_control_mode", "offboard_control_mode", "failsafe_flags", "estimator_status", "estimator_status_flags",
-        "sensor_gps", "vehicle_imu", "vehicle_magnetometer", "vehicle_air_data",
+        "sensor_gps", "vehicle_gps_position", "vehicle_imu", "vehicle_magnetometer", "vehicle_air_data",
         "trajectory_setpoint", "vehicle_command", "vehicle_command_ack",
     )
     (DIRECTORY / "logger_topics.txt").write_text("".join(f"{NAME} 20\n" for NAME in TOPICS))

@@ -291,6 +291,8 @@ def recovery_fixture():
                                   local_position_invalid=FALLBACK),
         "vehicle_land_detected": series(landed=False),
         "sensor_gps": {"timestamp": T[GPS_MASK], "timestamp_sample": T[GPS_MASK]},
+        "vehicle_gps_position": {"timestamp": T[GPS_MASK], "timestamp_sample": T[GPS_MASK]},
+        "vehicle_imu": series(), "vehicle_magnetometer": series(), "vehicle_air_data": series(),
         "offboard_control_mode": series(position=True),
         "vehicle_odometry": series(**{f"{GROUP}_variance[{AXIS}]": .1
                                        for GROUP in ("position", "orientation", "velocity") for AXIS in range(3)}),
@@ -313,6 +315,18 @@ def recovery_fixture():
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_loss_must_reach_selected_gnss_without_removing_other_sensors(SELF):
+        FLIGHT, LOG, TOPICS = recovery_fixture()
+        TOPICS["vehicle_gps_position"] = copy.deepcopy(TOPICS["vehicle_imu"])
+        CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+        SELF.assertFalse(CHECKS["outage_vehicle_gps_position"])
+        for NAME in ("vehicle_imu", "vehicle_magnetometer", "vehicle_air_data"):
+            FLIGHT, LOG, TOPICS = recovery_fixture()
+            MASK = (TOPICS[NAME]["timestamp"] < 8_000_000) | (TOPICS[NAME]["timestamp"] > 15_000_000)
+            TOPICS[NAME] = {FIELD: VALUE[MASK] for FIELD, VALUE in TOPICS[NAME].items()}
+            with SELF.assertRaisesRegex(ValueError, "Missing, frozen or gapped"):
+                assess_gnss_recovery(FLIGHT, LOG)
+
     def test_periodic_same_tick_events_and_current_output_age(SELF):
         FLIGHT, LOG, TOPICS = recovery_fixture()
         STATUS = TOPICS["vehicle_status"]
