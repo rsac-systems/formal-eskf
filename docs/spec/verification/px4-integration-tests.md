@@ -577,6 +577,22 @@ R-PX4-OUTPUT-PREDICTOR.
 | 13.4 | Publish repeatedly without new measurement; vary sample cadence/status throttling; expire/fault then continue timer calls. | No fusion/filter/reset progress from reads; rate limit follows actual sample elapsed time (default navigation 12 ms at 4 ms ticks), fresh delivery cannot disguise stale estimate. |
 | 13.5 | Fail each topic delivery after startup; remove subscribers; restart with retained old subscriber data. | Delivery errors counted distinctly from absence of subscribers; state not rolled back; no atomic multi-topic claim. Consumers use timestamp/validity when another topic is old. |
 
+Implemented allocation:
+
+| Unit | Production binding and discriminating checks |
+|---|---|
+| 13.1 | `output_delivery.*` reads all seven actual uORB records after `Run`; `output_read_only` separates sample and delivery epochs. Existing `output_mapping`, `profile_output` and `delayed_heading_reset` retain distinct current/main data, cadence and fast-attitude-before-feedback checks. |
+| 13.2 | `output_missing_datum` checks MSL NaN/invalid with independent geographic and ellipsoid output. `output_vertical_mapping` tests all four height/vertical-velocity wire combinations. Existing `confidence_capabilities.*` now checks each odometry component/variance; `navigation_output_contract` retains absent reference and absent heading gates. Direct boundary inputs establish mapping, not physical source qualification; I-05/I-09 own real support transitions. |
+| 13.3 | `output_covariance_blocks` supplies three correlated positive-definite blocks, a tilted delayed attitude, nonzero body offset and distinct newer predictor. Independent forward ECEF/NED bases rotate full blocks at the delayed body point. Double variance tolerance is 1e-10, published variance 4e-6 and standard deviation 2e-6 for this bounded fixture; body orientation diagonals retain exact binary32 casts. These numerical comparison budgets do not qualify geographic domains or physical accuracy. |
+| 13.4 | `output_read_only` preserves nominal/P, current/delayed epochs, history size, fusion progress and nonzero reset records across repeated publication and expiry. Existing `output_cadence`, `profile_output`, stale/fault mapping and timing-expiry cases own real input cadence and timer withdrawal. |
+| 13.5 | Seven `output_delivery.<topic>` cases fail the real uORB write boundary after startup: the failed record stays old, six other records advance, exactly one error is recorded, real prediction remains committed and the next due delivery recovers. `output_no_subscribers` exercises actual `Run` without ordinary subscribers. `output_restart_messages` keeps external subscriptions across owner destruction and checks invalid zero-epoch replacement records. |
+
+The fixture uses real messages, storage, numerical producers and module methods
+with controlled time/dispatch. Explicit publication-boundary priors are identified
+in the tests; no atomic seven-topic transaction, current-time covariance or
+flight/target qualification is claimed. I-07 consumer reset and I-12 memory
+failures remain open and are not hidden by these passing publication checks.
+
 ### I-14 — Reference points, geometry and internal origin migration
 
 **Contracts:** R-PX4-SENSOR-POSITIONS, R-PX4-FRAME-OUTPUT,

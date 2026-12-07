@@ -1633,10 +1633,18 @@ public:
         orb_copy(ORB_ID(estimator_status_flags), test.m_outputs[5], &flags);
         orb_copy(ORB_ID(estimator_sensor_bias), test.m_outputs[6], &bias);
         expect(status.timestamp == clock_us && status.timestamp_sample == f.m_session.m_time_us &&
-                   bias.timestamp_sample == f.m_session.m_time_us &&
+                   bias.timestamp_sample == f.m_session.m_time_us && flags.timestamp_sample == f.m_session.m_time_us &&
                    bool(status.solution_status_flags & 1U) == (!stale && !fault) &&
                    bias.accel_bias_valid == (!stale && !fault),
                "status/bias keep the delayed epoch and revoke validity at wall-age/fault boundary");
+        for (std::size_t axis = 0; axis < 3; ++axis)
+        {
+            expect(bias.accel_bias[axis] == float(f.m_session.m_state.b_a(axis)) &&
+                       bias.gyro_bias[axis] == float(f.m_session.m_state.b_g(axis)) &&
+                       bias.accel_bias_variance[axis] == float(f.m_session.m_covariance(9 + axis, 9 + axis)) &&
+                       bias.gyro_bias_variance[axis] == float(f.m_session.m_covariance(12 + axis, 12 + axis)),
+                   "bias values and variances are the same delayed prior as their sample timestamp");
+        }
         expect(status.reset_count_pod_d == 254U && status.reset_count_vel_d == 252U &&
                    flags.cs_inertial_dead_reckoning == (stale || fault),
                "status reset and validity mapping");
@@ -1708,9 +1716,8 @@ public:
         test.snapshot("output-cadence");
     }
 
-    static void publication_preparation()
+    static void check_initial_outputs(std::array<int, 7> const & outputs)
     {
-        InsSessionTest test;
         vehicle_attitude_s attitude{};
         vehicle_local_position_s local{};
         vehicle_global_position_s global{};
@@ -1718,13 +1725,13 @@ public:
         estimator_status_s status{};
         estimator_status_flags_s flags{};
         estimator_sensor_bias_s bias{};
-        expect(orb_copy(ORB_ID(vehicle_attitude), test.m_outputs[0], &attitude) == 0 &&
-                   orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local) == 0 &&
-                   orb_copy(ORB_ID(vehicle_global_position), test.m_outputs[2], &global) == 0 &&
-                   orb_copy(ORB_ID(vehicle_odometry), test.m_outputs[3], &odometry) == 0 &&
-                   orb_copy(ORB_ID(estimator_status), test.m_outputs[4], &status) == 0 &&
-                   orb_copy(ORB_ID(estimator_status_flags), test.m_outputs[5], &flags) == 0 &&
-                   orb_copy(ORB_ID(estimator_sensor_bias), test.m_outputs[6], &bias) == 0,
+        expect(orb_copy(ORB_ID(vehicle_attitude), outputs[0], &attitude) == 0 &&
+                   orb_copy(ORB_ID(vehicle_local_position), outputs[1], &local) == 0 &&
+                   orb_copy(ORB_ID(vehicle_global_position), outputs[2], &global) == 0 &&
+                   orb_copy(ORB_ID(vehicle_odometry), outputs[3], &odometry) == 0 &&
+                   orb_copy(ORB_ID(estimator_status), outputs[4], &status) == 0 &&
+                   orb_copy(ORB_ID(estimator_status_flags), outputs[5], &flags) == 0 &&
+                   orb_copy(ORB_ID(estimator_sensor_bias), outputs[6], &bias) == 0,
                "startup prepares actual storage for all seven topics");
         expect(attitude.timestamp == 0U && attitude.timestamp_sample == 0U && std::isnan(attitude.q[0]) &&
                    local.timestamp == 0U && !local.xy_valid && !local.z_valid && !local.v_xy_valid &&
@@ -1734,7 +1741,12 @@ public:
                    !flags.cs_tilt_align && !flags.cs_yaw_align && bias.timestamp == 0U && !bias.accel_bias_valid &&
                    !bias.gyro_bias_valid,
                "preparation marks no estimate, never a fabricated valid sample");
+    }
 
+    static void publication_preparation()
+    {
+        InsSessionTest test;
+        check_initial_outputs(test.m_outputs);
         test.warmup();
         auto & f = test.m_filter;
         f.m_last_output = clock_us - 10000U;
@@ -1749,6 +1761,381 @@ public:
         FormalEskf::Diagnostics view;
         expect(f.read_diagnostics(view) && view.publication_failures == 1U,
                "publication failure reaches shell snapshot");
+    }
+
+    // Pinned uORB layouts put delivery and sample epochs first. Keep this explicit
+    // rather than interpreting arbitrary messages through a surrogate wire type.
+    using TopicBytes = std::array<unsigned char, 512>;
+    using OutputMessages = std::array<TopicBytes, 7>;
+
+    OutputMessages read_outputs() const
+    {
+        OutputMessages result{};
+        for (std::size_t i = 0; i < m_topics.size(); ++i)
+        {
+            if (m_topics[i]->o_size > result[i].size())
+            {
+                expect(false, "output fits capture storage");
+                continue;
+            }
+            expect(orb_copy(m_topics[i], m_outputs[i], result[i].data()) == 0, "read retained output");
+        }
+        return result;
+    }
+
+    static std::uint64_t output_epoch(TopicBytes const & message, bool sample = false)
+    {
+        auto const layout = []<typename Message>()
+        {
+            static_assert(offsetof(Message, timestamp) == 0);
+            static_assert(offsetof(Message, timestamp_sample) == sizeof(std::uint64_t));
+        };
+        layout.operator()<vehicle_attitude_s>();
+        layout.operator()<vehicle_local_position_s>();
+        layout.operator()<vehicle_global_position_s>();
+        layout.operator()<vehicle_odometry_s>();
+        layout.operator()<estimator_status_s>();
+        layout.operator()<estimator_status_flags_s>();
+        layout.operator()<estimator_sensor_bias_s>();
+        std::uint64_t result{};
+        std::memcpy(&result, message.data() + (sample ? sizeof(result) : 0), sizeof(result));
+        return result;
+    }
+
+    static void output_delivery(orb_id_t failed_topic)
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        auto const before = test.read_outputs();
+        auto const predictions = session.statistics().predictions;
+        auto const delayed = session.fusion_time_us();
+        auto const old_current = session.output_predictor().current();
+        auto const errors = f.m_publication_failures;
+        expect(session.output_validity(clock_us).navigation && session.heading_aligned(),
+               "all seven established output producers are admitted before delivery failure");
+
+        f.m_last_output = old_current.time_us - 10000;
+        f.m_last_status = clock_us - 100000;
+        test.m_sample.delta_velocity[0] = .01f;
+        dependency_failures.publication = failed_topic;
+        test.m_sample.timestamp_sample += 4000;
+        test.tick();
+        dependency_failures.publication = nullptr;
+        auto const after = test.read_outputs();
+        for (std::size_t i = 0; i < test.m_topics.size(); ++i)
+        {
+            if (test.m_topics[i] == failed_topic)
+            {
+                expect(before[i] == after[i], "failed topic retains its old payload and epochs");
+            }
+            else
+            {
+                expect(output_epoch(after[i]) == clock_us && output_epoch(before[i]) < clock_us,
+                       "independent successful topics deliver despite another topic's error");
+                expect(output_epoch(after[i], true) ==
+                           (i < 4 ? session.output_predictor().current().time_us : session.fusion_time_us()),
+                       "each successful topic preserves its current or delayed sample epoch");
+            }
+        }
+        expect(f.m_publication_failures == errors + 1 && !session.fault() &&
+                   session.statistics().predictions == predictions + 1 && session.fusion_time_us() == delayed + 4000 &&
+                   session.output_predictor().current().time_us == old_current.time_us + 4000 &&
+                   !same_bits(old_current.v_n, session.output_predictor().current().v_n),
+               "delivery failure neither rolls back a real prediction nor becomes an estimator fault");
+        FormalEskf::Diagnostics view;
+        expect(f.read_diagnostics(view) && view.publication_failures == errors + 1,
+               "delivery error remains visible in the diagnostic snapshot");
+
+        f.m_last_output -= 10000;
+        f.m_last_status -= 100000;
+        test.m_sample.timestamp_sample += 4000;
+        test.tick();
+        auto const recovered = test.read_outputs();
+        for (auto const & message : recovered)
+        {
+            expect(output_epoch(message) == clock_us, "next due publication recovers without restarting estimation");
+        }
+        expect(f.m_publication_failures == errors + 1, "successful recovery does not erase or repeat the error");
+    }
+
+    static void output_no_subscribers()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto const errors = f.m_publication_failures;
+        for (int & subscription : test.m_outputs)
+        {
+            expect(orb_unsubscribe(subscription) == 0, "remove ordinary output subscriber");
+            subscription = -1;
+        }
+
+        // Run without capture_outputs(), whose subscriptions were deliberately removed.
+        f.m_last_output -= 10000;
+        f.m_last_status -= 100000;
+        test.m_sample.timestamp_sample += 4000;
+        clock_us = test.m_sample.timestamp = test.m_sample.timestamp_sample;
+        expect(test.m_imu_pub.publish(test.m_sample), "publish next IMU with no output subscribers");
+        f.Run();
+        expect(!f.m_session.fault() && f.m_publication_failures == errors,
+               "ordinary subscriber absence is not delivery or estimation failure");
+        for (std::size_t i = 0; i < test.m_outputs.size(); ++i)
+        {
+            test.m_outputs[i] = orb_subscribe(test.m_topics[i]);
+            expect(test.m_outputs[i] >= 0, "new subscriber can inspect retained publication");
+        }
+        for (auto const & message : test.read_outputs())
+        {
+            expect(output_epoch(message) == clock_us, "uORB retains fresh data even without previous subscribers");
+        }
+    }
+
+    static void output_restart_messages()
+    {
+        std::array<int, 7> retained{};
+        std::array<orb_id_t, 7> topics{};
+        {
+            InsSessionTest old;
+            old.warmup();
+            topics = old.m_topics;
+            for (std::size_t i = 0; i < topics.size(); ++i)
+            {
+                retained[i] = orb_subscribe(topics[i]);
+                TopicBytes message{};
+                expect(retained[i] >= 0 && orb_copy(topics[i], retained[i], message.data()) == 0 &&
+                           output_epoch(message) != 0,
+                       "external subscriber retains a real old estimate across owner destruction");
+            }
+        }
+        InsSessionTest replacement;
+        check_initial_outputs(retained);
+        expect(!replacement.m_filter.m_session.initialized(), "restart advertises no initialized estimator");
+        for (int subscription : retained)
+        {
+            expect(orb_unsubscribe(subscription) == 0, "release external restart observer");
+        }
+    }
+
+    static void output_missing_datum()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        session.m_height_datum = {}; // Publication-boundary loss, not synthetic sensor qualification.
+        auto const P = session.covariance();
+        f.m_last_output = session.output_predictor().current().time_us - 10000;
+        f.publish(FormalEskf::decode_imu(test.m_sample).mean_rates());
+        vehicle_local_position_s local{};
+        vehicle_global_position_s global{};
+        orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local);
+        orb_copy(ORB_ID(vehicle_global_position), test.m_outputs[2], &global);
+        expect(local.timestamp == clock_us && local.xy_global && !local.z_global && local.ref_timestamp != 0 &&
+                   std::isfinite(local.ref_lat) && std::isfinite(local.ref_lon) && std::isnan(local.ref_alt),
+               "missing MSL datum leaves independent horizontal reference usable");
+        expect(global.timestamp == clock_us && global.lat_lon_valid && std::isfinite(global.alt_ellipsoid) &&
+                   !global.alt_valid && std::isnan(global.alt),
+               "geographic global output retains ellipsoid height and never invents MSL zero");
+        expect(same_bits(P, session.covariance()) && !session.fault(),
+               "missing datum is not a covariance or IMU fault");
+    }
+
+    static void output_vertical_mapping()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto const body = f.m_session.body_output();
+        auto const variance = f.m_session.navigation_variances();
+        auto const imu = FormalEskf::decode_imu(test.m_sample).mean_rates();
+        for (bool height : {false, true})
+        {
+            for (bool velocity : {false, true})
+            {
+                // Wire mapping only; I-05/I-09 establish actual sensor-derived capabilities.
+                auto validity = f.m_session.output_validity(clock_us);
+                validity.height = height;
+                validity.vertical_velocity = velocity;
+                validity.capabilities.msl_altitude.available = height;
+                auto const local = f.publish_local_position(clock_us, imu, body, validity, variance);
+                f.publish_odometry(clock_us, imu, body, validity, variance);
+                f.publish_global_position(clock_us, local, body, validity);
+                vehicle_odometry_s odometry{};
+                vehicle_global_position_s global{};
+                orb_copy(ORB_ID(vehicle_odometry), test.m_outputs[3], &odometry);
+                orb_copy(ORB_ID(vehicle_global_position), test.m_outputs[2], &global);
+                expect(local.z_valid == (height || velocity) && local.v_z_valid == (height || velocity),
+                       "local z/vz retain the explicit PX4 compatibility OR");
+                expect((height ? std::isfinite(odometry.position[2]) : std::isnan(odometry.position[2])) &&
+                           (height ? std::isfinite(odometry.position_variance[2])
+                                   : std::isnan(odometry.position_variance[2])) &&
+                           (velocity ? std::isfinite(odometry.velocity[2]) : std::isnan(odometry.velocity[2])) &&
+                           (velocity ? std::isfinite(odometry.velocity_variance[2])
+                                     : std::isnan(odometry.velocity_variance[2])) &&
+                           global.alt_valid == height,
+                       "local compatibility does not promote independent odometry/global capabilities");
+                expect(std::isnan(local.unaided_heading) && std::isnan(local.dist_bottom) &&
+                           std::isnan(local.dist_bottom_var) && !local.dist_bottom_valid && std::isinf(local.vxy_max) &&
+                           std::isinf(local.vz_max) && std::isnan(global.terrain_alt),
+                       "unsupported producers do not report measured zero or finite control limits");
+            }
+        }
+    }
+
+    static void output_covariance_blocks()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        constexpr double latitude = 47.400742, longitude = 8.548594, height = 600.;
+        auto const base = oracle_ned(47.397742, 8.545594);
+        auto const A = oracle_ned(latitude, longitude) * base.transpose();
+        matrix::Euler<double> const angles(.6, -.3, .4);
+        matrix::Dcm<double> const R(angles);
+        matrix::Quaternion<double> const q(angles);
+        matrix::Vector3<double> const offset(.2, -.1, .3);
+        auto const body = base * (oracle_ecef(latitude, longitude, height) - oracle_ecef(47.397742, 8.545594, 535.));
+        matrix::Vector3<double> const imu = body + R * offset;
+        expect(formal_eskf::succeeded(
+                   FormalEskf::quaternion_type::from_coefficients(q(0), q(1), q(2), q(3), 1e-6, session.m_state.q_nb)),
+               "explicit tilted delayed covariance prior");
+        for (std::size_t i = 0; i < 3; ++i)
+        {
+            session.m_sensor_positions.imu_b(i) = offset(i);
+            session.m_state.p_n(i) = imu(i);
+        }
+        // Keep the real newer predictor near the origin, with its different attitude.
+        expect(std::abs(session.output_predictor().current().q_nb.coefficients()(1) - q(1)) > .1,
+               "current and delayed attitude are distinguishable");
+        double const blocks[3][9] = {{9., 1.5, 2., 1.5, 16., -.7, 2., -.7, 25.},
+                                     {.4, .08, .04, .08, .9, -.06, .04, -.06, 1.6},
+                                     {.02, .001, .002, .001, .04, -.003, .002, -.003, .01}};
+        session.m_covariance = FormalEskf::covariance_type::identity() * .1;
+        std::array<matrix::SquareMatrix<double, 3>, 3> expected;
+        for (std::size_t block = 0; block < 3; ++block)
+        {
+            matrix::SquareMatrix<double, 3> P;
+            for (std::size_t row = 0; row < 3; ++row)
+            {
+                for (std::size_t col = 0; col < 3; ++col)
+                {
+                    P(row, col) = blocks[block][3 * row + col];
+                    session.m_covariance(3 * block + row, 3 * block + col) = P(row, col);
+                }
+            }
+            matrix::SquareMatrix<double, 3> const transform = block == 2 ? A * R : A;
+            expected[block] = transform * P * transform.transpose();
+        }
+        auto const prior = session.covariance();
+        auto const variance = session.navigation_variances();
+        for (std::size_t axis = 0; axis < 3; ++axis)
+        {
+            expect(std::abs(variance.position(axis) - expected[0](axis, axis)) < 1e-10 &&
+                       std::abs(variance.velocity(axis) - expected[1](axis, axis)) < 1e-10 &&
+                       std::abs(variance.attitude(axis) - expected[2](axis, axis)) < 1e-10,
+                   "independent delayed body-point oracle rotates full correlated blocks");
+        }
+        f.m_last_output = session.output_predictor().current().time_us - 10000;
+        f.publish(FormalEskf::decode_imu(test.m_sample).mean_rates());
+        vehicle_local_position_s local{};
+        vehicle_odometry_s odometry{};
+        orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local);
+        orb_copy(ORB_ID(vehicle_odometry), test.m_outputs[3], &odometry);
+        expect(local.timestamp == clock_us && odometry.timestamp == clock_us,
+               "correlated prior reaches real navigation publishers");
+        expect(std::abs(double(local.eph) - std::sqrt(expected[0](0, 0) + expected[0](1, 1))) < 2e-6 &&
+                   std::abs(double(local.epv) - std::sqrt(expected[0](2, 2))) < 2e-6 &&
+                   std::abs(double(local.evh) - std::sqrt(expected[1](0, 0) + expected[1](1, 1))) < 2e-6 &&
+                   std::abs(double(local.evv) - std::sqrt(expected[1](2, 2))) < 2e-6 &&
+                   std::abs(double(local.heading_var) - expected[2](2, 2)) < 4e-6 &&
+                   std::abs(double(local.tilt_var) - expected[2](0, 0) - expected[2](1, 1)) < 4e-6,
+               "published standard deviations and rotation proxies preserve delayed covariance provenance");
+        for (std::size_t axis = 0; axis < 3; ++axis)
+        {
+            expect(std::abs(double(odometry.position_variance[axis]) - expected[0](axis, axis)) < 4e-6 &&
+                       std::abs(double(odometry.velocity_variance[axis]) - expected[1](axis, axis)) < 4e-6 &&
+                       odometry.orientation_variance[axis] == float(prior(6 + axis, 6 + axis)),
+                   "odometry rotates position/velocity but retains body-local orientation covariance");
+        }
+        expect(same_bits(prior, session.covariance()), "output mapping does not rewrite core covariance");
+    }
+
+    static void output_read_only()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        expect(session.reset_output(
+                   {}, FormalEskf::vector3(.2, -.1, .3), FormalEskf::vector3(1., -2., .5),
+                   {.horizontal_position = true, .velocity = true, .vertical_velocity = true, .height_count = 1}),
+               "nonzero recorded reset precedes repeated publications");
+        auto const state = session.state();
+        auto const P = session.covariance();
+        auto const current = session.output_predictor().current();
+        auto const delayed = session.fusion_time_us();
+        auto const predictions = session.statistics().predictions;
+        auto const updates = session.m_gnss.corrections;
+        auto const resets = session.resets();
+        auto const entries = session.imu_history().entries();
+        auto const imu = FormalEskf::decode_imu(test.m_sample).mean_rates();
+        for (unsigned iteration = 0; iteration < 3; ++iteration)
+        {
+            clock_us += 1;
+            f.m_last_output = current.time_us - 10000; // Exercise mapping without a new estimator sample.
+            f.publish_attitude(clock_us);
+            f.publish(imu);
+            f.publish_status(clock_us);
+            auto const messages = test.read_outputs();
+            for (std::size_t i = 0; i < messages.size(); ++i)
+            {
+                expect(output_epoch(messages[i]) == clock_us &&
+                           output_epoch(messages[i], true) == (i < 4 ? current.time_us : delayed),
+                       "fresh delivery time never retimes the underlying estimator sample");
+            }
+        }
+        auto const before_expiry = test.read_outputs();
+        clock_us += 100000;
+        f.publish_attitude(clock_us);
+        f.publish(imu);
+        f.publish_status(clock_us);
+        auto const expired = test.read_outputs();
+        for (std::size_t i = 0; i < 4; ++i)
+        {
+            expect(expired[i] == before_expiry[i], "wall-time expiry cannot refresh stale attitude/navigation");
+        }
+        estimator_status_s status{};
+        estimator_sensor_bias_s bias{};
+        orb_copy(ORB_ID(estimator_status), test.m_outputs[4], &status);
+        orb_copy(ORB_ID(estimator_sensor_bias), test.m_outputs[6], &bias);
+        expect(status.timestamp == clock_us && status.timestamp_sample == delayed &&
+                   (status.solution_status_flags & 0x3f) == 0 && !bias.accel_bias_valid && !bias.gyro_bias_valid,
+               "throttled status may report fresh withdrawal with the old sample epoch");
+        expect(same_bits(state.p_n, session.state().p_n) && same_bits(state.v_n, session.state().v_n) &&
+                   same_bits(state.q_nb.coefficients(), session.state().q_nb.coefficients()) &&
+                   same_bits(state.b_a, session.state().b_a) && same_bits(state.b_g, session.state().b_g) &&
+                   same_bits(P, session.covariance()) && session.fusion_time_us() == delayed &&
+                   session.output_predictor().current().time_us == current.time_us &&
+                   same_bits(current.p_n, session.output_predictor().current().p_n) &&
+                   same_bits(current.v_n, session.output_predictor().current().v_n) &&
+                   same_bits(current.q_nb.coefficients(), session.output_predictor().current().q_nb.coefficients()) &&
+                   session.statistics().predictions == predictions && session.m_gnss.corrections == updates &&
+                   session.imu_history().entries() == entries &&
+                   session.resets().odometry_count == resets.odometry_count &&
+                   session.resets().attitude_count == resets.attitude_count &&
+                   session.resets().position_count == resets.position_count &&
+                   session.resets().height_count == resets.height_count &&
+                   session.resets().velocity_count == resets.velocity_count &&
+                   session.resets().vertical_velocity_count == resets.vertical_velocity_count &&
+                   same_bits(session.resets().position_delta, resets.position_delta) &&
+                   same_bits(session.resets().velocity_delta, resets.velocity_delta) &&
+                   same_bits(session.resets().attitude_delta.coefficients(), resets.attitude_delta.coefficients()) &&
+                   session.resets().height_delta == resets.height_delta &&
+                   session.resets().vertical_velocity_delta == resets.vertical_velocity_delta,
+               "publication and expiry preserve estimation progress and nonzero reset records");
     }
 
     static void resource_failures()
@@ -4299,6 +4686,24 @@ public:
                        local.z_valid == (vertical_velocity || height) &&
                        local.v_z_valid == (vertical_velocity || height) && local.dead_reckoning == !horizontal,
                    "local validity agrees with the solution capabilities");
+            for (std::size_t axis = 0; axis < 3; ++axis)
+            {
+                bool const position_available = axis == 2 ? height : horizontal;
+                bool const velocity_available = axis == 2 ? vertical_velocity : horizontal_velocity;
+                expect((position_available ? std::isfinite(odometry.position[axis])
+                                           : std::isnan(odometry.position[axis])) &&
+                           (position_available ? std::isfinite(odometry.position_variance[axis])
+                                               : std::isnan(odometry.position_variance[axis])) &&
+                           (velocity_available ? std::isfinite(odometry.velocity[axis])
+                                               : std::isnan(odometry.velocity[axis])) &&
+                           (velocity_available ? std::isfinite(odometry.velocity_variance[axis])
+                                               : std::isnan(odometry.velocity_variance[axis])) &&
+                           (attitude ? std::isfinite(odometry.orientation_variance[axis])
+                                     : std::isnan(odometry.orientation_variance[axis])),
+                       "unavailable odometry components carry NaNs independently of local compatibility flags");
+            }
+            expect((attitude ? std::isfinite(odometry.q[0]) : std::isnan(odometry.q[0])),
+                   "unavailable attitude is not an identity quaternion");
             expect(local.eph == 5.f && local.evh == 10.f && odometry.quality == 0,
                    "horizontal confidence uses both axes; odometry does not invent a percentage score");
         }
@@ -7386,6 +7791,26 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.navigation_context.fresh_land", [] { Test::navigation_context(true, true); }, true});
     cases.push_back({"PX4.navigation_context.arming_fallback", [] { Test::navigation_context(false, true); }, true});
     cases.push_back({"PX4.navigation_context.no_context", [] { Test::navigation_context(false, false); }, true});
+    cases.push_back(
+        {"PX4.output_delivery.vehicle_attitude", [] { Test::output_delivery(ORB_ID(vehicle_attitude)); }, false});
+    cases.push_back({"PX4.output_delivery.vehicle_local_position",
+                     [] { Test::output_delivery(ORB_ID(vehicle_local_position)); }, false});
+    cases.push_back({"PX4.output_delivery.vehicle_global_position",
+                     [] { Test::output_delivery(ORB_ID(vehicle_global_position)); }, false});
+    cases.push_back(
+        {"PX4.output_delivery.vehicle_odometry", [] { Test::output_delivery(ORB_ID(vehicle_odometry)); }, false});
+    cases.push_back(
+        {"PX4.output_delivery.estimator_status", [] { Test::output_delivery(ORB_ID(estimator_status)); }, false});
+    cases.push_back({"PX4.output_delivery.estimator_status_flags",
+                     [] { Test::output_delivery(ORB_ID(estimator_status_flags)); }, false});
+    cases.push_back({"PX4.output_delivery.estimator_sensor_bias",
+                     [] { Test::output_delivery(ORB_ID(estimator_sensor_bias)); }, false});
+    cases.push_back({"PX4.output_no_subscribers", Test::output_no_subscribers, false});
+    cases.push_back({"PX4.output_restart_messages", Test::output_restart_messages, false});
+    cases.push_back({"PX4.output_missing_datum", Test::output_missing_datum, false});
+    cases.push_back({"PX4.output_vertical_mapping", Test::output_vertical_mapping, false});
+    cases.push_back({"PX4.output_covariance_blocks", Test::output_covariance_blocks, false});
+    cases.push_back({"PX4.output_read_only", Test::output_read_only, false});
     cases.push_back({"PX4.output_mapping.valid", [] { Test::output_mapping(false, false); }, true});
     cases.push_back({"PX4.output_mapping.stale", [] { Test::output_mapping(true, false); }, true});
     cases.push_back({"PX4.output_mapping.fault", [] { Test::output_mapping(false, true); }, true});

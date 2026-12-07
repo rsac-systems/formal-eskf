@@ -133,6 +133,13 @@ module compilation retains normal C++ access checks. This exercises producer
 conditions and uORB admission into the delayed barometer path; synthetic pressure
 dips establish software behavior, not physical ground-effect efficacy.
 
+The I-13 publication allocation checks all seven topic delivery failures after
+startup, subscriber absence and restart replacement. Independent correlated-block
+oracles check delayed covariance proxies; capability cases check unavailable
+components and MSL fields. Repeated publication cannot create estimator progress
+or replay resets. See the [publication allocation](../../../docs/spec/verification/px4-integration-tests.md#i-13--seven-topic-publication-contract)
+for boundary-injection and numerical-comparison scope.
+
 ## Geographic frame checks
 
 The module uses a fixed PX4 spherical projection and MSL height differences;
