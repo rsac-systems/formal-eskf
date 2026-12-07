@@ -11,12 +11,16 @@ from pymavlink import mavutil
 
 # Stable acceptance IDs; discovery does not start PX4.
 SCENARIOS = {"square": ("S-01", "Normal startup, square flight and landing"),
-             "gnss-recovery": ("S-02", "Airborne GNSS interruption and recovery")}
+             "gnss-recovery": ("S-02", "Airborne GNSS interruption and recovery"),
+             "staged-startup": ("S-03", "Partial startup, mode eligibility and source withdrawal")}
 
 GNSS_RECOVERY = ("gnss_quality_recovery", "gnss_restart", "gnss_after_mag_restart", "gnss_height_recovery")
 
 
 def execute(FLIGHT, RESULT, ENV):
+    if FLIGHT.args.scenario == "staged-startup":
+        staged_startup(FLIGHT, RESULT, ENV)
+        return
     MODEL_INITIAL, DECL_TYPE, SAVED_DECL, EXPECTED_SOURCE = await_startup(FLIGHT, ENV)
     if FLIGHT.args.scenario == "gnss-recovery":
         gnss_recovery(FLIGHT, RESULT)
@@ -70,9 +74,13 @@ def prepare_logging(ROOTFS):
         "vehicle_global_position_groundtruth", "vehicle_status", "vehicle_land_detected",
         "vehicle_control_mode", "offboard_control_mode", "failsafe_flags", "estimator_status", "estimator_status_flags",
         "sensor_gps", "vehicle_gps_position", "vehicle_imu", "vehicle_magnetometer", "vehicle_air_data",
-        "trajectory_setpoint", "vehicle_command", "vehicle_command_ack",
+        "trajectory_setpoint", "vehicle_command", "vehicle_command_ack", "health_report",
+        "manual_control_setpoint", "vehicle_angular_velocity", "vehicle_rates_setpoint",
     )
-    (DIRECTORY / "logger_topics.txt").write_text("".join(f"{NAME} 20\n" for NAME in TOPICS))
+    # These two publications must retain matching sample epochs for the NaN /
+    # availability oracle; independent logger decimation can discard one side.
+    LINES = [f"{NAME} {0 if NAME in ('vehicle_local_position', 'vehicle_odometry') else 20} 0\n" for NAME in TOPICS]
+    (DIRECTORY / "logger_topics.txt").write_text("".join(LINES))
 
 
 def takeoff(FLIGHT):
@@ -324,3 +332,92 @@ def check_final_state(FLIGHT, RESULT, MODEL_INITIAL, DECL_TYPE, SAVED_DECL, EXPE
         raise RuntimeError("Periodic WMM lookup did not advance or rewrote heading-source selection")
     if not DECL_TYPE & 1 and MODEL_FINAL["heading_revision"] != MODEL_INITIAL["heading_revision"]:
         raise RuntimeError("Health-only WMM lookup changed the observation reference")
+
+
+def await_fields(FLIGHT, TOPIC, FIELDS):
+    """Wait for actual published facts; do not supply estimator verdicts."""
+    DEADLINE = time.monotonic() + FLIGHT.args.startup_timeout
+    while time.monotonic() < DEADLINE:
+        FLIGHT.pump(.2)
+        MESSAGE = FLIGHT.cli("listener", TOPIC, "-n", "1")
+        if MESSAGE["returncode"] == 0 and all(re.search(rf"^\s*{NAME}: {VALUE}\s*$", MESSAGE["output"], re.MULTILINE)
+                                               for NAME, VALUE in FIELDS.items()):
+            return
+    raise RuntimeError(f"Timed out waiting for {TOPIC}: {FIELDS}")
+
+
+def sensor_action(FLIGHT, RESULT, MODULE, ACTION):
+    FLIGHT.mark(RESULT, f"{MODULE}_{ACTION}_requested")
+    RESPONSE = FLIGHT.cli(MODULE, ACTION)
+    RESULT.setdefault("sensor_actions", []).append(RESPONSE)
+    if RESPONSE["returncode"] != 0:
+        raise RuntimeError(f"Sensor operation failed: {RESPONSE}")
+    FLIGHT.mark(RESULT, f"{MODULE}_{ACTION}_completed")
+
+
+def hold_stage(FLIGHT, RESULT, NAME, DURATION=5.):
+    FLIGHT.mark(RESULT, f"{NAME}_start")
+    FLIGHT.observe(DURATION)
+    FLIGHT.mark(RESULT, f"{NAME}_end")
+
+
+def staged_startup(FLIGHT, RESULT, ENV):
+    # Missing required equipment must deny arming, even with usable tilt.
+    # Keep SYS_HAS_MAG/BARO at their defaults throughout the scenario.
+    FLIGHT.manual = (0, 0, 0, 0)  # MAVLink pitch, roll, throttle, yaw; throttle low.
+    FLIGHT.wait_for(lambda: "LOCAL_POSITION_NED" in FLIGHT.messages and
+                    FLIGHT.messages["LOCAL_POSITION_NED"][1].time_boot_ms > 0 and "HEARTBEAT" in FLIGHT.messages,
+                    FLIGHT.args.startup_timeout, "Partial estimator telemetry available")
+    await_fields(FLIGHT, "failsafe_flags", {"attitude_invalid": "False", "angular_velocity_invalid": "False"})
+    FLIGHT.command(mavutil.mavlink.MAV_CMD_DO_SET_MODE, [1., 7., 0.])
+    FLIGHT.pump(2.)
+    FLIGHT.mark(RESULT, "tilt_arm_requested")
+    RESULT["tilt_arm_result"] = FLIGHT.command(mavutil.mavlink.MAV_CMD_COMPONENT_ARM_DISARM, [1., 0.],
+                                               ACCEPTED=(0, 1, 2, 4))
+    hold_stage(FLIGHT, RESULT, "tilt")
+    # A nonzero manual stick reaches the real attitude controller while thrust is low.
+    FLIGHT.manual = (100, 0, 0, 0)
+    hold_stage(FLIGHT, RESULT, "manual_response", 2.)
+    FLIGHT.manual = (0, 0, 0, 0)
+
+    sensor_action(FLIGHT, RESULT, "sensor_baro_sim", "start")
+    await_fields(FLIGHT, "vehicle_local_position", {"z_valid": "True", "xy_valid": "False"})
+    FLIGHT.command(mavutil.mavlink.MAV_CMD_DO_SET_MODE, [1., 2., 0.])
+    hold_stage(FLIGHT, RESULT, "relative_height")
+    FLIGHT.command(mavutil.mavlink.MAV_CMD_DO_SET_MODE, [1., 7., 0.])
+
+    sensor_action(FLIGHT, RESULT, "sensor_mag_sim", "start")
+    sensor_action(FLIGHT, RESULT, "sensor_gps_sim", "start")
+    await_startup(FLIGHT, ENV)
+    hold_stage(FLIGHT, RESULT, "navigation_ready")
+    takeoff(FLIGHT)
+    RESULT["phases"].append(FLIGHT.phase("takeoff_hover", (0., 0., -5., 0.), 18.))
+    FLIGHT.manual = (0, 0, 500, 0)
+    FLIGHT.command(mavutil.mavlink.MAV_CMD_DO_SET_MODE, [1., 3., 0.])
+    hold_stage(FLIGHT, RESULT, "position_mode")
+    FLIGHT.command(mavutil.mavlink.MAV_CMD_DO_SET_MODE, [1., 6., 0.])
+    hold_stage(FLIGHT, RESULT, "offboard_mode")
+    land(FLIGHT)
+    FLIGHT.manual = (0, 0, 0, 0)
+    FLIGHT.command(mavutil.mavlink.MAV_CMD_DO_SET_MODE, [1., 7., 0.])
+    for MODULE in ("sensor_gps_sim", "sensor_mag_sim", "sensor_baro_sim"):
+        sensor_action(FLIGHT, RESULT, MODULE, "stop")
+    FLIGHT.observe(12.)
+    hold_stage(FLIGHT, RESULT, "withdrawn")
+    FLIGHT.observe(1.)  # Retain real logger samples bracketing the final assessment.
+    RESULT["final_status"] = FLIGHT.cli("formal_eskf", "status")
+
+
+def prepare_staged_startup(ROOTFS):
+    # Setting these to their compiled default before the airframe is ineffective:
+    # its later set-default enables them again. Bind the input exclusion after
+    # the pinned airframe's defaults, before any simulated sensor is started.
+    NAME = "etc/init.d-posix/airframes/10040_sihsim_quadx"
+    PATH = ROOTFS / NAME
+    CONTENT = PATH.read_text()
+    for SENSOR in ("GPSSIM", "MAGSIM", "BAROSIM"):
+        if f"param set-default SENS_EN_{SENSOR} 1" not in CONTENT:
+            raise ValueError("Pinned SIH sensor startup changed")
+        CONTENT += f"\nparam set SENS_EN_{SENSOR} 0\n"
+    PATH.write_text(CONTENT)
+    return (NAME,)

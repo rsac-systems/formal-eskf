@@ -36,7 +36,8 @@ uses its normal failsafe: with the default parameters, loss of position-based
 Offboard availability falls back through Position to Altitude. The independent
 analyzer checks actual sensor delivery, truth errors, capability withdrawal,
 fusion restart, sustained Commander fallback and reset notifications. Returning
-to position Offboard before Commander eligibility recovers is a failure. The raw and selected GNSS topics must both show the outage, while IMU, magnetic
+to position Offboard before Commander eligibility recovers is a failure.
+The raw and selected GNSS topics must both show the outage, while IMU, magnetic
 and barometric input streams continue. A successful driver exit is not a pass.
 
 From the repository root, using the existing pinned PX4 checkout:
@@ -94,6 +95,34 @@ actual armed/OFFBOARD state and the existing 1 m settled tracking limit from ULo
 It also checks output freshness, odometry coverage and logged landing/disarming.
 The landing/contact bound remains an ordinary failure when violated; no expected-pass
 status is used. Command delivery is not a separate physical yaw-tracking qualification.
+
+### S-03: Staged startup and mode eligibility
+
+```bash
+RUN_DIR="output/px4-sitl/staged-startup/$(date +%Y%m%d-%H%M%S)"
+python3 tests/system/px4/run.py \
+  --px4 "$PX4_ROOT" --scenario staged-startup --output "$RUN_DIR"
+MPLCONFIGDIR="$(pwd)/output/matplotlib" \
+  python3 tests/system/px4/analyze.py "$RUN_DIR"
+```
+
+This scenario starts with IMU and manual input, adds barometer input, then adds
+magnetic and GNSS input. It keeps the default equipment requirements:
+`SYS_HAS_MAG=1` and `SYS_HAS_BARO=1`. Missing required equipment must reject a
+normal arm request even when tilt and manual Stabilized control are usable.
+Relative altitude alone also does not bypass the missing-compass check.
+
+Once genuine navigation qualification completes, the scenario normally arms,
+hovers, exercises Position and Offboard, then lands. It removes the aiding
+sources on the ground and checks capability withdrawal. The scorer checks actual
+input streams, estimator validity, held Commander health reports, received arm
+commands/acks, consumer response and reset notifications. No force arm or health
+flag injection is used. The per-run startup copy and its hash are retained; the
+PX4 source and estimator are unchanged.
+
+Output is `analysis.json`; navigation truth errors are descriptive measurements.
+This checks initialization and consumer integration, not partial-state flight
+accuracy. The detailed acceptance is [S-03](../../../docs/spec/verification/px4-integration-tests.md#sitl-system-scenarios).
 
 ## Where the dynamics run
 

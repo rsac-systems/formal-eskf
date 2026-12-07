@@ -335,17 +335,19 @@ def odometry_checks(LOCAL, ODOMETRY, START, END):
     INDICES = np.searchsorted(LT, OT)
     if np.any(INDICES >= len(LT)) or not np.array_equal(LT[INDICES], OT):
         raise ValueError("Odometry has no matching local-position epochs for validity checks")
-    VALID_VARIANCES = True
-    UNKNOWN = True
-    for GROUP, HORIZONTAL, VERTICAL in (("position", "xy_valid", "z_valid"),
-                                        ("velocity", "v_xy_valid", "v_z_valid")):
-        for AXIS in range(3):
-            AVAILABLE = LOCAL[HORIZONTAL if AXIS < 2 else VERTICAL][INDICES].astype(bool)
-            VALUE = ODOMETRY[f"{GROUP}[{AXIS}]"][MASK]
-            VARIANCE = ODOMETRY[f"{GROUP}_variance[{AXIS}]"][MASK]
-            VALID_VARIANCES &= bool(np.isfinite(VALUE[AVAILABLE]).all()
-                                    and np.isfinite(VARIANCE[AVAILABLE]).all() and (VARIANCE[AVAILABLE] >= 0).all())
-            UNKNOWN &= bool(np.isnan(VALUE[~AVAILABLE]).all() and np.isnan(VARIANCE[~AVAILABLE]).all())
+    return odometry_value_checks(ODOMETRY, MASK,
+        columns(LOCAL, ["xy_valid", "xy_valid", "z_valid"])[INDICES].astype(bool),
+        columns(LOCAL, ["v_xy_valid", "v_xy_valid", "v_z_valid"])[INDICES].astype(bool))
+
+
+def odometry_value_checks(ODOMETRY, MASK, POSITION_VALID, VELOCITY_VALID):
+    VALID_VARIANCES, UNKNOWN = True, True
+    for GROUP, AVAILABLE in (("position", POSITION_VALID), ("velocity", VELOCITY_VALID)):
+        VALUE = columns(ODOMETRY, [f"{GROUP}[{I}]" for I in range(3)])[MASK]
+        VARIANCE = columns(ODOMETRY, [f"{GROUP}_variance[{I}]" for I in range(3)])[MASK]
+        VALID_VARIANCES &= bool(np.isfinite(VALUE[AVAILABLE]).all()
+                                and np.isfinite(VARIANCE[AVAILABLE]).all() and (VARIANCE[AVAILABLE] >= 0).all())
+        UNKNOWN &= bool(np.isnan(VALUE[~AVAILABLE]).all() and np.isnan(VARIANCE[~AVAILABLE]).all())
     ORIENTATION = columns(ODOMETRY, [f"orientation_variance[{I}]" for I in range(3)])[MASK]
     VALID_VARIANCES &= bool(np.isfinite(ORIENTATION).all() and (ORIENTATION >= 0).all())
     return {"available_odometry_finite_nonnegative_variances": VALID_VARIANCES,
@@ -630,6 +632,205 @@ def analyze_gnss_recovery(DIRECTORY):
     return all(CHECKS.values())
 
 
+def held_values(DATA, FIELD, START, END):
+    """Event-only reports keep their last published value until a real change."""
+    T = clock(DATA, "timestamp")
+    if not len(T) or (np.diff(T) < 0).any():
+        raise ValueError("Invalid event-report timeline")
+    FIRST = np.searchsorted(T, START, side="right") - 1
+    LAST = np.searchsorted(T, END, side="right")
+    if FIRST < 0 or LAST <= FIRST:
+        raise ValueError("No event report before the required phase")
+    return DATA[FIELD][FIRST:LAST]
+
+
+def staged_phase_checks(DATA, NAME, BEGIN, FINISH):
+    LOCAL, HEALTH, STATUS = (DATA[K] for K in ("vehicle_local_position", "health_report", "vehicle_status"))
+    LMASK = require_window(LOCAL, BEGIN, FINISH)
+    # Stable stage premises are independent of local-Z's height/velocity OR.
+    # In particular, barometric height alone does not admit vertical velocity.
+    NAVIGATION = NAME in ("navigation_ready", "position_mode", "offboard_mode")
+    OMASK = require_window(DATA["vehicle_odometry"], BEGIN, FINISH)
+    SHAPE = (np.count_nonzero(OMASK), 3)
+    POSITION_VALID = np.broadcast_to([NAVIGATION, NAVIGATION, NAVIGATION or NAME == "relative_height"], SHAPE)
+    VELOCITY_VALID = np.full(SHAPE, NAVIGATION)
+    CHECKS = {f"{K}_{NAME}": V for K, V in odometry_value_checks(DATA["vehicle_odometry"], OMASK,
+                                                              POSITION_VALID, VELOCITY_VALID).items()}
+    LAND = DATA["vehicle_land_detected"]
+    LANDED = NAME not in ("position_mode", "offboard_mode")
+    CHECKS[f"ground_or_airborne_{NAME}"] = bool((LAND["landed"][require_window(LAND, BEGIN, FINISH)] == LANDED).all())
+    if NAME == "withdrawn":
+        CHECKS["disarmed_after_landing"] = bool((STATUS["arming_state"][require_window(STATUS, BEGIN, FINISH)] != ARMED).all())
+    if NAME in ("tilt", "relative_height", "withdrawn"):
+        CHECKS[f"no_horizontal_navigation_{NAME}"] = bool((LOCAL["xy_valid"][LMASK] == 0).all()
+                                                           and (LOCAL["v_xy_valid"][LMASK] == 0).all())
+    if NAME in ("tilt", "relative_height"):
+        CHECKS[f"no_absolute_heading_{NAME}"] = bool((LOCAL["heading_good_for_control"][LMASK] == 0).all())
+        CAN_ARM = held_values(HEALTH, "can_arm_mode_flags", BEGIN, FINISH).astype(np.uint64)
+        CHECKS[f"missing_equipment_blocks_arming_{NAME}"] = bool(((CAN_ARM & np.uint64(1 << 15)) == 0).all())
+        CHECKS[f"remains_disarmed_{NAME}"] = bool((STATUS["arming_state"][require_window(STATUS, BEGIN, FINISH)] != ARMED).all())
+    if NAME in ("tilt", "withdrawn"):
+        CHECKS[f"no_altitude_source_{NAME}"] = bool((LOCAL["z_valid"][LMASK] == 0).all())
+    if NAME == "relative_height":
+        CHECKS["relative_altitude_without_global_datum"] = bool(LOCAL["z_valid"][LMASK].all()
+                                                                and (LOCAL["z_global"][LMASK] == 0).all())
+    if NAME in ("navigation_ready", "position_mode", "offboard_mode"):
+        CHECKS[f"full_navigation_{NAME}"] = bool(all(LOCAL[FIELD][LMASK].all() for FIELD in
+            ("xy_valid", "v_xy_valid", "z_valid", "v_z_valid", "heading_good_for_control", "xy_global", "z_global")))
+    if NAME in ("tilt", "relative_height", "position_mode", "offboard_mode"):
+        CAN_RUN = held_values(HEALTH, "can_run_mode_flags", BEGIN, FINISH).astype(np.uint64)
+        # Pinned VehicleStatus.msg: Stabilized, Altitude, Position, Offboard.
+        EXPECTED = {"tilt": 15, "relative_height": 1, "position_mode": 2, "offboard_mode": 14}[NAME]
+        CHECKS[f"commander_eligibility_{NAME}"] = bool(((CAN_RUN & np.uint64(1 << EXPECTED)) != 0).all())
+        SMASK = require_window(STATUS, BEGIN, FINISH)
+        CHECKS[f"actual_mode_{NAME}"] = bool((STATUS["nav_state"][SMASK] == EXPECTED).all())
+        if NAME in ("tilt", "relative_height"):
+            CHECKS[f"position_unavailable_{NAME}"] = bool(((CAN_RUN & np.uint64(1 << 2)) == 0).all())
+        else:
+            CHECKS[f"armed_{NAME}"] = bool((STATUS["arming_state"][SMASK] == ARMED).all())
+    return CHECKS
+
+
+def staged_source_checks(DATA, MARKS, END):
+    CHECKS = {}
+    for TOPIC, MODULE in (("sensor_gps", "sensor_gps_sim"), ("vehicle_gps_position", "sensor_gps_sim"),
+                           ("vehicle_magnetometer", "sensor_mag_sim"), ("vehicle_air_data", "sensor_baro_sim")):
+        SOURCE = DATA[TOPIC]
+        REQUEST, READY, STOP_REQUEST, STOP = (MARKS[f"{MODULE}_{K}"] for K in
+                                             ("start_requested", "start_completed", "stop_requested", "stop_completed"))
+        if not 0 < REQUEST < READY < STOP_REQUEST < STOP < MARKS["withdrawn_start"]:
+            raise ValueError("Invalid sensor action timeline")
+        T = clock(SOURCE, "timestamp")
+        CHECKS[f"cold_absence_{TOPIC}"] = not bool(((T > 0) & (T < REQUEST)).any())
+        QUALIFIED = MARKS["relative_height_start" if MODULE == "sensor_baro_sim" else "navigation_ready_start"]
+        if not READY < QUALIFIED < STOP_REQUEST:
+            raise ValueError("Sensor qualification does not follow its start")
+        CHECKS[f"attachment_{TOPIC}"] = covered(SOURCE, QUALIFIED, STOP_REQUEST - 500000)
+        CHECKS[f"withdrawal_{TOPIC}"] = not bool(((T > STOP + 500000) & (T <= END)).any())
+    FLAGS = DATA["estimator_status_flags"]
+    FMASK = require_window(FLAGS, MARKS["withdrawn_start"], END)
+    CHECKS["aiding_withdrawn"] = bool(all((FLAGS[FIELD][FMASK] == 0).all() for FIELD in
+                                            ("cs_gnss_pos", "cs_gnss_vel", "cs_mag", "cs_baro_hgt")))
+    return CHECKS
+
+
+def staged_consumer_checks(DATA, MARKS):
+    COMMANDS, ACKS = DATA["vehicle_command"], DATA["vehicle_command_ack"]
+    ARM = window(COMMANDS, MARKS["tilt_arm_requested"], MARKS["tilt_end"]) & (COMMANDS["command"] == 400) & (COMMANDS["param1"] == 1)
+    ACK = window(ACKS, MARKS["tilt_arm_requested"], MARKS["tilt_end"]) & (ACKS["command"] == 400)
+    ALL_ARMS = (COMMANDS["command"] == 400) & (COMMANDS["param1"] == 1)
+    CHECKS = {"ordinary_tilt_arm_request": bool(ARM.any()),
+              "no_force_arming": bool(ALL_ARMS.any() and (COMMANDS["param2"][ALL_ARMS] == 0).all()),
+              "missing_equipment_arm_rejected": bool(ACK.any() and np.isin(ACKS["result"][ACK], [1, 2]).all())}
+    LATER = window(ACKS, MARKS["navigation_ready_end"], MARKS["position_mode_start"]) & (ACKS["command"] == 400)
+    CHECKS["normal_navigation_arm_accepted"] = bool(LATER.any() and (ACKS["result"][LATER] == 0).all())
+    BEGIN, FINISH = MARKS["manual_response_start"] + 500000, MARKS["manual_response_end"]
+    MANUAL, RATES = DATA["manual_control_setpoint"], DATA["vehicle_rates_setpoint"]
+    MMASK, RMASK = require_window(MANUAL, BEGIN, FINISH), require_window(RATES, BEGIN, FINISH)
+    BASELINE = require_window(RATES, MARKS["tilt_start"], MARKS["tilt_end"])
+    BASE_PITCH = RATES["pitch"][BASELINE]
+    RESPONSE_PITCH = RATES["pitch"][RMASK]
+    CHECKS["manual_stick_reaches_controller"] = bool(covered(RATES, MARKS["tilt_start"], FINISH)
+        and np.allclose(MANUAL["pitch"][MMASK], .1, atol=1e-6, rtol=0)
+        and np.isfinite(columns(RATES, ["roll", "pitch", "yaw"])[RMASK]).all()
+        and np.ptp(np.concatenate((BASE_PITCH, RESPONSE_PITCH))) > 0.
+        and np.mean(RESPONSE_PITCH) < min(0., np.mean(BASE_PITCH)))
+
+    LOCAL, ESTIMATOR, ATTITUDE = (DATA[K] for K in ("vehicle_local_position", "estimator_status", "vehicle_attitude"))
+    for STAGE in ("navigation_ready", "withdrawn"):
+        END = MARKS[f"{STAGE}_end"]
+        LMASK, EMASK, AMASK = (require_window(D, END - 1_000_000, END) for D in (LOCAL, ESTIMATOR, ATTITUDE))
+        for COUNTER, STATUS_COUNTER in (("heading_reset_counter", "reset_count_quat"), ("xy_reset_counter", "reset_count_pos_ne"),
+                                        ("z_reset_counter", "reset_count_pod_d"), ("vxy_reset_counter", "reset_count_vel_ne"),
+                                        ("vz_reset_counter", "reset_count_vel_d")):
+            COUNT = LOCAL[COUNTER][LMASK][-1]
+            CHECKS[f"coherent_{COUNTER}_{STAGE}"] = bool((LOCAL[COUNTER][LMASK] == COUNT).all()
+                                                        and (ESTIMATOR[STATUS_COUNTER][EMASK] == COUNT).all())
+        COUNT = LOCAL["heading_reset_counter"][LMASK][-1]
+        CHECKS[f"coherent_attitude_reset_{STAGE}"] = bool((ATTITUDE["quat_reset_counter"][AMASK] == COUNT).all())
+    BEFORE = LOCAL["heading_reset_counter"][require_window(LOCAL, MARKS["tilt_start"], MARKS["tilt_end"])][-1]
+    AFTER = LOCAL["heading_reset_counter"][require_window(LOCAL, MARKS["navigation_ready_start"], MARKS["navigation_ready_end"])][-1]
+    CHECKS["heading_acquisition_notified"] = (int(AFTER) - int(BEFORE)) % 256 > 0
+    return CHECKS
+
+
+def assess_staged_startup(FLIGHT, LOG):
+    MARKS = FLIGHT["milestones_us"]
+    STAGES = ("tilt", "manual_response", "relative_height", "navigation_ready", "position_mode", "offboard_mode", "withdrawn")
+    INTERVALS = [(MARKS[f"{NAME}_start"], MARKS[f"{NAME}_end"]) for NAME in STAGES]
+    PREVIOUS = 0
+    for NAME, (BEGIN, FINISH) in zip(STAGES, INTERVALS):
+        DURATION = 2 if NAME == "manual_response" else 5
+        if (not isinstance(BEGIN, int) or not isinstance(FINISH, int) or BEGIN <= PREVIOUS
+                or FINISH - BEGIN < DURATION * 1_000_000):
+            raise ValueError("Invalid or incomplete staged-startup timeline")
+        PREVIOUS = FINISH
+    START, END = INTERVALS[0][0], INTERVALS[-1][1]
+    CONTINUOUS = ("vehicle_local_position", "vehicle_attitude", "vehicle_odometry", "vehicle_imu",
+                  "vehicle_angular_velocity", "manual_control_setpoint", "estimator_status_flags", "estimator_status")
+    PERIODIC = ("vehicle_status", "failsafe_flags", "vehicle_control_mode", "vehicle_land_detected")
+    TOPICS = CONTINUOUS + PERIODIC + ("health_report", "vehicle_rates_setpoint", "sensor_gps", "vehicle_gps_position",
+                                     "vehicle_magnetometer", "vehicle_air_data", "vehicle_command", "vehicle_command_ack",
+                                     "vehicle_local_position_groundtruth", "vehicle_attitude_groundtruth")
+    DATA = {NAME: LOG.get_dataset(NAME).data for NAME in TOPICS}
+    CHECKS = {"runner_completed": FLIGHT["result"] == "flight_pass_pending_ulog_analysis",
+              "no_ekf2_output": not any(D.name in ("ekf2_timestamps", "estimator_selector_status") for D in LOG.data_list)}
+    for NAME in CONTINUOUS + PERIODIC:
+        GAP = 2_000_000 if NAME in PERIODIC else 500000
+        if not covered(DATA[NAME], START, END, MAX_GAP_US=GAP, ALLOW_DUPLICATES=NAME in PERIODIC):
+            raise ValueError(f"Missing, frozen or gapped staged evidence: {NAME}")
+    LOCAL, FAILSAFE = DATA["vehicle_local_position"], DATA["failsafe_flags"]
+    for NAME in ("vehicle_local_position", "vehicle_attitude", "vehicle_odometry"):
+        SOURCE = DATA[NAME]
+        MASK = require_window(SOURCE, START, END)
+        AGE = SOURCE["timestamp"][MASK].astype(np.int64) - clock(SOURCE)[MASK]
+        CHECKS[f"sample_age_{NAME}"] = bool(((AGE >= 0) & (AGE <= 100000)).all())
+    Q = columns(DATA["vehicle_attitude"], [f"q[{I}]" for I in range(4)])[require_window(DATA["vehicle_attitude"], START, END)]
+    CHECKS["usable_attitude_finite_unit_quaternion"] = bool(np.isfinite(Q).all()
+        and (np.abs(np.linalg.norm(Q, axis=1) - 1.) < 1e-5).all())
+    CHECKS["supported_attitude_remains_available"] = bool((FAILSAFE["attitude_invalid"][require_window(FAILSAFE, START, END)] == 0).all())
+    ESTIMATOR = DATA["estimator_status"]
+    CHECKS["no_numerical_fault"] = bool((ESTIMATOR["filter_fault_flags"][require_window(ESTIMATOR, START, END)] == 0).all())
+    MANUAL = DATA["manual_control_setpoint"]
+    CHECKS["real_manual_input"] = bool(MANUAL["valid"][require_window(MANUAL, START, END)].all())
+    PARAMETERS = {"COM_RC_IN_MODE": 1, "SYS_HAS_MAG": 1, "SYS_HAS_BARO": 1,
+                  "SENS_EN_GPSSIM": 0, "SENS_EN_MAGSIM": 0, "SENS_EN_BAROSIM": 0}
+    CHECKS["declared_input_configuration"] = all(LOG.initial_parameters.get(K) == V for K, V in PARAMETERS.items())
+    CHECKS["equipment_configuration_preserved"] = all(K not in PARAMETERS or V == PARAMETERS[K]
+                                                       for _, K, V in LOG.changed_parameters)
+    for NAME, (BEGIN, FINISH) in zip(STAGES, INTERVALS):
+        CHECKS.update(staged_phase_checks(DATA, NAME, BEGIN, FINISH))
+    CHECKS.update(staged_consumer_checks(DATA, MARKS))
+    CHECKS.update(staged_source_checks(DATA, MARKS, END))
+
+    COMPARISON = compare_truth(LOCAL, DATA["vehicle_local_position_groundtruth"], DATA["vehicle_attitude"],
+                               DATA["vehicle_attitude_groundtruth"], MARKS["navigation_ready_start"], MARKS["offboard_mode_end"])
+    CHECKS["finite_navigation_truth_comparison"] = finite_errors(COMPARISON)
+    VALUES = {"tilt_arm_result": FLIGHT["tilt_arm_result"],
+              "equipment_parameters": {KEY: LOG.initial_parameters.get(KEY) for KEY in ("SYS_HAS_MAG", "SYS_HAS_BARO")},
+              "navigation_position_rmse_m": rms(COMPARISON.position_error),
+              "navigation_velocity_rmse_m_s": rms(COMPARISON.velocity_error),
+              "navigation_attitude_rmse_deg": float(np.sqrt(np.mean(COMPARISON.attitude_error_deg**2))),
+              "duration_s": (END - START) * 1e-6,
+              "ulog_dropout_total_s": sum(D.duration for D in LOG.dropouts) * 1e-3}
+    CHECKS["ulog_dropout_below_1_percent"] = VALUES["ulog_dropout_total_s"] < .01 * VALUES["duration_s"]
+    return CHECKS, VALUES
+
+
+def analyze_staged_startup(DIRECTORY):
+    FLIGHT, LOG, LOG_PATH = load_flight(DIRECTORY)
+    CHECKS, VALUES = assess_staged_startup(FLIGHT, LOG)
+    REPORT = {"result": "pass" if all(CHECKS.values()) else "fail", "scenario": "staged-startup", "scenario_id": "S-03",
+              "checks": CHECKS, "metrics": VALUES, "ulog": str(LOG_PATH.relative_to(DIRECTORY)),
+              "ulog_sha256": hashlib.sha256(LOG_PATH.read_bytes()).hexdigest(),
+              "analyzer_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              "scope": "Staged ground initialization and real consumer/mode operation, followed by navigation flight and ground withdrawal. Physical partial-flight accuracy is not qualified."}
+    (DIRECTORY / "analysis.json").write_text(json.dumps(REPORT, indent=2, allow_nan=False))
+    show_checks(CHECKS)
+    print(json.dumps(VALUES, indent=2, allow_nan=False))
+    return all(CHECKS.values())
+
+
 def show_checks(CHECKS):
     COLOR = sys.stdout.isatty()
     for NAME, PASSED in CHECKS.items():
@@ -647,6 +848,8 @@ def main():
         SCENARIO = FLIGHT.get("scenario", "square")
         if SCENARIO == "gnss-recovery":
             PASSED = analyze_gnss_recovery(ARGS.directory)
+        elif SCENARIO == "staged-startup":
+            PASSED = analyze_staged_startup(ARGS.directory)
         elif SCENARIO == "square":
             PASSED = analyze_square(ARGS.directory)
         else:

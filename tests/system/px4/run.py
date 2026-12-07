@@ -33,6 +33,8 @@ class Flight:
         SELF.last_heartbeat_s = 0.
         SELF.last_setpoint_s = 0.
         SELF.setpoint = None
+        SELF.manual = None
+        SELF.last_manual_s = 0.
         SELF.events = []
         SELF.samples = []
         SELF.started = time.monotonic()
@@ -67,11 +69,24 @@ class Flight:
                 raise RuntimeError("Heartbeat missing or stale")
 
     def cli(SELF, MODULE, *ARGS):
-        RESULT = subprocess.run(
-            [str(SELF.build / "bin" / f"px4-{MODULE}"), "--instance", str(SELF.args.instance), *ARGS],
-            capture_output=True, text=True, timeout=10)
-        return {"command": [MODULE, *ARGS], "returncode": RESULT.returncode,
-                "output": RESULT.stdout + RESULT.stderr}
+        COMMAND = [str(SELF.build / "bin" / f"px4-{MODULE}"), "--instance", str(SELF.args.instance), *ARGS]
+        DEADLINE = time.monotonic() + 10.
+        with subprocess.Popen(COMMAND, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as PROCESS:
+            try:
+                while True:
+                    try:
+                        STDOUT, STDERR = PROCESS.communicate(timeout=.05)
+                        return {"command": [MODULE, *ARGS], "returncode": PROCESS.returncode,
+                                "output": STDOUT + STDERR}
+                    except subprocess.TimeoutExpired:
+                        if time.monotonic() >= DEADLINE:
+                            raise subprocess.TimeoutExpired(COMMAND, 10)
+                        if SELF.connection is not None and MODULE != "shutdown":
+                            SELF.pump(.05)
+            finally:
+                if PROCESS.poll() is None:
+                    PROCESS.kill()
+                    PROCESS.communicate()
 
     def pump(SELF, DURATION):
         END = time.monotonic() + DURATION
@@ -92,6 +107,9 @@ class Flight:
                     mavutil.mavlink.MAV_FRAME_LOCAL_NED, MASK,
                     X, Y, Z, 0., 0., 0., 0., 0., 0., YAW, 0.)
                 SELF.last_setpoint_s = NOW
+            if SELF.manual is not None and NOW - SELF.last_manual_s >= 0.05:
+                SELF.connection.mav.manual_control_send(SELF.target, *SELF.manual, 0)
+                SELF.last_manual_s = NOW
             MSG = SELF.connection.recv_match(blocking=True, timeout=0.02)
             if MSG is None or MSG.get_srcSystem() != SELF.target:
                 continue
@@ -107,7 +125,7 @@ class Flight:
                                      "vx": MSG.vx, "vy": MSG.vy, "vz": MSG.vz,
                                      "setpoint": SELF.setpoint})
 
-    def command(SELF, COMMAND, PARAMS):
+    def command(SELF, COMMAND, PARAMS, ACCEPTED=(mavutil.mavlink.MAV_RESULT_ACCEPTED,)):
         SELF.acks.pop(COMMAND, None)
         PARAMS = list(PARAMS) + [0.] * (7 - len(PARAMS))
         for ATTEMPT in range(3):
@@ -117,10 +135,10 @@ class Flight:
                 SELF.pump(0.05)
                 if COMMAND in SELF.acks:
                     RESULT = SELF.acks.pop(COMMAND)
-                    if RESULT != mavutil.mavlink.MAV_RESULT_ACCEPTED:
+                    if RESULT not in ACCEPTED:
                         raise RuntimeError(f"Command {COMMAND} rejected: MAV_RESULT={RESULT}")
-                    SELF.event(f"command {COMMAND} accepted")
-                    return
+                    SELF.event(f"command {COMMAND} result={RESULT}")
+                    return RESULT
         raise RuntimeError(f"No ACK for command {COMMAND}")
 
     def wait_for(SELF, PREDICATE, TIMEOUT, DESCRIPTION):
@@ -206,13 +224,19 @@ class Flight:
                    PX4_PARAM_FESKF_EN="1", PX4_PARAM_SENS_IMU_MODE="1",
                    PX4_PARAM_COM_RC_IN_MODE="4", PX4_PARAM_SDLOG_MODE="1",
                    PX4_PARAM_SDLOG_PROFILE="3")
+        if SELF.args.scenario == "staged-startup":
+            ENV.update(PX4_PARAM_COM_RC_IN_MODE="1", PX4_PARAM_SDLOG_MODE="2")
         shutil.copytree(SELF.build / "etc", SELF.rootfs / "etc")
         scenarios.prepare_logging(SELF.rootfs)
+        STARTUP_FILES = scenarios.prepare_staged_startup(SELF.rootfs) if SELF.args.scenario == "staged-startup" else ()
         PROVENANCE = {
             "px4_commit": subprocess.check_output(["git", "-C", str(SELF.args.px4), "rev-parse", "HEAD"], text=True).strip(),
             "package": json.loads((SELF.args.px4 / "src/modules/formal_eskf/package-manifest.json").read_text()),
             "binary_sha256": hashlib.sha256((SELF.build / "bin/px4").read_bytes()).hexdigest(),
             "scenario_id": scenarios.SCENARIOS[SELF.args.scenario][0],
+            "logger_topics_sha256": hashlib.sha256((SELF.rootfs / "etc/logging/logger_topics.txt").read_bytes()).hexdigest(),
+            "scenario_startup_files": {NAME: hashlib.sha256((SELF.rootfs / NAME).read_bytes()).hexdigest()
+                                       for NAME in STARTUP_FILES},
             "startup_timeout_s": SELF.args.startup_timeout,
             "board_config": (SELF.build / "px4_boardconfig.h").read_text(),
             "px4_environment": {KEY: VALUE for KEY, VALUE in ENV.items() if KEY.startswith("PX4_")},
@@ -244,7 +268,7 @@ class Flight:
                         ("logger", "status"), ("listener", "failsafe_flags", "-n", "1")):
             try:
                 RESULT["failure_status"].append(SELF.cli(*COMMAND))
-            except (OSError, subprocess.TimeoutExpired) as DIAGNOSTIC_ERROR:
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as DIAGNOSTIC_ERROR:
                 RESULT["failure_status"].append({"command": COMMAND, "error": str(DIAGNOSTIC_ERROR)})
         if SELF.armed():
             try:

@@ -772,9 +772,9 @@ Extend the existing runner rather than creating a script for every scenario.
 
 | ID / priority | Setup and stimulus | Independent acceptance and existing scope |
 |---|---|---|
-| S-01 / first | Default package, clean normal startup/arming, 5 m hover, 8 x 8 m square, 45-degree yaw, return/land. | Retain existing square scorer's frozen criteria, SIH truth, sensor/output availability, normal health checks, reset and dropout checks. Landing/contact failure stays a visible result under T-21; no silent relaxation. Existing scenario, audit and register it. |
+| S-01 / first | Default package, clean normal startup/arming, 5 m hover, 8 x 8 m square, 45-degree yaw, return/land. | Retain existing square scorer's frozen criteria, SIH truth, sensor/output availability, normal health checks, reset and dropout checks. Landing/contact failure stays a visible result under T-21; no silent relaxation. Executable binding below. |
 | S-02 / first | Airborne default GNSS recovery: 5 s baseline, stop actual GNSS publisher 10 s, restore and observe 40 s. | Reuse TC-R-PX4-STATUS-STAGED-08: verify injection, horizontal withdrawal/fusion stop, sustained real Commander fallback, qualified recovery/reset coherence. Existing baseline/final RMSE limits 1.5 m/0.5 m/s, attitude RMSE 5 degrees/max 15 degrees; preserve original assessment windows and failures. Existing scenario, retain. |
-| S-03 / second | Start without GNSS/magnetic/baro; use real manual controls and angular-rate producer. Progress tilt-only -> relative altitude -> fully referenced navigation; later remove sources. | Real Stabilized/Altitude/Position/Offboard eligibility and response, truthful fields, no blanket heading veto. Use native I-15 for exact thresholds; system timeline verifies no bypass of full Commander. The current startup helper requires qualified GNSS/WMM and must become scenario-specific, not loosened globally. |
+| S-03 / second | Start without GNSS/magnetic/baro; use real manual controls and angular-rate producer. Progress tilt-only -> relative altitude -> fully referenced navigation; later remove sources. | Real Stabilized/Altitude/Position/Offboard eligibility and response, truthful fields, no blanket heading veto. Use native I-15 for exact thresholds; system timeline verifies no bypass of full Commander. The staged path is separate from the normal GNSS/WMM startup guard. Missing configured equipment must still block arming. |
 | S-04 / second | Magnetic publisher outage and recovery with GNSS present, then without horizontal aiding; controlled field disturbance as a separate injection. | Actual input absence/change, correct alignment/aiding state and real heading reset; finite supported attitude and pinned controller response. Existing post-landing magnetic checks are a starting point, not airborne disturbance qualification. Do not claim physical magnetic robustness from SIH. |
 | S-05 / second | Barometer interruption/bad-altitude sequence with GNSS height; GNSS height interruption with barometer; return one source at a time. Separate genuine no-source interval. | Reference/activity and vertical usability match real input/fusion clocks; supported attitude continues; recovery uses qualified delayed sample and coherent Down/altitude resets. Independent SIH height truth; added transient error limits must be fixed before acceptance. QNH is handled as ordinary producer change. |
 | S-06 / third | On the ground, stop IMU delivery while sources/status continue, then restart module normally; separate an isolated real numerical/history fault run. | No timer-fabricated prediction or refreshed valid stale attitude; actual Commander invalidity and clean new alignment. No automatic recovery from a latched core fault. Repeat full shutdown/restart rather than only stopping a sensor. In-air terminal-fault safety is not qualified by this ground case. |
@@ -787,6 +787,38 @@ phases, frozen commands, altered evidence and unsupported selections fail closed
 The known SIH ground-contact issue retains the original 0.5 m final-ground bound;
 commanded 45-degree yaw delivery does not establish a new physical yaw-tracking
 accuracy envelope. Offline scorer controls are tool tests, not flight passes.
+
+**S-03 binding:** `run.py --scenario staged-startup` uses the default
+`SYS_HAS_MAG=1` / `SYS_HAS_BARO=1` equipment profile throughout. The per-run
+startup copy suppresses only the three simulated aiding producers. IMU and real
+MAVLink manual input continue; estimator and Commander checks remain enabled.
+
+- Tilt-only output supports Stabilized mode eligibility, but the normal arm
+  request must be rejected because configured equipment is missing. Disarmed
+  mode selection alone is not evidence of eligibility or arming approval.
+- Adding barometer input establishes relative altitude without a global datum.
+  Odometry vertical velocity remains unknown: local-Z validity uses PX4's
+  height/velocity compatibility OR, not independent velocity admission.
+  Altitude mode eligibility is checked independently of the missing-compass
+  arming rejection. A manual pitch command must reach the real attitude controller
+  while disarmed; this does not establish partial-state flight performance.
+- Adding magnetic and GNSS input must establish genuine heading, geographic
+  reference and navigation usability. Only then may normal arming, hover,
+  Position and position Offboard operation succeed.
+- After normal landing/disarming, removing all three aiding sources must withdraw
+  their fusion and unsupported navigation outputs while supported attitude
+  remains available. Actual raw/selected sensor delivery, held Commander health
+  reports, current output freshness and stable reset-counter agreement are checked
+  from ULog, separately from driver commands.
+
+The logger retains an observation tail after the last phase. Only instance zero
+is requested for this single-instance profile, avoiding logger subscription
+exhaustion. Local-position and odometry logging retain matching sample epochs
+without independent decimation for the validity/NaN checks. Navigation truth errors are reported as measurements, not compared
+against newly invented limits. No partial-state flight accuracy, alternate
+hardware profile or all-rate/option qualification is claimed. I-07's accumulated
+heading-reset consumer failure remains open; this default-rate scenario does not
+resolve it.
 
 For every system scenario: log actual sensor delivery, both estimator horizons,
 truth and consumer mode/reset outcomes. The driver's exit code is not the oracle.
