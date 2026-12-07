@@ -7,7 +7,7 @@
  */
 #include "covariance_oracle.hpp"
 #include <formal_eskf/eskf/eskf.hpp>
-#include "../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../apps/px4/module/DeploymentProfile.hpp"
 #include <formal_eskf/runtime/history/imu_history.hpp>
 #include <formal_eskf/runtime/sensors/imu/imu.hpp>
 

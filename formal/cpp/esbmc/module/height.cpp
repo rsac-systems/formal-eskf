@@ -5,7 +5,7 @@
 // supplied by the accepted HeightAiding producer proofs, not assumed as success.
 #include "../contracts.hpp"
 #include "../height_support.hpp"
-#include "../../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../../apps/px4/module/DeploymentProfile.hpp"
 #define any_of formal_eskf_proof_any_of
 #include "../../../../include/formal_eskf/runtime/sensors/height/height_aiding.hpp"
 #undef any_of

@@ -51,7 +51,7 @@ acceleration observations restart at the delayed source boundary; main bias rese
 occurs only once at current admission. There is no per-source bias bank.
 
 The actual PX4 `Run()` path is additionally exercised by
-[ModuleTest.cpp](../../../../../integrations/px4/tests/ModuleTest.cpp)
+[ModuleTest.cpp](../../../../../tests/integration/px4/ModuleTest.cpp)
 `imu_source_continuation` and `portable_session_equivalence`, including real topic
 publication, ordinary reset counters and independent later failure. This is host
 integration evidence. Physical transient limits remain TC-R-IMU-SOURCE-09;

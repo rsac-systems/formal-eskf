@@ -3,7 +3,7 @@
 #include "contracts.hpp"
 #include <formal_eskf/runtime/sensors/imu/imu.hpp>
 #define private public
-#include "../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../apps/px4/module/DeploymentProfile.hpp"
 #undef private
 // Expose metadata to state the view precondition; retain every production body.
 #define private public

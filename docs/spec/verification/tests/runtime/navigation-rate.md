@@ -111,7 +111,7 @@ claim is introduced by this test design.
   Actual PX4 `formal_eskf_module_test --rate-profile` uses compiled settings,
   parameters, uORB, `Run`, real prediction/fusion and publications. Clock and
   scheduling are controlled; it is not board timing or a scheduler test.
-- Host adapter fixtures are `integrations/px4/configs/test-400hz.config` and
+- Host adapter fixtures are `tests/integration/px4/configs/test-400hz.config` and
   `test-500hz.config`. Their explicit 128 KiB object limit and synthetic noise
   are test inputs, not flight reference configurations. Default-object admission
   remains 64 KiB. `sizeof` includes resident histories/staging, not call stack or

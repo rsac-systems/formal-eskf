@@ -85,7 +85,7 @@ session tests retain separate oracles; case IDs are not counts of executions.
 
 ## PX4 cases
 
-Function bindings below refer to `integrations/px4/tests/ModuleTest.cpp` unless
+Function bindings below refer to `tests/integration/px4/ModuleTest.cpp` unless
 a different file is named.
 
 | Case ID | Name | Requirement / clause | Scenario | Expected result / oracle | Binding |

@@ -90,7 +90,7 @@ when their contracts are composed into the generated session.
 ### Direct-session execution baseline
 
 Use the existing [session support](../../../formal/cpp/esbmc/session/support.hpp)
-and [deployment layout](../../../integrations/px4/module/DeploymentProfile.hpp),
+and [deployment layout](../../../apps/px4/module/DeploymentProfile.hpp),
 not a new set of copied defaults. The first T-40–T-44 acceptance scope is:
 
 | Dimension | Binding and acceptance check |
@@ -109,7 +109,7 @@ profile name alone is not the check. Shard ordinals come from that inventory.
 Retain the tool binary, patches, solver identity and applicable model qualification.
 Existing results are reusable only under the identity and semantic rules above.
 
-The [PX4 build](../../../integrations/px4/module/CMakeLists.txt) explicitly disables
+The [PX4 build](../../../apps/px4/module/CMakeLists.txt) explicitly disables
 fast-math/FMA contraction. The portable CMake interface does not enforce the
 complete numerical execution environment. Native acceptance commands must record
 and establish their flags and runtime floating-point environment; an embedding

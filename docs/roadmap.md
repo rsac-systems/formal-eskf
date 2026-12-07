@@ -293,7 +293,7 @@ These references define scope/acceptance; they are not additional work lists.
 | Native verification | [Test design](spec/verification/tests/README.md), [implemented per-file scope](spec/verification/tests/implementation.md), [test runner](../scripts/verify_tests.py), [validation-data guidance](guides/validation-data.md) |
 | Formal verification | [Evidence policy](spec/verification/assurance.md), [verification boundaries/resource limits](guides/verification.md), [runtime composition](spec/verification/runtime-composition.md), [traceability](../formal/agent-review/traceability-map.json), [codegen scope](../codegen/README.md#generation-scope) |
 | AST/review | [Inventory design](spec/verification/source-inventory.md), [call-graph guide](guides/call-graph.md), [extractor](../scripts/call_graph.py) |
-| PX4/target | [Integration guide](../integrations/px4/README.md), [module architecture](spec/architecture/px4-module.md), [real-time contract](spec/requirements/integration/px4/real-time.md) |
+| PX4/target | [Integration guide](../apps/px4/README.md), [module architecture](spec/architecture/px4-module.md), [real-time contract](spec/requirements/integration/px4/real-time.md) |
 
 ## Legacy ID and link compatibility
 

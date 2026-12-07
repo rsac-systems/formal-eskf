@@ -63,7 +63,7 @@ The strict-profile evidence below does not establish this new composition or
 the staged profile's physical error/time criteria.
 
 These module history boundaries are checked through production gravity and
-`Run()` paths in `integrations/px4/tests/ModuleTest.cpp`. Sampler cadence,
+`Run()` paths in `tests/integration/px4/ModuleTest.cpp`. Sampler cadence,
 unknown metadata and failure preservation remain checked across native backends
 in `tests/runtime/gravity/test_sampling.cpp`. Neither establishes a whole-tick
 transaction, module source proof or physical model validity. The portable

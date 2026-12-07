@@ -51,7 +51,7 @@ separate dependencies; copied result records do not establish their truth.
 - AST-to-requirement baselining and one-result-per-symbol completeness remain V-03;
   the existing extractor does not enforce them.
 
-The current module's functional boundaries are in [the integration guide](../../../../integrations/px4/README.md),
+The current module's functional boundaries are in [the integration guide](../../../../apps/px4/README.md),
 [PX4 timing](../../profiles/px4-sih-250hz.md) and the
 [functional roadmap](../../../roadmap.md#functional-work). The SIH contact-model failure
 tracked in F-07.1 is not

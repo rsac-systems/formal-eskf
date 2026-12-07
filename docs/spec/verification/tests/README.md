@@ -35,10 +35,14 @@ public prediction transactions or GNSS reset followed by fusion, remain in their
 existing `tests/core/` and `tests/runtime/` locations pending separate organization.
 Those directories are not blanket classifications of test level.
 
-Shared fixtures stay in `tests/support/`. Replay, tool, verifier-fixture and PX4
-tests retain their existing locations. This source layout does not change case
-IDs, requirement allocation or the scope of evidence. The family documents below
-remain organized by responsibility so a requirement's cases can be found together.
+Shared fixtures stay in `tests/support/`. PX4 tool unit tests live under
+`tests/unit/tools/px4/`; actual module and packaging checks are documented in the
+[PX4 integration tests](../../../../tests/integration/px4/README.md), and simulated
+flights in the [SITL system tests](../../../../tests/system/px4/README.md).
+Replay, other tool and verifier-fixture tests retain their existing locations.
+This source layout does not change case IDs, requirement allocation or the scope
+of evidence. The family documents below remain organized by responsibility so a
+requirement's cases can be found together.
 
 ## Run the tests
 

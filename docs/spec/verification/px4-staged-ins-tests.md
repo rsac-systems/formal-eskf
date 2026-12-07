@@ -46,7 +46,7 @@ The production module uses the staged session; it has no parallel strict-startup
 | TC-R-PX4-GRAVITY-STAGED-01 | Bind real pre-alignment gravity inputs | R-PX4-GRAVITY; R-PX4-IMU-BIAS; R-INS-STARTUP | Real module collection/refinement with invalid/rest/clipped contexts, differing integration periods, gravity disabled and horizontal aiding starting/stopping. | No circular tilt guard or invented alignment; production sampling/weight/bias permissions and accepted-correction counters match the portable contract at the actual delayed epoch. | `staged_consumers`, `gravity_conditions`, `gravity_history`, `gravity_periods_and_bias`, `gravity_failure`, `gravity_in_run`: real refinement plus explicit owner fixtures |
 | TC-R-PX4-MAGNETIC-MODEL-STAGED-01 | Obtain initial declination before geographic attachment | R-PX4-MAGNETIC-MODEL; R-INS-ATTACHMENT | Qualified GNSS candidate with unavailable INS XY/origin, good/bad/missing provider values and magnetic observations; repeat attempts and then attach. | Bounded lookup at the actual qualified candidate, explicit frame/time provenance, no nonexistent-frame conversion or valid navigation from lookup alone; coherent adoption and normal post-attachment lookup rules. | `staged_consumers`, `polar_heading_unavailable`, `magnetic_model_lookup`, `magnetic_reference_change`: real candidate lookup and source/reference fixtures |
 | TC-R-PX4-STATUS-STAGED-07 | Bound staged execution and recovery costs | PX4-RT, existing resource contract; R-INS-ATTACHMENT | Max admitted history occupancy and enabled sources, numerical-guard sweep, attachment success/failure, diagnostics and source recovery on the declared target/build. | Static allocation and bounded work; measure complete call-chain stack, memory and scheduling response against the existing target budget. Host-only or unavailable target evidence is explicitly limited/Blocked, not a WCET pass. | `staged_stack_budget`: actual module guard/recovery execution under the SITL stack reservation; complete high-water/target timing qualification remains pending |
-| TC-R-PX4-STATUS-STAGED-08 | Recover from an airborne GNSS interruption | R-PX4-STATUS; R-INS-CAPABILITIES; PX4-VERIFY | Default SIH multicopter, normal hover, actual GNSS publisher stop/start. | Independent truth, capability/fusion transitions, Commander fallback and coherent reset notifications; detailed criteria below. | `integrations/px4/tests/sitl/run.py --scenario gnss-recovery`, then `analyze.py` |
+| TC-R-PX4-STATUS-STAGED-08 | Recover from an airborne GNSS interruption | R-PX4-STATUS; R-INS-CAPABILITIES; PX4-VERIFY | Default SIH multicopter, normal hover, actual GNSS publisher stop/start. | Independent truth, capability/fusion transitions, Commander fallback and coherent reset notifications; detailed criteria below. | `tests/system/px4/run.py --scenario gnss-recovery`, then `analyze.py` |
 
 ## SIH GNSS interruption and recovery
 
@@ -56,8 +56,8 @@ default deployment configuration, normal arming and a fresh parameter store.
 This case does not change estimator thresholds or disable health checks.
 
 The executable entry is
-`integrations/px4/tests/sitl/run.py --scenario gnss-recovery`; independent ULog
-assessment is `integrations/px4/tests/sitl/analyze.py`. The scenario establishes
+`tests/system/px4/run.py --scenario gnss-recovery`; independent ULog
+assessment is `tests/system/px4/analyze.py`. The scenario establishes
 a 5 m hover, records a 5 s baseline, stops `sensor_gps_sim` for 10 s, restarts it
 and observes 40 s of recovery. IMU, magnetometer and barometer remain enabled.
 All durations use simulation time; wall-clock limits detect a stalled run.
@@ -136,7 +136,7 @@ This finite scenario is not broad disturbance, hardware, WCET or proof acceptanc
 
 ## Gaps and exclusions
 
-Native functions are in [ModuleTest.cpp](../../../integrations/px4/tests/ModuleTest.cpp);
+Native functions are in [ModuleTest.cpp](../../../tests/integration/px4/ModuleTest.cpp);
 the SIH case has the separate executable binding above.
 Bindings cover the stated finite partitions; they do not close every combination
 in the conditions column. Complete consumer accuracy/hysteresis combinations
@@ -161,7 +161,7 @@ planned integration cases separate from the executable core/runtime runner total
 
 ## Current consumer binding
 
-[ModuleTest.cpp](../../../integrations/px4/tests/ModuleTest.cpp) runs the pinned
+[ModuleTest.cpp](../../../tests/integration/px4/ModuleTest.cpp) runs the pinned
 `EstimatorChecks`, `ModeChecks` and `MulticopterAttitudeControl` implementations,
 linked from the external PX4 checkout. It supplies real module/uORB output and a
 separate calibrated-rate producer. The isolated estimator/mode checks use the

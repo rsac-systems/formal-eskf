@@ -42,7 +42,7 @@ sudo apt install python3-pip
 python3 -m pip install -r requirements.txt
 ```
 
-Datasets are not bundled. For PX4 module setup, see [SITL integration](integrations/px4/README.md).
+Datasets are not bundled. For PX4 module setup, see the [PX4 application](apps/px4/README.md).
 
 ### PX4 ULog
 

@@ -12,7 +12,7 @@
 #include <formal_eskf/runtime/sensors/gnss/gnss_lifecycle.hpp>
 #include <formal_eskf/runtime/fusion/navigation.hpp>
 #include <formal_eskf/runtime/sensors/imu/vertical_acceleration_health.hpp>
-#include "../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../apps/px4/module/DeploymentProfile.hpp"
 #include <formal_eskf/runtime/fusion/frame_navigation.hpp>
 // Expose private producer state only after dependencies are loaded. ESBMC
 // mistakes a member named finite for its C intrinsic; alpha-renaming retains

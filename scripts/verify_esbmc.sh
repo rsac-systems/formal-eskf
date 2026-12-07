@@ -2544,7 +2544,7 @@ run_height_owner_suite()
     local BINARY64 SOURCE KIND
     local -a SOLVER_ARGUMENTS
     local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
-    local -a HEADER=(-I "${REPO_DIR}/integrations/px4/module"
+    local -a HEADER=(-I "${REPO_DIR}/apps/px4/module"
         -D "FORMAL_ESKF_PROOF_HEIGHT_HEADER=\"${REPO_DIR}/output/esbmc/height/HeightAiding.hpp\"")
     local -a MODEL_HEADER=(-D FORMAL_ESKF_PROOF_HEIGHT_LIBRARY=1
         -D "FORMAL_ESKF_PROOF_HEIGHT_HEADER=\"${REPO_DIR}/output/esbmc/height-producers/HeightAiding.hpp\"")

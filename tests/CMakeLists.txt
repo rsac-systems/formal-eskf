@@ -215,9 +215,9 @@ add_test(NAME formal_eskf.tools.test_plan
 # Copy the production profile unchanged so its quoted config include resolves here.
 foreach(RATE IN ITEMS 250 400 500)
     set(PROFILE_DIR "${CMAKE_CURRENT_BINARY_DIR}/rate-${RATE}")
-    configure_file("${PROJECT_SOURCE_DIR}/integrations/px4/module/DeploymentProfile.hpp"
+    configure_file("${PROJECT_SOURCE_DIR}/apps/px4/module/DeploymentProfile.hpp"
                    "${PROFILE_DIR}/DeploymentProfile.hpp" COPYONLY)
-    configure_file("${PROJECT_SOURCE_DIR}/integrations/px4/module/DeploymentConfig.hpp"
+    configure_file("${PROJECT_SOURCE_DIR}/apps/px4/module/DeploymentConfig.hpp"
                    "${PROFILE_DIR}/DefaultConfig.hpp" COPYONLY)
     file(READ "${PROFILE_DIR}/DefaultConfig.hpp" RATE_CONFIG)
     foreach(CHOICE IN ITEMS 250 400 500)

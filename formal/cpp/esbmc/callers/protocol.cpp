@@ -5,7 +5,7 @@
 // not numerical contents. Input decoding/publication have separate obligations.
 #include <cstdint>
 #include <optional>
-#include "../../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../../apps/px4/module/DeploymentProfile.hpp"
 #include "optional.hpp"
 
 extern bool nondet_bool();

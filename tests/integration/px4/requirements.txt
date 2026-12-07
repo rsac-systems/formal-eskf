@@ -1,8 +1,4 @@
-# Install PX4's Tools/setup/requirements.txt for its build tools as well.
-numpy
-matplotlib
-pymavlink
-pyulog
 # Independent host-side frame analysis; not estimator runtime dependencies.
+numpy
 geographiclib==2.1
 pyproj==3.7.1

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <cstdint>
-#include "../../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../../apps/px4/module/DeploymentProfile.hpp"
 extern void __ESBMC_assert(bool, char const *);
 extern unsigned nondet_unsigned();
 extern std::uint64_t nondet_time();

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline regression checks for flight acceptance, fault checks and tool entry points."""
+"""Unit checks for SITL scoring, fault predicates and mocked flight lifecycle."""
 
 import json
 import copy
@@ -13,8 +13,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode = True
-INTEGRATION_DIR = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(INTEGRATION_DIR / "tests/sitl"))
+REPO_DIR = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_DIR / "tests/system/px4"))
 
 import numpy as np
 from analyze import acceptance_checks, load_flight, assess_gnss_recovery, flight_variances, compare_truth
@@ -165,12 +165,6 @@ class CommandTests(unittest.TestCase):
         RUN.record_failure(RuntimeError("flight failed"), RESULT)
         SELF.assertEqual(RESULT["error"], "flight failed")
         SELF.assertTrue(all("error" in ITEM for ITEM in RESULT["failure_status"]))
-
-    def test_shell_help_and_invalid_usage(SELF):
-        for NAME in ("scripts/setup.sh", "tests/test_core.sh"):
-            SCRIPT = str(INTEGRATION_DIR / NAME)
-            SELF.assertEqual(subprocess.run([SCRIPT, "--help"], capture_output=True).returncode, 0)
-            SELF.assertNotEqual(subprocess.run([SCRIPT], capture_output=True).returncode, 0)
 
 
 def recovery_fixture():

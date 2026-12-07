@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../apps/px4/module/DeploymentProfile.hpp"
 
 // Contract-derived temporal induction. These are not replacement production
 // bodies. Rejected operations preserve this projection by their source frame

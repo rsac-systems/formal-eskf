@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "../support.hpp"
-#include "../../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../../apps/px4/module/DeploymentProfile.hpp"
 #include <formal_eskf/runtime/sensors/magnetic/magnetic_reference.hpp>
 #include "optional.hpp"
 

@@ -5,7 +5,7 @@
 // return/status contracts overapproximate every successful and failing result.
 #include <cstdint>
 #include <formal_eskf/status.hpp>
-#include "../../../../integrations/px4/module/DeploymentConfig.hpp"
+#include "../../../../apps/px4/module/DeploymentConfig.hpp"
 
 extern bool nondet_bool();
 extern std::uint64_t nondet_time();

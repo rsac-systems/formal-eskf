@@ -1,0 +1,118 @@
+# PX4 Integration Tests
+
+These tests exercise the packaged module, PX4 interfaces and installation tools.
+They do not start a simulated flight. Follow the [PX4 application setup](../../../apps/px4/README.md#setup-and-build)
+first. Commands run from the repository root, with `PX4_ROOT` naming the pinned
+checkout.
+
+Only geographic-frame analysis needs the Python dependencies below. Package and
+shell-entrypoint tests use the Python standard library.
+
+```bash
+python3 -m pip install -r tests/integration/px4/requirements.txt
+```
+
+## Production module tests
+
+Native unit and component/session tests in `tests/unit/` and `tests/runtime/` are built by the repository's
+root CMake/CTest configuration without starting PX4. They are separate from the
+uORB fixture below and are not installed into the PX4 package.
+
+After installing the package, enable the host fixture on the pinned SITL target:
+
+```bash
+cmake -S "$PX4_ROOT" -B "$PX4_ROOT/build/px4_sitl_formal_eskf" \
+  -DCONFIG=px4_sitl_formal_eskf -DFORMAL_ESKF_MODULE_TESTS=ON
+cmake --build "$PX4_ROOT/build/px4_sitl_formal_eskf" \
+  --target formal_eskf_module_test --parallel 2
+"$PX4_ROOT/build/px4_sitl_formal_eskf/formal_eskf_module_test"
+```
+
+The fixture executes production `Run()` with real PX4 messages and uORB, using
+controlled time and timer dispatch. It checks startup settings, IMU admission,
+gap boundaries, sensor sequencing and changes, failure latching, resets,
+publication and diagnostic snapshots. The work-queue manager is not started;
+unavailable-queue and injected-failure messages are expected. The final scenario
+summary and exit code determine success. Scheduler/concurrent-access correctness,
+dependency internals and target timing require separate evidence.
+
+`formal_eskf_module_test --origin-benchmark` measures the production origin
+transaction and publication conversion with the maximum retained history. Host
+wall-clock samples do not establish a flight-target execution deadline. See the
+[origin profile](../../../docs/spec/profiles/px4-origin-rebasing.md) for scope and
+reproduction dependencies.
+
+The executable optionally takes a trace filename to record state, covariance
+and the seven topic payloads for deterministic before/after comparison. The test
+target is opt-in and is not linked into the flight binary.
+
+`formal_eskf_module_test --configuration` runs the profile smoke scenario on
+stationary sensor data followed by ground effect and a GNSS outage. That fixture
+requires initialization within 12 s and a horizontal timeout of at most 10 s;
+it is not acceptance evidence for arbitrary menu values or flight conditions.
+
+The host module test links the pinned PX4 land detector and invokes its real
+private `Run` entry using fixture-only access control relaxation. Production
+module compilation retains normal C++ access checks. This exercises producer
+conditions and uORB admission into the delayed barometer path; synthetic pressure
+dips establish software behavior, not physical ground-effect efficacy.
+
+## Geographic frame checks
+
+The module uses a fixed PX4 spherical projection and MSL height differences;
+replay uses fixed-origin WGS84 ECEF/NED with ellipsoidal heights. Geographic
+coordinates, altitude datums and velocity frames must be compared accordingly.
+Local heading/tilt variance uses delayed navigation-frame rotation covariance;
+odometry orientation variance remains body-frame. Computed longitudes wrap to
+`[-180,180)` without changing the local origin.
+
+After building the pinned PX4 target and installing the host requirements:
+
+```bash
+python3 tests/integration/px4/analyze_frame.py "$PX4_ROOT"
+```
+
+This writes the geographic grid, independent-oracle comparisons and source hashes
+under `output/px4-frame-envelope/`. Review measured differences and limitations
+under [F-05.2](../../../docs/roadmap.md#f-05--sensor-location-and-frames).
+The module has no geographic-range guard;
+normal validity flags do not establish a flight-qualified operating radius.
+
+## Developer checks
+
+```bash
+./scripts/format_cpp.sh --check
+python3 tests/integration/px4/test_package.py --px4 "$PX4_ROOT"
+python3 tests/integration/px4/test_entrypoints.py
+./tests/integration/px4/test_core.sh "$PX4_ROOT"
+```
+
+Package checks exercise a clean pinned PX4 fixture, standalone export/install, repeat installation, update handling, conflict preservation, revision rejection and exclusion of editor scratch files. Core checks use the existing native suite with the PX4 matrix backend. Use the separate [SITL system tests](../../system/px4/README.md) after rebuilding to validate the complete control loop.
+
+Use the [production module tests](#production-module-tests) for actual adapter
+initialization and update paths; the core suite alone does not cover uORB.
+
+## Experimental direct-rate verification
+
+The menu retains 250 Hz by default. 400/500 Hz direct profiles require explicit
+sample variances and an independently selected module object budget; they are not
+flight-qualified. Configure the producer and matching `FESKF_DT_US` at startup.
+The [profile](../../../docs/spec/profiles/sensor-input.md#direct-rate-coefficient-and-noise-binding)
+owns capacities, coefficients, units and qualification gaps.
+
+To exercise a synthetic faster-rate package with the existing native module fixture:
+
+```bash
+python3 apps/px4/scripts/install.py --px4 "$PX4_ROOT" \
+    --config tests/integration/px4/configs/test-400hz.config
+cmake --build "$PX4_ROOT/build/px4_sitl_formal_eskf" \
+    --target formal_eskf_module_test --parallel 1
+"$PX4_ROOT/build/px4_sitl_formal_eskf/formal_eskf_module_test" --rate-profile
+```
+
+Use `test-500hz.config` for the second profile. The fixture selects its matching
+startup period and feeds controlled uORB inputs through the actual module. It
+prints complete session/module object sizes; its synchronous clock does not
+measure board deadlines or queue interference. Reinstall the default package
+before running the existing default full suite. The test configs' noise and
+128 KiB object limit must not be presented as calibrated deployment settings.

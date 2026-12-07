@@ -11,7 +11,7 @@ allowances and scalar-specific settings; native tests are not deployment approva
 
 The [architecture](../spec/architecture/navigation-runtime.md) and
 [R-INS-SESSION](../spec/requirements/runtime/ins-session.md) own the boundaries.
-The [PX4 adapter](../../integrations/px4/module/FormalEskf.cpp) uses the same owner.
+The [PX4 adapter](../../apps/px4/module/FormalEskf.cpp) uses the same owner.
 The [PX4-log replay](../../examples/replay/px4.py) uses standard session startup and
 delayed fusion. The [KITTI replay](../../examples/replay/kitti.py) uses the same
 session with an explicit, KITTI-only

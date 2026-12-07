@@ -11,14 +11,14 @@ import sys
 import tempfile
 import unittest
 
-INTEGRATION_DIR = Path(__file__).resolve().parents[1]
-REPO_DIR = INTEGRATION_DIR.parents[1]
+REPO_DIR = Path(__file__).resolve().parents[3]
+APP_DIR = REPO_DIR / "apps/px4"
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(INTEGRATION_DIR / "scripts"))
+sys.path.insert(0, str(APP_DIR / "scripts"))
 from install import BOARD, MODULE, PX4_COMMIT, RECEIPT
 
 
-SCRIPT_DIR = INTEGRATION_DIR / "scripts"
+SCRIPT_DIR = APP_DIR / "scripts"
 HOST_FILES = (
     "ROMFS/px4fmu_common/init.d-posix/rcS",
     "src/modules/logger/logged_topics.cpp",
@@ -120,10 +120,13 @@ class PackageTests(unittest.TestCase):
 
     def test_export_excludes_editor_files(SELF):
         REPO = SELF.ROOT / "source-with-editor-files"
-        SOURCE = REPO / "integrations/px4"
+        SOURCE = REPO / "apps/px4"
         SOURCE.mkdir(parents=True)
-        for NAME in ("scripts", "configs", "patches", "module", "tests"):
-            shutil.copytree(INTEGRATION_DIR / NAME, SOURCE / NAME)
+        for NAME in ("scripts", "configs", "patches", "module"):
+            shutil.copytree(APP_DIR / NAME, SOURCE / NAME)
+        FIXTURE_DIR = REPO / "tests/integration/px4"
+        FIXTURE_DIR.mkdir(parents=True)
+        shutil.copy2(REPO_DIR / "tests/integration/px4/ModuleTest.cpp", FIXTURE_DIR / "ModuleTest.cpp")
         shutil.copytree(REPO_DIR / "include", REPO / "include")
         shutil.copy2(REPO_DIR / "LICENSE", REPO / "LICENSE")
         (SOURCE / "module/.FormalEskf.cpp.swp").write_bytes(b"Editor scratch data\x00")

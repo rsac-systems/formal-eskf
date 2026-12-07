@@ -187,10 +187,10 @@ def observer_controls():
                             ignore=shutil.ignore_patterns('__pycache__'))
             (OVERLAY / SOURCE).parent.mkdir(parents=True)
             shutil.copy2(REPO_DIR / SOURCE, OVERLAY / SOURCE)
-            CONFIG = OVERLAY / 'integrations/px4/module'
+            CONFIG = OVERLAY / 'apps/px4/module'
             CONFIG.mkdir(parents=True)
             for FILE in ('DeploymentProfile.hpp', 'DeploymentConfig.hpp'):
-                shutil.copy2(REPO_DIR / 'integrations/px4/module' / FILE, CONFIG / FILE)
+                shutil.copy2(REPO_DIR / 'apps/px4/module' / FILE, CONFIG / FILE)
             AFTER = 'unsigned equal = 1;' if NAME == 'tilt' else ('true' if NAME in ('covariance', 'ned-origin') else '')
             (OVERLAY / HEADER).write_text(ORIGINAL.replace(BEFORE, AFTER))
             BINARY = compile_witness('g++-11', '-O2', 'origin_observers',

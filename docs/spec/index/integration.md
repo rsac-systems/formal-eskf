@@ -67,7 +67,7 @@ requirements. Follow the owners below; the scopes are not interchangeable.
 
 - PX4: [module design](../architecture/px4-module.md),
   [deployment profile](../profiles/px4-sih-250hz.md) and
-  [operating/test guide](../../../integrations/px4/README.md).
+  [operating/test guide](../../../apps/px4/README.md).
 - Replay: [session acceptance](../verification/replay-session-tests.md) and
   [validation-data guide](../../guides/validation-data.md).
 - [Cross-owner acceptance plans](../verification/README.md#composition-and-platform-acceptance)

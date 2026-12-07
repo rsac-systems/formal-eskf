@@ -2,7 +2,7 @@
 #include <string.h>
 #include <cstdint>
 #include "../support.hpp"
-#include "../../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../../apps/px4/module/DeploymentProfile.hpp"
 
 extern bool nondet_bool();
 extern std::int32_t nondet_int32();

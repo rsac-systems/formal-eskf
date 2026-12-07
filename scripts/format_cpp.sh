@@ -55,7 +55,7 @@ list_sources()
     # trees remain outside the formatting boundary.
     git ls-files -z --cached --others --exclude-standard -- \
         include/ src/ examples/ tests/ codegen/tests/ formal/cpp/ \
-        integrations/px4/module/ 'integrations/px4/tests/test_*.cpp'
+        apps/px4/module/
 }
 
 fix_sources()

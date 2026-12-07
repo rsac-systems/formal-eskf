@@ -17,7 +17,7 @@
 #include "../support.hpp"
 #endif
 #include <formal_eskf/runtime/history/observation_history.hpp>
-#include "../../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../../apps/px4/module/DeploymentProfile.hpp"
 
 extern void __ESBMC_assert(bool, char const *);
 

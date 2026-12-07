@@ -12,7 +12,7 @@
 
 ## Required behavior
 
-The SITL adapter in `integrations/px4/module/` consumes the current portable
+The SITL adapter in `apps/px4/module/` consumes the current portable
 quality, gating and horizontal lifecycle APIs. Its behavior reference is PX4
 v1.16.2 (`54f0455ffcd755534539a7cf33a09a20bf71d29d`), not moving `main`.
 

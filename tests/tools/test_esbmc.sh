@@ -2421,7 +2421,7 @@ check_height_owner_arguments()
         local ENTRY="$1"
         shift
         local BASE="--proof-unwind 230 --proof-timeout 300s --proof-memory 4g --64 --z3 --array-flattener -D FORMAL_ESKF_PROOF_BINARY64=${BINARY64} -D FORMAL_ESKF_PROOF_STATE_SIZE=15 -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1"
-        local ADAPTER="-I ${REPO_DIR}/integrations/px4/module -D FORMAL_ESKF_PROOF_HEIGHT_HEADER=\"${REPO_DIR}/output/esbmc/height/HeightAiding.hpp\""
+        local ADAPTER="-I ${REPO_DIR}/apps/px4/module -D FORMAL_ESKF_PROOF_HEIGHT_HEADER=\"${REPO_DIR}/output/esbmc/height/HeightAiding.hpp\""
         local MODEL_FLAGS_STRING="-D FORMAL_ESKF_PROOF_HEIGHT_LIBRARY=1 -D FORMAL_ESKF_PROOF_HEIGHT_HEADER=\"${REPO_DIR}/output/esbmc/height-producers/HeightAiding.hpp\""
         [[ " ${ESBMC_ARGUMENTS[*]} " == *' -D ESKF_CODEGEN=1 '* ]] || fail 'height owner must bind the deployment codegen selection'
         case "${PROFILE}" in
@@ -2694,7 +2694,7 @@ with tempfile.TemporaryDirectory(prefix='formal-eskf-module-source-') as TEMP:
     LINK = OUTPUT / 'px4_messages.inc'
     for KIND in ('symlink', 'hardlink'):
         LINK.unlink()
-        TARGET = FIXTURE / 'integrations/px4/module/FormalEskfOutput.cpp'
+        TARGET = FIXTURE / 'apps/px4/module/FormalEskfOutput.cpp'
         if KIND == 'symlink':
             LINK.symlink_to(TARGET)
         else:
@@ -4682,15 +4682,15 @@ CASES = {
     'timing': ('include/formal_eskf/runtime/history/timing.hpp', 'static_cast<std::size_t>(intervals) + 1', 'static_cast<std::size_t>(intervals) + 2'),
     'period': ('include/formal_eskf/runtime/history/imu_input.hpp', 'sample.angular_period_us < timing.minimum_period_us',
                'sample.angular_period_us <= timing.minimum_period_us'),
-    'reporting': ('integrations/px4/module/InnovationRatio.hpp', 'innovation > 0. ? ratio', 'innovation > 0. ? -ratio'),
+    'reporting': ('apps/px4/module/InnovationRatio.hpp', 'innovation > 0. ? ratio', 'innovation > 0. ? -ratio'),
 }
 for CASE, (HEADER, OLD, NEW) in CASES.items():
     DEST = OUTPUT / CASE
     for NAME in ('include/formal_eskf/runtime/history/imu_history.hpp',
                  'include/formal_eskf/runtime/history/imu_input.hpp',
                  'include/formal_eskf/runtime/history/timing.hpp',
-                 'integrations/px4/module/DeploymentProfile.hpp',
-                 'integrations/px4/module/InnovationRatio.hpp'):
+                 'apps/px4/module/DeploymentProfile.hpp',
+                 'apps/px4/module/InnovationRatio.hpp'):
         RELATIVE = pathlib.Path(NAME)
         TARGET = DEST / RELATIVE
         TARGET.parent.mkdir(parents=True, exist_ok=True)
@@ -4760,7 +4760,7 @@ PY_MUTATIONS
         esac
         RESULT=0
         "${ESBMC_COMMAND}" "${TEST_WORK_DIR}/${CASE}/formal/cpp/esbmc/${SOURCE}" -I "${TEST_WORK_DIR}/${CASE}/include" "${ESBMC_ARGUMENTS[@]}" \
-            -I "${PROOF_DIR}" -I "${REPO_DIR}/integrations/px4/module" \
+            -I "${PROOF_DIR}" -I "${REPO_DIR}/apps/px4/module" \
             --function "${ENTRY}" --unwind 226 --timeout 120s --memlimit 4g --cvc5 "${ARGUMENTS[@]}" \
             >"${TEST_WORK_DIR}/${CASE}.log" 2>&1 || RESULT=$?
         if [[ "${RESULT}" != 1 ]] || ! grep -q 'VERIFICATION FAILED' "${TEST_WORK_DIR}/${CASE}.log" ||

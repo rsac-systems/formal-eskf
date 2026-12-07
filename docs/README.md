@@ -9,7 +9,7 @@ reads its declared scope in bounded groups.
 | Build or run a replay | [Project README](../README.md) |
 | Use the portable INS runtime | [Runtime guide](guides/navigation-runtime.md) |
 | Configure the library or module | [Configuration guide](guides/configuration.md) |
-| Operate the PX4 integration | [PX4 guide](../integrations/px4/README.md) |
+| Deploy on PX4 | [PX4 application](../apps/px4/README.md) |
 | Understand ownership and data flow | [Architecture overview](spec/architecture/overview.md) |
 | Find required behavior and its design | [Specification index](spec/README.md) |
 | Design or run verification | [Verification index](spec/verification/README.md) |

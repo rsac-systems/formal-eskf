@@ -4050,7 +4050,7 @@
             "symbol": "class MagneticModel"
           },
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "FormalEskf::lookup_magnetic_model("
           },
           {
@@ -4464,23 +4464,23 @@
             "symbol": "InsSession<Linalg, Layout>::complete_magnetic("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_attitude("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "vehicle_local_position_s FormalEskf::publish_local_position("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_odometry("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "estimator_status_s FormalEskf::publish_estimator_status("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "estimator_status_flags_s FormalEskf::status_flags("
           }
         ],
@@ -5254,7 +5254,7 @@
         "lean": [],
         "cpp": [
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "FormalEskf::ImuInput FormalEskf::decode_imu("
           },
           {
@@ -5298,7 +5298,7 @@
             "symbol": "InsSession<Linalg, Layout>::fuse_magnetic_observation("
           },
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "void FormalEskf::process_imu("
           },
           {
@@ -5396,7 +5396,7 @@
             "symbol": "predict_imu(configuration::Ins::NominalState"
           },
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "void FormalEskf::Run()"
           },
           {
@@ -5490,7 +5490,7 @@
             "symbol": "predict_imu(configuration::Ins::NominalState"
           },
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "void FormalEskf::Run()"
           },
           {
@@ -5559,7 +5559,7 @@
             "symbol": "Status limit_bias("
           },
           {
-            "file": "integrations/px4/module/DeploymentProfile.hpp",
+            "file": "apps/px4/module/DeploymentProfile.hpp",
             "symbol": "runtime::BiasLimits<Scalar> bias_limits()"
           },
           {
@@ -6481,23 +6481,23 @@
             "symbol": "InsSession<Linalg, Layout>::fuse_gps("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "vehicle_local_position_s FormalEskf::publish_local_position("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_global_position("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_odometry("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "estimator_status_s FormalEskf::publish_estimator_status("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "estimator_status_flags_s FormalEskf::status_flags("
           },
           {
@@ -6513,7 +6513,7 @@
             "symbol": "InsSession<Linalg, Layout>::update_ground_effect("
           },
           {
-            "file": "integrations/px4/module/InnovationRatio.hpp",
+            "file": "apps/px4/module/InnovationRatio.hpp",
             "symbol": "struct InnovationRatio"
           },
           {
@@ -7739,7 +7739,7 @@
         ],
         "cpp": [
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "bool FormalEskf::load_startup_parameters("
           },
           {
@@ -7783,15 +7783,15 @@
             "symbol": "InsSession<Linalg, Layout>::body_output("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_global_position("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_odometry("
           },
           {
@@ -7799,11 +7799,11 @@
             "symbol": "vector3_type const & angular_rate_b() const"
           },
           {
-            "file": "integrations/px4/module/formal_eskf_params.c",
+            "file": "apps/px4/module/formal_eskf_params.c",
             "symbol": "PARAM_DEFINE_FLOAT(FESKF_IMU_POS_X"
           },
           {
-            "file": "integrations/px4/module/formal_eskf_params.c",
+            "file": "apps/px4/module/formal_eskf_params.c",
             "symbol": "PARAM_DEFINE_FLOAT(FESKF_GPS_POS_X"
           },
           {
@@ -7889,15 +7889,15 @@
             "symbol": "InsSession<Linalg, Layout>::apply_magnetic_model("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "vehicle_local_position_s FormalEskf::publish_local_position("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_global_position("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_odometry("
           }
         ],
@@ -8002,27 +8002,27 @@
             "symbol": "InsSession<Linalg, Layout>::output_validity("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_status("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "estimator_status_s FormalEskf::publish_estimator_status("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "estimator_status_flags_s FormalEskf::status_flags("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_sensor_bias("
           },
           {
-            "file": "integrations/px4/module/InnovationRatio.hpp",
+            "file": "apps/px4/module/InnovationRatio.hpp",
             "symbol": "struct InnovationRatio"
           },
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "ratio.update(event.time_us"
           },
           {
@@ -8038,15 +8038,15 @@
             "symbol": "InsSession<Linalg, Layout>::fuse_gps_position("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "vehicle_local_position_s FormalEskf::publish_local_position("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_global_position("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_odometry("
           }
         ],
@@ -8609,11 +8609,11 @@
         "lean": [],
         "cpp": [
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "bool FormalEskf::load_startup_parameters("
           },
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "void FormalEskf::Run("
           },
           {
@@ -8621,11 +8621,11 @@
             "symbol": "InsSession<Linalg, Layout>::process_imu("
           },
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "void FormalEskf::process_imu("
           },
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "void FormalEskf::advance_fusion("
           },
           {
@@ -8657,11 +8657,11 @@
             "symbol": "InsSession<Linalg, Layout>::reset_magnetic_heading("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_attitude("
           },
           {
@@ -8669,15 +8669,15 @@
             "symbol": "InsSession<Linalg, Layout>::output_validity("
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::update_diagnostics("
           },
           {
-            "file": "integrations/px4/module/DeploymentConfig.hpp",
+            "file": "apps/px4/module/DeploymentConfig.hpp",
             "symbol": "#define ESKF_CFG_WMM"
           },
           {
-            "file": "integrations/px4/module/DeploymentProfile.hpp",
+            "file": "apps/px4/module/DeploymentProfile.hpp",
             "symbol": "inline constexpr runtime::GnssQualityParameters<double> quality"
           },
           {
@@ -10309,7 +10309,7 @@
             "symbol": "InsSession<Linalg, Layout>::complete_fusion("
           },
           {
-            "file": "integrations/px4/tests/ModuleTest.cpp",
+            "file": "tests/integration/px4/ModuleTest.cpp",
             "symbol": "static void portable_session_equivalence()"
           },
           {
@@ -10930,11 +10930,11 @@
             "symbol": "class InsSessionTest"
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::update_status_changes("
           },
           {
-            "file": "integrations/px4/tests/ModuleTest.cpp",
+            "file": "tests/integration/px4/ModuleTest.cpp",
             "symbol": "static void diagnostic_mask_transitions("
           }
         ],
@@ -11699,7 +11699,7 @@
             "symbol": "void input_timing_boundaries("
           },
           {
-            "file": "integrations/px4/tests/ModuleTest.cpp",
+            "file": "tests/integration/px4/ModuleTest.cpp",
             "symbol": "static void input_decoding("
           },
           {
@@ -11767,7 +11767,7 @@
             "symbol": "static void selection("
           },
           {
-            "file": "integrations/px4/tests/ModuleTest.cpp",
+            "file": "tests/integration/px4/ModuleTest.cpp",
             "symbol": "static void imu_source_continuation("
           }
         ],
@@ -11917,11 +11917,11 @@
             "symbol": "ground_effect_isolation("
           },
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "void FormalEskf::receive_ground_effect("
           },
           {
-            "file": "integrations/px4/tests/ModuleTest.cpp",
+            "file": "tests/integration/px4/ModuleTest.cpp",
             "symbol": "static void ground_effect_producer("
           },
           {
@@ -12458,7 +12458,7 @@
             "symbol": "int main("
           },
           {
-            "file": "integrations/px4/tests/ModuleTest.cpp",
+            "file": "tests/integration/px4/ModuleTest.cpp",
             "symbol": "static void accumulated_profile()"
           }
         ],
@@ -12514,7 +12514,7 @@
             "symbol": "GnssMode gnss_mode)"
           },
           {
-            "file": "integrations/px4/module/FormalEskf.cpp",
+            "file": "apps/px4/module/FormalEskf.cpp",
             "symbol": "void FormalEskf::refresh_gnss_controls()"
           }
         ],
@@ -12583,7 +12583,7 @@
             "symbol": "void InsSession<Linalg, Layout>::update_bias_stability()"
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_sensor_bias("
           },
           {
@@ -12822,7 +12822,7 @@
             "symbol": "InsSession<Linalg, Layout>::navigation_variances() const"
           },
           {
-            "file": "integrations/px4/module/FormalEskfOutput.cpp",
+            "file": "apps/px4/module/FormalEskfOutput.cpp",
             "symbol": "void FormalEskf::publish_global_position("
           },
           {
@@ -13117,7 +13117,7 @@
         "lean": [],
         "cpp": [
           {
-            "file": "integrations/px4/module/DeploymentProfile.hpp",
+            "file": "apps/px4/module/DeploymentProfile.hpp",
             "symbol": "input_period_us"
           },
           {

@@ -2,7 +2,7 @@
 
 #include "contracts.hpp"
 #include <cstdint>
-#include "../../../integrations/px4/module/InnovationRatio.hpp"
+#include "../../../apps/px4/module/InnovationRatio.hpp"
 
 // Independent reporting oracle. The reporting filter cannot authorize fusion.
 formal_eskf::px4::InnovationRatio ratio_update(formal_eskf::px4::InnovationRatio old, std::uint64_t time,

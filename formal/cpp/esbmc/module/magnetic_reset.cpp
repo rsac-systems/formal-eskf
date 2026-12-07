@@ -5,7 +5,7 @@
 // must reach check() even if the main numerical reset has already committed.
 #include "../contracts.hpp"
 #include <array>
-#include "../../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../../apps/px4/module/DeploymentProfile.hpp"
 
 extern bool nondet_bool();
 extern unsigned nondet_value();

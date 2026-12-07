@@ -71,7 +71,7 @@ and altitude budget; there is no claimed globally valid numerical geoid bound.
 
 ## Independent numerical checks
 
-[analyze_frame.py](../../../integrations/px4/scripts/analyze_frame.py) runs the
+[analyze_frame.py](../../../tests/integration/px4/analyze_frame.py) runs the
 production C++ geodesy and frame transaction, and separately the pinned PX4
 projection. GeographicLib 2.1 supplies geodesic destinations; PROJ 9.5.1 through
 pyproj 3.7.1 supplies WGS84 topocentric and spherical-projection oracles.

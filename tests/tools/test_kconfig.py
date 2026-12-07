@@ -131,7 +131,7 @@ class KconfigTests(unittest.TestCase):
     def test_px4_defaults_and_consumers(SELF):
         CONFIG = SELF.read_config()
         HEADER = FRONTEND.px4_header(CONFIG, SELF.KCONFIGLIB)
-        MODULE = REPO_DIR / "integrations/px4/module"
+        MODULE = REPO_DIR / "apps/px4/module"
         SELF.assertEqual(HEADER, (MODULE / "DeploymentConfig.hpp").read_text())
         SOURCES = "\n".join(FILE.read_text() for FILE in MODULE.glob("*")
                             if FILE.suffix in (".cpp", ".hpp") and FILE.name != "DeploymentConfig.hpp")
@@ -167,7 +167,7 @@ class KconfigTests(unittest.TestCase):
         for RATE in (400, 500):
             with SELF.assertRaisesRegex(ValueError, "explicit per-sample variance"):
                 FRONTEND.px4_header(SELF.read_config(f"CONFIG_PX4_INPUT_{RATE}=y\n"), SELF.KCONFIGLIB)
-            TEXT = (REPO_DIR / f"integrations/px4/configs/test-{RATE}hz.config").read_text()
+            TEXT = (REPO_DIR / f"tests/integration/px4/configs/test-{RATE}hz.config").read_text()
             HEADER = FRONTEND.px4_header(SELF.read_config(TEXT), SELF.KCONFIGLIB)
             SELF.assertIn(f"#define ESKF_CFG_INPUT_{RATE} 1\n", HEADER)
             SELF.assertIn("#define ESKF_CFG_MODULE_BUDGET_BYTES 131072\n", HEADER)
@@ -214,7 +214,7 @@ class KconfigTests(unittest.TestCase):
                                  'CONFIG_PX4_MAG_GATE="4.5"\nCONFIG_PX4_MAG_HEALTH_MS=0\n'
                                  'CONFIG_PX4_GNSS_TIMEOUT_MS=004000\nCONFIG_ESKF_RESET_APPROX=y\nCONFIG_ESKF_CODEGEN=n\n')
         PACKAGE = SELF.ROOT / "package"
-        RESULT = subprocess.run([sys.executable, str(REPO_DIR / "integrations/px4/scripts/install.py"),
+        RESULT = subprocess.run([sys.executable, str(REPO_DIR / "apps/px4/scripts/install.py"),
                                  "--export", str(PACKAGE), "--config", str(SELF.CONFIG_FILE)],
                                 text=True, capture_output=True)
         SELF.assertEqual(RESULT.returncode, 0, RESULT.stdout + RESULT.stderr)

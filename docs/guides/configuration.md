@@ -173,9 +173,9 @@ requires new caller/configuration acceptance before being advertised.
 
 ### Existing startup parameters: 15 definitions
 
-Source: [formal_eskf_params.c](../../integrations/px4/module/formal_eskf_params.c).
+Source: [formal_eskf_params.c](../../apps/px4/module/formal_eskf_params.c).
 The module reads 14 at startup in
-[load_startup_parameters](../../integrations/px4/module/FormalEskf.cpp);
+[load_startup_parameters](../../apps/px4/module/FormalEskf.cpp);
 `FESKF_EN` belongs to the boot selection script. No running parameter-update
 subscription exists. Metadata bounds are not a substitute for startup checks.
 
@@ -206,7 +206,7 @@ and reset are exclusive choices; magnetic tilt protection defaults on.
 it for dense products. AHRS and generic arbitrary-H correction products remain
 dense. This choice also reaches the packaged PX4 module and its fixture. PX4 stays
 INS/binary64/PX4 matrix. Packaged settings and startup parameters are separate;
-neither enables live retuning. Instructions are in the [PX4 guide](../../integrations/px4/README.md#configure-a-px4-profile).
+neither enables live retuning. Instructions are in the [PX4 guide](../../apps/px4/README.md#configure-a-px4-profile).
 
 ### PX4 deployment menu
 
@@ -347,5 +347,5 @@ to its 250 Hz producer profile. Runtime rejects mismatched startup periods.
 
 See the [sensor-input profile](../spec/profiles/sensor-input.md#direct-rate-coefficient-and-noise-binding)
 for units, producer/startup settings and limits. Host test configs under
-`integrations/px4/configs/test-*hz.config` are synthetic fixtures, not calibrated
+`tests/integration/px4/configs/test-*hz.config` are synthetic fixtures, not calibrated
 sensor profiles or tested flight-board references. Replay tuning is unchanged.

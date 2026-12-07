@@ -1,6 +1,6 @@
-# PX4 SITL integration
+# PX4 Application
 
-This directory owns the PX4 wrapper, board configuration, installation tools and flight tests. The numerical core remains in `include/formal_eskf/`. Installing copies both the wrapper and core headers into PX4; the PX4 build does not reference the original formal-eskf checkout.
+This directory owns the PX4 estimator module, deployment configuration, host patch and installation tools. The numerical core remains in `include/formal_eskf/`. Installing copies both the wrapper and core headers into PX4; the PX4 build does not reference the original formal-eskf checkout.
 
 The [portable INS session](../../docs/guides/navigation-runtime.md) owns estimator
 state, histories, fusion ordering and frames. The wrapper supplies PX4 settings,
@@ -24,15 +24,21 @@ The supported target is **PX4 v1.16.2**, commit `54f0455ffcd755534539a7cf33a09a2
 ## Source ownership
 
 ```text
-integrations/px4/
+apps/px4/
   module/        Production C++ and PX4 module build/parameter definitions
-  configs/       SITL board configuration
+  configs/       Deployment board configuration
   patches/       Changes required in the pinned PX4 host
-  scripts/       Setup, packaging and geographic-frame analysis
-  tests/         Package/core checks and the production-module fixture
-    sitl/        Flight runner, scenarios and independent ULog assessment
-  requirements.txt
+  scripts/       Setup and packaging
 ```
+
+Tests are kept outside the application:
+
+- [Integration tests](../../tests/integration/px4/README.md): real module/uORB,
+  packaging, geographic interfaces and experimental rate configurations.
+- [SITL system tests](../../tests/system/px4/README.md): simulated flights and
+  independent ULog assessment.
+- [Tool unit tests](../../tests/unit/tools/px4/test_sitl_tools.py): scoring and
+  flight-driver behavior with synthetic inputs or mocked platform effects.
 
 Module `Kconfig`, CMake and parameter declarations stay with the module because
 PX4 consumes them there. The installer also packages the module fixture as
@@ -40,12 +46,12 @@ an opt-in host fixture; tests are not linked into the flight binary.
 
 | Source in formal-eskf | Installed location in PX4 | Purpose |
 | --- | --- | --- |
-| `integrations/px4/module/` | `src/modules/formal_eskf/` | uORB adapter, module build, Kconfig and parameter |
-| `integrations/px4/tests/ModuleTest.cpp` | `src/modules/formal_eskf/tests/ModuleTest.cpp` | Opt-in production-module fixture |
+| `apps/px4/module/` | `src/modules/formal_eskf/` | uORB adapter, module build, Kconfig and parameter |
+| `tests/integration/px4/ModuleTest.cpp` | `src/modules/formal_eskf/tests/ModuleTest.cpp` | Opt-in production-module fixture |
 | `include/formal_eskf/` | `src/modules/formal_eskf/core/include/formal_eskf/` | Current portable core and runtime headers |
 | `LICENSE` | `src/modules/formal_eskf/core/LICENSE` | Core and adapter license |
-| `integrations/px4/configs/formal_eskf.px4board` | `boards/px4/sitl/formal_eskf.px4board` | SIH build with EKF2 disabled |
-| `integrations/px4/patches/px4-v1.16.2.patch` | Three existing PX4 files | Startup selection, odometry logging and SIH link dependency |
+| `apps/px4/configs/formal_eskf.px4board` | `boards/px4/sitl/formal_eskf.px4board` | SIH build with EKF2 disabled |
+| `apps/px4/patches/px4-v1.16.2.patch` | Three existing PX4 files | Startup selection, odometry logging and SIH link dependency |
 
 Edit the source in formal-eskf, run the installer again, and rebuild PX4. Changes in formal-eskf do not automatically change an already installed package. PX4 receives regular copied files, with no symlinks, submodule or `FORMAL_ESKF_ROOT` dependency.
 
@@ -55,15 +61,9 @@ Edit the source in formal-eskf, run the installer again, and rebuild PX4. Change
 |---|---|
 | [scripts/setup.sh](scripts/setup.sh) | Prepare the pinned PX4 checkout and its required submodules, then run the installer. Requires network access when sources are missing. |
 | [scripts/install.py](scripts/install.py) | Offline package collection, export, installation or read-only `--check`. Protects local PX4 edits using the previous manifest. |
-| [tests/sitl/run.py](tests/sitl/run.py) | Verify/rebuild the installed default package, run one SIH scenario, shut it down and retain results. |
-| [tests/sitl/analyze.py](tests/sitl/analyze.py) | Independently assess the recorded flight against SIH truth and write metrics/plots. A live flight pass alone is insufficient. |
-| [scripts/analyze_frame.py](scripts/analyze_frame.py) | Build the C++ projection probe and compare projection/frame approximations against geographic oracles. No flight commands. |
-| [tests/test_package.py](tests/test_package.py) | Exercise installation/export/conflict handling in disposable PX4 fixtures; the supplied checkout is read-only. |
-| [tests/test_core.sh](tests/test_core.sh) | Build and run the existing core suite using PX4 matrix and the generated PX4 headers. |
-| [tests/test_tools.py](tests/test_tools.py) | Offline checks for acceptance thresholds, fault/reset predicates and command usage. No PX4 process or flight. |
 
-Paths in this table are relative to this directory. Each operational tool has one
-entry point; the independent analyzers remain separate from the flight driver.
+Both tools provide `--help`. Test commands and their dependencies are documented
+in the integration and system guides linked above.
 
 ## Setup and build
 
@@ -71,24 +71,21 @@ Run these commands from the formal-eskf repository root. `PX4_ROOT` can be anywh
 
 ```bash
 PX4_ROOT="$(pwd)/../PX4-Autopilot"
-./integrations/px4/scripts/setup.sh "$PX4_ROOT"
+./apps/px4/scripts/setup.sh "$PX4_ROOT"
 make -C "$PX4_ROOT" px4_sitl_formal_eskf -j2
 ```
 
 `setup.sh` clones the pinned revision if the target does not exist, initializes only the required MAVLink, events and compression submodules, and installs the package. An existing PX4 checkout must match the pinned commit. It preserves unrelated edits and stops on conflicting files.
 
-Build dependencies include GCC/G++, CMake, Ninja, Python and PX4's `Tools/setup/requirements.txt` (including `empy<4`). Eigen3 is required for the native test oracle. Install the flight test dependencies with:
-
-```bash
-python3 -m pip install -r integrations/px4/requirements.txt
-```
+Build dependencies include GCC/G++, CMake, Ninja, Python and PX4's `Tools/setup/requirements.txt` (including `empy<4`). Eigen3 is required for the native test oracle. Python dependencies for optional
+checks are listed with their test guides.
 
 For an existing PX4 checkout with dependencies already initialized, installation is offline:
 
 ```bash
-python3 integrations/px4/scripts/install.py --px4 "$PX4_ROOT"
+python3 apps/px4/scripts/install.py --px4 "$PX4_ROOT"
 make -C "$PX4_ROOT" px4_sitl_formal_eskf -j2
-python3 integrations/px4/scripts/install.py --px4 "$PX4_ROOT" --check
+python3 apps/px4/scripts/install.py --px4 "$PX4_ROOT" --check
 ```
 
 The installer records source revision, source dirty state, and SHA256 hashes in `src/modules/formal_eskf/package-manifest.json`. `--check` checks the copied files and host patch; it does not establish that the binary has been rebuilt. Each flight records the installed manifest and the tested binary's SHA256.
@@ -103,7 +100,7 @@ From the formal-eskf repository root:
 make menuconfig
 make px4-install PX4_DIR="$PX4_ROOT"
 make -C "$PX4_ROOT" px4_sitl_formal_eskf -j2
-python3 integrations/px4/scripts/install.py --px4 "$PX4_ROOT" --config .config --check
+python3 apps/px4/scripts/install.py --px4 "$PX4_ROOT" --config .config --check
 ```
 
 The menu includes generated INS arithmetic (enabled by default), exact/approximate
@@ -155,7 +152,7 @@ continues to run the full direct regression fixture.
 ## Export a package to another machine
 
 ```bash
-python3 integrations/px4/scripts/install.py --export build/px4-package
+python3 apps/px4/scripts/install.py --export build/px4-package
 ```
 
 The new directory contains `overlay/`, `manifest.json`, the small PX4 patch and a standalone `install.py`. Copy that directory to the destination machine, then run:
@@ -184,51 +181,6 @@ the next monitor evaluation; valid and stable remain separate. Qualification doe
 not gate estimator bias use. Pinned PX4 VehicleIMU retains ownership of optional
 automatic calibration and saving; the module does not enable that setting or
 write calibration parameters. See the [policy and ordering](../../docs/spec/architecture/bias-stability.md).
-
-## Production module tests
-
-Native component/session tests in `tests/runtime/` are built by the repository's
-root CMake/CTest configuration without starting PX4. They are separate from the
-uORB fixture below and are not installed into the PX4 package.
-
-After installing the package, enable the host fixture on the pinned SITL target:
-
-```bash
-cmake -S "$PX4_ROOT" -B "$PX4_ROOT/build/px4_sitl_formal_eskf" \
-  -DCONFIG=px4_sitl_formal_eskf -DFORMAL_ESKF_MODULE_TESTS=ON
-cmake --build "$PX4_ROOT/build/px4_sitl_formal_eskf" \
-  --target formal_eskf_module_test --parallel 2
-"$PX4_ROOT/build/px4_sitl_formal_eskf/formal_eskf_module_test"
-```
-
-The fixture executes production `Run()` with real PX4 messages and uORB, using
-controlled time and timer dispatch. It checks startup settings, IMU admission,
-gap boundaries, sensor sequencing and changes, failure latching, resets,
-publication and diagnostic snapshots. The work-queue manager is not started;
-unavailable-queue and injected-failure messages are expected. The final scenario
-summary and exit code determine success. Scheduler/concurrent-access correctness,
-dependency internals and target timing require separate evidence.
-
-`formal_eskf_module_test --origin-benchmark` measures the production origin
-transaction and publication conversion with the maximum retained history. Host
-wall-clock samples do not establish a flight-target execution deadline. See the
-[origin profile](../../docs/spec/profiles/px4-origin-rebasing.md) for scope and
-reproduction dependencies.
-
-The executable optionally takes a trace filename to record state, covariance
-and the seven topic payloads for deterministic before/after comparison. The test
-target is opt-in and is not linked into the flight binary.
-
-`formal_eskf_module_test --configuration` runs the profile smoke scenario on
-stationary sensor data followed by ground effect and a GNSS outage. That fixture
-requires initialization within 12 s and a horizontal timeout of at most 10 s;
-it is not acceptance evidence for arbitrary menu values or flight conditions.
-
-The host module test links the pinned PX4 land detector and invokes its real
-private `Run` entry using fixture-only access control relaxation. Production
-module compilation retains normal C++ access checks. This exercises producer
-conditions and uORB admission into the delayed barometer path; synthetic pressure
-dips establish software behavior, not physical ground-effect efficacy.
 
 ## Delayed fusion
 
@@ -288,91 +240,6 @@ See [the reference-point contract](../../docs/spec/requirements/integration/px4/
 for frames, signs, timing and evidence limits. Physical nonzero installations
 require their own validation.
 
-## Geographic frame checks
-
-The module uses a fixed PX4 spherical projection and MSL height differences;
-replay uses fixed-origin WGS84 ECEF/NED with ellipsoidal heights. Geographic
-coordinates, altitude datums and velocity frames must be compared accordingly.
-Local heading/tilt variance uses delayed navigation-frame rotation covariance;
-odometry orientation variance remains body-frame. Computed longitudes wrap to
-`[-180,180)` without changing the local origin.
-
-After building the pinned PX4 target and installing the host requirements:
-
-```bash
-python3 integrations/px4/scripts/analyze_frame.py "$PX4_ROOT"
-```
-
-This writes the geographic grid, independent-oracle comparisons and source hashes
-under `output/px4-frame-envelope/`. Review measured differences and limitations
-under [F-05.2](../../docs/roadmap.md#f-05--sensor-location-and-frames).
-The module has no geographic-range guard;
-normal validity flags do not establish a flight-qualified operating radius.
-
-## Automatic flight
-
-### GNSS interruption and recovery
-
-This scenario exercises normal startup, a 5 m hover, a 10 s GNSS publisher
-outage and 40 s recovery. IMU, magnetometer and barometer continue. Commander
-uses its normal failsafe: with the default parameters, loss of position-based
-Offboard availability falls back through Position to Altitude. The independent
-analyzer checks actual sensor delivery, truth errors, capability withdrawal,
-fusion restart, sustained Commander fallback and reset notifications. Returning
-to position Offboard before Commander eligibility recovers is a failure. A
-successful driver exit is not a pass.
-
-From the repository root, using the existing pinned PX4 checkout:
-
-```bash
-PX4_ROOT="$(pwd)/../PX4-Autopilot"
-RUN_DIR="output/px4-sitl/gnss-recovery/$(date +%Y%m%d-%H%M%S)"
-python3 integrations/px4/scripts/install.py --px4 "$PX4_ROOT"
-python3 integrations/px4/tests/sitl/run.py \
-  --px4 "$PX4_ROOT" --scenario gnss-recovery --output "$RUN_DIR"
-MPLCONFIGDIR="$(pwd)/output/matplotlib" \
-  python3 integrations/px4/tests/sitl/analyze.py "$RUN_DIR"
-```
-
-`run.py` checks package freshness and incrementally builds the PX4 target before
-starting it. The build must already be configured as described above. It retains
-`build.log`, `provenance.json`, `flight.json`, telemetry, the per-run logger setup
-and original ULog. `analyze.py` writes `analysis.json` and `flight.png`.
-Use a new output directory for each attempt; failed evidence is retained.
-
-Acceptance is [TC-R-PX4-STATUS-STAGED-08](../../docs/spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery).
-Unavailable odometry fields are intentionally NaN; available fields and their
-variances must remain valid. Reset counters may aggregate multiple real operations
-in one publication. Landing is cleanup for this scenario, not contact-model
-acceptance. Sensor realism, hardware timing and broader flight qualification
-remain separate. Offline scorer checks run with:
-
-```bash
-MPLCONFIGDIR="$(pwd)/output/matplotlib" python3 integrations/px4/tests/test_tools.py
-```
-
-### Square flight and ground faults
-
-Run from the formal-eskf repository root in a system terminal:
-
-```bash
-PX4_ROOT="$(pwd)/../PX4-Autopilot"
-RUN_DIR="output/px4-sitl/square/$(date +%Y%m%d-%H%M%S)"
-python3 integrations/px4/tests/sitl/run.py \
-  --px4 "$PX4_ROOT" --output "$RUN_DIR" --check-faults
-MPLCONFIGDIR="$(pwd)/output/matplotlib" \
-  python3 integrations/px4/tests/sitl/analyze.py "$RUN_DIR"
-xdg-open "$RUN_DIR/flight.png"
-```
-
-The test starts PX4 SIH, uses normal arming, takes off to 5 m, hovers, flies an 8 x 8 m square with a 45-degree heading change, returns, lands and waits for automatic disarming. It then checks invalid GNSS, GNSS timeout and magnetometer timeout, including the 7 s horizontal grace/stop interval and reset counters on recovery. Magnetic checks distinguish outages with and without horizontal aiding, and verify alignment, fusion flags and heading reset notifications across three uORB topics. Omit `--check-faults` for flight only. Each run needs a fresh output directory and takes a few minutes. Instance 1 uses localhost UDP 14541; `--instance` selects another instance from 1 through 9.
-
-The script sends MAVLink commands without the force-arm flag. `COM_RC_IN_MODE=4` configures operation without manual stick input; estimator and sensor arming checks remain enabled. Sensor failure checks run after landing and wait for simulation time to advance, with a bounded wall-clock timeout. The script shuts down the PX4 instance it started.
-
-On a host running other builds or verification tools, PX4 boot can exceed the default 60-second startup deadline. Use `--startup-timeout 180` to allow longer startup; the selected deadline is recorded in `provenance.json`. Flight tracking, estimator validity and offline acceptance thresholds remain the same.
-
-Artifacts include `flight.json`, `faults.json`, `provenance.json`, `px4.log` and the original ULog under `rootfs/log/`. The independent analyzer produces `analysis.json` and `flight.png`, comparing estimates against SIH ground truth. It checks finite states and published covariance diagonals, tracking, attitude error, estimate validity, failsafes, automatic landing/disarming and logging dropouts. Both commands must succeed for full acceptance.
-
 ## Interactive flight
 
 ```bash
@@ -395,31 +262,14 @@ simulator_sih status
 
 When ready to land, enter `commander land`. Wait for `Disarmed by landing` before entering `shutdown`.
 
-## Where the dynamics run
-
-SIH's forces, torques and equations of motion are compiled into the same `build/px4_sitl_formal_eskf/bin/px4` executable. `simulator_sih`, simulated sensors, the estimator and controllers run as tasks in that process and communicate through uORB. The test uses a 4 ms dynamics step (250 Hz) and lockstep simulation time. SIH has no built-in 3D window; the analyzer supplies the flight plot.
-
-The external Python script supplies MAVLink commands and checks results. The dynamics execute inside PX4.
-
-```mermaid
-flowchart LR
-    Controllers[PX4 controllers] --> SIH[SIH dynamics]
-    SIH --> Sensors[Simulated sensors / uORB]
-    Sensors --> Adapter[formal_eskf module]
-    Adapter --> Core[Copied formal-eskf headers]
-    Core --> Adapter
-    Adapter --> Controllers
-    SIH --> Truth[Ground truth for offline checks]
-```
-
 ## Adapter behavior and verification boundary
 
 - Uses integrated IMU instance 0 in FRD coordinates and `timestamp_sample`. A single work-queue writer owns the filter. Shell diagnostics read a coherent snapshot; a busy reader skips a snapshot without delaying estimation. Snapshot epochs, skipped exchanges and publication failures are reported by `status`.
 - Prepares seven output topics before enabling callbacks using invalid, zero-epoch messages. Returned setup failures abort startup; normal publications retain their existing cadence and validity rules.
 - Initializes tilt and gyro bias from stationary IMU samples; magnetometer and the selected geographic/stored/zero declination initialize yaw. No EKF2 or ground-truth subscriptions enter the estimator.
-- Qualifies GNSS with the portable quality monitor before startup and fusion. Uses independent velocity, horizontal-position and height gates. Future samples wait; stale/invalid samples cannot refresh health. Velocity and horizontal position have the portable lifecycle and checked resets; each successful reset publishes its deltas/counters. GNSS and magnetic coordination stay with the estimator owner; `HeightAiding` owns two-source height arbitration and offset history.
-- Connects magnetic field checks, heading consistency, lifecycle, gated correction and real heading/covariance resets through direct operations in `module/FormalEskfAttitude.cpp`. The module owns magnetic history, estimator alignment and reset reporting; `module/DeploymentProfile.hpp` owns the fixed settings. These match the pinned PX4 v1.16.2 defaults for noise (5 microtesla), gate (3 sigma), strength tolerance (20 microtesla), health (>1 s), no-data stop (1 s) and unsuccessful-fusion timeout (>7 s), without live EKF2 parameter bindings.
-- Publishes NED position/velocity, scalar-first body-to-NED quaternions, covariance diagonals, biases and estimator status. Horizontal aiding uses actual fusion/reset progress: report dead reckoning after 1 s, withdraw horizontal validity after 5 s, and stop GNSS sessions after 7 s of missing data or sustained poor quality. Height source activity and validity follow the policy below; magnetic progress retains its existing freshness check.
+- Uses portable GNSS qualification before admitting GNSS aiding. Uses independent velocity, horizontal-position and height gates. Future samples wait; stale/invalid samples cannot refresh health. Velocity and horizontal position have the portable lifecycle and checked resets; each successful reset publishes its deltas/counters. GNSS and magnetic coordination stay with the estimator owner; `HeightAiding` owns two-source height arbitration and offset history.
+- Supplies magnetic measurements and geographic lookup results to the portable session, which owns magnetic health, lifecycle, alignment and reset history. `module/DeploymentProfile.hpp` binds the deployment defaults.
+- Publishes NED position/velocity, scalar-first body-to-NED quaternions, covariance diagonals, biases and estimator status. Horizontal aiding uses actual fusion/reset progress: report dead reckoning after 1 s, withdraw horizontal validity after 5 s, and stop GNSS sessions after 7 s of missing data or sustained poor quality. Magnetic progress retains its existing freshness check.
 - Holds the previous IMU rate for small missing intervals; discontinuities beyond 50 ms and numerical failures latch a restart-required fault. Admissible IMU identity/calibration changes reset only affected biases and covariance before current propagation, retain delayed histories, and preserve ordinary output feedback.
 - Reserves a 60 KiB work-queue stack. The module disables fast-math, FMA contraction, exceptions and RTTI. Lockstep virtual-time performance counters do not measure wall-clock CPU cost.
 
@@ -438,20 +288,6 @@ The delayed owner retains actual event epochs; package/build choices do not turn
 this into full EKF2 parity. Full module source proof and target qualification
 remain open even where portable components already have evidence.
 
-## Developer checks
-
-```bash
-./scripts/format_cpp.sh --check
-python3 integrations/px4/tests/test_package.py --px4 "$PX4_ROOT"
-python3 integrations/px4/tests/test_tools.py
-./integrations/px4/tests/test_core.sh "$PX4_ROOT"
-```
-
-Package checks exercise a clean pinned PX4 fixture, standalone export/install, repeat installation, update handling, conflict preservation, revision rejection and exclusion of editor scratch files. Core checks use the existing native suite with the PX4 matrix backend. Run the flight and analyzer above after rebuilding to validate the complete control loop.
-
-Use the [production module tests](#production-module-tests) for actual adapter
-initialization and update paths; the core suite alone does not cover uORB.
-
 ## Validation evidence
 
 Use the installed package manifest, tested binary hash and per-run reports to
@@ -461,28 +297,3 @@ necessary manifests/results as retrievable artifacts. The
 [verification guide](../../docs/guides/verification.md) describes claim boundaries;
 [requirements and traceability](../../formal/agent-review/traceability-map.json)
 link the declared obligations to source and proof references.
-
-### Experimental direct-rate verification
-
-The menu retains 250 Hz by default. 400/500 Hz direct profiles require explicit
-sample variances and an independently selected module object budget; they are not
-flight-qualified. Configure the producer and matching `FESKF_DT_US` at startup.
-The [profile](../../docs/spec/profiles/sensor-input.md#direct-rate-coefficient-and-noise-binding)
-owns capacities, coefficients, units and qualification gaps.
-
-To exercise a synthetic faster-rate package with the existing native module fixture:
-
-```bash
-python3 integrations/px4/scripts/install.py --px4 "$PX4_DIR" \
-    --config integrations/px4/configs/test-400hz.config
-cmake --build "$PX4_DIR/build/px4_sitl_formal_eskf" \
-    --target formal_eskf_module_test --parallel 1
-"$PX4_DIR/build/px4_sitl_formal_eskf/formal_eskf_module_test" --rate-profile
-```
-
-Use `test-500hz.config` for the second profile. The fixture selects its matching
-startup period and feeds controlled uORB inputs through the actual module. It
-prints complete session/module object sizes; its synchronous clock does not
-measure board deadlines or queue interference. Reinstall the default package
-before running the existing default full suite. The test configs' noise and
-128 KiB object limit must not be presented as calibrated deployment settings.

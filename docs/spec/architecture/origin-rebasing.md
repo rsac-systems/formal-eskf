@@ -42,7 +42,7 @@ to the requirement and profile, rather than inferred from this inventory.
 
 | Owner / data | Basis and epoch | Treatment at an internal rebase |
 |---|---|---|
-| [FormalEskf](../../../integrations/px4/module/FormalEskf.hpp): state/P | Working NED p/v/q; body-local attitude errors and biases; delayed main epoch. | Prepare state/P via R-ORIGIN-REBASE; commit with the working frame. |
+| [FormalEskf](../../../apps/px4/module/FormalEskf.hpp): state/P | Working NED p/v/q; body-local attitude errors and biases; delayed main epoch. | Prepare state/P via R-ORIGIN-REBASE; commit with the working frame. |
 | Working frame / datum | Binary64 ECEF origin/basis; datum's actual GNSS sample epoch. | Select post-fusion estimated IMU position; keep held geoid separation/epoch unchanged. |
 | `NavigationOrigin` | Fixed PX4 projection reference, MSL altitude and reference epoch. | Preserve; do not reuse as the mutable working frame. |
 | [OutputPredictor](../../../include/formal_eskf/runtime/session/output_predictor.hpp): current and ring samples | Working NED, one epoch per sample. | Transform every retained p/v/q and current sample without changing indices, capacity, times or fusion watermark. |
@@ -77,7 +77,7 @@ before/after output, separately from the internal frame event.
 
 ## Execution and transaction boundary
 
-The [existing callback](../../../integrations/px4/module/FormalEskf.cpp) completes
+The [existing callback](../../../apps/px4/module/FormalEskf.cpp) completes
 prediction/fusion, output feedback and the delayed IMU acknowledgement before
 navigation publication. Insert at most one requested frame event at that boundary:
 

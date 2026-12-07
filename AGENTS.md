@@ -20,7 +20,7 @@ A whole-scope inventory still reads its full declared scope in bounded groups.
 |---|---|
 | Behavior or architecture | [Documentation index](docs/README.md), then the affected [requirements](docs/spec/README.md) |
 | C++ implementation | [Coding style](docs/guides/coding-style.md), [C++ subset and ArduPilot design baseline](docs/spec/requirements/common/cpp-subset.md), [.clang-format](.clang-format) |
-| PX4 integration | [Module architecture](docs/spec/architecture/px4-module.md), [operation and tests](integrations/px4/README.md) |
+| PX4 integration | [Module architecture](docs/spec/architecture/px4-module.md), [operation and tests](apps/px4/README.md) |
 | Specification changes | [Writing template and approval rules](docs/spec/TEMPLATE.md) |
 | Verification | [Evidence policy](docs/spec/verification/assurance.md), [commands, scope and resource limits](docs/guides/verification.md) |
 | Build or CI | [README](README.md), [CI workflow](.github/workflows/ci.yml) |

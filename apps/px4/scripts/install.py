@@ -74,11 +74,11 @@ def configure_module(REPO_DIR, CONFIG_DATA):
 
 def collect_sources(CONFIG):
     """Map repository sources to their installed PX4 paths."""
-    INTEGRATION_DIR = SCRIPT_DIR.parent
-    REPO_DIR = INTEGRATION_DIR.parents[1]
-    PATCH = (INTEGRATION_DIR / "patches/px4-v1.16.2.patch").read_bytes()
-    FILES = {f"{MODULE}/{NAME}": (INTEGRATION_DIR / "module" / NAME).read_bytes() for NAME in MODULE_FILES}
-    FILES[f"{MODULE}/tests/ModuleTest.cpp"] = (INTEGRATION_DIR / "tests/ModuleTest.cpp").read_bytes()
+    APP_DIR = SCRIPT_DIR.parent
+    REPO_DIR = APP_DIR.parents[1]
+    PATCH = (APP_DIR / "patches/px4-v1.16.2.patch").read_bytes()
+    FILES = {f"{MODULE}/{NAME}": (APP_DIR / "module" / NAME).read_bytes() for NAME in MODULE_FILES}
+    FILES[f"{MODULE}/tests/ModuleTest.cpp"] = (REPO_DIR / "tests/integration/px4/ModuleTest.cpp").read_bytes()
     if CONFIG is not None:
         CONFIG_DATA = CONFIG.read_bytes()
         FILES[f"{MODULE}/DeploymentConfig.hpp"] = configure_module(REPO_DIR, CONFIG_DATA)
@@ -91,7 +91,7 @@ def collect_sources(CONFIG):
         if FILE.is_file() and FILE.suffix in HEADER_SUFFIXES and not FILE.name.startswith("."):
             FILES[f"{MODULE}/core/include/{FILE.relative_to(REPO_DIR / 'include').as_posix()}"] = FILE.read_bytes()
     FILES[f"{MODULE}/core/LICENSE"] = (REPO_DIR / "LICENSE").read_bytes()
-    FILES[BOARD] = (INTEGRATION_DIR / "configs/formal_eskf.px4board").read_bytes()
+    FILES[BOARD] = (APP_DIR / "configs/formal_eskf.px4board").read_bytes()
     REVISION = git(REPO_DIR, "rev-parse", "HEAD")
     STATUS = git(REPO_DIR, "status", "--porcelain")
     MANIFEST = {

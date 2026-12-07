@@ -2,7 +2,7 @@
 
 #include "contracts.hpp"
 #include <formal_eskf/runtime/sensors/imu/imu.hpp>
-#include "../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../apps/px4/module/DeploymentProfile.hpp"
 // Expose the production input predicate only; no owner/buffer body is replaced.
 #define private public
 #include <formal_eskf/runtime/history/imu_history.hpp>

@@ -40,7 +40,7 @@ inline double formal_eskf_proof_startup_round(double value)
 } // namespace std
 
 #define private public
-#include "../../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../../apps/px4/module/DeploymentProfile.hpp"
 // Load height dependencies before applying the existing two-source value model.
 // Seed executes no min/max path; no unrelated library overload is substituted.
 #include <formal_eskf/runtime/sensors/height/height_observation.hpp>

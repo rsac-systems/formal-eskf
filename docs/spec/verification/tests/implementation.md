@@ -128,7 +128,7 @@ Report implemented cases separately from partial numerical/source-evidence rows,
 unsupported profiles and remaining retention decisions. No test-count percentage
 stands for correctness, structural coverage or proof completion.
 
-PX4 component tests live in `integrations/px4/tests/`; replay helper tests and
+PX4 component tests live in `tests/integration/px4/`; replay helper tests and
 CMake scenarios live in `tests/replay/`. Tool tests live in `tests/tools/`, with
 verifier qualification fixtures in `tests/esbmc/`. These retain their separate
 integration/tool responsibilities. Directory placement and continued execution

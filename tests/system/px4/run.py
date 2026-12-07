@@ -194,8 +194,8 @@ class Flight:
                 SELF.process.wait(timeout=5)
 
     def prepare(SELF):
-        INTEGRATION_DIR = Path(__file__).resolve().parents[2]
-        subprocess.run([sys.executable, str(INTEGRATION_DIR / "scripts/install.py"),
+        REPO_DIR = Path(__file__).resolve().parents[3]
+        subprocess.run([sys.executable, str(REPO_DIR / "apps/px4/scripts/install.py"),
                         "--px4", str(SELF.args.px4), "--check"], check=True)
         with (SELF.output / "build.log").open("w") as BUILD_LOG:
             subprocess.run(["cmake", "--build", str(SELF.build), "--target", "px4", "--parallel", "2"],

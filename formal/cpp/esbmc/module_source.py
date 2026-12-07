@@ -38,11 +38,11 @@ PINS = {
     "include/formal_eskf/runtime/session/ins_session_steps.hpp": "e6eda7fb2aee71eb2e96f57277f1ee220347bdc4870627d04fde27a761614556",
     "include/formal_eskf/runtime/session/ins_settings.hpp": "3e9ef7f9af1f8071908db881aeedf451bf72c54730d13a8c7d62483b1a8a83d2",
     "include/formal_eskf/runtime/session/ins_startup.hpp": "26edce5c91a05fa41a8bf1d5a7b9fa3e4d92313c753a7a57b4cf7e7228f30aec",
-    "integrations/px4/module/DeploymentConfig.hpp": "4872f9c2b0b72811d16b21f3b48075e3a2e80cb8abfd030986c43fcab1693394",
-    "integrations/px4/module/DeploymentProfile.hpp": "61fa67602ec6352f763487905ee7f76b63befc718395a97370f9dba80ca8ed7a",
-    "integrations/px4/module/FormalEskf.cpp": "cb8532c63d07fc0332e24c11305e95cdf4ec8335a79e52f0c85d9ca83b6b029e",
-    "integrations/px4/module/FormalEskf.hpp": "5b1750c3b86b9ec14033701d065d7ec50b007861b8f571c65a8fa2c0af1fa282",
-    "integrations/px4/module/FormalEskfOutput.cpp": "fcc205f12888adbc9f45d0827430f3fdd09944590859ac5a74b6b5ae6a746c7b",
+    "apps/px4/module/DeploymentConfig.hpp": "4872f9c2b0b72811d16b21f3b48075e3a2e80cb8abfd030986c43fcab1693394",
+    "apps/px4/module/DeploymentProfile.hpp": "61fa67602ec6352f763487905ee7f76b63befc718395a97370f9dba80ca8ed7a",
+    "apps/px4/module/FormalEskf.cpp": "cb8532c63d07fc0332e24c11305e95cdf4ec8335a79e52f0c85d9ca83b6b029e",
+    "apps/px4/module/FormalEskf.hpp": "5b1750c3b86b9ec14033701d065d7ec50b007861b8f571c65a8fa2c0af1fa282",
+    "apps/px4/module/FormalEskfOutput.cpp": "fcc205f12888adbc9f45d0827430f3fdd09944590859ac5a74b6b5ae6a746c7b",
 }
 
 # Each group has one owner/file. Keep caller allocation separate from extraction.
@@ -142,26 +142,26 @@ GROUPS = {
         "InsSession<Linalg, Layout>::rebase_navigation(",
         "InsSession<Linalg, Layout>::attach_navigation(",
     )),
-    "px4_startup": ("integrations/px4/module/FormalEskf.cpp", (
+    "px4_startup": ("apps/px4/module/FormalEskf.cpp", (
         "bool FormalEskf::load_timing_parameters()",
         "bool FormalEskf::load_startup_parameters()",
         "bool FormalEskf::init()",
     )),
-    "px4_callback": ("integrations/px4/module/FormalEskf.cpp", (
+    "px4_callback": ("apps/px4/module/FormalEskf.cpp", (
         "void FormalEskf::Run()",
     )),
-    "px4_process": ("integrations/px4/module/FormalEskf.cpp", (
+    "px4_process": ("apps/px4/module/FormalEskf.cpp", (
         "void FormalEskf::process_imu(",
     )),
-    "px4_feedback": ("integrations/px4/module/FormalEskf.cpp", (
+    "px4_feedback": ("apps/px4/module/FormalEskf.cpp", (
         "void FormalEskf::advance_fusion()",
     )),
-    "px4_publication": ("integrations/px4/module/FormalEskfOutput.cpp", (
+    "px4_publication": ("apps/px4/module/FormalEskfOutput.cpp", (
         "bool FormalEskf::prepare_publications()",
         "void FormalEskf::record_publication(",
         "void FormalEskf::publish(",
     )),
-    "px4_messages": ("integrations/px4/module/FormalEskfOutput.cpp", (
+    "px4_messages": ("apps/px4/module/FormalEskfOutput.cpp", (
         "void FormalEskf::publish_attitude(",
         "vehicle_local_position_s FormalEskf::publish_local_position(",
         "void FormalEskf::publish_global_position(",
@@ -214,8 +214,8 @@ CURRENT_GROUPS = {NAME: GROUPS[NAME] for NAME in (
     "px4_callback", "px4_process", "px4_feedback",
 )}
 CURRENT_GROUPS.update({
-    "px4_vector": ("integrations/px4/module/FormalEskf.hpp", ("static vector3_type vector3(",)),
-    "px4_decode": ("integrations/px4/module/FormalEskf.cpp", (
+    "px4_vector": ("apps/px4/module/FormalEskf.hpp", ("static vector3_type vector3(",)),
+    "px4_decode": ("apps/px4/module/FormalEskf.cpp", (
         "FormalEskf::ImuInput FormalEskf::decode_imu(",
         "FormalEskf::observation_history_type::GnssSample FormalEskf::decode_gnss(",
         "FormalEskf::observation_history_type::BarometerSample FormalEskf::decode_barometer(",
@@ -224,28 +224,28 @@ CURRENT_GROUPS.update({
         "FormalEskf::observation_history_type::VehicleState FormalEskf::vehicle_state()",
     )),
 })
-CURRENT_GROUPS["px4_startup_current"] = ("integrations/px4/module/FormalEskf.cpp", (
+CURRENT_GROUPS["px4_startup_current"] = ("apps/px4/module/FormalEskf.cpp", (
     "bool FormalEskf::load_timing_parameters()", "bool FormalEskf::load_gnss_controls()",
     "bool FormalEskf::load_magnetic_parameters()", "bool FormalEskf::load_sensor_positions()",
     "bool FormalEskf::load_startup_parameters()", "bool FormalEskf::init()", "void FormalEskf::refresh_gnss_controls()",
 ))
-CURRENT_GROUPS["px4_provider"] = ("integrations/px4/module/FormalEskf.cpp", (
+CURRENT_GROUPS["px4_provider"] = ("apps/px4/module/FormalEskf.cpp", (
     "std::optional<FormalEskf::magnetic_model_type::sample_type>\nFormalEskf::lookup_magnetic_model(",))
-CURRENT_GROUPS["px4_receipt"] = ("integrations/px4/module/FormalEskf.cpp", (
+CURRENT_GROUPS["px4_receipt"] = ("apps/px4/module/FormalEskf.cpp", (
     "FormalEskf::InputUpdates FormalEskf::read_inputs()",))
 CURRENT_GROUPS.update({NAME: GROUPS[NAME] for NAME in ("px4_publication", "px4_messages")})
-CURRENT_GROUPS["px4_output_helpers"] = ("integrations/px4/module/FormalEskfOutput.cpp", (
+CURRENT_GROUPS["px4_output_helpers"] = ("apps/px4/module/FormalEskfOutput.cpp", (
     "std::uint64_t control_flags(", "std::uint32_t fault_flags(", "std::uint16_t innovation_flags(",
     "float innovation_ratio(", "bool bias_valid(",))
-CURRENT_GROUPS["px4_status_publication"] = ("integrations/px4/module/FormalEskfOutput.cpp", (
+CURRENT_GROUPS["px4_status_publication"] = ("apps/px4/module/FormalEskfOutput.cpp", (
     "void FormalEskf::update_status_changes(", "void FormalEskf::publish_status(",
     "uint16_t FormalEskf::gps_failure_flags() const",))
 CURRENT_PINS = {NAME: PINS[NAME] for NAME in (
-    "integrations/px4/module/DeploymentConfig.hpp",
-    "integrations/px4/module/DeploymentProfile.hpp",
-    "integrations/px4/module/FormalEskf.cpp",
-    "integrations/px4/module/FormalEskf.hpp",
-    "integrations/px4/module/FormalEskfOutput.cpp",
+    "apps/px4/module/DeploymentConfig.hpp",
+    "apps/px4/module/DeploymentProfile.hpp",
+    "apps/px4/module/FormalEskf.cpp",
+    "apps/px4/module/FormalEskf.hpp",
+    "apps/px4/module/FormalEskfOutput.cpp",
 )}
 CURRENT_PINS.update({NAME: VALUE for NAME, VALUE in PINS.items() if NAME.startswith("examples/")})
 CURRENT_GROUPS.update({NAME: GROUPS[NAME] for NAME in ("replay_session", "replay_imu", "replay_navigation", "replay_magnetic", "replay_configuration", "replay_output", "replay_entry")})

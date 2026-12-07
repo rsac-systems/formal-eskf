@@ -33,7 +33,7 @@ def compile_probe(PX4, OUT):
     ENTRY = next(V for V in DB if Path(V["file"]) == PX4 / "src/lib/geo/geo.cpp")
     FLAGS = [V for V in shlex.split(ENTRY["command"]) if V.startswith(("-I", "-D"))]
     SOURCE = OUT / "projection_probe.cpp"
-    SOURCE.write_bytes((REPO / "integrations/px4/tests/ProjectionProbe.cpp").read_bytes())
+    SOURCE.write_bytes((REPO / "tests/integration/px4/ProjectionProbe.cpp").read_bytes())
     COMMAND = ["c++", "-std=c++20", "-O2", "-fno-fast-math", "-ffp-contract=off", "-ffunction-sections", "-fdata-sections",
                *FLAGS, f"-I{REPO / 'include'}", f"-I{PX4 / 'src/lib/matrix'}", str(SOURCE), str(BUILD / "src/lib/geo/libgeo.a"),
                "-Wl,--gc-sections", "-o", str(OUT / "projection_probe")]
@@ -194,17 +194,17 @@ def summarize(OUT, CASES, ROWS, HEIGHT_COMPARISONS, PRODUCTION_MAX, HEADING):
 
 
 def write_manifest(PX4, OUT, RESULT):
-    SOURCES = [Path(__file__).resolve(), REPO / "integrations/px4/tests/ProjectionProbe.cpp",
-               REPO / "integrations/px4/requirements.txt",
+    SOURCES = [Path(__file__).resolve(), REPO / "tests/integration/px4/ProjectionProbe.cpp",
+               REPO / "tests/integration/px4/requirements.txt",
                PX4 / "src/lib/geo/geo.cpp", PX4 / "src/lib/geo/geo.h",
                PX4 / "src/modules/ekf2/EKF/ekf.cpp", PX4 / "src/modules/ekf2/EKF/ekf_helper.cpp",
                PX4 / "build/px4_sitl_formal_eskf/compile_commands.json",
                PX4 / "build/px4_sitl_formal_eskf/src/lib/geo/libgeo.a"]
     SOURCES += sorted((REPO / "include/formal_eskf").rglob("*.hpp"))
-    SOURCES += sorted((REPO / "integrations/px4/module").glob("FormalEskf*.cpp"))
-    SOURCES += [REPO / "integrations/px4/module" / NAME for NAME in
+    SOURCES += sorted((REPO / "apps/px4/module").glob("FormalEskf*.cpp"))
+    SOURCES += [REPO / "apps/px4/module" / NAME for NAME in
                 ("FormalEskf.hpp", "DeploymentProfile.hpp")]
-    SOURCES += [REPO / "integrations/px4/tests/ModuleTest.cpp"]
+    SOURCES += [REPO / "tests/integration/px4/ModuleTest.cpp"]
     SOURCES += [REPO / "docs/spec/requirements" / NAME for NAME in
                 ("core/state.md", "integration/px4/output-frames.md",
                  "integration/px4/magnetic-model.md", "integration/replay/gnss-quality.md")]

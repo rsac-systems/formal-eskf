@@ -10,7 +10,7 @@
 #include <formal_eskf/runtime/sensors/gnss/gnss_lifecycle.hpp>
 #include <formal_eskf/runtime/fusion/navigation.hpp>
 #include <formal_eskf/runtime/sensors/imu/vertical_acceleration_health.hpp>
-#include "../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../apps/px4/module/DeploymentProfile.hpp"
 #include <formal_eskf/runtime/fusion/frame_navigation.hpp>
 // Scoped library models and member-name workaround; source bodies are unchanged.
 #ifndef FORMAL_ESKF_PROOF_HEIGHT_LIBRARY

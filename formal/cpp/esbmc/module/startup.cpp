@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include "../contracts.hpp"
-#include "../../../../integrations/px4/module/DeploymentProfile.hpp"
+#include "../../../../apps/px4/module/DeploymentProfile.hpp"
 
 extern bool nondet_bool();
 extern std::int32_t nondet_parameter();

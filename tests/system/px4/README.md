@@ -1,0 +1,98 @@
+# PX4 SITL System Tests
+
+These scenarios run the installed estimator inside PX4 SIH with sensors,
+controllers and Commander. Follow the [PX4 application setup](../../../apps/px4/README.md#setup-and-build)
+first. Commands run from the repository root.
+
+Install the flight driver and analyzer dependencies:
+
+```bash
+python3 -m pip install -r tests/system/px4/requirements.txt
+```
+
+`run.py` drives the flight; `scenarios.py` defines its actions; `analyze.py`
+independently checks the recorded ULog. Offline tests of those tools live in
+[`tests/unit/tools/px4/`](../../unit/tools/px4/); they do not establish a system-test pass.
+
+## Automatic flight
+
+### GNSS interruption and recovery
+
+This scenario exercises normal startup, a 5 m hover, a 10 s GNSS publisher
+outage and 40 s recovery. IMU, magnetometer and barometer continue. Commander
+uses its normal failsafe: with the default parameters, loss of position-based
+Offboard availability falls back through Position to Altitude. The independent
+analyzer checks actual sensor delivery, truth errors, capability withdrawal,
+fusion restart, sustained Commander fallback and reset notifications. Returning
+to position Offboard before Commander eligibility recovers is a failure. A
+successful driver exit is not a pass.
+
+From the repository root, using the existing pinned PX4 checkout:
+
+```bash
+PX4_ROOT="$(pwd)/../PX4-Autopilot"
+RUN_DIR="output/px4-sitl/gnss-recovery/$(date +%Y%m%d-%H%M%S)"
+python3 apps/px4/scripts/install.py --px4 "$PX4_ROOT"
+python3 tests/system/px4/run.py \
+  --px4 "$PX4_ROOT" --scenario gnss-recovery --output "$RUN_DIR"
+MPLCONFIGDIR="$(pwd)/output/matplotlib" \
+  python3 tests/system/px4/analyze.py "$RUN_DIR"
+```
+
+`run.py` checks package freshness and incrementally builds the PX4 target before
+starting it. The build must already be configured in the application setup guide. It retains
+`build.log`, `provenance.json`, `flight.json`, telemetry, the per-run logger setup
+and original ULog. `analyze.py` writes `analysis.json` and `flight.png`.
+Use a new output directory for each attempt; failed evidence is retained.
+
+Acceptance is [TC-R-PX4-STATUS-STAGED-08](../../../docs/spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery).
+Unavailable odometry fields are intentionally NaN; available fields and their
+variances must remain valid. Reset counters may aggregate multiple real operations
+in one publication. Landing is cleanup for this scenario, not contact-model
+acceptance. Sensor realism, hardware timing and broader flight qualification
+remain separate. Offline scorer checks run with:
+
+```bash
+MPLCONFIGDIR="$(pwd)/output/matplotlib" python3 tests/unit/tools/px4/test_sitl_tools.py
+```
+
+### Square flight and ground faults
+
+Run from the formal-eskf repository root in a system terminal:
+
+```bash
+PX4_ROOT="$(pwd)/../PX4-Autopilot"
+RUN_DIR="output/px4-sitl/square/$(date +%Y%m%d-%H%M%S)"
+python3 tests/system/px4/run.py \
+  --px4 "$PX4_ROOT" --output "$RUN_DIR" --check-faults
+MPLCONFIGDIR="$(pwd)/output/matplotlib" \
+  python3 tests/system/px4/analyze.py "$RUN_DIR"
+xdg-open "$RUN_DIR/flight.png"
+```
+
+The test starts PX4 SIH, uses normal arming, takes off to 5 m, hovers, flies an 8 x 8 m square with a 45-degree heading change, returns, lands and waits for automatic disarming. It then checks invalid GNSS, GNSS timeout and magnetometer timeout, including the 7 s horizontal grace/stop interval and reset counters on recovery. Magnetic checks distinguish outages with and without horizontal aiding, and verify alignment, fusion flags and heading reset notifications across three uORB topics. Omit `--check-faults` for flight only. Each run needs a fresh output directory and takes a few minutes. Instance 1 uses localhost UDP 14541; `--instance` selects another instance from 1 through 9.
+
+The script sends MAVLink commands without the force-arm flag. `COM_RC_IN_MODE=4` configures operation without manual stick input; estimator and sensor arming checks remain enabled. Sensor failure checks run after landing and wait for simulation time to advance, with a bounded wall-clock timeout. The script shuts down the PX4 instance it started.
+
+On a host running other builds or verification tools, PX4 boot can exceed the default 60-second startup deadline. Use `--startup-timeout 180` to allow longer startup; the selected deadline is recorded in `provenance.json`. Flight tracking, estimator validity and offline acceptance thresholds remain the same.
+
+Artifacts include `flight.json`, `faults.json`, `provenance.json`, `px4.log` and the original ULog under `rootfs/log/`. The independent analyzer produces `analysis.json` and `flight.png`, comparing estimates against SIH ground truth. It checks finite states and published covariance diagonals, tracking, attitude error, estimate validity, failsafes, automatic landing/disarming and logging dropouts. Both commands must succeed for full acceptance.
+
+## Where the dynamics run
+
+SIH's forces, torques and equations of motion are compiled into the same `build/px4_sitl_formal_eskf/bin/px4` executable. `simulator_sih`, simulated sensors, the estimator and controllers run as tasks in that process and communicate through uORB. The test uses a 4 ms dynamics step (250 Hz) and lockstep simulation time. SIH has no built-in 3D window; the analyzer supplies the flight plot.
+
+The external Python script supplies MAVLink commands and checks results. The dynamics execute inside PX4.
+
+```mermaid
+flowchart LR
+    Controllers[PX4 controllers] --> SIH[SIH dynamics]
+    SIH --> Sensors[Simulated sensors / uORB]
+    Sensors --> Adapter[formal_eskf module]
+    Adapter --> Core[Copied formal-eskf headers]
+    Core --> Adapter
+    Adapter --> Controllers
+    SIH --> Truth[Ground truth for offline checks]
+```
+
+For artifact retention and claim boundaries, see [validation evidence](../../../apps/px4/README.md#validation-evidence).

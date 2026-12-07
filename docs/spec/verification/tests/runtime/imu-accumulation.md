@@ -70,7 +70,7 @@ not cover the new operation or qualify unavailable hardware.
 
 The pinned PX4 production fixture additionally runs the optional compiled profile
 through real `vehicle_imu` decoding, `Run()`, session, output and uORB publication
-in [ModuleTest.cpp](../../../../../integrations/px4/tests/ModuleTest.cpp), selected
+in [ModuleTest.cpp](../../../../../tests/integration/px4/ModuleTest.cpp), selected
 automatically by `PX4_IMU_ACCUMULATION`. It checks fast-only covariance preservation,
 endpoint feedback, wrapped histories, GNSS aiding and effective-noise binding.
 Its controlled clock/work-queue fixture does not establish scheduler WCET or
