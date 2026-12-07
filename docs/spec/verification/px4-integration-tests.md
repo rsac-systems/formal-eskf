@@ -348,8 +348,41 @@ exercise the actual module ingress and delayed prediction:
 |---|---|---|
 | 07.1 | Separate 250/400/500 Hz direct packages with their actual configured periods, capacities, coefficients and noise. | Every admitted input reaches current propagation; each ready direct interval produces one main prediction. History coverage/output-age constraints hold at period boundaries, not only at nominal rate. |
 | 07.2 | 250 Hz input with explicit 10 ms requested aggregate mode; noncommuting turns, changing force, unequal periods and jitter. | Current output advances per input; main P/F work occurs once per emitted aggregate and never on raw-only ticks. Actual duration and prior-frame convention match the independent aggregate reference. |
-| 07.3 | Aggregate partial group across source change, held gap, clipping, reset/rebase and missing feedback endpoint. | Correct group discard/retention and provenance; no mixed-source aggregate, duplicate sample or false gravity observation. Exercise real Run, not only accumulator unit tests. |
+| 07.3 | Aggregate partial group across source change, held gap, clipping, reset/rebase and missing feedback endpoint. | Correct group discard/retention and provenance; no unmarked mixed-source aggregate, duplicate sample or false gravity observation. Exercise real Run, not only accumulator unit tests. |
 | 07.4 | Run common startup/output/fault/consumer cases in every applicable mode; reject missing effective-noise or unsupported combinations. | Explicit case/profile manifest exposes omissions. No early-return smoke pass substitutes for common acceptance; experimental modes remain unqualified for new hardware/noise processes. |
+
+**Executable allocation:** the registry distinguishes common cases, direct-only,
+aggregate-only and reference-250 partitions. `--list` exposes inapplicable selectors;
+explicitly requesting one is an error, not a successful empty body. Reference-250
+partitions retain exact default timing/configuration witnesses. They are not the
+alternate-profile acceptance substitute. Common obligations bind as follows:
+
+| Units | Selectors / oracle and scope |
+|---|---|
+| 07.1, 07.2 | `profile_timing.nominal/minimum/maximum/jitter`: independent chronological endpoint ledger, configured capacity, effective noise, one main prediction per selected interval and unchanged P on raw-only callbacks. |
+| 07.2, 07.3 | `profile_aggregate_motion`: independent PX4 rotation-matrix composition/force transport, separate duration sums, clipping union, real-input count and source/hold provenance. Excluded groups cannot increment real gravity sampling. Absolute rotation/force residual bounds are 1e-11 for the declared small-motion fixture, not a physical integration-error budget. |
+| 07.3 | `profile_partial.reset/rebase`: actual unfinished group, session reset/rebase transaction, unchanged body-frame accumulator and subsequent Run/feedback/acknowledgment. The reset is explicitly invoked at its owner boundary; sensor-triggered reset paths remain in their sensor families. |
+| 07.3 | `profile_source`, `imu_change.*`: real source-event ingress, invalid handoff preservation and no second bias reset when retained history drains. `profile_fault.feedback` removes a retained endpoint tag; it must fail without claiming feedback completion. |
+| 07.4 | `lifecycle_*`, `staged_seed.*`, `staged_order.*`, `staged_outage.*`, `staged_attachment_failure`, `staged_consumers`: actual CLI/resources, staged service, source recovery, transaction preservation and pinned consumer calls. Physical durations are retained across rates. |
+| 07.4 | `profile_output`, `publication_preparation`, `profile_fault.ingress/feedback`: current/delayed publication epochs, navigation/status cadence, first publication failures, expiry and terminal fault preservation. `input_decoding` retains schema/unit mapping. |
+
+`direct_rate_profile` and `accumulated_profile` also run by default only in their
+applicable binaries; they do not replace the common cases. The checked-in
+`test-400hz.config`, `test-500hz.config` and `test-aggregate.config` are synthetic
+host test configurations. Kconfig tests retain invalid/missing aggregate-noise and
+unsupported-combination rejection. Feature-option branches remain allocated to
+their respective I-families in the profile table below.
+
+**Open consumer acceptance:** `staged_consumers` exposes a first-heading reset
+ordering failure in the aggregate profile. The pinned manual attitude consumer
+generates a yaw lock before handling the reset counter. If heading readiness
+changes across the attitude/local-position publication phases, a lock generated
+from the new heading can receive the reset delta again and persist. Keep this
+assertion failing until the adapter/consumer contract is resolved; neither finite
+output nor successful aggregate prediction closes I-07.4/I-15. The current
+`heading_good_for_control` mapping is not equivalent to EKF2's final in-flight
+alignment predicate. No controller patch or readiness delay is authorized by
+this test specification.
 
 ### I-08 — GNSS quality, controls and recovery
 

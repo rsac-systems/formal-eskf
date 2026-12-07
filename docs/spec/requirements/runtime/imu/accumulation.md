@@ -114,8 +114,8 @@ reference, not a guaranteed equivalent to one coarse step.
 
 ## Remaining implementation and qualification work
 
-The core equations and runtime ownership above define the target; implementation
-and all new evidence remain pending. Complete the
+The core, runtime and optional PX4 binding implement the equations and ownership
+above. Implementation does not close the qualification obligations. Complete the
 [profile qualification fields](../../../profiles/imu-accumulation.md#required-qualification-fields)
 before deployment acceptance. Retain explicit physical error/correlation limits
 for the selected truncated model, rather than silently switching to a different

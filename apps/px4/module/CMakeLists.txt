@@ -33,7 +33,13 @@ target_compile_options(modules__formal_eskf PRIVATE -Wno-float-equal)
 option(FORMAL_ESKF_MODULE_TESTS "Build formal-eskf PX4 module behavior tests" OFF)
 if(FORMAL_ESKF_MODULE_TESTS)
 	add_executable(formal_eskf_module_test EXCLUDE_FROM_ALL
-		tests/ModuleTest.cpp tests/ConfigurationTest.cpp tests/LifecycleTest.cpp tests/InputTest.cpp tests/TimingTest.cpp tests/ImuTest.cpp)
+		tests/ModuleTest.cpp
+		tests/ConfigurationTest.cpp
+		tests/LifecycleTest.cpp
+		tests/InputTest.cpp
+		tests/TimingTest.cpp
+		tests/ImuTest.cpp
+		tests/ProfileTest.cpp)
 	target_include_directories(formal_eskf_module_test PRIVATE
 		"${CMAKE_CURRENT_SOURCE_DIR}"
 		"${CMAKE_CURRENT_SOURCE_DIR}/core/include"

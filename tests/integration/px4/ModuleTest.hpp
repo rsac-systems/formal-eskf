@@ -19,7 +19,7 @@ class ImuFixture
 {
 public:
     ImuFixture();
-    void step(std::uint32_t elapsed_us = 4000);
+    void step(std::uint32_t elapsed_us = formal_eskf::px4::profile::input_period_us);
 
     FormalEskf filter;
     vehicle_imu_s imu{.timestamp_sample = clock_us};
@@ -86,4 +86,16 @@ void imu_clipping_health();
 void imu_noise_prediction(unsigned clipping, bool prior_fault);
 void imu_noise_recovery();
 void imu_peaks_and_holds();
+
+enum class ProfileTiming
+{
+    nominal,
+    minimum,
+    maximum,
+    jitter
+};
+void profile_timing(ProfileTiming timing);
+void profile_fault(bool feedback);
+void profile_aggregate_motion();
+void profile_source();
 } // namespace formal_eskf::testing

@@ -58,7 +58,8 @@ python3 tests/integration/px4/test_entrypoints.py --module-binary "$MODULE_TEST"
 ```
 
 `--list` runs no PX4 operations. Its columns are the stable executable selector,
-compiled input-mode/rate label and `default`, `explicit` or `pending` allocation.
+compiled input-mode/rate label and `default`, `explicit`, `not-applicable` or
+`pending` allocation. Inapplicable selections return an error before execution.
 The label does not identify all configuration options: execution also reports the
 packaged configuration ID; retain its manifest and binary hash with results.
 Selectors identify executable partitions, not new requirement/TC IDs. Canonical
@@ -73,12 +74,21 @@ results use green `[Pass]` and red `[Fail]`; redirected output contains no ANSI 
 `--check-runner` checks positive/negative runner controls, including duplicate and
 empty registries; those controls are tooling evidence, not estimator cases.
 
-The default common suite currently uses direct 250 Hz with barometer enabled.
-Other rates, barometer OFF and accumulation return an explicit coverage gap for
-an unselected full-suite request, instead of silently running only a smoke test.
-Named smoke selectors remain available; a pass does not close the pending common
-coverage allocated to I-07. Existing `--configuration`, `--rate-profile` and
-`--origin-benchmark` aliases select their named cases explicitly.
+The registry allocates common cases to direct 250/400/500 Hz and aggregate 250 Hz,
+plus reference-250 timing/configuration partitions and aggregate-specific cases.
+Use the configs in `configs/` with the application's installer, then rebuild the
+whole module/test target; changing a selector cannot change the compiled profile.
+The [I-07 allocation and open consumer failure](../../../docs/spec/verification/px4-integration-tests.md#i-07--direct-rate-and-accumulated-imu-profiles)
+remain visible acceptance limits. Barometer OFF still reports an explicit common
+suite coverage gap pending I-09 allocation. Existing `--configuration`,
+`--rate-profile` and `--origin-benchmark` aliases select their named cases explicitly.
+
+For GCC 11 ASan builds, append `-fno-merge-all-constants` after PX4's inherited
+`-fmerge-all-constants`. With the inherited flag, sanitizer instrumentation can
+poison a promoted initializer-list constant after its first use and report a
+false stack-use-after-scope on the next call. Keep use-after-scope detection enabled.
+Native release builds retain their normal flags. Record which translation units
+are instrumented; instrumented tests do not qualify uninstrumented PX4 dependencies.
 
 The executable also accepts a trace filename for selected historical state,
 covariance and topic comparisons. Isolated cases now start from the same clock

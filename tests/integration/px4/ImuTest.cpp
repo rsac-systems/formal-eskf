@@ -133,7 +133,7 @@ void imu_change_failure(ImuFailure failure)
     auto const epoch = session.imu_history().latest_time_us();
     auto const predictions = session.statistics().predictions;
     ++test.imu.accel_device_id;
-    std::uint32_t elapsed = 4000;
+    std::uint32_t elapsed = formal_eskf::px4::profile::input_period_us;
     switch (failure)
     {
     case ImuFailure::duplicate:

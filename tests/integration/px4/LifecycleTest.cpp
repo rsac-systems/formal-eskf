@@ -14,6 +14,13 @@ namespace formal_eskf::testing
 {
 namespace
 {
+namespace profile = formal_eskf::px4::profile;
+
+constexpr unsigned ticks(unsigned microseconds)
+{
+    return (microseconds + profile::input_period_us - 1) / profile::input_period_us;
+}
+
 int command(char const * operation)
 {
     char name[] = "formal_eskf";
@@ -92,17 +99,17 @@ class Inputs
 public:
     void step(FormalEskf & filter, std::uint32_t source = 101)
     {
-        clock_us += 4000;
+        clock_us += profile::input_period_us;
         vehicle_imu_s imu{};
         imu.timestamp = clock_us;
         imu.timestamp_sample = clock_us;
-        imu.delta_angle_dt = imu.delta_velocity_dt = 4000;
-        imu.delta_velocity[2] = -0.0392266f;
+        imu.delta_angle_dt = imu.delta_velocity_dt = profile::input_period_us;
+        imu.delta_velocity[2] = float(-9.80665 * profile::input_period_us * 1e-6);
         imu.accel_device_id = source;
         imu.gyro_device_id = source + 1;
         expect(m_imu.publish(imu), "publish lifecycle IMU input");
 
-        if (++m_steps % 13 == 0)
+        if (++m_steps % ticks(52000) == 0)
         {
             sensor_gps_s gps{};
             gps.timestamp = gps.timestamp_sample = clock_us;
@@ -121,7 +128,7 @@ public:
             gps.vel_ned_valid = true;
             expect(m_gps.publish(gps), "publish lifecycle GNSS input");
         }
-        if (m_steps % 5 == 0)
+        if (m_steps % ticks(20000) == 0)
         {
             vehicle_magnetometer_s mag{};
             mag.timestamp = mag.timestamp_sample = clock_us;
@@ -131,7 +138,7 @@ public:
             mag.magnetometer_ga[2] = 0.43f;
             expect(m_mag.publish(mag), "publish lifecycle magnetic input");
         }
-        if (m_steps % 3 == 0)
+        if (m_steps % ticks(12000) == 0)
         {
             vehicle_air_data_s baro{};
             baro.timestamp = baro.timestamp_sample = clock_us;
@@ -182,7 +189,7 @@ void lifecycle_commands()
                live_module_perf_counters() == 3,
            "duplicate start cannot replace the owner or acquire another set of resources");
     Inputs inputs;
-    for (unsigned i = 0; i < 8500; ++i)
+    for (unsigned i = 0; i < ticks(34000000); ++i)
     {
         inputs.step(*first);
     }
@@ -191,8 +198,11 @@ void lifecycle_commands()
            "the stopping instance has actually qualified/fused sources, not only allocated empty histories");
     auto const last_epoch = first->m_session.imu_history().latest_time_us();
     auto const pending = first->m_session.m_observations.entries();
-    expect(first->m_session.imu_history().entries() == 54 &&
-               first->m_session.output_predictor().current().time_us - first->m_session.fusion_time_us() == 212000 &&
+    auto const length = first->m_session.imu_history().configuration().imu_length;
+    auto const lag = first->m_session.output_predictor().current().time_us - first->m_session.fusion_time_us();
+    expect(first->m_session.imu_history().entries() == length &&
+               (ESKF_CFG_IMU_ACCUMULATION ? (lag >= 200000 && lag < 216000)
+                                          : lag == (length - 1) * profile::input_period_us) &&
                pending[0] > 0 && pending[1] > 0 && pending[2] > 0,
            "shutdown retains the completed-step IMU lag and pending GNSS, magnetic and barometric observations");
     stop_owner(true);

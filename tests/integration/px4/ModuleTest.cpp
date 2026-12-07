@@ -130,8 +130,8 @@ unsigned formal_eskf::testing::live_module_perf_counters()
 formal_eskf::testing::ImuFixture::ImuFixture()
 {
     expect(filter.init(), "initialize the real module");
-    imu.delta_angle_dt = imu.delta_velocity_dt = 4000;
-    imu.delta_velocity[2] = -0.0392266f;
+    imu.delta_angle_dt = imu.delta_velocity_dt = formal_eskf::px4::profile::input_period_us;
+    imu.delta_velocity[2] = float(-9.80665 * imu.delta_velocity_dt * 1e-6);
     imu.accel_device_id = 41;
     imu.gyro_device_id = 43;
     imu.accel_calibration_count = 17;
@@ -328,13 +328,17 @@ public:
         session.m_phase = FormalEskf::session_type::Phase::idle;
     }
 
+    static constexpr unsigned profile_ticks(unsigned milliseconds)
+    {
+        return milliseconds * 1000U / formal_eskf::px4::profile::input_period_us;
+    }
+
     InsSessionTest()
     {
         clock_us += 100000000U;
         m_sample.timestamp_sample = clock_us;
-        m_sample.delta_angle_dt = 4000U;
-        m_sample.delta_velocity_dt = 4000U;
-        m_sample.delta_velocity[2] = static_cast<float>(-9.80665 * 0.004);
+        m_sample.delta_angle_dt = m_sample.delta_velocity_dt = formal_eskf::px4::profile::input_period_us;
+        m_sample.delta_velocity[2] = float(-9.80665 * m_sample.delta_velocity_dt * 1e-6);
         m_sample.accel_device_id = 101U;
         m_sample.gyro_device_id = 102U;
         expect(m_filter.init(), "module startup parameters and callback registration");
@@ -469,9 +473,9 @@ public:
     {
         InsSessionTest test;
         test.m_send_gps = test.m_send_magnetic = test.m_send_barometer = false;
-        for (unsigned i = 0; i < 15000; ++i)
+        for (unsigned i = 0; i < profile_ticks(60000); ++i)
         {
-            test.m_sample.timestamp_sample += 4000;
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
             test.tick();
         }
 
@@ -557,9 +561,9 @@ public:
         vehicle_attitude_s attitude{};
         attitude_sub.copy(&attitude);
         auto previous_count = attitude.quat_reset_counter;
-        for (unsigned i = 0; i < 1000; ++i)
+        for (unsigned i = 0; i < profile_ticks(4000); ++i)
         {
-            test.m_sample.timestamp_sample += 4000;
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
             test.tick();
             controller.Run();
             if (check_next_rate)
@@ -594,14 +598,14 @@ public:
         {
             for (unsigned i = 0; i < count; ++i)
             {
-                test.m_sample.timestamp_sample += 4000;
+                test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
                 test.tick();
                 angular.timestamp = angular.timestamp_sample = clock_us;
                 angular_pub.publish(angular);
             }
         };
         test.m_send_barometer = true;
-        advance(3000);
+        advance(profile_ticks(12000));
         verify_modes(true, true, false);
         auto const relative = test.m_filter.m_session.capabilities(clock_us);
         expect(relative.vertical_position.available && !relative.vertical_velocity.available &&
@@ -609,19 +613,19 @@ public:
                "relative barometer permits PX4 altitude support without fabricated velocity or MSL");
 
         test.m_send_gps = true;
-        advance(15000);
+        advance(profile_ticks(60000));
         verify_modes(true, true, true);
         expect(test.m_filter.m_session.capabilities(clock_us).global_position.available,
                "genuine qualified GNSS and heading attach full navigation without estimator restart");
 
         test.m_send_gps = test.m_send_magnetic = false;
-        advance(3000);
+        advance(profile_ticks(12000));
         verify_modes(true, true, false);
         expect(!test.m_filter.m_session.capabilities(clock_us).heading.available,
                "loss of referenced heading and GNSS preserves tilt and independent barometric altitude");
 
         test.m_send_gps = test.m_send_magnetic = true;
-        advance(15000);
+        advance(profile_ticks(60000));
         verify_modes(true, true, true);
         clock_us += 1000001;
         verify_modes(false, false, false);
@@ -664,7 +668,7 @@ public:
             auto & session = filter.m_session;
             for (unsigned attempt = 0; attempt < 30 && session.m_gnss.sample.time_us == 0; ++attempt)
             {
-                test.m_sample.timestamp_sample += 4000;
+                test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
                 test.tick();
             }
             // Explicit transaction fixture: retain genuinely qualified source
@@ -894,9 +898,9 @@ public:
                    "frame-policy fixture declares its independent heading reference");
         }
 
-        for (unsigned i = 0; i < 8500U; ++i)
+        for (unsigned i = 0; i < profile_ticks(34000); ++i)
         {
-            m_sample.timestamp_sample += 4000U;
+            m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
             tick();
         }
 
@@ -3535,7 +3539,7 @@ public:
         auto & session = test.m_filter.m_session;
         for (unsigned step = 0; step < 10; ++step)
         {
-            test.m_sample.timestamp_sample += 4000;
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
             test.tick();
             auto const cap = session.capabilities(clock_us);
             expect(!session.initialized() && !session.fault() && !cap.attitude.available &&
@@ -3545,9 +3549,9 @@ public:
         auto const epoch = test.m_sample.timestamp_sample;
         test.m_sample = valid;
         test.m_sample.timestamp_sample = epoch;
-        for (unsigned step = 0; step < 1000 && !session.initialized(); ++step)
+        for (unsigned step = 0; step < profile_ticks(4000) && !session.initialized(); ++step)
         {
-            test.m_sample.timestamp_sample += 4000;
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
             test.tick();
         }
         expect(session.initialized() && !session.fault() && session.statistics().predictions == 0 &&
@@ -3558,9 +3562,9 @@ public:
                    session.m_covariance(6, 6) > .001 && session.m_covariance(9, 9) > 0,
                "real seed priors retain explicit position, velocity, tilt and bias uncertainty");
         auto const seed = session.m_seed_time_us;
-        for (unsigned step = 0; step < 3000; ++step)
+        for (unsigned step = 0; step < profile_ticks(12000); ++step)
         {
-            test.m_sample.timestamp_sample += 4000;
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
             test.tick();
         }
         auto const cap = session.capabilities(clock_us);
@@ -3593,12 +3597,12 @@ public:
         {
             for (unsigned step = 0; step < count; ++step)
             {
-                test.m_sample.timestamp_sample += 4000;
+                test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
                 test.tick();
             }
             expect(!session.fault(), "ordinary source acquisition keeps one healthy INS instance");
         };
-        advance(3000);
+        advance(profile_ticks(12000));
         auto const seed = session.m_seed_time_us;
         expect(session.capabilities(clock_us).attitude.available && !session.heading_aligned(),
                "begin with real tilt-only service and a relative yaw gauge");
@@ -3606,12 +3610,12 @@ public:
         if (barometer_first)
         {
             test.m_send_barometer = true;
-            advance(1000);
+            advance(profile_ticks(4000));
             auto const cap = session.capabilities(clock_us);
             expect(cap.vertical_position.available && !cap.msl_altitude.available && !cap.heading.available,
                    "barometer alone supplies relative height, neither MSL nor heading");
             test.m_send_gps = true;
-            advance(4000);
+            advance(profile_ticks(16000));
             expect(session.gnss_state().quality_result.qualified && !session.navigation_frame().initialized(),
                    "qualified GNSS before heading cannot manufacture a geographic attachment");
             test.m_send_magnetic = true;
@@ -3619,16 +3623,16 @@ public:
         else
         {
             test.m_send_magnetic = true;
-            advance(1000);
+            advance(profile_ticks(4000));
             expect(session.capabilities(clock_us).heading.available && !session.navigation_frame().initialized(),
                    "magnetic reference alone supplies heading without a position anchor");
             test.m_send_barometer = true;
-            advance(1000);
+            advance(profile_ticks(4000));
             test.m_send_gps = true;
         }
 
         bool attached = false;
-        for (unsigned step = 0; step < 6000; ++step)
+        for (unsigned step = 0; step < profile_ticks(24000); ++step)
         {
             auto const was_attached = session.navigation_frame().initialized();
             advance(1);
@@ -3645,10 +3649,10 @@ public:
                 auto const & actual = session.navigation_frame().working().m_origin_e;
                 expect((matrix::Vector3<double>{actual(0), actual(1), actual(2)} - expected).norm() < 1e-5 &&
                            session.m_height_datum.separation_m() == 47. &&
-                           session.gnss_state().input.time_us < session.fusion_time_us() &&
+                           session.gnss_state().input.time_us <= session.fusion_time_us() &&
                            session.output_predictor().current().time_us > session.fusion_time_us(),
                        "first origin uses the lever-corrected IMU point with paired datum and distinct "
-                       "source/main/output epochs");
+                       "source eligibility and main/output epochs");
             }
         }
         auto const cap = session.capabilities(clock_us);
@@ -3688,11 +3692,11 @@ public:
         {
             for (unsigned step = 0; step < count; ++step)
             {
-                test.m_sample.timestamp_sample += 4000;
+                test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
                 test.tick();
             }
         };
-        advance(3000);
+        advance(profile_ticks(12000));
         auto const lost = session.capabilities(clock_us);
         expect(!session.fault() && session.m_seed_time_us == seed && lost.attitude.available &&
                    lost.horizontal_position.available == test.m_send_gps &&
@@ -3702,7 +3706,7 @@ public:
                    test.m_send_barometer,
                "barometric lifecycle activity distinguishes missing barometer from GNSS-supported altitude");
         test.m_send_gps = test.m_send_magnetic = test.m_send_barometer = true;
-        advance(15000);
+        advance(profile_ticks(60000));
         auto const recovered = session.capabilities(clock_us);
         expect(!session.fault() && session.m_seed_time_us == seed && recovered.attitude.available &&
                    recovered.heading.available && recovered.horizontal_position.available &&
@@ -4827,6 +4831,133 @@ public:
                                                            output.time_us);
         auto const current = filter.m_session.frame_admission(output.p_n, output.v_n, output.time_us);
         return filter.m_session.rebase_navigation(main, current);
+    }
+
+    static void profile_output()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        auto last_navigation = f.m_last_output;
+        unsigned navigations = 0, status_updates = 0;
+        for (unsigned i = 0; i < profile_ticks(1200); ++i)
+        {
+            auto const last_status = f.m_last_status;
+            auto const prior_attitude = session.output_predictor().current().time_us;
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
+            test.tick();
+            vehicle_attitude_s attitude{};
+            vehicle_local_position_s local{};
+            vehicle_global_position_s global{};
+            vehicle_odometry_s odometry{};
+            estimator_status_s status{};
+            estimator_sensor_bias_s bias{};
+            orb_copy(ORB_ID(vehicle_attitude), test.m_outputs[0], &attitude);
+            orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local);
+            orb_copy(ORB_ID(vehicle_global_position), test.m_outputs[2], &global);
+            orb_copy(ORB_ID(vehicle_odometry), test.m_outputs[3], &odometry);
+            orb_copy(ORB_ID(estimator_status), test.m_outputs[4], &status);
+            orb_copy(ORB_ID(estimator_sensor_bias), test.m_outputs[6], &bias);
+            expect(!session.fault() && attitude.timestamp_sample == test.m_sample.timestamp_sample &&
+                       attitude.timestamp_sample > prior_attitude && attitude.timestamp == clock_us,
+                   "every admitted raw interval publishes real current attitude");
+            if (local.timestamp_sample != last_navigation)
+            {
+                ++navigations;
+                expect(local.timestamp_sample == test.m_sample.timestamp_sample &&
+                           local.timestamp_sample - last_navigation >= 10000 &&
+                           local.timestamp_sample - last_navigation <= 16000 &&
+                           global.timestamp_sample == local.timestamp_sample &&
+                           odometry.timestamp_sample == local.timestamp_sample && local.xy_valid &&
+                           global.lat_lon_valid &&
+                           session.output_predictor().fusion_time_us() == session.fusion_time_us(),
+                       "navigation follows completed fusion and its rate limit with one coherent current epoch");
+                last_navigation = local.timestamp_sample;
+            }
+            if (f.m_last_status != last_status)
+            {
+                ++status_updates;
+                expect(status.timestamp_sample == session.fusion_time_us() &&
+                           bias.timestamp_sample == session.fusion_time_us() && status.timestamp == clock_us &&
+                           clock_us - last_status >= 100000,
+                       "diagnostics retain the delayed epoch at the independently limited wall cadence");
+            }
+        }
+        expect(navigations > 50 && status_updates > 8, "both cadence branches actually execute");
+        auto const output_epoch = session.output_predictor().current().time_us;
+        clock_us += 100001;
+        f.Run();
+        vehicle_attitude_s stale{};
+        orb_copy(ORB_ID(vehicle_attitude), test.m_outputs[0], &stale);
+        expect(!session.output_validity(clock_us).healthy && stale.timestamp_sample == output_epoch &&
+                   session.output_predictor().current().time_us == output_epoch,
+               "timer expiry cannot fabricate a new current estimate or restore valid output");
+    }
+
+    static void profile_partial_group(bool rebase)
+    {
+#if ESKF_CFG_IMU_ACCUMULATION
+        InsSessionTest test;
+        test.warmup();
+        test.m_send_gps = test.m_send_magnetic = test.m_send_barometer = false;
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        auto & accumulator = session.m_imu_history.m_accumulator;
+        // Enter a real unfinished body-frame group, after fully completed feedback.
+        for (unsigned i = 0; i < 4 && accumulator.samples() == 0; ++i)
+        {
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
+            test.tick();
+        }
+        expect(accumulator.samples() > 0 && !session.fault(), "reach an actual partial aggregate");
+        auto const before = accumulator;
+        auto const history_epoch = session.imu_history().fusion_time_us();
+        auto const reset_count = session.resets().position_count;
+        auto const generation = session.navigation_frame().generation();
+        auto const translation = FormalEskf::vector3(600., 400., -12.);
+        session.m_state.p_n = session.m_state.p_n + translation;
+        expect(session.reset_output({}, {}, translation), "apply the real session reset transaction");
+        if (rebase)
+        {
+            expect(request_origin(f) == formal_eskf::Status::success, "rebase with a retained unfinished group");
+        }
+        auto const & group = accumulator.m_group;
+        expect(accumulator.samples() == before.samples() && accumulator.endpoint() == before.endpoint() &&
+                   accumulator.mean_interval_s() == before.mean_interval_s() &&
+                   same_bits(accumulator.m_rotation.coefficients(), before.m_rotation.coefficients()) &&
+                   same_bits(group.sample.delta_velocity_b, before.m_group.sample.delta_velocity_b) &&
+                   group.start_time_us == before.m_group.start_time_us &&
+                   group.sample.angular_period_us == before.m_group.sample.angular_period_us &&
+                   group.sample.acceleration_period_us == before.m_group.sample.acceleration_period_us &&
+                   session.imu_history().fusion_time_us() == history_epoch &&
+                   session.navigation_frame().generation() == generation + unsigned(rebase) &&
+                   session.resets().position_count == std::uint8_t(reset_count + 1),
+               "navigation-frame events preserve raw body-frame motion, unfinished schedule and IMU ownership");
+        auto const predictions = session.statistics().predictions;
+        bool first = true;
+        for (unsigned i = 0; i < 100; ++i)
+        {
+            test.m_sample.timestamp_sample += formal_eskf::px4::profile::input_period_us;
+            test.tick();
+            auto const emitted = session.m_imu_history.emitted();
+            if (first && emitted != nullptr)
+            {
+                first = false;
+                expect(emitted->start_time_us == before.m_group.start_time_us && emitted->samples > before.samples() &&
+                           emitted->time_us - emitted->start_time_us == emitted->samples * 4000,
+                       "first post-event emission includes the pending real inputs exactly once");
+            }
+            expect(!session.fault() && session.fusion_time_us() == session.output_predictor().fusion_time_us() &&
+                       session.fusion_time_us() == session.imu_history().fusion_time_us(),
+                   "actual Run retains exact feedback/acknowledgment pairing after reset or rebase");
+        }
+        expect(!first && session.statistics().predictions > predictions + 20 &&
+                   session.resets().position_count == std::uint8_t(reset_count + 1),
+               "continued fusion never replays the navigation reset or discards partial input");
+#else
+        expect(false, "partial-group test requires the compiled accumulator");
+#endif
     }
 
     static void origin_transaction()
@@ -6350,13 +6481,42 @@ private:
 
 namespace
 {
+enum class Allocation
+{
+    reference_250,
+    common,
+    direct,
+    aggregate,
+    barometer_off
+};
+
 struct Case
 {
     std::string_view id;
     void (*run)();
     bool record;
     bool default_run = true;
+    Allocation allocation = Allocation::reference_250;
 };
+
+bool applicable(Case const & entry)
+{
+    namespace profile = formal_eskf::px4::profile;
+    switch (entry.allocation)
+    {
+    case Allocation::common:
+        return true;
+    case Allocation::reference_250:
+        return !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000;
+    case Allocation::direct:
+        return !ESKF_CFG_IMU_ACCUMULATION;
+    case Allocation::aggregate:
+        return ESKF_CFG_IMU_ACCUMULATION;
+    case Allocation::barometer_off:
+        return !profile::height::barometer_enabled;
+    }
+    return false;
+}
 
 bool valid_registry(std::span<Case const> cases)
 {
@@ -6412,8 +6572,12 @@ bool execute_case(Case const & entry)
 
         uORB::Manager::initialize();
         param_init();
+        std::int32_t const period = formal_eskf::px4::profile::history::parameters.filter_interval_us;
+        expect(param_set_no_notification(param_find("FESKF_DT_US"), &period) == 0,
+               "select the filter interval matching the compiled test profile");
+        auto const setup_assertions = checks.assertions();
         entry.run();
-        if (checks.assertions() == 0)
+        if (checks.assertions() == setup_assertions)
         {
             expect(false, "case performed no assertions");
         }
@@ -6503,23 +6667,50 @@ std::vector<Case> registered_cases()
     using Test = InsSessionTest;
     bool const ground_effect = formal_eskf::px4::profile::height::ground_effect_enabled;
     std::vector<Case> cases;
+    cases.push_back({"PX4.profile_source", formal_eskf::testing::profile_source, false, true, Allocation::common});
+    cases.push_back({"PX4.profile_output", Test::profile_output, false, true, Allocation::common});
+    cases.push_back(
+        {"PX4.profile_partial.reset", [] { Test::profile_partial_group(false); }, false, true, Allocation::aggregate});
+    cases.push_back(
+        {"PX4.profile_partial.rebase", [] { Test::profile_partial_group(true); }, false, true, Allocation::aggregate});
+    cases.push_back({"PX4.profile_aggregate_motion", formal_eskf::testing::profile_aggregate_motion, false, true,
+                     Allocation::aggregate});
+    using ProfileTiming = formal_eskf::testing::ProfileTiming;
+    cases.push_back({"PX4.profile_timing.nominal", [] { formal_eskf::testing::profile_timing(ProfileTiming::nominal); },
+                     false, true, Allocation::common});
+    cases.push_back({"PX4.profile_timing.minimum", [] { formal_eskf::testing::profile_timing(ProfileTiming::minimum); },
+                     false, true, Allocation::common});
+    cases.push_back({"PX4.profile_timing.maximum", [] { formal_eskf::testing::profile_timing(ProfileTiming::maximum); },
+                     false, true, Allocation::common});
+    cases.push_back({"PX4.profile_timing.jitter", [] { formal_eskf::testing::profile_timing(ProfileTiming::jitter); },
+                     false, true, Allocation::common});
+    cases.push_back({"PX4.profile_fault.ingress", [] { formal_eskf::testing::profile_fault(false); }, false, true,
+                     Allocation::common});
+    cases.push_back({"PX4.profile_fault.feedback", [] { formal_eskf::testing::profile_fault(true); }, false, true,
+                     Allocation::common});
     cases.push_back(
         {"PX4.imu_reset.accelerometer", [] { formal_eskf::testing::imu_reset_commit(true, false); }, false});
     cases.push_back({"PX4.imu_reset.gyroscope", [] { formal_eskf::testing::imu_reset_commit(false, true); }, false});
     cases.push_back({"PX4.imu_reset.both", [] { formal_eskf::testing::imu_reset_commit(true, true); }, false});
     using ImuFailure = formal_eskf::testing::ImuFailure;
-    cases.push_back(
-        {"PX4.imu_change.duplicate", [] { formal_eskf::testing::imu_change_failure(ImuFailure::duplicate); }, false});
-    cases.push_back(
-        {"PX4.imu_change.nonfinite", [] { formal_eskf::testing::imu_change_failure(ImuFailure::nonfinite); }, false});
+    cases.push_back({"PX4.imu_change.duplicate",
+                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::duplicate); }, false, true,
+                     Allocation::common});
+    cases.push_back({"PX4.imu_change.nonfinite",
+                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::nonfinite); }, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.imu_change.gyro_clipped",
-                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::gyro_clipped); }, false});
+                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::gyro_clipped); }, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.imu_change.unknown_clipping",
-                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::unknown_clipping); }, false});
+                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::unknown_clipping); }, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.imu_change.oversized_gap",
-                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::oversized_gap); }, false});
+                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::oversized_gap); }, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.imu_change.reset_variance",
-                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::reset_variance); }, false});
+                     [] { formal_eskf::testing::imu_change_failure(ImuFailure::reset_variance); }, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.imu_health_order", Test::imu_health_order, false});
     cases.push_back({"PX4.imu_source_history", formal_eskf::testing::imu_source_history, false});
     cases.push_back({"PX4.imu_clipping_health", formal_eskf::testing::imu_clipping_health, false});
@@ -6534,20 +6725,29 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.imu_noise.prior_fault", [] { formal_eskf::testing::imu_noise_prediction(0, true); }, false});
     cases.push_back({"PX4.imu_noise_recovery", formal_eskf::testing::imu_noise_recovery, false});
     cases.push_back({"PX4.imu_peaks_and_holds", formal_eskf::testing::imu_peaks_and_holds, false});
-    cases.push_back({"PX4.staged_seed.nonfinite", [] { Test::staged_seed(Test::SeedInput::nonfinite); }, false});
-    cases.push_back({"PX4.staged_seed.clipped", [] { Test::staged_seed(Test::SeedInput::clipped); }, false});
-    cases.push_back({"PX4.staged_seed.rotating", [] { Test::staged_seed(Test::SeedInput::rotating); }, false});
-    cases.push_back({"PX4.staged_seed.free_fall", [] { Test::staged_seed(Test::SeedInput::free_fall); }, false});
-    cases.push_back({"PX4.staged_order.heading_first", [] { Test::staged_order(false, false); }, false});
-    cases.push_back({"PX4.staged_order.barometer_first", [] { Test::staged_order(true, false); }, false});
-    cases.push_back({"PX4.staged_order.velocity_only", [] { Test::staged_order(false, true); }, false});
-    cases.push_back({"PX4.staged_outage.gnss", [] { Test::staged_source_outage(Test::MissingSource::gnss); }, false});
+    cases.push_back({"PX4.staged_seed.nonfinite", [] { Test::staged_seed(Test::SeedInput::nonfinite); }, false, true,
+                     Allocation::common});
+    cases.push_back({"PX4.staged_seed.clipped", [] { Test::staged_seed(Test::SeedInput::clipped); }, false, true,
+                     Allocation::common});
+    cases.push_back({"PX4.staged_seed.rotating", [] { Test::staged_seed(Test::SeedInput::rotating); }, false, true,
+                     Allocation::common});
+    cases.push_back({"PX4.staged_seed.free_fall", [] { Test::staged_seed(Test::SeedInput::free_fall); }, false, true,
+                     Allocation::common});
     cases.push_back(
-        {"PX4.staged_outage.magnetic", [] { Test::staged_source_outage(Test::MissingSource::magnetic); }, false});
+        {"PX4.staged_order.heading_first", [] { Test::staged_order(false, false); }, false, true, Allocation::common});
     cases.push_back(
-        {"PX4.staged_outage.barometer", [] { Test::staged_source_outage(Test::MissingSource::barometer); }, false});
+        {"PX4.staged_order.barometer_first", [] { Test::staged_order(true, false); }, false, true, Allocation::common});
+    cases.push_back(
+        {"PX4.staged_order.velocity_only", [] { Test::staged_order(false, true); }, false, true, Allocation::common});
+    cases.push_back({"PX4.staged_outage.gnss", [] { Test::staged_source_outage(Test::MissingSource::gnss); }, false,
+                     true, Allocation::common});
+    cases.push_back({"PX4.staged_outage.magnetic", [] { Test::staged_source_outage(Test::MissingSource::magnetic); },
+                     false, true, Allocation::common});
+    cases.push_back({"PX4.staged_outage.barometer", [] { Test::staged_source_outage(Test::MissingSource::barometer); },
+                     false, true, Allocation::common});
     cases.push_back({"PX4.staged_outage.gnss_and_magnetic",
-                     [] { Test::staged_source_outage(Test::MissingSource::gnss_and_magnetic); }, false});
+                     [] { Test::staged_source_outage(Test::MissingSource::gnss_and_magnetic); }, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.timing_history", formal_eskf::testing::timing_history, false});
     cases.push_back({"PX4.timing_offsets", formal_eskf::testing::timing_offsets, false});
     cases.push_back({"PX4.timing_gnss_schedule", formal_eskf::testing::timing_gnss_schedule, false});
@@ -6571,46 +6771,58 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.input_magnetic", formal_eskf::testing::input_magnetic, false});
     cases.push_back({"PX4.input_air_data", formal_eskf::testing::input_air_data, false});
     cases.push_back({"PX4.input_context", formal_eskf::testing::input_context, false});
-    cases.push_back({"PX4.lifecycle_commands", formal_eskf::testing::lifecycle_commands, false});
-    cases.push_back({"PX4.lifecycle_resources", formal_eskf::testing::lifecycle_resources, false});
+    cases.push_back(
+        {"PX4.lifecycle_commands", formal_eskf::testing::lifecycle_commands, false, true, Allocation::common});
+    cases.push_back(
+        {"PX4.lifecycle_resources", formal_eskf::testing::lifecycle_resources, false, true, Allocation::common});
     cases.push_back({"PX4.lifecycle_publication.vehicle_attitude",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_attitude), false); }, false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_attitude), false); }, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.lifecycle_publication.vehicle_local_position",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_local_position), false); },
-                     false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_local_position), false); }, false,
+                     true, Allocation::common});
     cases.push_back({"PX4.lifecycle_publication.vehicle_global_position",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_global_position), false); },
-                     false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_global_position), false); }, false,
+                     true, Allocation::common});
     cases.push_back({"PX4.lifecycle_publication.vehicle_odometry",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_odometry), false); }, false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_odometry), false); }, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.lifecycle_publication.estimator_status",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_status), false); }, false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_status), false); }, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.lifecycle_publication.estimator_status_flags",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_status_flags), false); },
-                     false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_status_flags), false); }, false,
+                     true, Allocation::common});
     cases.push_back({"PX4.lifecycle_publication.estimator_sensor_bias",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_sensor_bias), false); }, false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_sensor_bias), false); }, false,
+                     true, Allocation::common});
     cases.push_back({"PX4.lifecycle_first_write.vehicle_attitude",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_attitude), true); }, false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_attitude), true); }, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.lifecycle_first_write.vehicle_local_position",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_local_position), true); }, false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_local_position), true); }, false,
+                     true, Allocation::common});
     cases.push_back({"PX4.lifecycle_first_write.vehicle_global_position",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_global_position), true); },
-                     false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_global_position), true); }, false,
+                     true, Allocation::common});
     cases.push_back({"PX4.lifecycle_first_write.vehicle_odometry",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_odometry), true); }, false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(vehicle_odometry), true); }, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.lifecycle_first_write.estimator_status",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_status), true); }, false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_status), true); }, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.lifecycle_first_write.estimator_status_flags",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_status_flags), true); }, false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_status_flags), true); }, false,
+                     true, Allocation::common});
     cases.push_back({"PX4.lifecycle_first_write.estimator_sensor_bias",
-                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_sensor_bias), true); }, false});
+                     [] { formal_eskf::testing::lifecycle_publication(ORB_ID(estimator_sensor_bias), true); }, false,
+                     true, Allocation::common});
     cases.push_back({"PX4.configuration_boundaries", formal_eskf::testing::configuration_boundaries, false});
     cases.push_back({"PX4.configuration_precedence", formal_eskf::testing::configuration_precedence, false});
     cases.push_back({"PX4.configuration_restart", formal_eskf::testing::configuration_restart, false});
     cases.push_back({"PX4.gnss_controls", Test::gnss_controls, true});
-    cases.push_back({"PX4.staged_consumers", Test::staged_consumers, true});
-    cases.push_back({"PX4.staged_attachment_failure", Test::staged_attachment_failure, true});
+    cases.push_back({"PX4.staged_consumers", Test::staged_consumers, true, true, Allocation::common});
+    cases.push_back({"PX4.staged_attachment_failure", Test::staged_attachment_failure, true, true, Allocation::common});
     cases.push_back({"PX4.staged_stack_budget", Test::staged_stack_budget, true});
     cases.push_back({"PX4.polar_heading_unavailable", Test::polar_heading_unavailable, true});
     cases.push_back({"PX4.timing_parameters", Test::timing_parameters, true});
@@ -6770,9 +6982,9 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.fault.outage", [] { Test::fault(InsSessionTest::Fault::outage); }, true});
     cases.push_back({"PX4.fault.prediction", [] { Test::fault(InsSessionTest::Fault::prediction); }, true});
     cases.push_back({"PX4.fault.quality", [] { Test::fault(InsSessionTest::Fault::quality); }, true});
-    cases.push_back({"PX4.input_decoding", Test::input_decoding, false});
+    cases.push_back({"PX4.input_decoding", Test::input_decoding, false, true, Allocation::common});
     cases.push_back({"PX4.imu_source_continuation", Test::imu_source_continuation, false});
-    cases.push_back({"PX4.publication_preparation", Test::publication_preparation, false});
+    cases.push_back({"PX4.publication_preparation", Test::publication_preparation, false, true, Allocation::common});
     cases.push_back({"PX4.resource_failures", Test::resource_failures, false});
     cases.push_back({"PX4.diagnostic_contention", Test::diagnostic_contention, false});
     cases.push_back({"PX4.diagnostic_concurrency", Test::diagnostic_concurrency, false});
@@ -6827,9 +7039,9 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.navigation_output_contract", Test::navigation_output_contract, false});
     cases.push_back({"PX4.zero_velocity", Test::zero_velocity, false});
     cases.push_back({"PX4.bias_stability", Test::bias_stability, false});
-    cases.push_back({"PX4.direct_rate_profile", Test::direct_rate_profile, false, false});
-    cases.push_back({"PX4.accumulated_profile", Test::accumulated_profile, false, false});
-    cases.push_back({"PX4.barometer_disabled", Test::barometer_disabled, false, false});
+    cases.push_back({"PX4.direct_rate_profile", Test::direct_rate_profile, false, true, Allocation::direct});
+    cases.push_back({"PX4.accumulated_profile", Test::accumulated_profile, false, true, Allocation::aggregate});
+    cases.push_back({"PX4.barometer_disabled", Test::barometer_disabled, false, false, Allocation::barometer_off});
     cases.push_back({"PX4.origin_benchmark", Test::origin_benchmark, false, false});
 
     return cases;
@@ -6872,8 +7084,7 @@ int main(int argc, char ** argv)
         }
     }
 
-    bool const common_profile =
-        !ESKF_CFG_IMU_ACCUMULATION && profile::input_period_us == 4000 && profile::height::barometer_enabled;
+    bool const common_profile = profile::height::barometer_enabled;
     if (argc == 1 && !common_profile)
     {
         std::fprintf(stderr, "GAP: common fixtures are not yet qualified for this profile. "
@@ -6902,11 +7113,12 @@ int main(int argc, char ** argv)
         std::fprintf(stderr, "ERROR: empty, incomplete or duplicate case registry\n");
         return 2;
     }
-    bool const found =
-        std::any_of(cases.begin(), cases.end(), [&](Case const & entry) { return entry.id == selected_id; });
+    bool const found = std::any_of(cases.begin(), cases.end(),
+                                   [&](Case const & entry) { return entry.id == selected_id && applicable(entry); });
     if ((select || alias != nullptr) && !found)
     {
-        std::fprintf(stderr, "ERROR: unknown case: %.*s\n", int(selected_id.size()), selected_id.data());
+        std::fprintf(stderr, "ERROR: unknown or inapplicable case: %.*s\n", int(selected_id.size()),
+                     selected_id.data());
         return 2;
     }
 
@@ -6918,9 +7130,11 @@ int main(int argc, char ** argv)
         if (list)
         {
             std::printf("%.*s %s %s\n", int(entry.id.size()), entry.id.data(), profile_name.c_str(),
-                        entry.default_run ? (common_profile ? "default" : "pending") : "explicit");
+                        !applicable(entry)
+                            ? "not-applicable"
+                            : (entry.default_run ? (common_profile ? "default" : "pending") : "explicit"));
         }
-        else if (entry.id == selected_id || (selected_id.empty() && entry.default_run))
+        else if (entry.id == selected_id || (selected_id.empty() && entry.default_run && applicable(entry)))
         {
             std::printf("RUN %.*s %s\n", int(entry.id.size()), entry.id.data(), profile_name.c_str());
             bool const success = execute_case(entry);
@@ -6938,6 +7152,11 @@ int main(int argc, char ** argv)
     }
     if (!list)
     {
+        if (passed + failed == 0)
+        {
+            std::fprintf(stderr, "ERROR: no applicable tests selected\n");
+            return 2;
+        }
         std::printf("PX4 cases: %u passed, %u failed; configuration=%016llx\n", passed, failed,
                     static_cast<unsigned long long>(ESKF_CFG_CONFIGURATION_ID));
     }

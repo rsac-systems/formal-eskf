@@ -36,9 +36,28 @@ class ModuleCommandTests(unittest.TestCase):
         ENTRIES = [LINE.split() for LINE in RESULT.stdout.splitlines()]
         SELF.assertTrue(ENTRIES)
         SELF.assertTrue(all(len(ENTRY) == 3 and ENTRY[0].startswith("PX4.")
-                            and ENTRY[2] in ("default", "explicit", "pending") for ENTRY in ENTRIES))
+                            and ENTRY[2] in ("default", "explicit", "pending", "not-applicable") for ENTRY in ENTRIES))
         SELF.assertEqual(len({ENTRY[0] for ENTRY in ENTRIES}), len(ENTRIES))
         SELF.assertEqual(SELF.run_module("--list").stdout, RESULT.stdout)
+
+    def test_profile_allocation(SELF):
+        ENTRIES = [LINE.split() for LINE in SELF.run_module("--list").stdout.splitlines()]
+        PROFILE = ENTRIES[0][1]
+        ALLOCATION = {ENTRY[0]: ENTRY[2] for ENTRY in ENTRIES}
+        for NAME in ("PX4.profile_output", "PX4.profile_timing.minimum", "PX4.profile_timing.maximum",
+                     "PX4.profile_timing.jitter", "PX4.profile_fault.ingress", "PX4.profile_fault.feedback",
+                     "PX4.staged_consumers", "PX4.staged_attachment_failure", "PX4.staged_order.heading_first",
+                     "PX4.staged_outage.gnss_and_magnetic"):
+            SELF.assertEqual(ALLOCATION[NAME], "default", NAME)
+        SELF.assertEqual(ALLOCATION["PX4.profile_aggregate_motion"],
+                         "default" if PROFILE == "aggregate-250" else "not-applicable")
+        SELF.assertEqual(ALLOCATION["PX4.direct_rate_profile"],
+                         "not-applicable" if PROFILE == "aggregate-250" else "default")
+        INAPPLICABLE = [ENTRY[0] for ENTRY in ENTRIES if ENTRY[2] == "not-applicable"]
+        SELF.assertTrue(INAPPLICABLE)
+        RESULT = SELF.run_module("--case", INAPPLICABLE[0], "--profile", PROFILE)
+        SELF.assertEqual(RESULT.returncode, 2, RESULT.stdout + RESULT.stderr)
+        SELF.assertNotIn("RUN ", RESULT.stdout)
 
     def test_exact_selection(SELF):
         LISTED = SELF.run_module("--list")
