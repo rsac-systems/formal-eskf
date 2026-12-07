@@ -143,6 +143,17 @@ new cases receive IDs only when adopted, without duplicating delegated cases.
 | 01.4 | Supply saved GNSS masks, build defaults and conflicting live requests; repeat accepted request and send an invalid pair. | Saved/live precedence follows the contract; rejection preserves the complete effective pair and identity. Configuration ID/revision describes accepted settings, not storage arrival. |
 | 01.5 | Change restart-only timing/extrinsics/declination/gravity settings during operation; stop/start afterward. | Current session/history unchanged; new instance validates and adopts settings. Live GNSS exception does not accidentally reload other fields. |
 
+**Executable bindings:** `test_package.py` owns 01.1; its optional `--build-dir`
+checks own 01.2 and build the actual exported/installed package. Retain the existing
+Kconfig dependency/invalid-selection tests. `PX4.configuration_boundaries` binds
+01.3 (direct-250 parameter bounds, exact and next-representable floating limits,
+fresh instances and callback registration); `PX4.configuration_precedence` binds
+01.4 (defaults, saved overrides, accepted/idempotent/invalid live pairs and effective
+identity); `PX4.configuration_restart` binds 01.5 (frozen settings and replacement
+instance). Existing `PX4.gnss_controls` retains deferred-owner and active-fusion
+checks. These are partitions of the reused canonical families, not new TC IDs.
+Real CLI restart belongs to I-02; alternate-rate common execution belongs to I-07.
+
 ### I-02 — Lifecycle and startup resource failures
 
 **Contracts:** PX4-LIFE, PX4-OWN, PX4-OUT, PX4-RT.

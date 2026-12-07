@@ -32,7 +32,7 @@ target_compile_options(modules__formal_eskf PRIVATE -Wno-float-equal)
 # Opt-in host tests run the real module/uORB with controlled time and timer dispatch.
 option(FORMAL_ESKF_MODULE_TESTS "Build formal-eskf PX4 module behavior tests" OFF)
 if(FORMAL_ESKF_MODULE_TESTS)
-	add_executable(formal_eskf_module_test EXCLUDE_FROM_ALL tests/ModuleTest.cpp)
+	add_executable(formal_eskf_module_test EXCLUDE_FROM_ALL tests/ModuleTest.cpp tests/ConfigurationTest.cpp)
 	target_include_directories(formal_eskf_module_test PRIVATE
 		"${CMAKE_CURRENT_SOURCE_DIR}"
 		"${CMAKE_CURRENT_SOURCE_DIR}/core/include"

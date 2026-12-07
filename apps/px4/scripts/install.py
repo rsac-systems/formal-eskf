@@ -78,7 +78,8 @@ def collect_sources(CONFIG):
     REPO_DIR = APP_DIR.parents[1]
     PATCH = (APP_DIR / "patches/px4-v1.16.2.patch").read_bytes()
     FILES = {f"{MODULE}/{NAME}": (APP_DIR / "module" / NAME).read_bytes() for NAME in MODULE_FILES}
-    FILES[f"{MODULE}/tests/ModuleTest.cpp"] = (REPO_DIR / "tests/integration/px4/ModuleTest.cpp").read_bytes()
+    for NAME in ("ModuleTest.cpp", "ModuleTest.hpp", "ConfigurationTest.cpp"):
+        FILES[f"{MODULE}/tests/{NAME}"] = (REPO_DIR / "tests/integration/px4" / NAME).read_bytes()
     FILES[f"{MODULE}/tests/support/test_support.hpp"] = (REPO_DIR / "tests/support/test_support.hpp").read_bytes()
     if CONFIG is not None:
         CONFIG_DATA = CONFIG.read_bytes()

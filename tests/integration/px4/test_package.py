@@ -5,6 +5,8 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -24,6 +26,7 @@ HOST_FILES = (
     "src/modules/logger/logged_topics.cpp",
     "src/modules/simulation/simulator_sih/CMakeLists.txt",
 )
+BUILD_DIR = None
 
 
 class PackageTests(unittest.TestCase):
@@ -126,7 +129,9 @@ class PackageTests(unittest.TestCase):
             shutil.copytree(APP_DIR / NAME, SOURCE / NAME)
         FIXTURE_DIR = REPO / "tests/integration/px4"
         FIXTURE_DIR.mkdir(parents=True)
-        shutil.copy2(REPO_DIR / "tests/integration/px4/ModuleTest.cpp", FIXTURE_DIR / "ModuleTest.cpp")
+        for FILE in (REPO_DIR / "tests/integration/px4").iterdir():
+            if FILE.suffix in (".hpp", ".cpp"):
+                shutil.copy2(FILE, FIXTURE_DIR / FILE.name)
         shutil.copytree(REPO_DIR / "tests/support", REPO / "tests/support")
         shutil.copytree(REPO_DIR / "include", REPO / "include")
         shutil.copy2(REPO_DIR / "LICENSE", REPO / "LICENSE")
@@ -171,11 +176,74 @@ class PackageTests(unittest.TestCase):
         SELF.assertEqual(SELF.snapshot(), BEFORE)
 
 
+class BuiltPackageTests(unittest.TestCase):
+    """Optional real-build checks, distinct from the disposable installation tests."""
+
+    @classmethod
+    def setUpClass(CLS):
+        if BUILD_DIR is None:
+            raise unittest.SkipTest("supply --build-dir to build and inspect the installed PX4 package")
+        CLS.MODULE_DIR = PX4_SOURCE / MODULE
+        CLS.MANIFEST = json.loads((PX4_SOURCE / RECEIPT).read_text())
+        for NAME, HASH in CLS.MANIFEST["files"].items():
+            FILE = PX4_SOURCE / NAME
+            if FILE.is_symlink() or hashlib.sha256(FILE.read_bytes()).hexdigest() != HASH:
+                raise AssertionError(f"Installed package differs from its manifest: {NAME}")
+        subprocess.run(["cmake", "-S", str(PX4_SOURCE), "-B", str(BUILD_DIR),
+                        "-DCONFIG=px4_sitl_formal_eskf", "-DFORMAL_ESKF_MODULE_TESTS=ON",
+                        "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"], check=True)
+        subprocess.run(["cmake", "--build", str(BUILD_DIR), "--target", "px4", "formal_eskf_module_test",
+                        "--parallel", "2"], check=True)
+
+    def test_translation_units_use_the_packaged_profile(SELF):
+        HEADER = (SELF.MODULE_DIR / "DeploymentConfig.hpp").read_text()
+        OPTIONS = ("CODEGEN", "QUAT_APPROX", "RESET_APPROX", "MAG_TILT", "ZUPT")
+        EXPECTED = {NAME: re.search(rf"^#define ESKF_CFG_{NAME} ([01])$", HEADER, re.M).group(1)
+                    for NAME in OPTIONS}
+        COMMANDS = json.loads((BUILD_DIR / "compile_commands.json").read_text())
+        ENTRIES = [ENTRY for ENTRY in COMMANDS if Path(ENTRY["file"]).is_relative_to(SELF.MODULE_DIR)
+                   and Path(ENTRY["file"]).suffix == ".cpp"]
+        SOURCES = {str(Path(ENTRY["file"]).relative_to(SELF.MODULE_DIR)) for ENTRY in ENTRIES}
+        SELF.assertTrue({"FormalEskf.cpp", "FormalEskfOutput.cpp", "tests/ModuleTest.cpp",
+                         "tests/ConfigurationTest.cpp"}.issubset(SOURCES))
+        for ENTRY in ENTRIES:
+            with SELF.subTest(source=ENTRY["file"]):
+                ARGS = ENTRY.get("arguments") or shlex.split(ENTRY["command"])
+                for NAME, VALUE in EXPECTED.items():
+                    SELF.assertEqual([ARG for ARG in ARGS if ARG.startswith(f"-DESKF_{NAME}=")],
+                                     [f"-DESKF_{NAME}={VALUE}"])
+                SELF.assertIn(next(ARG for ARG in reversed(ARGS) if ARG.startswith("-std=")),
+                              ("-std=c++20", "-std=gnu++20"))
+                for ENABLE, DISABLE in (("-ffast-math", "-fno-fast-math"),
+                                        ("-fexceptions", "-fno-exceptions"), ("-frtti", "-fno-rtti")):
+                    SELF.assertEqual([ARG for ARG in ARGS if ARG in (ENABLE, DISABLE)][-1], DISABLE)
+                SELF.assertEqual([ARG for ARG in ARGS if ARG.startswith("-ffp-contract=")][-1], "-ffp-contract=off")
+                SELF.assertIn("-Werror", ARGS)
+                SELF.assertNotIn("-Wno-error", ARGS)
+                SELF.assertFalse(any(str(REPO_DIR) in ARG for ARG in ARGS), "build depends on original checkout")
+                if not Path(ENTRY["file"]).is_relative_to(SELF.MODULE_DIR / "tests"):
+                    SELF.assertNotIn("-fno-access-control", ARGS)
+
+    def test_flight_binary_excludes_test_objects(SELF):
+        # The symbol check inspects the linked artifact; the Ninja graph checks
+        # that stripping/dead-code elimination cannot hide a test-link dependency.
+        SYMBOLS = subprocess.check_output(["nm", "-C", str(BUILD_DIR / "bin/px4")], text=True)
+        SELF.assertIn("FormalEskf::Run()", SYMBOLS)
+        SELF.assertNotIn("formal_eskf::testing::", SYMBOLS)
+        GRAPH = subprocess.check_output(["ninja", "-C", str(BUILD_DIR), "-t", "graph", "px4"], text=True)
+        SELF.assertNotIn("formal_eskf_module_test", GRAPH)
+        SELF.assertNotIn("ModuleTest.cpp", GRAPH)
+        SELF.assertTrue((BUILD_DIR / "formal_eskf_module_test").is_file())
+
+
 if __name__ == "__main__":
     PARSER = argparse.ArgumentParser(description=__doc__)
-    PARSER.add_argument("--px4", required=True, type=Path, help="Local pinned PX4 checkout; read only")
+    PARSER.add_argument("--px4", required=True, type=Path, help="Local pinned PX4 checkout; source files are read only")
+    PARSER.add_argument("--build-dir", type=Path,
+                        help="Also configure/build the installed package here and inspect actual compiler/link inputs")
     ARGS = PARSER.parse_args()
     PX4_SOURCE = ARGS.px4.resolve()
+    BUILD_DIR = ARGS.build_dir.resolve() if ARGS.build_dir else None
     HEAD = subprocess.check_output(["git", "-C", str(PX4_SOURCE), "rev-parse", "HEAD"], text=True).strip()
     if HEAD != PX4_COMMIT:
         PARSER.error(f"PX4 source must be at {PX4_COMMIT}")

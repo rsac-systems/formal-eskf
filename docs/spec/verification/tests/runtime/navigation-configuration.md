@@ -64,7 +64,13 @@ frozen setters, idle-event GNSS changes and actual stop/recovery.
 [Kconfig tests](../../../../../tests/tools/test_kconfig.py) cover defaults, explicit choices,
 invalid dependencies/values, package identity and exported packages.
 The actual PX4 module fixture `gnss_controls` checks compiled identity and accepted
-control revisions through parameters, uORB and Run. Replay tests check recorded
+control revisions through parameters, uORB and Run. The
+[PX4 configuration partitions](../../../../../tests/integration/px4/ConfigurationTest.cpp)
+add fresh-start bounds before callback registration, saved parameter export/import,
+atomic/idempotent effective requests, frozen settings and replacement-instance
+adoption. The optional package build check inspects actual module/test compiler
+flags and the flight link; [I-01](../../px4-integration-tests.md#i-01--package-build-and-effective-configuration)
+owns those integration bindings. Replay tests check recorded
 settings/executable identity. Existing GNSS control and configuration tests own
 mask permutations and timing/storage boundaries. Per-setting numerical/physical
 qualification is not exhausted by these four families; they remain Partial.

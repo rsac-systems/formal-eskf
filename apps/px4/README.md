@@ -47,7 +47,7 @@ an opt-in host fixture; tests are not linked into the flight binary.
 | Source in formal-eskf | Installed location in PX4 | Purpose |
 | --- | --- | --- |
 | `apps/px4/module/` | `src/modules/formal_eskf/` | uORB adapter, module build, Kconfig and parameter |
-| `tests/integration/px4/ModuleTest.cpp` | `src/modules/formal_eskf/tests/ModuleTest.cpp` | Opt-in production-module fixture |
+| `tests/integration/px4/` C++ fixtures and `tests/support/test_support.hpp` | `src/modules/formal_eskf/tests/` | Opt-in production-module tests |
 | `include/formal_eskf/` | `src/modules/formal_eskf/core/include/formal_eskf/` | Current portable core and runtime headers |
 | `LICENSE` | `src/modules/formal_eskf/core/LICENSE` | Core and adapter license |
 | `apps/px4/configs/formal_eskf.px4board` | `boards/px4/sitl/formal_eskf.px4board` | SIH build with EKF2 disabled |

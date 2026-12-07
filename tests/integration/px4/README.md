@@ -117,11 +117,21 @@ those guards do not establish a flight-qualified operating radius.
 ```bash
 ./scripts/format_cpp.sh --check
 python3 tests/integration/px4/test_package.py --px4 "$PX4_ROOT"
+python3 tests/integration/px4/test_package.py --px4 "$PX4_ROOT" \
+  --build-dir "$PX4_ROOT/build/px4_sitl_formal_eskf"
 python3 tests/integration/px4/test_entrypoints.py
 ./tests/integration/px4/test_core.sh "$PX4_ROOT"
 ```
 
 Package checks exercise a clean pinned PX4 fixture, standalone export/install, repeat installation, update handling, conflict preservation, revision rejection and exclusion of editor scratch files. Core checks use the existing native suite with the PX4 matrix backend. Use the separate [SITL system tests](../../system/px4/README.md) after rebuilding to validate the complete control loop.
+
+The optional `--build-dir` also configures and builds the installed flight binary
+and module fixture. It inspects every actual module/test C++ compile command for
+packaged algorithm modes and numerical/compiler constraints, verifies installed
+manifest hashes, and checks that the flight link excludes test objects. It does
+not install or change PX4 source files. Omission reports these two checks as
+skipped, not passed. The supported compiler remains the application's Linux GCC
+profile; this is not an alternate-toolchain or target-resource qualification.
 
 Use the [production module tests](#production-module-tests) for actual adapter
 initialization and update paths; the core suite alone does not cover uORB.

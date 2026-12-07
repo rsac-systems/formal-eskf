@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "FormalEskf.hpp"
+#include "ModuleTest.hpp"
 #include <modules/land_detector/MulticopterLandDetector.h>
 #include <modules/sensors/vehicle_imu/VehicleIMU.hpp>
 #include <lib/geo/geo.h>
@@ -9,6 +10,8 @@
 #include <modules/mc_att_control/mc_att_control.hpp>
 #include <modules/mc_pos_control/MulticopterPositionControl.hpp>
 #include <matrix/matrix/math.hpp>
+using formal_eskf::testing::clock_us;
+using formal_eskf::testing::expect;
 using formal_eskf::testing::InsSessionTest;
 
 #include <array>
@@ -43,7 +46,6 @@ void list_builtins(apps_map_type &) {}
 
 namespace
 {
-std::uint64_t clock_us = 1000000U;
 std::uint64_t watchdog_calls{};
 std::uint32_t watchdog_delay{};
 formal_eskf::test::Context * active_test{};
@@ -55,8 +57,6 @@ pthread_mutex_t * failed_lock_mutex{};
 pthread_mutex_t * failed_trylock_mutex{};
 orb_id_t failed_publication{};
 bool failed_allocation{}, failed_perf{};
-
-void expect(bool condition, char const * description) { active_test->expect(condition, "px4", description); }
 
 void trace_bytes(void const * data, std::size_t size)
 {
@@ -116,6 +116,13 @@ matrix::SquareMatrix<double, 3> oracle_ned(double latitude, double longitude)
 }
 
 } // namespace
+
+std::uint64_t formal_eskf::testing::clock_us = 1000000U;
+
+void formal_eskf::testing::expect(bool condition, char const * description)
+{
+    active_test->expect(condition, "px4", description);
+}
 
 // Time/timer dispatch and explicitly injected resource failures are controlled. Numerical code, messages,
 // uORB storage/subscriptions and the production Run() implementation are real.
@@ -6102,6 +6109,9 @@ std::vector<Case> registered_cases()
     using Test = InsSessionTest;
     bool const ground_effect = formal_eskf::px4::profile::height::ground_effect_enabled;
     std::vector<Case> cases;
+    cases.push_back({"PX4.configuration_boundaries", formal_eskf::testing::configuration_boundaries, false});
+    cases.push_back({"PX4.configuration_precedence", formal_eskf::testing::configuration_precedence, false});
+    cases.push_back({"PX4.configuration_restart", formal_eskf::testing::configuration_restart, false});
     cases.push_back({"PX4.gnss_controls", Test::gnss_controls, true});
     cases.push_back({"PX4.staged_consumers", Test::staged_consumers, true});
     cases.push_back({"PX4.staged_attachment_failure", Test::staged_attachment_failure, true});
