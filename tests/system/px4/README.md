@@ -162,3 +162,8 @@ flowchart LR
 ```
 
 For artifact retention and claim boundaries, see [validation evidence](../../../apps/px4/README.md#validation-evidence).
+
+Height-source sequences use `--scenario height-recovery` (S-05.1) and
+`--scenario height-disturbance` (S-05.2). They exercise real ground-level source
+outages, pressure rejection, reference switching and reset notification. Analyze
+each output with `analyze.py`; physical disturbance accuracy remains unqualified.

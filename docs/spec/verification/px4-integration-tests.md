@@ -812,8 +812,8 @@ MAVLink manual input continue; estimator and Commander checks remain enabled.
   from ULog, separately from driver commands.
 
 The logger retains an observation tail after the last phase. Only instance zero
-is requested for this single-instance profile, avoiding logger subscription
-exhaustion. Local-position and odometry logging retain matching sample epochs
+is requested except for the three sequential raw barometer instances used by
+S-05; this bounded selection avoids logger subscription exhaustion. Local-position and odometry logging retain matching sample epochs
 without independent decimation for the validity/NaN checks. Navigation truth errors are reported as measurements, not compared
 against newly invented limits. No partial-state flight accuracy, alternate
 hardware profile or all-rate/option qualification is claimed. I-07's accumulated
@@ -851,6 +851,43 @@ injection are ground cases; neither qualifies airborne magnetic robustness or
 closes the separate I-07 accumulated-mode reset defect. Offline negative controls
 cover ineffective injection, correction through rejection, lost reset delivery,
 wrong controller mode and missing evidence.
+
+**S-05 bindings:** `height-recovery` (S-05.1) and `height-disturbance`
+(S-05.2) run disarmed in Stabilized mode with genuine manual input, default
+qualification/gate/timing settings and independent SIH truth.
+
+- S-05.1 stops barometer delivery (1 s settling), restores it (2 s), stops
+  GNSS delivery (8.5 s), then removes barometer as well (6 s). Each stable state
+  is observed for 3 s. Restore barometer first (2 s), then GNSS through the normal
+  qualification wait and another 2 s settling. Both raw and selected streams
+  establish the loss/recovery; no observation values or health flags are forged.
+- The reference must follow GNSS, then barometer, then none as the respective
+  sources disappear. Actual barometer and GNSS-height correction counts must
+  progress only while supported. With both sources absent, vertical outputs
+  expire while IMU/attitude continue. Previously initialized vertical velocity
+  remains supported by continuing height fusion; this differs from S-03's
+  initial relative-height-only state, which has no justified velocity seed.
+- Barometer recovery preserves height reset count; GNSS re-entry adds exactly
+  one height reset. Local Down and global altitude deltas have opposite signs,
+  and local/global/estimator counters agree. Unsupported odometry components and
+  variances remain NaN, separately from local-position compatibility flags.
+- S-05.2 injects +3000 Pa using `SIM_BARO_OFF_P`, upstream of the actual
+  pressure-to-altitude conversion. After 0.5 s settling, observe 3 s below the
+  5 s fusion timeout. Selected altitude must fall by more than 100 m, rejection
+  count must advance and barometer correction must stop while GNSS-height
+  correction continues. Restore zero pressure offset and observe recovery after
+  3 s settling, without a spurious height reset. The 100 m injection and 10 m
+  restoration checks distinguish a gross pressure fault from nominal input;
+  they are not physical estimation-accuracy bounds or a QNH-specific mechanism.
+
+Raw barometer logging includes instances 0 through 2 because the real simulator
+can allocate a new publication instance at each restart. A stable phase must
+contain fresh measured data from an actual instance; a successful CLI command is
+insufficient. Missing instances cannot be replaced by selected output. Offline
+negative controls cover failed injection, false correction progress, wrong
+reference, stale input, missing delivery, retained unsupported outputs and
+incorrect reset count/sign. Truth height error is reported, not qualified against
+an unapproved transient bound.
 
 For every system scenario: log actual sensor delivery, both estimator horizons,
 truth and consumer mode/reset outcomes. The driver's exit code is not the oracle.

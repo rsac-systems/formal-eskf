@@ -18,7 +18,7 @@ REPO_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO_DIR / "tests/system/px4"))
 
 import numpy as np
-from analyze import acceptance_checks, load_flight, assess_gnss_recovery, flight_variances, compare_truth, square_phase_checks, assess_staged_startup, assess_magnetic_sequence
+from analyze import acceptance_checks, load_flight, assess_gnss_recovery, flight_variances, compare_truth, square_phase_checks, assess_staged_startup, assess_magnetic_sequence, assess_height_sequence
 from run import Flight
 import scenarios
 
@@ -337,7 +337,7 @@ def recovery_fixture():
     LOG = SimpleNamespace(data_list=[SimpleNamespace(name=NAME) for NAME in TOPICS], dropouts=[],
                           initial_parameters={"COM_OBL_RC_ACT": 0, "COM_POSCTL_NAVL": 0, "COM_OF_LOSS_T": 1.,
                                               "COM_FAIL_ACT_T": 5., "COM_RC_IN_MODE": 4})
-    LOG.get_dataset = lambda NAME: SimpleNamespace(data=TOPICS[NAME])
+    LOG.get_dataset = lambda NAME, MULTI_ID=0: SimpleNamespace(data=TOPICS[NAME])
     FLIGHT = {"result": "flight_pass_pending_ulog_analysis", "normal_arming": True,
               "milestones_us": dict(zip(("baseline_start", "stop_requested", "stop_completed", "restart_requested",
                                          "restart_completed", "observation_end"),
@@ -580,10 +580,10 @@ def staged_fixture():
         MASK = (T >= BEGIN + 100000) & (T <= END)
         TOPICS[TOPIC] = dict(timestamp=T[MASK], timestamp_sample=T[MASK])
     TOPICS["vehicle_gps_position"] = copy.deepcopy(TOPICS["sensor_gps"])
-    LOG = SimpleNamespace(data_list=[SimpleNamespace(name=N) for N in TOPICS], dropouts=[], changed_parameters=[],
+    LOG = SimpleNamespace(data_list=[SimpleNamespace(name=N, multi_id=0) for N in TOPICS], dropouts=[], changed_parameters=[],
                           initial_parameters=dict(COM_RC_IN_MODE=1, SYS_HAS_MAG=1, SYS_HAS_BARO=1,
                                                   SENS_EN_GPSSIM=0, SENS_EN_MAGSIM=0, SENS_EN_BAROSIM=0))
-    LOG.get_dataset = lambda NAME: SimpleNamespace(data=TOPICS[NAME])
+    LOG.get_dataset = lambda NAME, MULTI_ID=0: SimpleNamespace(data=TOPICS[NAME])
     return dict(result="flight_pass_pending_ulog_analysis", milestones_us=MARKS, tilt_arm_result=1), LOG, TOPICS
 
 
@@ -674,7 +674,8 @@ class StagedStartupTests(unittest.TestCase):
                 scenarios.prepare_staged_startup(ROOT)
             scenarios.prepare_logging(ROOT)
             LINES = (ROOT / "etc/logging/logger_topics.txt").read_text().splitlines()
-            SELF.assertTrue(all(L.split()[2] == "0" for L in LINES))
+            SELF.assertTrue(all(L.split()[2] == "0" or L in ("sensor_baro 20 1", "sensor_baro 20 2") for L in LINES))
+            SELF.assertIn("sensor_baro 20 2", LINES)
             SELF.assertIn("vehicle_local_position 0 0", LINES)
             SELF.assertIn("vehicle_odometry 0 0", LINES)
             SELF.assertIn("health_report 20 0", LINES)
@@ -740,7 +741,7 @@ def magnetic_fixture(FIELD_CASE=False):
             GOOD = not NAME.endswith('outage') and NAME != 'field_disturbed'
             FLIGHT['status_stages'][NAME] = {'before': dict(returncode=0, output='mag=100'),
                                             'after': dict(returncode=0, output=f'mag={101 if GOOD else 100}')}
-    LOG.data_list = [SimpleNamespace(name=N) for N in TOPICS]
+    LOG.data_list = [SimpleNamespace(name=N, multi_id=0) for N in TOPICS]
     return FLIGHT, LOG, TOPICS
 
 
@@ -801,6 +802,98 @@ class MagneticSequenceTests(unittest.TestCase):
         with SELF.assertRaises(ValueError):
             assess_magnetic_sequence(F, L)
 
+
+
+def height_fixture(DISTURBED=False):
+    F, L, T = magnetic_fixture(True)
+    F["scenario"] = "height-disturbance" if DISTURBED else "height-recovery"
+    TIME = T["vehicle_imu"]["timestamp"]
+    COUNT = len(TIME)
+    LOCAL, FLAGS, ODOM = (T[N] for N in ("vehicle_local_position", "estimator_status_flags", "vehicle_odometry"))
+    NAMES = (("pressure_baseline", "pressure_disturbed", "pressure_recovery") if DISTURBED else
+             ("height_baseline", "gnss_height_only", "height_restored", "baro_height_only", "no_height", "baro_height_return", "all_height_return"))
+    GLOBAL = dict(timestamp=TIME.copy(), timestamp_sample=TIME.copy(), alt_valid=np.ones(COUNT, dtype=bool),
+                  alt_reset_counter=np.full(COUNT, 4), delta_alt=np.full(COUNT, -.5))
+    T["vehicle_global_position"] = GLOBAL
+    LOCAL["delta_z"] = np.full(COUNT, .5)
+    LOCAL["z_reset_counter"][:] = 4
+    T["estimator_status"]["reset_count_pod_d"][:] = 4
+    F["milestones_us"], F["status_stages"] = {}, {}
+    for K in ("cs_baro_hgt", "cs_gps_hgt"):
+        FLAGS[K] = np.ones(COUNT, dtype=bool)
+    FLAGS["cs_baro_fault"] = np.zeros(COUNT, dtype=bool)
+    BARO_PRESENT, GPS_PRESENT = np.ones(COUNT, dtype=bool), np.ones(COUNT, dtype=bool)
+    ALT = np.full(COUNT, 500.)
+    for I, NAME in enumerate(NAMES):
+        BEGIN, END = (2 + I * 6) * 1_000_000, (5 + I * 6) * 1_000_000
+        F["milestones_us"].update({f"{NAME}_start": BEGIN, f"{NAME}_end": END})
+        MASK = (TIME >= BEGIN - 500000) & (TIME <= END + 500000)
+        BARO = NAME not in ("gnss_height_only", "no_height")
+        GPS = NAME not in ("baro_height_only", "no_height", "baro_height_return")
+        BARO_PRESENT[MASK], GPS_PRESENT[MASK] = BARO, GPS
+        FLAGS["cs_baro_hgt"][MASK], FLAGS["cs_gps_hgt"][MASK] = BARO, GPS
+        LOCAL["z_valid"][MASK] = GLOBAL["alt_valid"][MASK] = BARO or GPS
+        REF = 1 if GPS else 0 if BARO else 2
+        BAD = NAME == "pressure_disturbed"
+        if BAD:
+            ALT[MASK] -= 250.
+        for GROUP in ("position", "velocity"):
+            for AXIS, AVAILABLE in enumerate((GPS, GPS, BARO or GPS)):
+                for KEY in (f"{GROUP}[{AXIS}]", f"{GROUP}_variance[{AXIS}]"):
+                    ODOM[KEY][MASK] = .1 if AVAILABLE else np.nan
+        if NAME == "all_height_return":
+            for D, K in ((LOCAL, "z_reset_counter"), (GLOBAL, "alt_reset_counter"), (T["estimator_status"], "reset_count_pod_d")):
+                D[K][MASK] = 5
+        F["status_stages"][NAME] = {}
+        for WHEN, INCREMENT in (("before", 0), ("after", 1)):
+            TEXT = (f"initialized=1 baro={100 + INCREMENT * (BARO and not BAD)}\nheight: ref={REF}\n"
+                    f"GNSS height: corrected={100 + INCREMENT * GPS}\nbarometer: rejected={INCREMENT * BAD}")
+            F["status_stages"][NAME][WHEN] = dict(returncode=0, output=TEXT)
+    for N, PRESENT in (("sensor_baro", BARO_PRESENT), ("vehicle_air_data", BARO_PRESENT), ("sensor_gps", GPS_PRESENT), ("vehicle_gps_position", GPS_PRESENT)):
+        T[N] = dict(timestamp=TIME[PRESENT], timestamp_sample=TIME[PRESENT])
+    T["vehicle_air_data"]["baro_alt_meter"] = ALT[BARO_PRESENT]
+    L.data_list = [SimpleNamespace(name=N, multi_id=0) for N in T]
+    return F, L, T
+
+
+class HeightSequenceTests(unittest.TestCase):
+    def test_height_source_and_disturbance_contracts(SELF):
+        for BAD in (False, True):
+            F, L, _ = height_fixture(BAD)
+            CHECKS, _ = assess_height_sequence(F, L)
+            SELF.assertTrue(all(CHECKS.values()), [K for K, V in CHECKS.items() if not V])
+
+    def test_wrong_availability_reset_and_reference_fail(SELF):
+        for TOPIC, KEY, VALUE, EXPECTED in (
+            ("vehicle_local_position", "z_valid", True, "no_height_vertical_usability"),
+            ("vehicle_global_position", "alt_reset_counter", 4, "all_height_return_coherent_height_reset"),
+            ("vehicle_global_position", "delta_alt", .5, "height_baseline_coherent_height_reset"),
+            ("vehicle_odometry", "velocity[0]", 0., "no_height_unavailable_odometry_explicitly_unknown"),
+        ):
+            F, L, T = height_fixture()
+            T[TOPIC][KEY][:] = VALUE
+            SELF.assertFalse(assess_height_sequence(F, L)[0][EXPECTED])
+        F, L, _ = height_fixture()
+        F["status_stages"]["baro_height_only"]["after"]["output"] = F["status_stages"]["baro_height_only"]["after"]["output"].replace("ref=0", "ref=1")
+        SELF.assertFalse(assess_height_sequence(F, L)[0]["baro_height_only_reference"])
+
+    def test_ineffective_pressure_injection_and_false_progress_fail(SELF):
+        F, L, T = height_fixture(True)
+        T["vehicle_air_data"]["baro_alt_meter"][:] = 500.
+        SELF.assertFalse(assess_height_sequence(F, L)[0]["pressure_disturbed_measured_altitude_change"])
+        F, L, _ = height_fixture(True)
+        F["status_stages"]["pressure_disturbed"]["after"]["output"] = "initialized=1 baro=101\nheight: ref=1\nGNSS height: corrected=101\nbarometer: rejected=0"
+        CHECKS, _ = assess_height_sequence(F, L)
+        SELF.assertFalse(CHECKS["pressure_disturbed_baro_correction_progress"])
+        SELF.assertFalse(CHECKS["pressure_rejected_by_fusion"])
+
+    def test_missing_raw_source_and_stale_input_fail(SELF):
+        F, L, T = height_fixture()
+        T["sensor_baro"] = copy.deepcopy(T["vehicle_imu"])
+        SELF.assertFalse(assess_height_sequence(F, L)[0]["no_height_sensor_baro_delivery"])
+        T["vehicle_imu"]["timestamp_sample"][:] = 1
+        with SELF.assertRaises(ValueError):
+            assess_height_sequence(F, L)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

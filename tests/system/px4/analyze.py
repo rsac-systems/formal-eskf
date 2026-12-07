@@ -844,9 +844,12 @@ def sequence_intervals(FLIGHT, NAMES):
     return RESULT
 
 
-def status_value(FLIGHT, STAGE, WHEN, FIELD):
+def status_value(FLIGHT, STAGE, WHEN, FIELD, LINE=None):
     RESPONSE = FLIGHT["status_stages"][STAGE][WHEN]
-    MATCHES = re.findall(rf"\b{FIELD}=(\d+)(?=\s|$)", RESPONSE["output"])
+    OUTPUT = RESPONSE["output"]
+    if LINE is not None:
+        OUTPUT = "\n".join(L for L in OUTPUT.splitlines() if LINE in L)
+    MATCHES = re.findall(rf"\b{FIELD}=(\d+)(?=\s|$)", OUTPUT)
     if RESPONSE["returncode"] != 0 or len(MATCHES) != 1:
         raise ValueError(f"Missing or ambiguous {FIELD} progress snapshot")
     return int(MATCHES[0])
@@ -952,9 +955,82 @@ def assess_magnetic_sequence(FLIGHT, LOG):
     return CHECKS, VALUES
 
 
+def height_reset_checks(DATA, BASE, FINAL, DELTA):
+    LOCAL, GLOBAL, STATUS = (DATA[N] for N in ("vehicle_local_position", "vehicle_global_position", "estimator_status"))
+    BEFORE = int(LOCAL["z_reset_counter"][require_window(LOCAL, *BASE)][-1])
+    for D, KEY in ((LOCAL, "z_reset_counter"), (GLOBAL, "alt_reset_counter"), (STATUS, "reset_count_pod_d")):
+        V = D[KEY][require_window(D, *FINAL)]
+        if not (V == V[-1]).all() or (int(V[-1]) - BEFORE) % 256 != DELTA:
+            return False
+    DOWN = LOCAL["delta_z"][require_window(LOCAL, *FINAL)][-1]
+    ALT = GLOBAL["delta_alt"][require_window(GLOBAL, *FINAL)]
+    return bool(np.isfinite(DOWN) and np.isfinite(ALT).all() and (ALT == -DOWN).all())
+
+
+def source_delivery(LOG, NAME, BEGIN, END, PRESENT):
+    SOURCES = [LOG.get_dataset(NAME, D.multi_id).data for D in LOG.data_list if D.name == NAME]
+    if not SOURCES:
+        raise ValueError(f"Missing raw source evidence: {NAME}")
+    return any(covered(D, BEGIN, END) for D in SOURCES) if PRESENT else all(not window(D, BEGIN, END).any() for D in SOURCES)
+
+
+def assess_height_sequence(FLIGHT, LOG):
+    DISTURBED = FLIGHT["scenario"] == "height-disturbance"
+    NAMES = (("pressure_baseline", "pressure_disturbed", "pressure_recovery") if DISTURBED else
+             ("height_baseline", "gnss_height_only", "height_restored", "baro_height_only", "no_height", "baro_height_return", "all_height_return"))
+    INTERVALS = sequence_intervals(FLIGHT, NAMES)
+    START, END = INTERVALS[NAMES[0]][0], INTERVALS[NAMES[-1]][1]
+    DATA, CHECKS, VALUES = healthy_sequence(FLIGHT, LOG, START, END)
+    for N in ("sensor_baro", "vehicle_air_data", "sensor_gps", "vehicle_gps_position", "vehicle_global_position", "vehicle_odometry"):
+        DATA[N] = LOG.get_dataset(N).data
+    FLAGS, LOCAL, GLOBAL = (DATA[N] for N in ("estimator_status_flags", "vehicle_local_position", "vehicle_global_position"))
+    for NAME, (BEGIN, FINISH) in INTERVALS.items():
+        BARO = NAME not in ("gnss_height_only", "no_height")
+        GNSS = NAME not in ("baro_height_only", "no_height", "baro_height_return")
+        REF = 1 if GNSS else 0 if BARO else 2
+        FMASK, LMASK = require_window(FLAGS, BEGIN, FINISH), require_window(LOCAL, BEGIN, FINISH)
+        for KEY, VALUE in (("cs_baro_hgt", BARO), ("cs_gps_hgt", GNSS), ("cs_baro_fault", False)):
+            CHECKS[f"{NAME}_{KEY}"] = bool((FLAGS[KEY][FMASK] == VALUE).all())
+        CHECKS[f"{NAME}_reference"] = all(status_value(FLIGHT, NAME, WHEN, "ref", "height:") == REF for WHEN in ("before", "after"))
+        BEFORE, AFTER = (status_value(FLIGHT, NAME, WHEN, "baro", "initialized=") for WHEN in ("before", "after"))
+        G0, G1 = (status_value(FLIGHT, NAME, WHEN, "corrected", "GNSS height:") for WHEN in ("before", "after"))
+        CHECKS[f"{NAME}_gnss_height_progress"] = G1 > G0 if GNSS else G1 == G0
+        if NAME == "pressure_disturbed":
+            R0, R1 = (status_value(FLIGHT, NAME, WHEN, "rejected", "barometer:") for WHEN in ("before", "after"))
+            CHECKS["pressure_rejected_by_fusion"] = R1 > R0
+        GOOD_BARO = BARO and NAME != "pressure_disturbed"
+        CHECKS[f"{NAME}_baro_correction_progress"] = AFTER > BEFORE if GOOD_BARO else AFTER == BEFORE
+        for TOPIC, PRESENT in (("sensor_baro", BARO), ("vehicle_air_data", BARO), ("sensor_gps", GNSS), ("vehicle_gps_position", GNSS)):
+            CHECKS[f"{NAME}_{TOPIC}_delivery"] = source_delivery(LOG, TOPIC, BEGIN, FINISH, PRESENT)
+        CHECKS[f"{NAME}_vertical_usability"] = bool((LOCAL["z_valid"][LMASK] == (BARO or GNSS)).all()
+            and (GLOBAL["alt_valid"][require_window(GLOBAL, BEGIN, FINISH)] == (BARO or GNSS)).all())
+        ODOM = DATA["vehicle_odometry"]
+        OMASK = require_window(ODOM, BEGIN, FINISH)
+        POSITION = np.tile((GNSS, GNSS, BARO or GNSS), (sum(OMASK), 1))
+        VELOCITY = np.tile((GNSS, GNSS, BARO or GNSS), (sum(OMASK), 1))
+        CHECKS.update({f"{NAME}_{K}": V for K, V in odometry_value_checks(ODOM, OMASK, POSITION, VELOCITY).items()})
+        STATUS, LAND = DATA["vehicle_status"], DATA["vehicle_land_detected"]
+        CHECKS[f"{NAME}_ground_stabilized"] = bool((LAND["landed"][require_window(LAND, BEGIN, FINISH)] == 1).all()
+            and (STATUS["arming_state"][require_window(STATUS, BEGIN, FINISH)] == 1).all()
+            and (STATUS["nav_state"][require_window(STATUS, BEGIN, FINISH)] == 15).all())
+        DELTA = 1 if NAME == "all_height_return" else 0
+        CHECKS[f"{NAME}_coherent_height_reset"] = height_reset_checks(DATA, INTERVALS[NAMES[0]], (BEGIN, FINISH), DELTA)
+    if DISTURBED:
+        AIR = DATA["vehicle_air_data"]
+        BASE = float(np.median(AIR["baro_alt_meter"][require_window(AIR, *INTERVALS["pressure_baseline"])]))
+        for NAME, BAD in (("pressure_disturbed", True), ("pressure_recovery", False)):
+            V = AIR["baro_alt_meter"][require_window(AIR, *INTERVALS[NAME])] - BASE
+            # 3000 Pa is an intentionally gross input fault, not an accuracy bound.
+            CHECKS[f"{NAME}_measured_altitude_change"] = bool(np.isfinite(V).all() and ((V < -100.) if BAD else (np.abs(V) < 10.)).all())
+    C = compare_truth(LOCAL, DATA["vehicle_local_position_groundtruth"], DATA["vehicle_attitude"], DATA["vehicle_attitude_groundtruth"], START, END)
+    VALUES["height_rmse_m"] = float(np.sqrt(np.mean(C.position_error[:, 2] ** 2)))
+    return CHECKS, VALUES
+
+
 def analyze_sensor_sequence(DIRECTORY):
     FLIGHT, LOG, LOG_PATH = load_flight(DIRECTORY)
-    CHECKS, VALUES = assess_magnetic_sequence(FLIGHT, LOG)
+    SCORER = assess_height_sequence if FLIGHT["scenario"].startswith("height-") else assess_magnetic_sequence
+    CHECKS, VALUES = SCORER(FLIGHT, LOG)
     REPORT = {"result": "pass" if all(CHECKS.values()) else "fail", "scenario": FLIGHT["scenario"],
               "scenario_id": FLIGHT["scenario_id"], "checks": CHECKS, "metrics": VALUES,
               "ulog": str(LOG_PATH.relative_to(DIRECTORY)), "ulog_sha256": hashlib.sha256(LOG_PATH.read_bytes()).hexdigest(),
@@ -985,7 +1061,7 @@ def main():
             PASSED = analyze_gnss_recovery(ARGS.directory)
         elif SCENARIO == "staged-startup":
             PASSED = analyze_staged_startup(ARGS.directory)
-        elif SCENARIO in ("magnetic-recovery", "magnetic-disturbance"):
+        elif SCENARIO in ("magnetic-recovery", "magnetic-disturbance", "height-recovery", "height-disturbance"):
             PASSED = analyze_sensor_sequence(ARGS.directory)
         elif SCENARIO == "square":
             PASSED = analyze_square(ARGS.directory)

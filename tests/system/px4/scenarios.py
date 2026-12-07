@@ -14,7 +14,9 @@ SCENARIOS = {"square": ("S-01", "Normal startup, square flight and landing"),
              "gnss-recovery": ("S-02", "Airborne GNSS interruption and recovery"),
              "staged-startup": ("S-03", "Partial startup, mode eligibility and source withdrawal"),
              "magnetic-recovery": ("S-04.1", "Aided and unaided magnetic outage/recovery"),
-             "magnetic-disturbance": ("S-04.2", "Measured field disturbance and correction inhibition")}
+             "magnetic-disturbance": ("S-04.2", "Measured field disturbance and correction inhibition"),
+             "height-recovery": ("S-05.1", "Independent height outages and recovery"),
+             "height-disturbance": ("S-05.2", "Pressure disturbance with retained GNSS height")}
 
 GNSS_RECOVERY = ("gnss_quality_recovery", "gnss_restart", "gnss_after_mag_restart", "gnss_height_recovery")
 
@@ -23,13 +25,17 @@ def execute(FLIGHT, RESULT, ENV):
     if FLIGHT.args.scenario == "staged-startup":
         staged_startup(FLIGHT, RESULT, ENV)
         return
-    if FLIGHT.args.scenario in ("magnetic-recovery", "magnetic-disturbance"):
+    if FLIGHT.args.scenario in ("magnetic-recovery", "magnetic-disturbance", "height-recovery", "height-disturbance"):
         FLIGHT.manual = (0, 0, 0, 0)
         await_startup(FLIGHT, ENV)
         if FLIGHT.args.scenario == "magnetic-recovery":
             magnetic_recovery(FLIGHT, RESULT)
-        else:
+        elif FLIGHT.args.scenario == "magnetic-disturbance":
             magnetic_disturbance(FLIGHT, RESULT)
+        elif FLIGHT.args.scenario == "height-recovery":
+            height_recovery(FLIGHT, RESULT, ENV)
+        else:
+            height_disturbance(FLIGHT, RESULT)
         return
     MODEL_INITIAL, DECL_TYPE, SAVED_DECL, EXPECTED_SOURCE = await_startup(FLIGHT, ENV)
     if FLIGHT.args.scenario == "gnss-recovery":
@@ -91,6 +97,9 @@ def prepare_logging(ROOTFS):
     # These two publications must retain matching sample epochs for the NaN /
     # availability oracle; independent logger decimation can discard one side.
     LINES = [f"{NAME} {0 if NAME in ('vehicle_local_position', 'vehicle_odometry') else 20} 0\n" for NAME in TOPICS]
+    # SensorBaroSim owns a multi-instance publication; a restart can allocate
+    # the next slot while VehicleAirData still subscribes to the retired one.
+    LINES.extend(f"sensor_baro 20 {I}\n" for I in (1, 2))
     (DIRECTORY / "logger_topics.txt").write_text("".join(LINES))
 
 
@@ -494,4 +503,44 @@ def magnetic_disturbance(FLIGHT, RESULT):
         parameter_action(FLIGHT, RESULT, "field_restore", "SIM_MAG_OFFSET_X", 0.)
     FLIGHT.observe(3.)
     status_stage(FLIGHT, RESULT, "field_recovery")
+    FLIGHT.observe(1.)
+
+
+def height_recovery(FLIGHT, RESULT, ENV):
+    FLIGHT.command(mavutil.mavlink.MAV_CMD_DO_SET_MODE, [1., 7., 0.])
+    status_stage(FLIGHT, RESULT, "height_baseline")
+    sensor_action(FLIGHT, RESULT, "sensor_baro_sim", "stop")
+    FLIGHT.observe(1.)
+    status_stage(FLIGHT, RESULT, "gnss_height_only")
+    sensor_action(FLIGHT, RESULT, "sensor_baro_sim", "start")
+    FLIGHT.observe(2.)
+    status_stage(FLIGHT, RESULT, "height_restored")
+    sensor_action(FLIGHT, RESULT, "sensor_gps_sim", "stop")
+    FLIGHT.observe(8.5)
+    status_stage(FLIGHT, RESULT, "baro_height_only")
+    sensor_action(FLIGHT, RESULT, "sensor_baro_sim", "stop", "all_height_stop")
+    FLIGHT.observe(6.)
+    status_stage(FLIGHT, RESULT, "no_height")
+    sensor_action(FLIGHT, RESULT, "sensor_baro_sim", "start", "baro_return")
+    FLIGHT.observe(2.)
+    status_stage(FLIGHT, RESULT, "baro_height_return")
+    sensor_action(FLIGHT, RESULT, "sensor_gps_sim", "start")
+    await_startup(FLIGHT, ENV)
+    FLIGHT.observe(2.)
+    status_stage(FLIGHT, RESULT, "all_height_return")
+    FLIGHT.observe(1.)
+
+
+def height_disturbance(FLIGHT, RESULT):
+    FLIGHT.command(mavutil.mavlink.MAV_CMD_DO_SET_MODE, [1., 7., 0.])
+    status_stage(FLIGHT, RESULT, "pressure_baseline")
+    # Actual pressure offset in Pa, upstream of VehicleAirData's conversion.
+    parameter_action(FLIGHT, RESULT, "pressure_offset", "SIM_BARO_OFF_P", 3000.)
+    try:
+        FLIGHT.observe(.5)
+        status_stage(FLIGHT, RESULT, "pressure_disturbed")
+    finally:
+        parameter_action(FLIGHT, RESULT, "pressure_restore", "SIM_BARO_OFF_P", 0.)
+    FLIGHT.observe(3.)
+    status_stage(FLIGHT, RESULT, "pressure_recovery")
     FLIGHT.observe(1.)
