@@ -17,7 +17,7 @@
 For the [staged target](../../../profiles/staged-ins.md), attitude publication
 shall use its own capability/history admission and shall not depend on geographic
 position, MSL datum or navigation projection. Publish the existing heading-control
-status even with invalid position so unchanged PX4 consumers receive relative-yaw
+status even with invalid position so PX4 consumers receive relative-yaw
 operation. Current sample epochs, fault withdrawal and reset bookkeeping below
 remain mandatory; availability of a topic shall not imply all its fields are valid.
 
@@ -27,6 +27,13 @@ epoch to construct tracking corrections; apply them to the current output
 without pretending that delayed state was measured at the current time.
 Use the PX4 output-observer structure with our quaternion/frame conventions and
 numerical contracts. Track attitude, velocity and position tracking error.
+
+The pinned host's manual attitude consumer shall start without a locked yaw
+target and transform previously retained
+yaw state before creating a new target from a reset attitude. This scoped ordering
+patch preserves external-target timestamp adaptation, reset counters and gains;
+[I-07 acceptance](../../../verification/px4-integration-tests.md#i-07--direct-rate-and-accumulated-imu-profiles)
+defines its producer/consumer regressions and remaining readiness differences.
 
 Successful filter resets must update affected output history/current state and
 publication bookkeeping coherently before the next affected output. Reset

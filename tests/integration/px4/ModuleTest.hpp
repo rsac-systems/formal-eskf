@@ -35,6 +35,8 @@ enum class FailureInput
 void failure_input(FailureInput kind, bool mature);
 void service_failure_composition();
 
+void consumer_manual_heading();
+
 void diagnostic_noninterference();
 void diagnostic_logger_loss();
 

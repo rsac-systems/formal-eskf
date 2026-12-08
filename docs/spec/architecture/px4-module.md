@@ -74,6 +74,11 @@ selected/blended stream; it does not acquire receiver-selection responsibility.
 Runtime owns live mask application and independent startup/reference conditions.
 Other configuration and timing/resource boundaries remain unchanged.
 
+The pinned host patch also corrects manual attitude-controller reset ordering:
+retained yaw state is transformed before new target generation. This is the scoped
+consumer exception in [PX4-OUT](../requirements/integration/px4/publication.md);
+external setpoint age handling and control laws remain upstream behavior.
+
 ## Requirement allocation
 
 | Responsibility | Contract |

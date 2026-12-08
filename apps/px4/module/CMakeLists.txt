@@ -34,6 +34,7 @@ option(FORMAL_ESKF_MODULE_TESTS "Build formal-eskf PX4 module behavior tests" OF
 if(FORMAL_ESKF_MODULE_TESTS)
 	add_executable(formal_eskf_module_test EXCLUDE_FROM_ALL
 		tests/ModuleTest.cpp
+		tests/ConsumerTest.cpp
 		tests/DiagnosticsTest.cpp
 		tests/FailureTest.cpp
 		tests/ConfigurationTest.cpp

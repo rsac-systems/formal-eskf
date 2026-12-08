@@ -167,6 +167,61 @@ index ac146f5..468b2d7 100644
  	add_optional_topic_multi("yaw_estimator_status", 1000);
  
  	// log all raw sensors at minimal rate (at least 1 Hz)
+diff --git a/src/modules/mc_att_control/mc_att_control.hpp b/src/modules/mc_att_control/mc_att_control.hpp
+index 4743d19..20d38d6 100644
+--- a/src/modules/mc_att_control/mc_att_control.hpp
++++ b/src/modules/mc_att_control/mc_att_control.hpp
+@@ -125,7 +125,7 @@ private:
+ 	float _hover_thrust_estimate{NAN};
+ 	SlewRate<float> _hover_thrust_slew_rate{.5f};
+ 
+-	float _yaw_setpoint_stabilized{0.f};
++	float _yaw_setpoint_stabilized{NAN};
+ 	bool _heading_good_for_control{true}; // initialized true to have heading lock when local position never published
+ 	float _unaided_heading{NAN}; // initialized NAN to not distract heading lock when local position never published
+ 	float _man_tilt_max{0.f};			/**< maximum tilt allowed for manual flight [rad] */
+diff --git a/src/modules/mc_att_control/mc_att_control_main.cpp b/src/modules/mc_att_control/mc_att_control_main.cpp
+index f79e8ff..460269a 100644
+--- a/src/modules/mc_att_control/mc_att_control_main.cpp
++++ b/src/modules/mc_att_control/mc_att_control_main.cpp
+@@ -292,6 +292,19 @@ MulticopterAttitudeControl::Run()
+ 					  && (is_hovering || is_tailsitter_transition);
+ 
+ 		if (run_att_ctrl) {
++			const bool heading_reset = _quat_reset_counter != v_att.quat_reset_counter;
++
++			if (heading_reset) {
++				const float delta_psi = Eulerf(Quatf(v_att.delta_q_reset)).psi();
++
++				// Transform retained manual state before a new lock uses the current attitude.
++				if (PX4_ISFINITE(_yaw_setpoint_stabilized)) {
++					_yaw_setpoint_stabilized = wrap_pi(_yaw_setpoint_stabilized + delta_psi);
++				}
++
++				_stick_yaw.ekfResetHandler(delta_psi);
++			}
++
+ 			// Generate the attitude setpoint from stick inputs if we are in Manual/Stabilized mode
+ 			if (_vehicle_control_mode.flag_control_manual_enabled &&
+ 			    !_vehicle_control_mode.flag_control_altitude_enabled &&
+@@ -321,16 +334,8 @@ MulticopterAttitudeControl::Run()
+ 			}
+ 
+ 			// Check for a heading reset
+-			if (_quat_reset_counter != v_att.quat_reset_counter) {
++			if (heading_reset) {
+ 				const Quatf delta_q_reset(v_att.delta_q_reset);
+-				const float delta_psi = Eulerf(delta_q_reset).psi();
+-
+-				// Only offset the yaw setpoint when the heading is locked
+-				if (PX4_ISFINITE(_yaw_setpoint_stabilized)) {
+-					_yaw_setpoint_stabilized = wrap_pi(_yaw_setpoint_stabilized + delta_psi);
+-				}
+-
+-				_stick_yaw.ekfResetHandler(delta_psi);
+ 
+ 				if (v_att.timestamp > _last_attitude_setpoint) {
+ 					// adapt existing attitude setpoint unless it was generated after the current attitude estimate
 diff --git a/src/modules/simulation/simulator_sih/CMakeLists.txt b/src/modules/simulation/simulator_sih/CMakeLists.txt
 index 7ae8483..6a53346 100644
 --- a/src/modules/simulation/simulator_sih/CMakeLists.txt

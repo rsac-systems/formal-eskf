@@ -51,7 +51,7 @@ an opt-in host fixture; tests are not linked into the flight binary.
 | `include/formal_eskf/` | `src/modules/formal_eskf/core/include/formal_eskf/` | Current portable core and runtime headers |
 | `LICENSE` | `src/modules/formal_eskf/core/LICENSE` | Core and adapter license |
 | `apps/px4/configs/formal_eskf.px4board` | `boards/px4/sitl/formal_eskf.px4board` | SIH build with EKF2 disabled |
-| `apps/px4/patches/px4-v1.16.2.patch` | Pinned PX4 host files | Startup selection, odometry logging, SIH linkage and synchronous timer shutdown |
+| `apps/px4/patches/px4-v1.16.2.patch` | Pinned PX4 host files | Startup selection, odometry logging, SIH linkage, synchronous timer shutdown and manual heading-reset ordering |
 
 Edit the source in formal-eskf, run the installer again, and rebuild PX4. Changes in formal-eskf do not automatically change an already installed package. PX4 receives regular copied files, with no symlinks, submodule or `FORMAL_ESKF_ROOT` dependency.
 
@@ -172,6 +172,14 @@ land-detector rest can trigger a zero-velocity correction; landed alone cannot.
 The runtime diagnostics expose its separate attempts, outcomes and context epochs.
 It does not report GNSS aiding or create navigation validity. See the
 [stationary policy](../../docs/spec/architecture/zero-velocity.md).
+
+## Heading-reset consumer
+
+The pinned controller patch initializes manual yaw as unlocked and transforms
+retained manual yaw state before generating a new target. External target age
+handling, gains and message formats remain unchanged. The
+[I-07 contract](../../docs/spec/verification/px4-integration-tests.md#i-07--direct-rate-and-accumulated-imu-profiles)
+separates this repair from EKF2 magnetic-readiness differences.
 
 ## Stop and restart
 

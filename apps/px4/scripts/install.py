@@ -79,7 +79,7 @@ def collect_sources(CONFIG):
     PATCH = (APP_DIR / "patches/px4-v1.16.2.patch").read_bytes()
     FILES = {f"{MODULE}/{NAME}": (APP_DIR / "module" / NAME).read_bytes() for NAME in MODULE_FILES}
     for NAME in (
-        "ModuleTest.cpp", "ModuleTest.hpp", "ConfigurationTest.cpp", "LifecycleTest.cpp",
+        "ModuleTest.cpp", "ModuleTest.hpp", "ConsumerTest.cpp", "ConfigurationTest.cpp", "LifecycleTest.cpp",
         "InputTest.cpp", "TimingTest.cpp", "ImuTest.cpp", "ProfileTest.cpp", "GnssTest.cpp", "HeightTest.cpp",
         "MagneticTest.cpp", "GravityTest.cpp", "DiagnosticsTest.cpp", "FailureTest.cpp",
         "SchedulingTest.cpp", "SchedulingProbe.cpp", "SchedulingProbe.hpp",

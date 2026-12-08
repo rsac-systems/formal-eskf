@@ -373,16 +373,26 @@ host test configurations. Kconfig tests retain invalid/missing aggregate-noise a
 unsupported-combination rejection. Feature-option branches remain allocated to
 their respective I-families in the profile table below.
 
-**Open consumer acceptance:** `staged_consumers` exposes a first-heading reset
-ordering failure in the aggregate profile. The pinned manual attitude consumer
-generates a yaw lock before handling the reset counter. If heading readiness
-changes across the attitude/local-position publication phases, a lock generated
-from the new heading can receive the reset delta again and persist. Keep this
-assertion failing until the adapter/consumer contract is resolved; neither finite
-output nor successful aggregate prediction closes I-07.4/I-15. The current
-`heading_good_for_control` mapping is not equivalent to EKF2's final in-flight
-alignment predicate. No controller patch or readiness delay is authorized by
-this test specification.
+**Heading-reset consumer contract:** `staged_consumers` retains the original
+first-heading sequence in direct and aggregate profiles. The pinned host patch
+starts without a locked yaw target and transforms retained manual yaw/StickYaw
+state before new setpoint generation. A target first created from the reset attitude must not receive that
+delta again. Both the first consumed update and the following zero-stick update
+retain the physical heading; no artificial readiness delay is used.
+
+`consumer_manual_heading` exercises locked/unlocked yaw, late start, skipped
+publications, counter rollover, external-to-manual entry, disabled-to-enabled
+control and nonzero yaw stick at the actual controller boundary. Skipped counters
+exercise counter detection with the supplied delta; they do not claim to recover
+reset deltas absent from messages. `consumer_heading.older/equal/newer` retains
+the external setpoint timestamp rule: transform only a target older than the
+current attitude. Repeated metadata cannot apply the same delta twice.
+
+This narrow controller-order patch is an explicit exception to the unchanged
+consumer baseline; gains, topics, counter format, ESKF equations and external
+target adaptation remain unchanged. The distinct `heading_good_for_control`
+mapping is still not EKF2's final in-flight magnetic-alignment predicate; this
+repair does not add terrain/magnetic states or claim that readiness equivalence.
 
 ### I-08 — GNSS quality, controls and recovery
 
@@ -482,7 +492,7 @@ The table links these to retained magnetic cases in ModuleTest.cpp:
 | 10.3 | `magnetic_lookup.success/unavailable` checks exact attempt equality, the next eligible sample, unchanged references and throttled retry. `test-wmm-throttle.config` sets a 5 s external attempt interval; `magnetic_adoption.*` injects a changed external declination and observes deferred 10 s adoption, separate health/observation revisions and actual reset permission. Existing `magnetic_model_lookup` retains invalid-sample/origin-trigger checks; native reference-policy tests own exact change-threshold partitions. |
 | 10.4 | `magnetic_field.*` sends actual strength, inclination and horizontal-observability disturbances. Restored geometry alone does not clear an independently inconsistent heading latch. `magnetic_projection` isolates the production session correction caller with a nonzero-tilt prior and real field/lifecycle authorization; its Down-vector invariant distinguishes protected from full correction. `test-magnetic-full.config` compiles full correction, inclination checking and required WMM. Existing `magnetic_heading_history` supplies explicit aiding/excitation premises to the real owner phase; it does not simulate physical acceleration observability. |
 | 10.5 | `magnetic_source_sequence.*` uses real ground/aided-air context and physical/calibration replacement, including distinct generation, alignment loss/retention and exactly one magnetic reset when required. It checks reset and correction never consume the same event twice. Aggregate output counters may also report independent navigation recovery. Existing `magnetic_input.*`, `magnetic_source.*`, `magnetic_outage.*` and `magnetic_timeout.*` retain isolated owner checks for invalid epochs, unknown/stale context and unaided/timeout branches. |
-| 10.6 | `magnetic_tilted_reset` supplies tilted stationary force, nonzero body lever arm and real heading acquisition; it checks body-point reset effects, the next fast attitude delta, cadenced local/odometry counters and no repeated magnetic reset. `magnetic_reset_dependency` supplies replacement events to the real owner phase, faults the output participant through its checked API and checks preservation of nominal/P, all retained output payloads and reset counters. Existing `magnetic_failure.*` retains numerical failure coverage. Actual controller response remains I-15, including the open I-07 failure. |
+| 10.6 | `magnetic_tilted_reset` supplies tilted stationary force, nonzero body lever arm and real heading acquisition; it checks body-point reset effects, the next fast attitude delta, cadenced local/odometry counters and no repeated magnetic reset. `magnetic_reset_dependency` supplies replacement events to the real owner phase, faults the output participant through its checked API and checks preservation of nominal/P, all retained output payloads and reset counters. Existing `magnetic_failure.*` retains numerical failure coverage. Actual controller response remains I-15, including I-07 reset-order regressions. |
 
 The external-function wrappers are test-link-only and normally delegate to the
 pinned implementation. Only explicitly named unavailable/adoption cases inject
@@ -525,7 +535,7 @@ profile cases; they do not claim the entire default suite. The seed family
 also runs with both mechanisms excluded, requiring continued honest unaligned
 operation after admission of a valid seed. Neither these host
 cases nor earlier owner-boundary fixtures close Q-03 physical-model qualification
-or the separately retained I-07 controller failure.
+or the separate I-07 consumer-order acceptance.
 
 ### I-12 — Ground-effect producer-to-height path
 
@@ -590,8 +600,8 @@ Implemented allocation:
 The fixture uses real messages, storage, numerical producers and module methods
 with controlled time/dispatch. Explicit publication-boundary priors are identified
 in the tests; no atomic seven-topic transaction, current-time covariance or
-flight/target qualification is claimed. I-07 consumer reset and I-12 memory
-failures remain open and are not hidden by these passing publication checks.
+flight/target qualification is claimed. I-07 consumer-order acceptance and I-12 memory acceptance remain separate
+from these publication checks.
 
 ### I-14 — Reference points, geometry and internal origin migration
 
@@ -649,7 +659,7 @@ Implemented allocation (case suffixes below have the `PX4.` prefix):
 |---|---|
 | 15.1 | `staged_consumers` runs actual EstimatorChecks, OffboardChecks and ModeChecks across tilt-only, relative altitude, navigation, source withdrawal and recovery. Position Offboard receives a real position request; an independent angular-rate topic supplies sensor health. No forced arming or healthy estimator fields are injected. The fixture's armed context selects in-flight checks, not full arming approval. |
 | 15.2 | `consumer_accuracy.position/velocity` publishes the configured threshold's adjacent float values from declared covariance priors and checks strict versus 2.5x hysteresis through the actual consumer. Position/velocity Offboard uses the respective strict capability; manual Position uses relaxed position validity. A declared previous consumer failure epoch isolates the exact probation boundary; paused real output isolates the age boundary. |
-| 15.3 | `staged_consumers` retains real manual heading acquisition and the known aggregate failure. `consumer_heading.older/equal/newer` delivers the actual magnetic acquisition reset to the unchanged attitude controller with external target timestamps; only the older target rotates and a following update cannot rotate it again. |
+| 15.3 | `staged_consumers` retains real manual heading acquisition; `consumer_manual_heading` covers the reset-order partitions above. `consumer_heading.older/equal/newer` delivers the actual magnetic acquisition reset to the pinned patched attitude controller with external target timestamps; only the older target rotates and a following update cannot rotate it again. |
 | 15.4 | `consumer_recovery` withdraws real GNSS/barometer publishers, supplies an explicit drifting prior, then restores GNSS through qualification and delayed fusion. Actual position/height/velocity reset receipts and published deltas reach the pinned position controller. `consumer_reset_matrix` separately exercises owner transactions, same-epoch signed accumulation, byte-counter wrap, older/equal/newer/zero target timestamps and velocity-filter reset/deduplication. It does not substitute for sensor recovery. |
 | 15.5 | `consumer_fault_restart` injects invalid IMU through Run, retains the terminal fault across good data, reconstructs the owner and requires real initialization. Actual Commander retains old valid attitude/local messages until its own age limit expires; fresh status invalidity is not an immediate withdrawal of those retained topics. `staged_consumers` covers source loss/staleness, while I-14's `origin_consumer_continuity` covers coordinate-only events. CLI resource ownership remains I-02; concurrent stop remains I-18. |
 
@@ -658,7 +668,7 @@ priors and controlled clock calls establish software consumption, not realistic
 covariance evolution or full Commander scheduling. Reset comparisons use the
 existing output budgets (2e-6 m, 2e-7 m/s, 1e-6 rad; quaternion dot residual
 2e-6 for binary32 normalization). Equality/counter/unchanged-object checks remain
-exact. The I-07 aggregate manual-heading defect remains unresolved; external
+exact. The I-07 manual-heading repair has separate direct/aggregate cases; external
 target acceptance does not repair it. S-02/S-03 retain the full system mode chain.
 
 ### I-16 — Diagnostics and external bias-calibration consumer
@@ -861,9 +871,8 @@ S-05; this bounded selection avoids logger subscription exhaustion. Local-positi
 and odometry logging retain matching sample epochs without independent decimation
 for the validity/NaN checks. Navigation truth errors are reported as measurements, not compared
 against newly invented limits. No partial-state flight accuracy, alternate
-hardware profile or all-rate/option qualification is claimed. I-07's accumulated
-heading-reset consumer failure remains open; this default-rate scenario does not
-resolve it.
+hardware profile or all-rate/option qualification is claimed. I-07 separately covers the accumulated-profile heading-reset consumer repair;
+this default-rate scenario is not its acceptance substitute.
 
 **S-04 bindings:** `magnetic-recovery` (S-04.1) and
 `magnetic-disturbance` (S-04.2) use separate fresh runs of the default direct-250

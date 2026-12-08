@@ -68,7 +68,7 @@ qualify the magnetic observation, heading or navigation. After attachment, retai
 the normal estimated-position lookup, bounded attempts and adoption rules above.
 The [I-10 module fixtures](../../../verification/px4-integration-tests.md#i-10--magnetic-aiding-and-wmm)
 bind candidate lookup and subsequent attachment. Controller reset-consumption
-acceptance remains separate, including the documented I-07 accumulated-mode gap.
+acceptance remains separate, including I-07 direct/aggregate heading-reset consumer acceptance.
 
 ## Acceptance and verification
 

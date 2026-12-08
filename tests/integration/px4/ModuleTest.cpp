@@ -564,7 +564,7 @@ public:
         controller.Run();
         expect(rates_sub.update(&rates) && std::isfinite(rates.roll) && std::isfinite(rates.pitch) &&
                    std::isfinite(rates.yaw) && rates.timestamp == clock_us,
-               "unmodified multicopter attitude controller consumes tilt-only output and emits finite rates");
+               "pinned multicopter attitude controller consumes tilt-only output and emits finite rates");
 
         // The controller must consume a real first-heading reset, not a test
         // replay of a fabricated quaternion/counter message.
@@ -576,9 +576,6 @@ public:
         auto const reset_count = test.m_filter.m_session.resets().attitude_count;
         unsigned reset_publications = 0;
         bool check_next_rate = false;
-        float yaw_gain{}, yaw_weight{};
-        param_get(param_find("MC_YAW_P"), &yaw_gain);
-        param_get(param_find("MC_YAW_WEIGHT"), &yaw_weight);
         uORB::Subscription attitude_sub{ORB_ID(vehicle_attitude)};
         vehicle_attitude_s attitude{};
         attitude_sub.copy(&attitude);
@@ -601,20 +598,15 @@ public:
                 ++reset_publications;
                 previous_count = attitude.quat_reset_counter;
                 rates_sub.copy(&rates);
-                auto const delta = matrix::Eulerf(matrix::Quatf(attitude.delta_q_reset)).psi();
-                // The pinned controller generates this cycle's manual setpoint
-                // before applying the reset to its stored yaw lock. Verify that
-                // known one-cycle response explicitly; do not claim zero impulse.
-                auto const expected = -2.f * yaw_gain / yaw_weight * std::sin(.5f * yaw_weight * delta);
-                expect(std::abs(rates.yaw - expected) < 32.f * FLT_EPSILON * yaw_gain,
-                       "pinned manual controller has the predicted single-cycle reset response");
+                expect(std::abs(rates.yaw) < 1e-3f,
+                       "manual heading reset preserves the physical target on its first consumed update");
 
                 check_next_rate = true;
             }
         }
 
         expect(test.m_filter.m_session.resets().attitude_count == reset_count + 1 && reset_publications == 1,
-               "real magnetic acquisition delivers one reset to the unchanged attitude consumer");
+               "real magnetic acquisition delivers one reset to the patched attitude consumer");
 
         auto advance = [&](unsigned count)
         {
@@ -8671,6 +8663,8 @@ std::vector<Case> registered_cases()
         {"PX4.consumer_heading.equal", [] { Test::consumer_external_heading(0); }, false, true, Allocation::common});
     cases.push_back(
         {"PX4.consumer_heading.newer", [] { Test::consumer_external_heading(1); }, false, true, Allocation::common});
+    cases.push_back({"PX4.consumer_manual_heading", formal_eskf::testing::consumer_manual_heading, false, true,
+                     Allocation::common});
     cases.push_back({"PX4.consumer_reset_matrix", Test::consumer_reset_matrix, false, true, Allocation::common});
     cases.push_back({"PX4.consumer_recovery", Test::consumer_recovery, false, true, Allocation::common});
     cases.push_back({"PX4.consumer_fault_restart", Test::consumer_fault_restart, false, true, Allocation::common});

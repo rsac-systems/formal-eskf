@@ -78,7 +78,7 @@ The registry allocates common cases to direct 250/400/500 Hz and aggregate 250 H
 plus reference-250 timing/configuration partitions and aggregate-specific cases.
 Use the configs in `configs/` with the application's installer, then rebuild the
 whole module/test target; changing a selector cannot change the compiled profile.
-The [I-07 allocation and open consumer failure](../../../docs/spec/verification/px4-integration-tests.md#i-07--direct-rate-and-accumulated-imu-profiles)
+The [I-07 allocation and heading-reset consumer contract](../../../docs/spec/verification/px4-integration-tests.md#i-07--direct-rate-and-accumulated-imu-profiles)
 remain visible acceptance limits. `test-barometer-off.config` selects the I-09
 direct-250 source-exclusion suite, including IMU-only startup and genuine GNSS
 height operation. Other OFF/rate combinations still report a suite coverage gap;
