@@ -146,8 +146,8 @@ for boundary-injection and numerical-comparison scope.
 
 The [I-15 consumer allocation](../../../docs/spec/verification/px4-integration-tests.md#i-15--actual-commander-and-controller-consumption)
 uses pinned Commander checks and multicopter controllers for accuracy, freshness,
-recovery resets and setpoint timing. It retains the aggregate manual-heading
-failure; native consumer calls do not replace the separately planned system modes.
+recovery resets and setpoint timing. It includes the aggregate manual-heading reset regression; native consumer calls
+do not replace the separate system modes.
 
 ## Real scheduling and dependency checks
 
@@ -194,29 +194,45 @@ interception boundary. These tests report host distributions, losses and storage
 the requested/actual POSIX stack reservations and compiler `.su` reports are separate from
 observed execution times and do not establish target WCET or peak stack.
 
-For memory/undefined-behavior instrumentation of both production translation
-units and this fixture:
+Use a separate build with **both C and C++ dependency instrumentation**:
 
 ```bash
-cmake -S "$PX4_ROOT" -B "$PX4_ROOT/build/px4_sitl_formal_eskf" \
+SANITIZER=address,undefined  # use thread in a separate build for race/lock-order checks
+BUILD_DIR="$PX4_ROOT/build/formal_eskf-sanitize-$SANITIZER"
+cmake -S "$PX4_ROOT" -B "$BUILD_DIR" -G Ninja \
   -DCONFIG=px4_sitl_formal_eskf -DFORMAL_ESKF_MODULE_TESTS=ON \
-  -DFORMAL_ESKF_SCHEDULER_SANITIZER=address,undefined
-cmake --build "$PX4_ROOT/build/px4_sitl_formal_eskf" \
-  --target formal_eskf_scheduling_test --parallel 2
-ctest --test-dir "$PX4_ROOT/build/px4_sitl_formal_eskf/src/modules/formal_eskf" \
-  -R 'formal_eskf.scheduler' --output-on-failure --no-tests=error
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DFORMAL_ESKF_SCHEDULER_SANITIZER="$SANITIZER" \
+  -DCMAKE_C_FLAGS="-fsanitize=$SANITIZER -fno-omit-frame-pointer" \
+  -DCMAKE_CXX_FLAGS="-fsanitize=$SANITIZER -fno-omit-frame-pointer -fno-rtti" \
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=$SANITIZER"
+cmake --build "$BUILD_DIR" --target formal_eskf_scheduling_test --parallel 2
+ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 \
+  ctest --test-dir "$BUILD_DIR/src/modules/formal_eskf" \
+    -R 'formal_eskf.scheduler' --output-on-failure --no-tests=error
 ```
 
-The fixture defaults to stopping on the first TSan/UBSan report, so process-local
-`_Exit` cannot bypass a sanitizer's normal exit handler. Do not disable reporting
-or override `halt_on_error` in qualification runs.
+The fixture stops on the first TSan/UBSan report; `_Exit` cannot bypass a normal
+sanitizer exit handler. ASan leak checking is excluded because process-global
+PX4 services outlive each isolated module case; owner cleanup has separate
+lifecycle/resource checks. Do not suppress race/deadlock reports. Verify the
+actual compile commands for the linked PX4 dependencies. System libraries and
+unexecuted paths remain outside this source-instrumentation claim.
 
-The same cache option accepts `thread` for race instrumentation or an empty value
-to restore the ordinary build. PX4 dependency libraries retain their configured
-instrumentation; a partial sanitizer build does not certify them. GCC function
-probes are part of the pinned Linux/GCC host fixture, not the flight package's
-normal compilation. Known failures remain ordinary failures under the
-[I-18 acceptance](../../../docs/spec/verification/px4-integration-tests.md#i-18--actual-scheduling-concurrency-and-bounded-dependency-use).
+The scheduler sanitizer cache option alone instruments only its target. The
+C/C++ flags above are needed for the complete linked PX4 source boundary;
+partial instrumentation cannot establish dependency synchronization. All linked
+C++ sources use `-fno-rtti`, matching the module. Mixing RTTI-enabled dependencies
+with a no-RTTI derived module gives UBSan vptr checks no dynamic type metadata;
+that check is unavailable in this profile. Other enabled UBSan checks remain active. GCC probes
+belong to this Linux/GCC host fixture, not the flight binary.
+
+`timer_ordering` checks paused simulation, earlier insertion, cancellation and
+rescheduling. `timer_self_cancel` checks the synchronous API's self-join refusal.
+`lockstep_waits` covers immediate timeout, notification/thread exit without another
+clock tick, concurrent timeout/storage reuse, and deferred thread cancellation.
+The [I-18 contract](../../../docs/spec/verification/px4-integration-tests.md#i-18--actual-scheduling-concurrency-and-bounded-dependency-use)
+records these dependency boundaries and the separate target qualification.
 
 ## Geographic frame checks
 

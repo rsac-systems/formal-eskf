@@ -51,7 +51,7 @@ an opt-in host fixture; tests are not linked into the flight binary.
 | `include/formal_eskf/` | `src/modules/formal_eskf/core/include/formal_eskf/` | Current portable core and runtime headers |
 | `LICENSE` | `src/modules/formal_eskf/core/LICENSE` | Core and adapter license |
 | `apps/px4/configs/formal_eskf.px4board` | `boards/px4/sitl/formal_eskf.px4board` | SIH build with EKF2 disabled |
-| `apps/px4/patches/px4-v1.16.2.patch` | Pinned PX4 host files | Startup selection, odometry logging, SIH linkage, synchronous timer shutdown and manual heading-reset ordering |
+| `apps/px4/patches/px4-v1.16.2.patch` | Pinned PX4 host files | Startup selection, odometry logging, SIH linkage, timer/lockstep shutdown and wake ordering, unthrottled notifications and manual heading-reset ordering |
 
 Edit the source in formal-eskf, run the installer again, and rebuild PX4. Changes in formal-eskf do not automatically change an already installed package. PX4 receives regular copied files, with no symlinks, submodule or `FORMAL_ESKF_ROOT` dependency.
 
@@ -172,6 +172,17 @@ land-detector rest can trigger a zero-velocity correction; landed alone cannot.
 The runtime diagnostics expose its separate attempts, outcomes and context epochs.
 It does not report GNSS aiding or create navigation validity. See the
 [stationary policy](../../docs/spec/architecture/zero-velocity.md).
+
+## POSIX scheduling dependencies
+
+The pinned host patch makes lockstep timer insertion wake a sleeping worker,
+joins active timer dispatch during module destruction, and unlinks completed
+condition waits before their caller storage is released. Unthrottled uORB
+callbacks only schedule the owner; consumed-generation and copy-time checks stay
+on its writer. Timers retain simulated-time deadlines, including while paused.
+These are host dependency repairs, not an embedded scheduler qualification or
+an upstream submission. [I-18 tests](../../tests/integration/px4/README.md#real-scheduling-and-dependency-checks)
+cover the actual dependency path and its sanitizer boundary.
 
 ## Heading-reset consumer
 

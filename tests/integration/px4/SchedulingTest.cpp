@@ -4,6 +4,7 @@
 #include "support/test_support.hpp"
 
 #include <platforms/posix/apps.h>
+#include <lockstep_scheduler/lockstep_scheduler.h>
 #include <px4_platform_common/param.h>
 #include <px4_platform_common/time.h>
 #include <uORB/uORBManager.hpp>
@@ -36,7 +37,7 @@ using Clock = std::chrono::steady_clock;
 namespace profile = formal_eskf::px4::profile;
 namespace probe = formal_eskf::testing::scheduling;
 formal_eskf::test::Context checks;
-std::atomic<bool> clock_paused{};
+std::atomic<bool> clock_paused{}, clock_pause_acknowledged{};
 
 void expect(bool value, char const * description) { checks.expect(value, "px4 scheduling", description); }
 
@@ -72,8 +73,13 @@ private:
             auto const us =
                 1000000 + std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
             timespec const stamp{us / 1000000, (us % 1000000) * 1000};
-            if (!clock_paused.load())
+            if (clock_paused.load())
             {
+                clock_pause_acknowledged = true;
+            }
+            else
+            {
+                clock_pause_acknowledged = false;
                 px4_clock_settime(CLOCK_MONOTONIC, &stamp);
             }
             std::this_thread::sleep_for(std::chrono::microseconds(500));
@@ -304,6 +310,171 @@ void timer_wakeup()
     hrt_cancel(&call);
     std::printf("HRT dependency: requested_us=%u observed_us=%llu\n", unsigned(profile::backup_interval_us),
                 static_cast<unsigned long long>(fired.load() - requested));
+}
+
+void timer_ordering()
+{
+    clock_paused = true;
+    expect(wait_for([] { return clock_pause_acknowledged.load(); }), "clock writer acknowledges paused time");
+    hrt_call later{}, earlier{}, cancelled{};
+    std::atomic<std::uint64_t> later_at{}, earlier_at{}, cancelled_at{};
+    auto record = [](void * value) { static_cast<std::atomic<std::uint64_t> *>(value)->store(hrt_absolute_time()); };
+    auto const epoch = hrt_absolute_time();
+    hrt_call_after(&later, 200000, record, &later_at);
+    hrt_call_after(&earlier, 20000, record, &earlier_at);
+    hrt_call_after(&cancelled, 10000, record, &cancelled_at);
+    expect(hrt_cancel_sync(&cancelled), "queued timer cancellation completes without a live callout");
+    probe::pause_ms(40);
+    expect(hrt_absolute_time() == epoch && later_at.load() == 0 && earlier_at.load() == 0 && cancelled_at.load() == 0,
+           "host time and queue notifications cannot expire paused simulation deadlines");
+    clock_paused = false;
+    expect(wait_for([&] { return earlier_at.load() != 0; }, 140) && earlier_at.load() >= epoch + 20000 &&
+               later_at.load() == 0,
+           "inserting an earlier deadline interrupts the worker wait without firing the later timer");
+    auto const rescheduled = hrt_absolute_time();
+    hrt_call_after(&later, 10000, record, &later_at);
+    expect(wait_for([&] { return later_at.load() != 0; }, 140) && later_at.load() >= rescheduled + 10000 &&
+               cancelled_at.load() == 0,
+           "rescheduling advances the next deadline and cancelled work stays cancelled");
+    expect(hrt_cancel_sync(&earlier) && hrt_cancel_sync(&later), "completed timer entries can be released safely");
+}
+
+void timer_self_cancel()
+{
+    struct Call
+    {
+        hrt_call entry{};
+        std::atomic<bool> done{}, joined{true};
+    } call;
+
+    hrt_call_after(
+        &call.entry, 1000,
+        [](void * value)
+        {
+            auto & current = *static_cast<Call *>(value);
+            current.joined = hrt_cancel_sync(&current.entry);
+            hrt_cancel(&current.entry); // Nonblocking cancellation remains valid from the callout.
+            current.done = true;
+        },
+        &call);
+    expect(wait_for([&] { return call.done.load(); }) && !call.joined.load(),
+           "a callout cannot join itself and ordinary cancellation remains usable");
+    expect(hrt_cancel_sync(&call.entry), "external join finishes all post-call entry accesses");
+}
+
+void lockstep_waits()
+{
+    LockstepScheduler scheduler;
+    scheduler.set_absolute_time(1000);
+    pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+    pthread_cond_t condition = PTHREAD_COND_INITIALIZER;
+    pthread_mutex_lock(&mutex);
+    expect(scheduler.cond_timedwait(&condition, &mutex, 1000) == ETIMEDOUT,
+           "an already elapsed deadline returns without registering a wait");
+    pthread_mutex_unlock(&mutex);
+
+    // A signalled wait and its thread must finish even when simulated time never advances again.
+    std::atomic<bool> entered{};
+    int result = -1;
+    std::thread signalled(
+        [&]
+        {
+            pthread_mutex_lock(&mutex);
+            entered = true;
+            result = scheduler.cond_timedwait(&condition, &mutex, 2000);
+            pthread_mutex_unlock(&mutex);
+        });
+    expect(wait_for([&] { return entered.load(); }), "condition waiter reaches the registration boundary");
+    pthread_mutex_lock(&mutex); // Acquires only after the waiter enters pthread_cond_wait.
+    pthread_cond_signal(&condition);
+    pthread_mutex_unlock(&mutex);
+    signalled.join();
+    expect(result == 0 && scheduler.get_absolute_time() == 1000,
+           "normal notification unlinks its wait without depending on a future clock tick");
+    pthread_cond_destroy(&condition);
+    pthread_mutex_destroy(&mutex);
+
+    std::atomic<bool> advancing{true};
+    std::thread clock(
+        [&]
+        {
+            while (advancing.load())
+            {
+                scheduler.set_absolute_time(scheduler.get_absolute_time() + 100);
+                std::this_thread::sleep_for(std::chrono::microseconds(50));
+            }
+        });
+    bool timeouts = true;
+    for (unsigned iteration = 0; iteration < 100; ++iteration)
+    {
+        // Reuse the addresses after destruction while clock dispatch remains concurrent.
+        pthread_mutex_init(&mutex, nullptr);
+        pthread_cond_init(&condition, nullptr);
+        pthread_mutex_lock(&mutex);
+        auto const deadline = scheduler.get_absolute_time() + 200;
+        int status{};
+        do
+        {
+            status = scheduler.cond_timedwait(&condition, &mutex, deadline);
+        } while (status == 0); // A POSIX condition wait may wake spuriously.
+        timeouts &= status == ETIMEDOUT;
+        timeouts &= scheduler.get_absolute_time() >= deadline;
+        pthread_mutex_unlock(&mutex);
+        pthread_cond_destroy(&condition);
+        pthread_mutex_destroy(&mutex);
+    }
+    advancing = false;
+    clock.join();
+    expect(timeouts, "concurrent timeout dispatch finishes before caller mutex/condition storage is reused");
+
+    struct CancelledWait
+    {
+        LockstepScheduler & scheduler;
+        pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+        pthread_cond_t condition = PTHREAD_COND_INITIALIZER;
+        std::atomic<bool> entered{}, cleaned{};
+    } cancelled{scheduler};
+
+    pthread_t waiter{};
+    int const created = pthread_create(
+        &waiter, nullptr,
+        [](void * argument) -> void *
+        {
+            auto & wait = *static_cast<CancelledWait *>(argument);
+            pthread_mutex_lock(&wait.mutex);
+            auto cleanup = [](void * value)
+            {
+                auto & current = *static_cast<CancelledWait *>(value);
+                // Caller cleanup runs before thread exit; scheduler must already be detached.
+                bool const unlocked = pthread_mutex_unlock(&current.mutex) == 0;
+                bool const condition_released = pthread_cond_destroy(&current.condition) == 0;
+                bool const mutex_released = pthread_mutex_destroy(&current.mutex) == 0;
+                current.cleaned = unlocked && condition_released && mutex_released;
+            };
+            pthread_cleanup_push(cleanup, &wait);
+            wait.entered = true;
+            wait.scheduler.cond_timedwait(&wait.condition, &wait.mutex, wait.scheduler.get_absolute_time() + 1000000);
+            pthread_cleanup_pop(1);
+            return nullptr;
+        },
+        &cancelled);
+    expect(created == 0, "create cancellation-boundary waiter");
+    if (created == 0)
+    {
+        expect(wait_for([&] { return cancelled.entered.load(); }), "cancellation waiter reaches its condition");
+        pthread_mutex_lock(&cancelled.mutex);
+        pthread_mutex_unlock(&cancelled.mutex);
+        expect(pthread_cancel(waiter) == 0, "request deferred POSIX cancellation of the condition wait");
+        void * join_result{};
+        expect(pthread_join(waiter, &join_result) == 0 && join_result == PTHREAD_CANCELED,
+               "cancelled thread unlinks without another simulation tick");
+        expect(cancelled.cleaned.load(), "caller cancellation cleanup can release its mutex and condition");
+    }
+    else
+    {
+        pthread_cond_destroy(&cancelled.condition);
+        pthread_mutex_destroy(&cancelled.mutex);
+    }
 }
 
 void lifecycle()
@@ -631,6 +802,7 @@ void forced_stop()
            "a real work item is still executing before stop is requested");
     // An administrative timeout must still expire while simulated time is frozen.
     clock_paused = true;
+    expect(wait_for([] { return clock_pause_acknowledged.load(); }), "clock writer acknowledges paused time");
     auto const start_time = Clock::now();
     int concurrent_status{};
     std::thread concurrent([&] { concurrent_status = command("stop"); });
@@ -704,6 +876,9 @@ int main(int argc, char ** argv)
                            Case{"PX4.scheduler.timer_stop", timer_stop},
                            Case{"PX4.scheduler.resources", resources},
                            Case{"PX4.scheduler.timer", timer_wakeup},
+                           Case{"PX4.scheduler.timer_ordering", timer_ordering},
+                           Case{"PX4.scheduler.timer_self_cancel", timer_self_cancel},
+                           Case{"PX4.scheduler.lockstep_waits", lockstep_waits},
                            Case{"PX4.scheduler.load", load,
                                 profile::input_period_us == 4000 && !ESKF_CFG_IMU_ACCUMULATION &&
                                     profile::height::barometer_enabled && profile::magnetic::use_model &&

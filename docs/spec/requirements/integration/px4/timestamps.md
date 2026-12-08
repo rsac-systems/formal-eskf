@@ -83,6 +83,14 @@ record the loss; it is not a successful fusion. If required IMU/output history
 is lost, stop valid estimation and require restart. Do not silently move the
 fusion horizon to conceal missing history.
 
+On the pinned lockstep host, backup timer deadlines use simulated PX4 time.
+A new earlier timer must wake the timer worker to reconsider its deadline;
+queue notifications shall not themselves advance time or expire future work.
+Paused simulation preserves future deadlines. Cancellation/rescheduling must
+not leave an obsolete queued callback that can access a destroyed owner.
+The administrative stop timeout uses the separate OS-clock rule in
+[PX4-LIFE](lifecycle.md).
+
 Count uORB generation losses separately from timestamp gaps. A permitted short
 gap may use the existing bounded held-rate prediction policy; held intervals
 must also reach the output/history path and must never become fresh gravity,

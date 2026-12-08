@@ -187,16 +187,31 @@ def check_gravity(NAME, HEIGHT, FLAGS, GRAVITY_ENABLED):
     return PASSED
 
 
-def check_gnss(NAME, LOCAL, STATUS, FLAGS, PREVIOUS_POSITION_RESET, PREVIOUS_VELOCITY_RESET):
+def source_reset_counts(OUTPUT):
+    COUNTS = {}
+    for NAME in ("GNSS position", "GNSS velocity", "magnetic"):
+        MATCH = re.search(rf"{re.escape(NAME)}: [^\n]*\bresets=(\d+)", OUTPUT)
+        if MATCH is None:
+            raise RuntimeError(f"Missing source reset diagnostics: {NAME}")
+        COUNTS[NAME] = int(MATCH[1])
+    return COUNTS
+
+
+def check_gnss(NAME, LOCAL, STATUS, FLAGS, PREVIOUS_POSITION_RESET, PREVIOUS_VELOCITY_RESET, SOURCE_RESETS):
     PASSED = True
     POSITION_RESET = listener_integer(LOCAL["output"], "xy_reset_counter")
     VELOCITY_RESET = listener_integer(LOCAL["output"], "vxy_reset_counter")
+    EXPECTED = int(NAME in GNSS_RECOVERY)
+    PASSED = PASSED and SOURCE_RESETS["GNSS position"] == EXPECTED and SOURCE_RESETS["GNSS velocity"] == EXPECTED
     if NAME in GNSS_RECOVERY:
-        PASSED = PASSED and (POSITION_RESET - PREVIOUS_POSITION_RESET) % 256 == 1
-        PASSED = PASSED and (VELOCITY_RESET - PREVIOUS_VELOCITY_RESET) % 256 == 1
+        # Output-frame mapping can add reset notifications to one real source reset.
+        PASSED = PASSED and (POSITION_RESET - PREVIOUS_POSITION_RESET) % 256 > 0
+        PASSED = PASSED and (VELOCITY_RESET - PREVIOUS_VELOCITY_RESET) % 256 > 0
     else:
         PASSED = PASSED and POSITION_RESET == PREVIOUS_POSITION_RESET
         PASSED = PASSED and VELOCITY_RESET == PREVIOUS_VELOCITY_RESET
+    PASSED = PASSED and listener_integer(STATUS["output"], "reset_count_pos_ne") == POSITION_RESET
+    PASSED = PASSED and listener_integer(STATUS["output"], "reset_count_vel_ne") == VELOCITY_RESET
     if NAME.startswith("invalid_gnss"):
         # Simulator publishes no fix, zero satellites, bad accuracy and DOP.
         PASSED = PASSED and listener_integer(STATUS["output"], "gps_check_fail_flags") & 0x3f == 0x3f
@@ -208,11 +223,15 @@ def check_gnss(NAME, LOCAL, STATUS, FLAGS, PREVIOUS_POSITION_RESET, PREVIOUS_VEL
     return PASSED
 
 
-def check_magnetic(NAME, LOCAL, STATUS, FLAGS, ATTITUDE, PREVIOUS_HEADING_RESET):
+def check_magnetic(NAME, LOCAL, STATUS, FLAGS, ATTITUDE, PREVIOUS_HEADING_RESET, SOURCE_RESETS):
     PASSED = True
     HEADING_RESET = listener_integer(LOCAL["output"], "heading_reset_counter")
     EXPECTED_RESETS = int(NAME == "mag_unaided_restart")
-    PASSED = PASSED and (HEADING_RESET - PREVIOUS_HEADING_RESET) % 256 == EXPECTED_RESETS
+    PASSED = PASSED and SOURCE_RESETS["magnetic"] == EXPECTED_RESETS
+    if NAME not in GNSS_RECOVERY:
+        PASSED = PASSED and (HEADING_RESET - PREVIOUS_HEADING_RESET) % 256 == EXPECTED_RESETS
+    # A GNSS position reset can also change the point-local output attitude.
+    # Physical magnetic resets are counted independently above.
     PASSED = PASSED and listener_integer(ATTITUDE["output"], "quat_reset_counter") == HEADING_RESET
     PASSED = PASSED and listener_integer(STATUS["output"], "reset_count_quat") == HEADING_RESET
     PASSED = PASSED and "cs_mag_3d: False" in FLAGS["output"]
@@ -282,6 +301,7 @@ def ground_fault_checks(FLIGHT):
     PREVIOUS_VELOCITY_RESET = listener_integer(BASELINE, "vxy_reset_counter")
     PREVIOUS_HEADING_RESET = listener_integer(BASELINE, "heading_reset_counter")
     PREVIOUS_HEIGHT_RESET = listener_integer(BASELINE, "z_reset_counter")
+    PREVIOUS_SOURCE_RESETS = source_reset_counts(FLIGHT.cli("formal_eskf", "status")["output"])
     GRAVITY_ENABLED = int(os.environ.get("PX4_PARAM_FESKF_GRAV_EN", "1")) != 0
     try:
         for NAME, COMMAND, DURATION, EXPECTED in STEPS:
@@ -310,21 +330,26 @@ def ground_fault_checks(FLIGHT):
             ATTITUDE = FLIGHT.cli("listener", "vehicle_attitude", "-n", "1")
             GLOBAL = FLIGHT.cli("listener", "vehicle_global_position", "-n", "1")
             HEIGHT = FLIGHT.cli("formal_eskf", "status")
+            SOURCE_RESETS = source_reset_counts(HEIGHT["output"])
+            RESET_CHANGES = {KEY: COUNT - PREVIOUS_SOURCE_RESETS[KEY] for KEY, COUNT in SOURCE_RESETS.items()}
             RESULTS = {
                 "local_validity": EXPECTED in LOCAL["output"],
                 "gravity": check_gravity(NAME, HEIGHT, FLAGS, GRAVITY_ENABLED),
-                "gnss": check_gnss(NAME, LOCAL, STATUS, FLAGS, PREVIOUS_POSITION_RESET, PREVIOUS_VELOCITY_RESET),
-                "magnetic": check_magnetic(NAME, LOCAL, STATUS, FLAGS, ATTITUDE, PREVIOUS_HEADING_RESET),
+                "gnss": check_gnss(NAME, LOCAL, STATUS, FLAGS, PREVIOUS_POSITION_RESET,
+                                   PREVIOUS_VELOCITY_RESET, RESET_CHANGES),
+                "magnetic": check_magnetic(NAME, LOCAL, STATUS, FLAGS, ATTITUDE, PREVIOUS_HEADING_RESET, RESET_CHANGES),
                 "height": check_height(NAME, LOCAL, STATUS, GLOBAL, HEIGHT, PREVIOUS_HEIGHT_RESET),
             }
             PASSED = all(RESULTS.values())
+            PREVIOUS_SOURCE_RESETS = SOURCE_RESETS
             PREVIOUS_POSITION_RESET = listener_integer(LOCAL["output"], "xy_reset_counter")
             PREVIOUS_VELOCITY_RESET = listener_integer(LOCAL["output"], "vxy_reset_counter")
             PREVIOUS_HEADING_RESET = listener_integer(LOCAL["output"], "heading_reset_counter")
             PREVIOUS_HEIGHT_RESET = listener_integer(LOCAL["output"], "z_reset_counter")
             CHECKS.append({"name": NAME, "pass": PASSED, "checks": RESULTS, "expected": EXPECTED, "simulation_time": ELAPSED,
                            "action": ACTION, "local": LOCAL, "status": STATUS, "flags": FLAGS, "attitude": ATTITUDE,
-                           "recovery": RECOVERY, "global": GLOBAL, "height": HEIGHT})
+                           "recovery": RECOVERY, "global": GLOBAL, "height": HEIGHT,
+                           "source_reset_changes": RESET_CHANGES})
             FLIGHT.event(f"ground fault check {NAME}: {'PASS' if PASSED else 'FAIL'}")
             if not PASSED:
                 raise RuntimeError(f"Sensor state, diagnostics or reset assertion failed after {NAME}")

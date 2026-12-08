@@ -114,7 +114,7 @@ class SchedulingCommandTests(unittest.TestCase):
         SELF.assertEqual(RESULT.returncode, 0, RESULT.stdout + RESULT.stderr)
         SELF.assertEqual(RESULT.stderr, "")
         ENTRIES = [LINE.split() for LINE in RESULT.stdout.splitlines()]
-        SELF.assertEqual(len(ENTRIES), 8)
+        SELF.assertEqual(len(ENTRIES), 11)
         SELF.assertEqual(len({ENTRY[0] for ENTRY in ENTRIES}), len(ENTRIES))
         SELF.assertTrue(all(len(ENTRY) == 3 and ENTRY[0].startswith("PX4.scheduler.")
                             and ENTRY[2] in ("default", "not-applicable") for ENTRY in ENTRIES))

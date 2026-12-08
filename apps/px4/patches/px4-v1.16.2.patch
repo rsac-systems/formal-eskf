@@ -73,6 +73,113 @@ index 794e390..5f64491 100644
  void ScheduledWorkItem::print_run_status()
  {
  	if (_call.period > 0) {
+diff --git a/platforms/common/uORB/SubscriptionCallback.hpp b/platforms/common/uORB/SubscriptionCallback.hpp
+index 942a9fb..acd95f4 100644
+--- a/platforms/common/uORB/SubscriptionCallback.hpp
++++ b/platforms/common/uORB/SubscriptionCallback.hpp
+@@ -162,6 +162,13 @@ public:
+ 
+ 	void call() override
+ 	{
++		// With no throttling, publication itself is the notification. Only the
++		// consumer thread may read/update its generation and last-copy timestamp.
++		if (_required_updates == 0 && get_interval_us() == 0) {
++			_work_item->ScheduleNow();
++			return;
++		}
++
+ 		// schedule immediately if updated (queue depth or subscription interval)
+ 		if ((_required_updates == 0)
+ 		    || (Manager::updates_available(_subscription.get_node(), _subscription.get_last_generation()) >= _required_updates)) {
+diff --git a/platforms/common/work_queue/hrt_queue.c b/platforms/common/work_queue/hrt_queue.c
+index 9393a9e..ec3004f 100644
+--- a/platforms/common/work_queue/hrt_queue.c
++++ b/platforms/common/work_queue/hrt_queue.c
+@@ -125,11 +125,16 @@ int hrt_work_queue(struct work_s *work, worker_t worker, void *arg, uint32_t del
+ 
+ 	dq_addlast(&work->dq, &wqueue->q);
+ 
++#if defined(ENABLE_LOCKSTEP_SCHEDULER)
++	hrt_work_wake();
++#else
+ 	if (px4_getpid() != wqueue->pid) { /* only need to wake up if called from a different thread */
+ 		//wqueue->pid == own task? -> don't signal
+ 		px4_task_kill(wqueue->pid, SIGCONT);      /* Wake up the worker thread */
+ 	}
+ 
++#endif
++
+ 	hrt_work_unlock();
+ 	return PX4_OK;
+ }
+diff --git a/platforms/common/work_queue/hrt_thread.c b/platforms/common/work_queue/hrt_thread.c
+index 8da8b41..228cf75 100644
+--- a/platforms/common/work_queue/hrt_thread.c
++++ b/platforms/common/work_queue/hrt_thread.c
+@@ -74,6 +74,20 @@ struct wqueue_s g_hrt_work;
+  ****************************************************************************/
+ px4_sem_t _hrt_work_lock;
+ 
++#if defined(ENABLE_LOCKSTEP_SCHEDULER)
++static pthread_mutex_t _hrt_wake_lock = PTHREAD_MUTEX_INITIALIZER;
++static pthread_cond_t _hrt_wake_cond = PTHREAD_COND_INITIALIZER;
++static bool _hrt_wake_pending;
++
++void hrt_work_wake(void)
++{
++	pthread_mutex_lock(&_hrt_wake_lock);
++	_hrt_wake_pending = true;
++	pthread_cond_signal(&_hrt_wake_cond);
++	pthread_mutex_unlock(&_hrt_wake_lock);
++}
++#endif
++
+ /****************************************************************************
+  * Private Functions
+  ****************************************************************************/
+@@ -225,11 +239,26 @@ static void hrt_work_process(void)
+ 	/* Wait awhile to check the work list.  We will wait here until either
+ 	 * the time elapses or until we are awakened by a signal.
+ 	 */
++#if defined(ENABLE_LOCKSTEP_SCHEDULER)
++	const hrt_abstime deadline = hrt_absolute_time() + next;
++#endif
+ 	hrt_work_unlock();
+ 
+-	/* might sleep less if a signal received and new item was queued */
+-	//PX4_INFO("Sleeping for %u usec", next);
++#if defined(ENABLE_LOCKSTEP_SCHEDULER)
++	// Signals cannot interrupt a simulated condition wait. Retain a queue-change
++	// notification across the unlock/wait boundary; deadlines stay in simulated time.
++	const struct timespec timeout = {deadline / 1000000, (deadline % 1000000) * 1000};
++	pthread_mutex_lock(&_hrt_wake_lock);
++
++	if (!_hrt_wake_pending) {
++		px4_pthread_cond_timedwait(&_hrt_wake_cond, &_hrt_wake_lock, &timeout);
++	}
++
++	_hrt_wake_pending = false;
++	pthread_mutex_unlock(&_hrt_wake_lock);
++#else
+ 	px4_usleep(next);
++#endif
+ }
+ 
+ /****************************************************************************
+diff --git a/platforms/posix/include/hrt_work.h b/platforms/posix/include/hrt_work.h
+index 317387e..d1766d8 100644
+--- a/platforms/posix/include/hrt_work.h
++++ b/platforms/posix/include/hrt_work.h
+@@ -44,6 +44,9 @@ extern px4_sem_t _hrt_work_lock;
+ extern struct wqueue_s g_hrt_work;
+ 
+ void hrt_work_queue_init(void);
++#if defined(ENABLE_LOCKSTEP_SCHEDULER)
++void hrt_work_wake(void);
++#endif
+ int hrt_work_queue(struct work_s *work, worker_t worker, void *arg, uint32_t usdelay);
+ void hrt_work_cancel(struct work_s *work);
+ 
 diff --git a/platforms/posix/src/px4/common/drv_hrt.cpp b/platforms/posix/src/px4/common/drv_hrt.cpp
 index b510229..7033d14 100644
 --- a/platforms/posix/src/px4/common/drv_hrt.cpp
@@ -132,6 +239,246 @@ index b510229..7033d14 100644
  }
  
  int px4_clock_gettime(clockid_t clk_id, struct timespec *tp)
+diff --git a/platforms/posix/src/px4/common/lockstep_scheduler/include/lockstep_scheduler/lockstep_scheduler.h b/platforms/posix/src/px4/common/lockstep_scheduler/include/lockstep_scheduler/lockstep_scheduler.h
+index 711fd8d..69782a1 100644
+--- a/platforms/posix/src/px4/common/lockstep_scheduler/include/lockstep_scheduler/lockstep_scheduler.h
++++ b/platforms/posix/src/px4/common/lockstep_scheduler/include/lockstep_scheduler/lockstep_scheduler.h
+@@ -58,37 +58,13 @@ public:
+ 
+ private:
+ 	struct TimedWait {
+-		~TimedWait()
+-		{
+-			if (!done) {
+-				// This can only happen when a thread gets canceled (e.g. via pthread_cancel), and since
+-				// pthread_cond_wait is a cancellation point, the rest of LockstepScheduler::cond_timedwait afterwards
+-				// might not be executed. Which means the mutex will not be unlocked either, so we unlock to avoid
+-				// a dead-lock in LockstepScheduler::set_absolute_time().
+-				// This destructor gets called as part of thread-local storage cleanup.
+-				// This is really only a work-around for non-proper thread stopping. Note that we also assume,
+-				// that we can still access the mutex.
+-				if (passed_lock) {
+-					pthread_mutex_unlock(passed_lock);
+-				}
+-
+-				done = true;
+-			}
+-
+-			// If a thread quickly exits after a cond_timedwait(), the
+-			// thread_local object can still be in the linked list. In that case
+-			// we need to wait until it's removed.
+-			while (!removed) {
+-				system_usleep(5000);
+-			}
+-		}
++		LockstepScheduler *owner{nullptr};
+ 
+ 		pthread_cond_t *passed_cond{nullptr};
+ 		pthread_mutex_t *passed_lock{nullptr};
+ 		uint64_t time_us{0};
+ 		bool timeout{false};
+ 		std::atomic<bool> done{false};
+-		std::atomic<bool> removed{true};
+ 
+ 		TimedWait *next{nullptr}; ///< linked list
+ 	};
+@@ -99,5 +75,7 @@ private:
+ 
+ 	TimedWait *_timed_waits{nullptr}; ///< head of linked list
+ 	std::mutex _timed_waits_mutex;
+-	std::atomic<bool> _setting_time{false}; ///< true if set_absolute_time() is currently being executed
++	// Serializes clock dispatch with removal, never acquired while a caller mutex is held.
++	std::mutex _time_update_mutex;
++	void remove_wait(TimedWait &wait);
+ };
+diff --git a/platforms/posix/src/px4/common/lockstep_scheduler/src/lockstep_scheduler.cpp b/platforms/posix/src/px4/common/lockstep_scheduler/src/lockstep_scheduler.cpp
+index 04f14a4..527a1c1 100644
+--- a/platforms/posix/src/px4/common/lockstep_scheduler/src/lockstep_scheduler.cpp
++++ b/platforms/posix/src/px4/common/lockstep_scheduler/src/lockstep_scheduler.cpp
+@@ -37,71 +37,51 @@
+ 
+ LockstepScheduler::~LockstepScheduler()
+ {
+-	// cleanup the linked list
++	// Callers must stop using the scheduler before destruction.
++	std::lock_guard<std::mutex> update(_time_update_mutex);
+ 	std::unique_lock<std::mutex> lock_timed_waits(_timed_waits_mutex);
+ 
+ 	while (_timed_waits) {
+ 		TimedWait *tmp = _timed_waits;
+ 		_timed_waits = _timed_waits->next;
+-		tmp->removed = true;
++		tmp->owner = nullptr;
+ 	}
+ }
+ 
+ void LockstepScheduler::set_absolute_time(uint64_t time_us)
+ {
++	std::lock_guard<std::mutex> update(_time_update_mutex);
++
+ 	if (_time_us == 0 && time_us > 0) {
+ 		PX4_INFO("setting initial absolute time to %" PRIu64 " us", time_us);
+ 	}
+ 
+ 	_time_us = time_us;
+ 
+-	{
+-		std::unique_lock<std::mutex> lock_timed_waits(_timed_waits_mutex);
+-		_setting_time = true;
+-
+-		TimedWait *timed_wait = _timed_waits;
+-		TimedWait *timed_wait_prev = nullptr;
+-
+-		while (timed_wait) {
+-			// Clean up the ones that are already done from last iteration.
+-			if (timed_wait->done) {
+-				// Erase from the linked list
+-				if (timed_wait_prev) {
+-					timed_wait_prev->next = timed_wait->next;
+-
+-				} else {
+-					_timed_waits = timed_wait->next;
+-				}
+-
+-				TimedWait *tmp = timed_wait;
+-				timed_wait = timed_wait->next;
+-				tmp->removed = true;
+-				continue;
+-			}
++	std::unique_lock<std::mutex> list(_timed_waits_mutex);
++
++	for (TimedWait *wait = _timed_waits; wait; wait = wait->next) {
++		if (!wait->done && wait->time_us <= time_us && !wait->timeout) {
++			// Registration holds the caller mutex. Never acquire it while holding
++			// the list mutex; removal joins this update before the waiter can die.
++			list.unlock();
++			pthread_mutex_lock(wait->passed_lock);
+ 
+-			if (timed_wait->time_us <= time_us &&
+-			    !timed_wait->timeout) {
+-				// We are abusing the condition here to signal that the time
+-				// has passed.
+-				pthread_mutex_lock(timed_wait->passed_lock);
+-				timed_wait->timeout = true;
+-				pthread_cond_broadcast(timed_wait->passed_cond);
+-				pthread_mutex_unlock(timed_wait->passed_lock);
++			if (!wait->done) {
++				wait->timeout = true;
++				pthread_cond_broadcast(wait->passed_cond);
+ 			}
+ 
+-			timed_wait_prev = timed_wait;
+-			timed_wait = timed_wait->next;
++			pthread_mutex_unlock(wait->passed_lock);
++			list.lock();
+ 		}
+-
+-		_setting_time = false;
+ 	}
+ }
+ 
+ int LockstepScheduler::cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *lock, uint64_t time_us)
+ {
+-	// A TimedWait object might still be in timed_waits_ after we return, so its lifetime needs to be
+-	// longer. And using thread_local is more efficient than malloc.
+-	static thread_local TimedWait timed_wait;
++	// A wait owns its registration until normal or cancellation cleanup joins dispatch.
++	TimedWait timed_wait;
+ 	{
+ 		std::lock_guard<std::mutex> lock_timed_waits(_timed_waits_mutex);
+ 
+@@ -110,47 +90,55 @@ int LockstepScheduler::cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *loc
+ 			return ETIMEDOUT;
+ 		}
+ 
++		timed_wait.owner = this;
+ 		timed_wait.time_us = time_us;
+ 		timed_wait.passed_cond = cond;
+ 		timed_wait.passed_lock = lock;
+ 		timed_wait.timeout = false;
+ 		timed_wait.done = false;
+ 
+-		// Add to linked list if not removed yet (otherwise just re-use the object)
+-		if (timed_wait.removed) {
+-			timed_wait.removed = false;
+-			timed_wait.next = _timed_waits;
+-			_timed_waits = &timed_wait;
+-		}
++		timed_wait.next = _timed_waits;
++		_timed_waits = &timed_wait;
+ 	}
+ 
+-	int result = pthread_cond_wait(cond, lock);
++	int result = 0;
++	auto cleanup = [](void *argument) {
++		auto &wait = *static_cast<TimedWait *>(argument);
++		wait.done = true;
++		// POSIX cancellation enters cleanup with the caller mutex held. Join
++		// dispatch without it, then restore it before the caller's cleanup runs.
++		pthread_mutex_unlock(wait.passed_lock);
++		wait.owner->remove_wait(wait);
++		pthread_mutex_lock(wait.passed_lock);
++	};
++	pthread_cleanup_push(cleanup, &timed_wait);
++	result = pthread_cond_wait(cond, lock);
++
++	if (result == 0 && timed_wait.timeout) {
++		result = ETIMEDOUT;
++	}
+ 
+-	const bool timeout = timed_wait.timeout;
++	// Unlink even if simulation stops. No later dispatch retains caller storage.
++	pthread_cleanup_pop(1);
+ 
+-	if (result == 0 && timeout) {
+-		result = ETIMEDOUT;
++	return result;
++}
++
++void LockstepScheduler::remove_wait(TimedWait &wait)
++{
++	std::lock_guard<std::mutex> update(_time_update_mutex);
++	std::lock_guard<std::mutex> list(_timed_waits_mutex);
++	TimedWait **entry = &_timed_waits;
++
++	while (*entry && *entry != &wait) {
++		entry = &(*entry)->next;
+ 	}
+ 
+-	timed_wait.done = true;
+-
+-	if (!timeout && _setting_time) {
+-		// This is where it gets tricky: the timeout has not been triggered yet,
+-		// and another thread is in set_absolute_time().
+-		// If it already passed the 'done' check, it will access the mutex and
+-		// the condition variable next. However they might be invalid as soon as we
+-		// return here, so we wait until set_absolute_time() is done.
+-		// In addition we have to unlock 'lock', otherwise we risk a
+-		// deadlock due to a different locking order in set_absolute_time().
+-		// Note that this case does not happen too frequently, and thus can be
+-		// a bit more expensive.
+-		pthread_mutex_unlock(lock);
+-		_timed_waits_mutex.lock();
+-		_timed_waits_mutex.unlock();
+-		pthread_mutex_lock(lock);
++	if (*entry) {
++		*entry = wait.next;
+ 	}
+ 
+-	return result;
++	wait.owner = nullptr;
+ }
+ 
+ int LockstepScheduler::usleep_until(uint64_t time_us)
+@@ -168,6 +156,8 @@ int LockstepScheduler::usleep_until(uint64_t time_us)
+ 	}
+ 
+ 	pthread_mutex_unlock(&lock);
++	pthread_cond_destroy(&cond);
++	pthread_mutex_destroy(&lock);
+ 
+ 	return result;
+ }
 diff --git a/src/drivers/drv_hrt.h b/src/drivers/drv_hrt.h
 index bb62da0..23f698a 100644
 --- a/src/drivers/drv_hrt.h

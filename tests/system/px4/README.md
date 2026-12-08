@@ -83,7 +83,22 @@ MPLCONFIGDIR="$(pwd)/output/matplotlib" \
 xdg-open "$RUN_DIR/flight.png"
 ```
 
-The test starts PX4 SIH, uses normal arming, takes off to 5 m, hovers, flies an 8 x 8 m square with a 45-degree heading change, returns, lands and waits for automatic disarming. It then checks invalid GNSS, GNSS timeout and magnetometer timeout, including the 7 s horizontal grace/stop interval and reset counters on recovery. Magnetic checks distinguish outages with and without horizontal aiding, and verify alignment, fusion flags and heading reset notifications across three uORB topics. Omit `--check-faults` for flight only. Each run needs a fresh output directory and takes a few minutes. Instance 1 uses localhost UDP 14541; `--instance` selects another instance from 1 through 9.
+The test starts PX4 SIH, uses normal arming, takes off to 5 m, hovers, flies an
+8 x 8 m square with a 45-degree heading change, returns, lands and waits for
+automatic disarming. It then checks invalid GNSS, GNSS timeout and magnetometer
+timeout, including the 7 s horizontal grace/stop interval and resets on recovery.
+
+Ground recovery requires exactly one physical GNSS position/velocity reset in
+source diagnostics and coherent nonzero output notifications. Point-local output
+mapping may add velocity/attitude notifications; those counters are not physical
+source-reset counts. Net mapped deltas are separately checked in S-02 and the
+native publication cases. Magnetic checks distinguish outages with and without
+horizontal aiding, and verify alignment, fusion flags and heading reset
+notifications across three uORB topics.
+
+Omit `--check-faults` for flight only. Each run needs a fresh output directory and
+takes a few minutes. Instance 1 uses localhost UDP 14541; `--instance` selects
+another instance from 1 through 9.
 
 The script sends MAVLink commands without the force-arm flag. `COM_RC_IN_MODE=4` configures operation without manual stick input; estimator and sensor arming checks remain enabled. Sensor failure checks run after landing and wait for simulation time to advance, with a bounded wall-clock timeout. The script shuts down the PX4 instance it started.
 

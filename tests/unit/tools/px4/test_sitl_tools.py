@@ -184,10 +184,26 @@ class FaultTests(unittest.TestCase):
         HEIGHT["output"] = HEIGHT["output"].replace("fused=0", "fused=1")
         SELF.assertFalse(scenarios.check_gravity("gnss_timeout", HEIGHT, FLAGS, False))
 
-    def test_gnss_recovery_counts_wrap_once(SELF):
-        LOCAL = listener("xy_reset_counter: 0\nvxy_reset_counter: 0")
-        SELF.assertTrue(scenarios.check_gnss("gnss_restart", LOCAL, listener(""), listener(""), 255, 255))
-        SELF.assertFalse(scenarios.check_gnss("gnss_restart", LOCAL, listener(""), listener(""), 254, 255))
+    def test_source_reset_diagnostics_are_required(SELF):
+        TEXT = "GNSS position: corrected=10 resets=2\nGNSS velocity: corrected=8 resets=3\nmagnetic: corrected=30 resets=1"
+        SELF.assertEqual(scenarios.source_reset_counts(TEXT),
+                         {"GNSS position": 2, "GNSS velocity": 3, "magnetic": 1})
+        with SELF.assertRaisesRegex(RuntimeError, "Missing source reset"):
+            scenarios.source_reset_counts(TEXT.replace("magnetic:", "other:"))
+
+    def test_gnss_recovery_counts_source_resets_and_mapped_notifications(SELF):
+        LOCAL = listener("xy_reset_counter: 0\nvxy_reset_counter: 1")
+        STATUS = listener("reset_count_pos_ne: 0\nreset_count_vel_ne: 1")
+        RESETS = {"GNSS position": 1, "GNSS velocity": 1, "magnetic": 0}
+        # One physical reset, but two mapped velocity notifications, across rollover.
+        SELF.assertTrue(scenarios.check_gnss("gnss_restart", LOCAL, STATUS, listener(""), 255, 255, RESETS))
+        for GROUP in ("GNSS position", "GNSS velocity"):
+            for COUNT in (0, 2):
+                SELF.assertFalse(scenarios.check_gnss("gnss_restart", LOCAL, STATUS, listener(""),
+                                                    255, 255, {**RESETS, GROUP: COUNT}))
+        SELF.assertFalse(scenarios.check_gnss("gnss_restart", LOCAL, STATUS, listener(""), 0, 255, RESETS))
+        STATUS["output"] = "reset_count_pos_ne: 0\nreset_count_vel_ne: 0"
+        SELF.assertFalse(scenarios.check_gnss("gnss_restart", LOCAL, STATUS, listener(""), 255, 255, RESETS))
 
     def test_magnetic_reset_agrees_across_topics(SELF):
         LOCAL = listener("heading_reset_counter: 1")
@@ -195,9 +211,14 @@ class FaultTests(unittest.TestCase):
         ATTITUDE = listener("quat_reset_counter: 1")
         FLAGS = listener("cs_mag_3d: False\ncs_mag: True\ncs_mag_hdg: True\n"
                          "cs_yaw_align: True\ncs_mag_heading_consistent: True")
-        SELF.assertTrue(scenarios.check_magnetic("mag_unaided_restart", LOCAL, STATUS, FLAGS, ATTITUDE, 0))
+        RESETS = {"magnetic": 1}
+        SELF.assertTrue(scenarios.check_magnetic("mag_unaided_restart", LOCAL, STATUS, FLAGS, ATTITUDE, 0, RESETS))
+        # GNSS mapping may rotate output axes without a physical magnetic reset.
+        SELF.assertTrue(scenarios.check_magnetic("gnss_restart", LOCAL, STATUS, FLAGS, ATTITUDE, 0, {"magnetic": 0}))
+        SELF.assertFalse(scenarios.check_magnetic("gnss_restart", LOCAL, STATUS, FLAGS, ATTITUDE, 0, RESETS))
+        SELF.assertFalse(scenarios.check_magnetic("mag_restart", LOCAL, STATUS, FLAGS, ATTITUDE, 0, {"magnetic": 0}))
         ATTITUDE["output"] = "quat_reset_counter: 0"
-        SELF.assertFalse(scenarios.check_magnetic("mag_unaided_restart", LOCAL, STATUS, FLAGS, ATTITUDE, 0))
+        SELF.assertFalse(scenarios.check_magnetic("mag_unaided_restart", LOCAL, STATUS, FLAGS, ATTITUDE, 0, RESETS))
 
     def test_height_reset_preserves_ned_altitude_sign(SELF):
         LOCAL = listener("z_reset_counter: 1\ndelta_z: -2.0")

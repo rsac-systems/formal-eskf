@@ -96,7 +96,7 @@ if(FORMAL_ESKF_MODULE_TESTS)
 		-fno-access-control -fno-fast-math -ffp-contract=off -fno-exceptions -fno-rtti -Wno-float-equal -Werror
 		-fstack-usage -finstrument-functions
 		-finstrument-functions-exclude-file-list=/usr/include/,/core/include/,/platforms/,/src/lib/)
-	target_link_libraries(formal_eskf_scheduling_test PRIVATE
+	target_link_libraries(formal_eskf_scheduling_test PRIVATE lockstep_scheduler
 		px4_layer px4_platform uORB systemlib cdev px4_work_queue px4_daemon
 		work_queue parameters events perf tinybson uorb_msgs geo world_magnetic_model modules__logger version)
 	target_link_options(formal_eskf_scheduling_test PRIVATE -Wl,--wrap=pthread_mutex_unlock
@@ -114,7 +114,8 @@ if(FORMAL_ESKF_MODULE_TESTS)
 			-fsanitize=${FORMAL_ESKF_SCHEDULER_SANITIZER} -fno-omit-frame-pointer -fno-merge-all-constants)
 		target_link_options(formal_eskf_scheduling_test PRIVATE -fsanitize=${FORMAL_ESKF_SCHEDULER_SANITIZER})
 	endif()
-	set(SCHEDULER_CASES callbacks lifecycle restart_overlap forced_stop timer_stop resources timer)
+	set(SCHEDULER_CASES callbacks lifecycle restart_overlap forced_stop timer_stop resources
+		timer timer_ordering timer_self_cancel lockstep_waits)
 	set(SCHEDULER_LOAD TRUE)
 	foreach(OPTION INPUT_250 WMM BAROMETER GRAVITY_AIDING ZUPT)
 		if(NOT FORMAL_ESKF_CONFIG MATCHES "#define ESKF_CFG_${OPTION} 1[\r\n]")

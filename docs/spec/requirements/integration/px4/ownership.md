@@ -44,3 +44,9 @@ lifetime independently of a reusable allocation address. A timeout retains the
 single stopping owner; startup cannot create a concurrent replacement. Timer
 and subscription callbacks must release ownership before destruction, as required
 by [PX4-LIFE](lifecycle.md).
+
+The module uses unthrottled IMU callbacks. The publisher-side callback only
+notifies the work queue; the estimator writer alone reads/updates its subscriber
+copy timestamp and consumed generation. Callback interval and queue-threshold
+configuration remain fixed while registered. Other PX4 throttled subscription
+modes are outside this module's dependency acceptance.

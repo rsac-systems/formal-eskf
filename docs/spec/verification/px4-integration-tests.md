@@ -768,26 +768,30 @@ Shared PX4 libraries retain their separately configured instrumentation. TSan
 warnings in an incompletely instrumented dependency require attribution or a
 complete dependency build; they are not suppressed or counted as a clean result.
 
-**Lifecycle repair and remaining acceptance gaps:**
+**Pinned dependency repairs and acceptance boundary:**
 
-The original ModuleBase timeout use-after-free is retained as a regression trigger.
-The module now owns cooperative stop and uses the pinned POSIX synchronous timer
-cancellation extension before destruction. The lifecycle cases above cover that
-repair; they do not close the separate scheduler/concurrency obligations below.
+- The cooperative stop, synchronous timer join and instance-identity cases retain
+  the original lifecycle triggers without forced deletion.
+- `timer` retains the empty-queue/20 ms trigger. `timer_ordering` adds earlier
+  insertion, rescheduling, queued cancellation and paused simulated time.
+  `timer_self_cancel` checks refusal to join the executing callout itself.
+- `lockstep_waits` checks already elapsed deadlines, explicit notification with
+  no subsequent clock tick, repeated concurrent timeout/storage reuse, and
+  deferred thread cancellation. The host patch joins clock dispatch and unlinks
+  each wait before its mutex/condition can be released, including before caller
+  cancellation cleanup; it does not reverse the caller/list lock order.
+- Unthrottled uORB callbacks notify the work queue without reading subscriber
+  copy/generation state concurrently with the writer. Interval/threshold changes
+  during registration and throttled callback modes are outside this fixture.
+- Build the complete linked PX4 source dependencies with the selected sanitizer,
+  not only the module/fixture. The prior partial-build WorkQueueManager startup
+  reports did not reproduce in the complete instrumented scope; no workaround or
+  report suppression is introduced for them. System libraries and unexecuted
+  paths retain their own boundary.
 
-- The isolated lockstep HRT empty-queue wakeup can delay a requested 20 ms callback
-  until the worker's roughly one-second idle wait completes. The independent
-  timer case and paused-input module case retain the failure. The pinned
-  `hrt_work_process` uses `px4_usleep`; queue insertion signals `SIGCONT`, while
-  lockstep sleep waits on a condition. Attribution to this host dependency does
-  not establish correct backup timing on another target or under other clients.
-- Partial TSan execution reports lock-order/race warnings in lockstep scheduling
-  and work-queue startup. Full dependency instrumentation and source-level triage
-  remain necessary before claiming the concurrency envelope is clean.
-
-These are ordinary failures, not expected-pass/XFAIL results. I-18 remains partial
-until the applicable defects and dependency evidence are resolved. Reproduction
-and sanitizer commands belong to the [test guide](../../../tests/integration/px4/README.md#real-scheduling-and-dependency-checks).
+All failures remain ordinary failures. These host interleavings and sanitizer
+runs do not establish target WCET, dynamic peak stack or universal race freedom.
+S-series actual-flight regressions remain separate; Q-01 requires target evidence.
 
 ## Profile allocation
 

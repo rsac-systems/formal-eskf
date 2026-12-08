@@ -194,10 +194,9 @@ numerical-prior increment, exercises translation/heading guards and restores rea
 aiding. This is an execution witness for that build/path, not a stack high-water
 measurement, proof of every call path, ARM/STM32 bound or WCET qualification.
 
-The pinned manual controller generates a setpoint before applying the reset to
-its stored yaw lock. A heading reset can therefore produce one update using the
-previous yaw setpoint. The fixture checks the analytical single-cycle proportional
-response and subsequent removal of the reset error. This is a measured/source-
-explained upstream limitation, not a zero-transient flight-qualification claim.
-Do not mask it by omitting the reset, declaring unsupported heading valid, or
-modifying the upstream controller for this test.
+The pinned host patch applies a heading reset to the retained manual yaw lock
+before generating the next setpoint. The fixture requires no reset-induced yaw
+rate on that first update or the next. `consumer_manual_heading` separately
+checks locked/unlocked and late-start modes, missed publications, counter rollover
+and external/manual transitions. This is a consumer-ordering regression, not
+physical flight qualification. See the [pinned consumer adaptation](../../../apps/px4/README.md#heading-reset-consumer).
