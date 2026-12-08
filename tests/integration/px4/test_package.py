@@ -21,11 +21,8 @@ from install import BOARD, MODULE, PX4_COMMIT, RECEIPT
 
 
 SCRIPT_DIR = APP_DIR / "scripts"
-HOST_FILES = (
-    "ROMFS/px4fmu_common/init.d-posix/rcS",
-    "src/modules/logger/logged_topics.cpp",
-    "src/modules/simulation/simulator_sih/CMakeLists.txt",
-)
+HOST_FILES = tuple(re.findall(r"^\+\+\+ b/(.+)$", (APP_DIR / "patches/px4-v1.16.2.patch").read_text(), re.MULTILINE))
+
 BUILD_DIR = None
 
 
@@ -103,6 +100,30 @@ class PackageTests(unittest.TestCase):
         BEFORE = SELF.snapshot()
         SELF.install(SUCCESS=False)
         SELF.assertEqual(SELF.snapshot(), BEFORE)
+
+    def test_host_patch_upgrade_preserves_edits_and_checks_all_files(SELF):
+        SELF.install()
+        FILE = SELF.PX4 / HOST_FILES[0]
+        EXPECTED = FILE.read_bytes()
+        # Model a previous package-owned revision with its recorded content hash.
+        PREVIOUS = EXPECTED + b"\n# Previous package revision\n"
+        FILE.write_bytes(PREVIOUS)
+        RECEIPT_PATH = SELF.PX4 / RECEIPT
+        MANIFEST = json.loads(RECEIPT_PATH.read_text())
+        MANIFEST["host_files"][HOST_FILES[0]] = hashlib.sha256(PREVIOUS).hexdigest()
+        RECEIPT_PATH.write_text(json.dumps(MANIFEST))
+        SELF.install("--check", SUCCESS=False)
+        # An unrelated local edit in another host file must block the entire upgrade.
+        OTHER = SELF.PX4 / HOST_FILES[-1]
+        ORIGINAL = OTHER.read_bytes()
+        OTHER.write_bytes(ORIGINAL + b"\n// Local host edit\n")
+        BEFORE = SELF.snapshot()
+        SELF.install(SUCCESS=False)
+        SELF.assertEqual(BEFORE, SELF.snapshot())
+        OTHER.write_bytes(ORIGINAL)
+        SELF.install()
+        SELF.assertEqual(FILE.read_bytes(), EXPECTED)
+        SELF.install("--check")
 
     def test_unknown_module_file_is_preserved(SELF):
         FILE = SELF.PX4 / MODULE / "local.cpp"
@@ -192,8 +213,8 @@ class BuiltPackageTests(unittest.TestCase):
         subprocess.run(["cmake", "-S", str(PX4_SOURCE), "-B", str(BUILD_DIR),
                         "-DCONFIG=px4_sitl_formal_eskf", "-DFORMAL_ESKF_MODULE_TESTS=ON",
                         "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"], check=True)
-        subprocess.run(["cmake", "--build", str(BUILD_DIR), "--target", "px4", "formal_eskf_module_test",
-                        "--parallel", "2"], check=True)
+        subprocess.run(["cmake", "--build", str(BUILD_DIR), "--target", "px4",
+                        "formal_eskf_module_test", "formal_eskf_scheduling_test", "--parallel", "2"], check=True)
 
     def test_translation_units_use_the_packaged_profile(SELF):
         HEADER = (SELF.MODULE_DIR / "DeploymentConfig.hpp").read_text()
@@ -205,7 +226,8 @@ class BuiltPackageTests(unittest.TestCase):
                    and Path(ENTRY["file"]).suffix == ".cpp"]
         SOURCES = {str(Path(ENTRY["file"]).relative_to(SELF.MODULE_DIR)) for ENTRY in ENTRIES}
         SELF.assertTrue({"FormalEskf.cpp", "FormalEskfOutput.cpp", "tests/ModuleTest.cpp",
-                         "tests/ConfigurationTest.cpp"}.issubset(SOURCES))
+                         "tests/ConfigurationTest.cpp", "tests/SchedulingTest.cpp",
+                         "tests/SchedulingProbe.cpp"}.issubset(SOURCES))
         for ENTRY in ENTRIES:
             with SELF.subTest(source=ENTRY["file"]):
                 ARGS = ENTRY.get("arguments") or shlex.split(ENTRY["command"])
@@ -221,8 +243,21 @@ class BuiltPackageTests(unittest.TestCase):
                 SELF.assertIn("-Werror", ARGS)
                 SELF.assertNotIn("-Wno-error", ARGS)
                 SELF.assertFalse(any(str(REPO_DIR) in ARG for ARG in ARGS), "build depends on original checkout")
-                if not Path(ENTRY["file"]).is_relative_to(SELF.MODULE_DIR / "tests"):
+                SCHEDULER = any("formal_eskf_scheduling_test.dir" in ARG for ARG in ARGS)
+                if SCHEDULER:
+                    SELF.assertIn("-finstrument-functions", ARGS)
+                if not SCHEDULER and not Path(ENTRY["file"]).is_relative_to(SELF.MODULE_DIR / "tests"):
                     SELF.assertNotIn("-fno-access-control", ARGS)
+
+    def test_scheduler_registration_matches_allocation(SELF):
+        LISTED = subprocess.check_output([str(BUILD_DIR / "formal_eskf_scheduling_test"), "--list"], text=True)
+        EXPECTED = {"formal_eskf.scheduler." + PARTS[0].removeprefix("PX4.scheduler.")
+                    for LINE in LISTED.splitlines() if (PARTS := LINE.split())[2] == "default"}
+        REGISTERED = json.loads(subprocess.check_output(
+            ["ctest", "--test-dir", str(BUILD_DIR / "src/modules/formal_eskf"),
+             "--show-only=json-v1"], text=True))["tests"]
+        ACTUAL = {ENTRY["name"] for ENTRY in REGISTERED if ENTRY["name"].startswith("formal_eskf.scheduler.")}
+        SELF.assertEqual(ACTUAL, EXPECTED)
 
     def test_flight_binary_excludes_test_objects(SELF):
         # The symbol check inspects the linked artifact; the Ninja graph checks
@@ -233,6 +268,10 @@ class BuiltPackageTests(unittest.TestCase):
         GRAPH = subprocess.check_output(["ninja", "-C", str(BUILD_DIR), "-t", "graph", "px4"], text=True)
         SELF.assertNotIn("formal_eskf_module_test", GRAPH)
         SELF.assertNotIn("ModuleTest.cpp", GRAPH)
+        SELF.assertNotIn("formal_eskf_scheduling_test", GRAPH)
+        SELF.assertNotIn("SchedulingTest.cpp", GRAPH)
+        SELF.assertNotIn("__cyg_profile_func_enter", SYMBOLS)
+        SELF.assertTrue((BUILD_DIR / "formal_eskf_scheduling_test").is_file())
         SELF.assertTrue((BUILD_DIR / "formal_eskf_module_test").is_file())
 
 

@@ -82,6 +82,7 @@ def collect_sources(CONFIG):
         "ModuleTest.cpp", "ModuleTest.hpp", "ConfigurationTest.cpp", "LifecycleTest.cpp",
         "InputTest.cpp", "TimingTest.cpp", "ImuTest.cpp", "ProfileTest.cpp", "GnssTest.cpp", "HeightTest.cpp",
         "MagneticTest.cpp", "GravityTest.cpp", "DiagnosticsTest.cpp", "FailureTest.cpp",
+        "SchedulingTest.cpp", "SchedulingProbe.cpp", "SchedulingProbe.hpp",
     ):
         FILES[f"{MODULE}/tests/{NAME}"] = (REPO_DIR / "tests/integration/px4" / NAME).read_bytes()
     FILES[f"{MODULE}/tests/support/test_support.hpp"] = (REPO_DIR / "tests/support/test_support.hpp").read_bytes()
@@ -186,21 +187,50 @@ def check_owned_files(PX4, MANIFEST, FILES):
     return MARKER, PREVIOUS, OLD_FILES
 
 
-def check_patch(PX4, PATCH):
-    APPLIED = git(PX4, "apply", "--reverse", "--check", "-", INPUT=PATCH).returncode == 0
-    if not APPLIED:
-        RESULT = git(PX4, "apply", "--check", "-", INPUT=PATCH)
+def prepare_host_files(PX4, PATCH, PREVIOUS):
+    """Build the exact patched baseline and preserve local edits on package upgrades."""
+    LIST = git(PX4, "apply", "--numstat", "-", INPUT=PATCH)
+    if LIST.returncode:
+        raise ValueError("Invalid PX4 host patch: " + LIST.stderr.decode())
+    NAMES = [LINE.split("\t", 2)[2] for LINE in LIST.stdout.decode().splitlines()]
+    FILES = {}
+    with tempfile.TemporaryDirectory(prefix="formal-eskf-host-patch-") as TEMP:
+        ROOT = Path(TEMP)
+        BASELINES = {}
+        for NAME in NAMES:
+            PARTS = PurePosixPath(NAME)
+            if PARTS.is_absolute() or ".." in PARTS.parts or str(PARTS) != NAME:
+                raise ValueError(f"Invalid host patch path: {NAME}")
+            BASE = git(PX4, "show", f"{PX4_COMMIT}:{NAME}")
+            if BASE.returncode:
+                raise ValueError(f"Host patch must modify an existing pinned file: {NAME}")
+            BASELINES[NAME] = BASE.stdout
+            FILE = ROOT / NAME
+            FILE.parent.mkdir(parents=True, exist_ok=True)
+            FILE.write_bytes(BASE.stdout)
+        RESULT = subprocess.run(["git", "apply", "-"], cwd=ROOT, input=PATCH, capture_output=True)
         if RESULT.returncode:
-            raise ValueError("PX4 host patch conflicts; existing work was preserved:\n" + RESULT.stderr.decode())
-    return APPLIED
+            raise ValueError("PX4 host patch does not match the pin: " + RESULT.stderr.decode())
+        for NAME in NAMES:
+            DATA = (ROOT / NAME).read_bytes()
+            DEST = destination(PX4, NAME)
+            ALLOWED = (digest(BASELINES[NAME]), digest(DATA), PREVIOUS.get("host_files", {}).get(NAME))
+            if not DEST.is_file() or digest(DEST.read_bytes()) not in ALLOWED:
+                raise ValueError(f"Local changes or conflicting PX4 host patch at {NAME}; existing work was preserved")
+            FILES[NAME] = DATA
+    if PREVIOUS.get("host_files", {}).keys() - FILES.keys():
+        raise ValueError("Removing a previously managed host patch requires explicit reconciliation")
+    return FILES
 
 
 def install_package(PX4, MANIFEST, FILES, PATCH, CHECK):
     validate_checkout(PX4)
     MARKER, PREVIOUS, OLD_FILES = check_owned_files(PX4, MANIFEST, FILES)
-    APPLIED = check_patch(PX4, PATCH)
+    HOST_FILES = prepare_host_files(PX4, PATCH, PREVIOUS)
+    RECEIPT_DATA = {**MANIFEST, "host_files": {NAME: digest(DATA) for NAME, DATA in HOST_FILES.items()}}
     if CHECK:
-        MATCHES = MARKER.exists() and PREVIOUS == MANIFEST and APPLIED
+        MATCHES = MARKER.exists() and PREVIOUS == RECEIPT_DATA
+        MATCHES = MATCHES and all((PX4 / NAME).read_bytes() == DATA for NAME, DATA in HOST_FILES.items())
         MATCHES = MATCHES and all((PX4 / NAME).is_file() and digest((PX4 / NAME).read_bytes()) == HASH
                                   for NAME, HASH in MANIFEST["files"].items())
         if not MATCHES:
@@ -208,10 +238,9 @@ def install_package(PX4, MANIFEST, FILES, PATCH, CHECK):
         print(f"Verified {len(FILES)} installed files and PX4 host patch")
         return
 
-    if not APPLIED:
-        RESULT = git(PX4, "apply", "-", INPUT=PATCH)
-        if RESULT.returncode:
-            raise ValueError(RESULT.stderr.decode())
+    for NAME, DATA in HOST_FILES.items():
+        if (PX4 / NAME).read_bytes() != DATA:
+            (PX4 / NAME).write_bytes(DATA)
     for NAME in OLD_FILES.keys() - FILES.keys():
         (PX4 / NAME).unlink(missing_ok=True)
     for NAME, DATA in FILES.items():
@@ -219,7 +248,7 @@ def install_package(PX4, MANIFEST, FILES, PATCH, CHECK):
         if not DEST.exists() or DEST.read_bytes() != DATA:
             DEST.parent.mkdir(parents=True, exist_ok=True)
             DEST.write_bytes(DATA)
-    MARKER.write_bytes(json_bytes(MANIFEST))
+    MARKER.write_bytes(json_bytes(RECEIPT_DATA))
     print(f"Installed {len(FILES)} files into {PX4}")
     print(f"Build: make -C {PX4} px4_sitl_formal_eskf -j2")
 

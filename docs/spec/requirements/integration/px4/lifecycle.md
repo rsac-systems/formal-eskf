@@ -58,3 +58,19 @@ and downstream timestamp checks must make stale output unusable.
 On shutdown, stop accepting callbacks, cancel scheduled work, synchronize with
 in-flight work and diagnostic readers, then release resources. No callback or
 reader may retain access after the estimator is destroyed.
+
+The module's stop command requests cooperative exit and explicitly wakes the
+work item. Its administrative wait is bounded to approximately five seconds on
+the OS monotonic clock, independently of paused simulation time. Timeout or a
+lifecycle-lock error returns failure without deleting the owner, clearing its
+handle or permitting a replacement. Status identifies a requested stop as
+`stopping`. Safe writer cleanup may complete later; a permanently blocked owner
+requires external intervention. An earlier stop waiter must not stop or wait
+for a replacement instance after the requested lifetime has ended.
+
+The pinned POSIX timer cancellation used for destruction shall join any active
+callout and its subsequent accesses to the retained timer entry. Removing a
+queued timer alone is insufficient. The owner unregisters input callbacks,
+joins timer dispatch without holding the module-reader lock, removes pending
+work, then destroys under that reader lock. Normal numerical callbacks acquire
+no new lifecycle-wait lock. This host mechanism is not MCU qualification.

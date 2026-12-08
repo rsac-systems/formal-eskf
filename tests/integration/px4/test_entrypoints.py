@@ -10,6 +10,7 @@ import unittest
 
 REPO_DIR = Path(__file__).resolve().parents[3]
 MODULE_BINARY = None
+SCHEDULER_BINARY = None
 
 
 class CommandTests(unittest.TestCase):
@@ -99,9 +100,45 @@ class ModuleCommandTests(unittest.TestCase):
         SELF.assertNotIn("[Pass] PX4.", RESULT.stdout)
 
 
+class SchedulingCommandTests(unittest.TestCase):
+    def setUp(SELF):
+        if SCHEDULER_BINARY is None:
+            SELF.skipTest("supply --scheduler-binary to exercise the real scheduling fixture")
+
+    def invoke(SELF, *ARGS, CWD=None):
+        return subprocess.run([str(SCHEDULER_BINARY), *ARGS], cwd=CWD,
+                              capture_output=True, text=True, timeout=120)
+
+    def test_discovery_and_invalid_selection(SELF):
+        RESULT = SELF.invoke("--list")
+        SELF.assertEqual(RESULT.returncode, 0, RESULT.stdout + RESULT.stderr)
+        SELF.assertEqual(RESULT.stderr, "")
+        ENTRIES = [LINE.split() for LINE in RESULT.stdout.splitlines()]
+        SELF.assertEqual(len(ENTRIES), 8)
+        SELF.assertEqual(len({ENTRY[0] for ENTRY in ENTRIES}), len(ENTRIES))
+        SELF.assertTrue(all(len(ENTRY) == 3 and ENTRY[0].startswith("PX4.scheduler.")
+                            and ENTRY[2] in ("default", "not-applicable") for ENTRY in ENTRIES))
+        with tempfile.TemporaryDirectory() as TEMP:
+            for ARGS in ((), ("--case",), ("--unknown",), ("--case", "missing"),
+                         ("--case", "PX4.scheduler.resources", "extra")):
+                RESULT = SELF.invoke(*ARGS, CWD=TEMP)
+                SELF.assertEqual(RESULT.returncode, 2, RESULT.stdout + RESULT.stderr)
+                SELF.assertNotIn("RUN ", RESULT.stdout)
+                SELF.assertEqual(list(Path(TEMP).iterdir()), [])
+
+    def test_selected_real_case(SELF):
+        RESULT = SELF.invoke("--case", "PX4.scheduler.resources")
+        SELF.assertEqual(RESULT.returncode, 0, RESULT.stdout + RESULT.stderr)
+        SELF.assertEqual(sum(LINE.startswith("RUN ") for LINE in RESULT.stdout.splitlines()), 1)
+        SELF.assertIn("[Pass] PX4.scheduler.resources", RESULT.stdout)
+        SELF.assertNotIn("\033[", RESULT.stdout)
+
+
 if __name__ == "__main__":
     PARSER = argparse.ArgumentParser(description=__doc__)
     PARSER.add_argument("--module-binary", type=Path, help="Built pinned-PX4 module fixture")
+    PARSER.add_argument("--scheduler-binary", type=Path, help="Built real-work-queue PX4 fixture")
     ARGS = PARSER.parse_args()
     MODULE_BINARY = ARGS.module_binary.resolve() if ARGS.module_binary else None
+    SCHEDULER_BINARY = ARGS.scheduler_binary.resolve() if ARGS.scheduler_binary else None
     unittest.main(argv=[sys.argv[0]], verbosity=2)

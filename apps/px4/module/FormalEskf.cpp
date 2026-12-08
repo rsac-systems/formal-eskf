@@ -4,6 +4,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
+#include <cerrno>
+#include <cstring>
+#include <time.h>
 #include <new>
 #include <lib/world_magnetic_model/geo_mag_declination.h>
 #include <px4_platform_common/param.h>
@@ -175,7 +179,11 @@ void FormalEskf::Run()
     if (should_exit())
     {
         m_imu_sub.unregisterCallback();
-        ScheduleClear();
+        if (!ScheduleClearAndWait())
+        {
+            PX4_ERR("timer shutdown failed; owner retained");
+            return;
+        }
         exit_and_cleanup();
         return;
     }
@@ -304,12 +312,64 @@ int FormalEskf::task_spawn(int argc, char * argv[])
         _task_id = task_id_is_work_queue;
         if (instance->init())
         {
+            ++m_instance_generation;
             return PX4_OK;
         }
     }
     delete instance;
     _object.store(nullptr);
     _task_id = -1;
+    return PX4_ERROR;
+}
+
+int FormalEskf::main(int argc, char * argv[])
+{
+    // ModuleBase's inherited stop forcibly deletes a live work item after timeout.
+    if (argc > 1 && std::strcmp(argv[1], "stop") == 0)
+    {
+        return stop_command();
+    }
+    return ModuleBase<FormalEskf>::main(argc, argv);
+}
+
+int FormalEskf::stop_command()
+{
+    // Administrative waiting follows the OS clock, including while simulation is paused.
+    using Clock = std::chrono::steady_clock;
+    auto const deadline = Clock::now() + std::chrono::seconds(5);
+    std::uint64_t generation{};
+    bool requested = false;
+    do
+    {
+        int const locked = pthread_mutex_trylock(&px4_modules_mutex);
+        if (locked == 0)
+        {
+            auto * instance = get_instance();
+            if (instance == nullptr || (requested && generation != m_instance_generation))
+            {
+                pthread_mutex_unlock(&px4_modules_mutex);
+                return PX4_OK;
+            }
+            if (!requested)
+            {
+                generation = m_instance_generation;
+                instance->request_stop();
+                instance->ScheduleNow();
+                requested = true;
+            }
+            pthread_mutex_unlock(&px4_modules_mutex);
+        }
+        else if (locked != EBUSY)
+        {
+            PX4_ERR("stop lock failed (%d); owner retained", locked);
+            return PX4_ERROR;
+        }
+
+        timespec const pause{0, 1000000};
+        nanosleep(&pause, nullptr);
+    } while (Clock::now() < deadline);
+
+    PX4_ERR("stop timed out; owner retained, restart unavailable until cleanup");
     return PX4_ERROR;
 }
 

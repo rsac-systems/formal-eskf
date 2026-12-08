@@ -32,6 +32,127 @@ index fed292b..51e7c86 100644
  then
  	set LOGGER_ARGS "-p ekf2_timestamps"
  else
+diff --git a/platforms/common/include/px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp b/platforms/common/include/px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp
+index 20f5ebf..b3ed95e 100644
+--- a/platforms/common/include/px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp
++++ b/platforms/common/include/px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp
+@@ -73,6 +73,13 @@ public:
+ 	 */
+ 	void ScheduleClear();
+ 
++#if defined(__PX4_POSIX)
++	/** Lifecycle only: join host timer dispatch, then remove pending queue work.
++	 * Does not join Run; the owner must separately ensure single-writer cleanup.
++	 */
++	bool ScheduleClearAndWait();
++#endif
++
+ protected:
+ 
+ 	ScheduledWorkItem(const char *name, const wq_config_t &config) : WorkItem(name, config) {}
+diff --git a/platforms/common/px4_work_queue/ScheduledWorkItem.cpp b/platforms/common/px4_work_queue/ScheduledWorkItem.cpp
+index 794e390..5f64491 100644
+--- a/platforms/common/px4_work_queue/ScheduledWorkItem.cpp
++++ b/platforms/common/px4_work_queue/ScheduledWorkItem.cpp
+@@ -72,6 +72,18 @@ void ScheduledWorkItem::ScheduleClear()
+ 	WorkItem::ScheduleClear();
+ }
+ 
++#if defined(__PX4_POSIX)
++bool ScheduledWorkItem::ScheduleClearAndWait()
++{
++	if (!hrt_cancel_sync(&_call)) {
++		return false;
++	}
++
++	WorkItem::ScheduleClear();
++	return true;
++}
++#endif
++
+ void ScheduledWorkItem::print_run_status()
+ {
+ 	if (_call.period > 0) {
+diff --git a/platforms/posix/src/px4/common/drv_hrt.cpp b/platforms/posix/src/px4/common/drv_hrt.cpp
+index b510229..7033d14 100644
+--- a/platforms/posix/src/px4/common/drv_hrt.cpp
++++ b/platforms/posix/src/px4/common/drv_hrt.cpp
+@@ -46,6 +46,7 @@
+ #include <drivers/drv_hrt.h>
+ 
+ #include <semaphore.h>
++#include <pthread.h>
+ #include <time.h>
+ #include <string.h>
+ #include <errno.h>
+@@ -83,6 +84,9 @@ __EXPORT uint32_t latency_counters[LATENCY_BUCKET_COUNT + 1];
+ 
+ static px4_sem_t 	_hrt_lock;
+ static struct work_s	_hrt_work;
++// Serializes complete dispatch, including accesses after a callout returns.
++static pthread_mutex_t _hrt_dispatch_lock = PTHREAD_MUTEX_INITIALIZER;
++static thread_local bool _hrt_dispatch_active = false;
+ 
+ static void hrt_latency_update();
+ 
+@@ -177,6 +181,18 @@ void	hrt_cancel(struct hrt_call *entry)
+ 	// endif
+ }
+ 
++bool hrt_cancel_sync(struct hrt_call *entry)
++{
++	// A callout cannot join its own dispatch. Keep ordinary hrt_cancel available there.
++	if (_hrt_dispatch_active || pthread_mutex_lock(&_hrt_dispatch_lock) != 0) {
++		return false;
++	}
++
++	hrt_cancel(entry);
++	pthread_mutex_unlock(&_hrt_dispatch_lock);
++	return true;
++}
++
+ static void hrt_latency_update()
+ {
+ 	uint16_t latency = latency_actual - latency_baseline;
+@@ -410,6 +426,8 @@ void	hrt_call_at(struct hrt_call *entry, hrt_abstime calltime, hrt_callout callo
+ static void
+ hrt_call_invoke()
+ {
++	pthread_mutex_lock(&_hrt_dispatch_lock);
++	_hrt_dispatch_active = true;
+ 	struct hrt_call	*call;
+ 	hrt_abstime deadline;
+ 
+@@ -464,6 +482,8 @@ hrt_call_invoke()
+ 	}
+ 
+ 	hrt_unlock();
++	_hrt_dispatch_active = false;
++	pthread_mutex_unlock(&_hrt_dispatch_lock);
+ }
+ 
+ int px4_clock_gettime(clockid_t clk_id, struct timespec *tp)
+diff --git a/src/drivers/drv_hrt.h b/src/drivers/drv_hrt.h
+index bb62da0..23f698a 100644
+--- a/src/drivers/drv_hrt.h
++++ b/src/drivers/drv_hrt.h
+@@ -225,6 +225,16 @@ __EXPORT extern bool	hrt_called(struct hrt_call *entry);
+  */
+ __EXPORT extern void	hrt_cancel(struct hrt_call *entry);
+ 
++#if defined(__PX4_POSIX)
++/**
++ * Cancel and wait for host dispatch to release the call entry and its argument.
++ * The caller must prevent concurrent rescheduling and hold no lock needed by a
++ * callout. Returns false from a callout or on lock failure; no join then occurred.
++ * Unlike hrt_cancel, this is a blocking lifecycle operation, not an ISR API.
++ */
++__EXPORT extern bool hrt_cancel_sync(struct hrt_call *entry);
++#endif
++
+ /**
+  * Initialise a hrt_call structure
+  */
 diff --git a/src/modules/logger/logged_topics.cpp b/src/modules/logger/logged_topics.cpp
 index ac146f5..468b2d7 100644
 --- a/src/modules/logger/logged_topics.cpp

@@ -40,6 +40,8 @@ class FormalEskf final : public ModuleBase<FormalEskf>, public px4::ScheduledWor
 public:
     FormalEskf();
     ~FormalEskf() override;
+    static int main(int argc, char * argv[]);
+    static int stop_command();
     static int task_spawn(int argc, char * argv[]);
     static int custom_command(int argc, char * argv[]);
     static int print_usage(char const * reason = nullptr);
@@ -48,6 +50,9 @@ public:
 
 private:
     friend class formal_eskf::testing::InsSessionTest;
+
+    // Protected by the PX4 module lock; distinguishes lifetimes even if an address is reused.
+    static inline std::uint64_t m_instance_generation{};
 
     using backend_type = formal_eskf::linalg::Px4MatrixBackend<double>;
     using session_type = formal_eskf::runtime::InsSession<backend_type, formal_eskf::px4::profile::InsLayout>;

@@ -559,6 +559,7 @@ bool FormalEskf::read_diagnostics(Diagnostics & snapshot)
 
 int FormalEskf::print_status()
 {
+    PX4_INFO("lifecycle: %s", should_exit() ? "stopping" : "running");
     Diagnostics snapshot;
     if (!read_diagnostics(snapshot))
     {

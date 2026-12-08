@@ -732,9 +732,53 @@ checks; these do not execute the full real scheduling/lifetime envelope.
 |---|---|---|
 | 18.1 | Actual work queue and IMU callback plus backup timer, synchronized bursts and paused publishers. | Exactly one state writer/no reentrant Run; timer keeps expiry/status alive without fake propagation. If work queue is blocked, do not claim that its backup timer is an independent watchdog. |
 | 18.2 | Real status/stop/start concurrent with publishing/Run, repeated loops and long formatter outside snapshot lock. | No use-after-free, data race, deadlock, post-destruction callback or reader. Instrument actual relevant objects where supported; sanitizer unavailability is not a pass. |
-| 18.3 | In an isolated child process, delay the running work item across ModuleBase's forced-stop timeout. | Establish whether inherited forced deletion is lifetime-safe; detect with a controlled barrier and memory instrumentation. If not, report a production defect/design decision instead of weakening the test or calling normal-stop evidence sufficient. |
+| 18.3 | Hold the real Run across the five-second stop timeout with simulation time paused; issue concurrent stops and attempt restart. Hold a real timer callout during cleanup; delay an old stop waiter across replacement startup. | Timeout returns failure and retains the stopping owner; restart is refused until safe cleanup. Timer entry/argument and readers outlive all accesses. An old waiter cannot affect a replacement lifetime. |
 | 18.4 | Audit/trace allocations, file/console/network writes and waits after startup under healthy, source-rejection and latched-fault paths. | Attribute dependency first-use and hot-path effects; no module-owned steady allocation or prohibited blocking. Include existing failure logging for inspection; compile flags alone are insufficient. |
 | 18.5 | Maximum histories, simultaneous aiding, rebase/reset, readers and logger under controlled host load; measure wall-clock phases. | Report distribution, observed maximum, queue wait, missed data, storage and stack separately. Establish bounded algorithmic work; do not label host/lockstep results hardware WCET. Board acceptance remains Q-01. |
+
+**Implemented allocation:** `formal_eskf_scheduling_test` is a separate opt-in
+executable using the actual pinned platform initialization, queue, HRT, uORB and
+ModuleBase. Its two production translation units carry function probes and the
+selected sanitizer; the fixture invokes the same production shutdown path as the flight module. The simulator clock
+advances from host steady time, with an explicit pause in the administrative-timeout case. Each selector runs in its own process, with
+fixed measurement storage and a wall-time timeout. These are host integration
+cases, not S-series flights or Q-01 qualification.
+
+| Units | Executable binding and boundary |
+|---|---|
+| 18.1 | `PX4.scheduler.callbacks` exercises live callbacks, a profile-admitted burst behind an explicit writer barrier, generation loss and paused-IMU expiry. `PX4.scheduler.timer` isolates the actual empty HRT queue without an estimator. Neither substitutes dispatch or adds a periodic keepalive to hide dependency latency. |
+| 18.2 | `PX4.scheduler.lifecycle` repeats actual start/status/stop with a producer and slow formatter. The formatter pauses only after the real snapshot mutex is released; the real ModuleBase guard must retain owner lifetime while the writer progresses. It checks no surviving callback after stop. |
+| 18.3 | `PX4.scheduler.forced_stop` retains the original held-Run reproducer and checks concurrent timeout, restart refusal and later cleanup under ASan. `timer_stop` holds the actual module callout before delegating it, while real HRT dispatch/cancellation and queue cleanup run. `restart_overlap` pauses a real stop waiter after its request while the old owner ends and a new one starts. A crash, timeout, sanitizer report or failed assertion is an ordinary failure. |
+| 18.4 | `PX4.scheduler.resources` traces startup-to-steady Run and a real latched gyro-clipping failure; the real one-shot console message is a positive interception control. `load` adds qualified aiding and rejected GNSS. Wrappers delegate real allocation, selected I/O/sleep and lock entry points, count only the Run thread, and do not cover hidden shared-library internal calls. Fault logging is recorded separately from the normal-operation no-I/O contract. |
+| 18.5 | `PX4.scheduler.load` uses direct 250 Hz, the maximum 239 ms history setting, real GNSS/magnetic/barometric qualification and initial resets, actual logger delivery, snapshot readers and one CPU worker. An explicit displacement/rebase fixture runs on the single writer and preserves all occupied output history; it does not test automatic geographic eligibility or physical long-range flight. Report Run/output/fusion distributions, first-coalesced-admission queue wait, losses, synchronization and storage separately. Requested/actual POSIX stack reservations and compiler stack reports are not dynamic high-water or target WCET. |
+
+The common scheduling/lifecycle/resource selectors retain compiled rate/accumulation
+settings; `load` is allocated to direct 250 Hz with WMM, barometer, gravity and
+stationary support. Profile listing does not establish execution of that profile.
+Shared PX4 libraries retain their separately configured instrumentation. TSan
+warnings in an incompletely instrumented dependency require attribution or a
+complete dependency build; they are not suppressed or counted as a clean result.
+
+**Lifecycle repair and remaining acceptance gaps:**
+
+The original ModuleBase timeout use-after-free is retained as a regression trigger.
+The module now owns cooperative stop and uses the pinned POSIX synchronous timer
+cancellation extension before destruction. The lifecycle cases above cover that
+repair; they do not close the separate scheduler/concurrency obligations below.
+
+- The isolated lockstep HRT empty-queue wakeup can delay a requested 20 ms callback
+  until the worker's roughly one-second idle wait completes. The independent
+  timer case and paused-input module case retain the failure. The pinned
+  `hrt_work_process` uses `px4_usleep`; queue insertion signals `SIGCONT`, while
+  lockstep sleep waits on a condition. Attribution to this host dependency does
+  not establish correct backup timing on another target or under other clients.
+- Partial TSan execution reports lock-order/race warnings in lockstep scheduling
+  and work-queue startup. Full dependency instrumentation and source-level triage
+  remain necessary before claiming the concurrency envelope is clean.
+
+These are ordinary failures, not expected-pass/XFAIL results. I-18 remains partial
+until the applicable defects and dependency evidence are resolved. Reproduction
+and sanitizer commands belong to the [test guide](../../../tests/integration/px4/README.md#real-scheduling-and-dependency-checks).
 
 ## Profile allocation
 

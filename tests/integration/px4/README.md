@@ -24,7 +24,7 @@ After installing the package, enable the host fixture on the pinned SITL target:
 cmake -S "$PX4_ROOT" -B "$PX4_ROOT/build/px4_sitl_formal_eskf" \
   -DCONFIG=px4_sitl_formal_eskf -DFORMAL_ESKF_MODULE_TESTS=ON
 cmake --build "$PX4_ROOT/build/px4_sitl_formal_eskf" \
-  --target formal_eskf_module_test --parallel 2
+  --target formal_eskf_module_test formal_eskf_scheduling_test --parallel 2
 "$PX4_ROOT/build/px4_sitl_formal_eskf/formal_eskf_module_test"
 ctest --test-dir "$PX4_ROOT/build/px4_sitl_formal_eskf/src/modules/formal_eskf" \
   --output-on-failure --no-tests=error
@@ -150,6 +150,75 @@ The [I-15 consumer allocation](../../../docs/spec/verification/px4-integration-t
 uses pinned Commander checks and multicopter controllers for accuracy, freshness,
 recovery resets and setpoint timing. It retains the aggregate manual-heading
 failure; native consumer calls do not replace the separately planned system modes.
+
+## Real scheduling and dependency checks
+
+`formal_eskf_scheduling_test` executes the same two production translation units
+with the actual PX4 work queue, IMU callbacks, HRT and ModuleBase lifecycle.
+Its simulator clock follows host wall time through PX4's simulator clock API (and is explicitly paused in the stop-timeout case);
+it does not replace `Run`, the queue, HRT dispatch or sensor consumers. Each
+selection is a separate process with a 120-second wall-time limit. Unknown or
+inapplicable selections fail before starting platform services. Owned fixture
+threads and the cooperative module are stopped; global PX4 daemons live until
+process exit. This is not verification of global-daemon cleanup or leak freedom.
+
+```bash
+SCHEDULER_TEST="$PX4_ROOT/build/px4_sitl_formal_eskf/formal_eskf_scheduling_test"
+"$SCHEDULER_TEST" --list
+"$SCHEDULER_TEST" --case PX4.scheduler.lifecycle
+"$SCHEDULER_TEST" --case PX4.scheduler.load
+python3 tests/integration/px4/test_entrypoints.py \
+  --module-binary "$MODULE_TEST" --scheduler-binary "$SCHEDULER_TEST"
+```
+
+The stop-timeout case retains the owner after five OS-clock seconds even while
+simulation time is paused. `timer_stop` holds a real module timer callout before
+calling its original function; it checks synchronized cancellation before owner
+release. `restart_overlap` delays a stop waiter across replacement startup.
+These barriers exercise actual shutdown rather than a copied lifecycle model.
+The POSIX host patch adds an opt-in blocking cancellation API; ordinary timer
+cancellation keeps its existing behavior. Dependency instrumentation scope must
+still be stated separately from the instrumented module and fixture.
+
+The load fixture requires direct 250 Hz with WMM, barometer, gravity and stationary
+support. It feeds real aiding and initial resets, reserves the maximum admitted
+history, and adds a concurrent snapshot reader, actual logger file backend and
+one CPU worker. An explicit displacement fixture invokes the real rebase
+transaction on the sole writer; it is not a simulated long-range flight or a test
+of automatic rebase eligibility. Logger delivery uses topic payloads, not a full
+ULog. Temporary logger files are removed on normal completion.
+
+Call probes measure whole `Run`, output/fusion phases and time from first coalesced
+queue admission to dispatch. Dependency wrappers always call the real functions;
+they count module-thread allocation, selected I/O entry points, sleeps and lock
+waits. Shared-library internal calls and unobserved paths are outside that
+interception boundary. These tests report host distributions, losses and storage;
+the requested/actual POSIX stack reservations and compiler `.su` reports are separate from
+observed execution times and do not establish target WCET or peak stack.
+
+For memory/undefined-behavior instrumentation of both production translation
+units and this fixture:
+
+```bash
+cmake -S "$PX4_ROOT" -B "$PX4_ROOT/build/px4_sitl_formal_eskf" \
+  -DCONFIG=px4_sitl_formal_eskf -DFORMAL_ESKF_MODULE_TESTS=ON \
+  -DFORMAL_ESKF_SCHEDULER_SANITIZER=address,undefined
+cmake --build "$PX4_ROOT/build/px4_sitl_formal_eskf" \
+  --target formal_eskf_scheduling_test --parallel 2
+ctest --test-dir "$PX4_ROOT/build/px4_sitl_formal_eskf/src/modules/formal_eskf" \
+  -R 'formal_eskf.scheduler' --output-on-failure --no-tests=error
+```
+
+The fixture defaults to stopping on the first TSan/UBSan report, so process-local
+`_Exit` cannot bypass a sanitizer's normal exit handler. Do not disable reporting
+or override `halt_on_error` in qualification runs.
+
+The same cache option accepts `thread` for race instrumentation or an empty value
+to restore the ordinary build. PX4 dependency libraries retain their configured
+instrumentation; a partial sanitizer build does not certify them. GCC function
+probes are part of the pinned Linux/GCC host fixture, not the flight package's
+normal compilation. Known failures remain ordinary failures under the
+[I-18 acceptance](../../../docs/spec/verification/px4-integration-tests.md#i-18--actual-scheduling-concurrency-and-bounded-dependency-use).
 
 ## Geographic frame checks
 

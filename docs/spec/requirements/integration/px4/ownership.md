@@ -37,3 +37,10 @@ Use concrete state and direct calls; do not add a generic sensor framework,
 virtual policies, callbacks between numerical stages or forwarding-only facades.
 PX4 messages are converted at the adapter boundary. Estimation operations receive
 explicit values, time and context and can be exercised without a work queue.
+
+The module lifecycle lock protects instance lookup, startup, CLI readers and
+destruction. Stop waiters release it between checks and identify the requested
+lifetime independently of a reusable allocation address. A timeout retains the
+single stopping owner; startup cannot create a concurrent replacement. Timer
+and subscription callbacks must release ownership before destruction, as required
+by [PX4-LIFE](lifecycle.md).

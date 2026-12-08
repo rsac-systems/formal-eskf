@@ -180,6 +180,9 @@ extern "C" void __wrap_hrt_call_after(hrt_call *, hrt_abstime delay, hrt_callout
 
 extern "C" void __wrap_hrt_cancel(hrt_call *) {}
 
+// This fixture queues no timers; actual synchronous cancellation is exercised by SchedulingTest.
+extern "C" bool __wrap_hrt_cancel_sync(hrt_call *) { return true; }
+
 // Resource tests inject returned dependency errors; all normal calls use the
 // actual PX4 implementation. Injection is disabled during concurrent tests.
 extern "C" int __real_pthread_mutex_init(pthread_mutex_t *, pthread_mutexattr_t const *);

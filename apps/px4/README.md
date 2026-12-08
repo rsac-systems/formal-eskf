@@ -51,7 +51,7 @@ an opt-in host fixture; tests are not linked into the flight binary.
 | `include/formal_eskf/` | `src/modules/formal_eskf/core/include/formal_eskf/` | Current portable core and runtime headers |
 | `LICENSE` | `src/modules/formal_eskf/core/LICENSE` | Core and adapter license |
 | `apps/px4/configs/formal_eskf.px4board` | `boards/px4/sitl/formal_eskf.px4board` | SIH build with EKF2 disabled |
-| `apps/px4/patches/px4-v1.16.2.patch` | Three existing PX4 files | Startup selection, odometry logging and SIH link dependency |
+| `apps/px4/patches/px4-v1.16.2.patch` | Pinned PX4 host files | Startup selection, odometry logging, SIH linkage and synchronous timer shutdown |
 
 Edit the source in formal-eskf, run the installer again, and rebuild PX4. Changes in formal-eskf do not automatically change an already installed package. PX4 receives regular copied files, with no symlinks, submodule or `FORMAL_ESKF_ROOT` dependency.
 
@@ -162,7 +162,7 @@ python3 /path/to/px4-package/install.py --px4 /path/to/PX4-Autopilot
 make -C /path/to/PX4-Autopilot px4_sitl_formal_eskf -j2
 ```
 
-The destination requires the pinned PX4 checkout and its build dependencies. It does not need the formal-eskf source repository. Exports require a new directory to avoid overwriting an earlier package. The manifest detects accidental changes to exported payload files and the host patch.
+The destination requires the pinned PX4 checkout and its build dependencies. It does not need the formal-eskf source repository. Exports require a new directory to avoid overwriting an earlier package. The manifest detects accidental changes to exported payload files and the host patch. Installation records the exact patched host-file hashes; upgrades preserve local edits and preflight all managed files before writing.
 
 ## Stationary velocity
 
@@ -172,6 +172,16 @@ land-detector rest can trigger a zero-velocity correction; landed alone cannot.
 The runtime diagnostics expose its separate attempts, outcomes and context epochs.
 It does not report GNSS aiding or create navigation validity. See the
 [stationary policy](../../docs/spec/architecture/zero-velocity.md).
+
+## Stop and restart
+
+`formal_eskf stop` requests cooperative exit and wakes the work item. If shutdown
+cannot complete within approximately five OS-clock seconds, it returns failure
+and retains the owner. `status` reports `stopping`; another `start` is refused
+until cleanup completes. A stopped simulator clock does not suspend this wait.
+Cleanup unregisters input callbacks, joins POSIX timer dispatch and removes queued
+work before releasing the owner under the diagnostic-reader lifetime guard.
+A permanently blocked worker requires external intervention, not forced deletion.
 
 ## Bias stability
 
