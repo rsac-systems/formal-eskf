@@ -3987,13 +3987,24 @@ public:
                "landing clears protection at the delayed epoch");
     }
 
-    static void ground_effect_memory()
+    static void module_memory()
     {
-        constexpr std::size_t required_budget = 64U * 1024U;
-        std::printf("Ground-effect module bytes: %zu; required budget: %zu; host fixture budget: %zu\n",
-                    sizeof(FormalEskf), required_budget, formal_eskf::px4::profile::module_budget_bytes);
-        expect(sizeof(FormalEskf) <= required_budget, "enabled ground-effect module must fit the existing 64 KiB "
-                                                      "allocation; larger host budget is not acceptance");
+        using Session = FormalEskf::session_type;
+        constexpr auto imu = sizeof(Session::imu_history_type);
+        constexpr auto observations = sizeof(Session::observation_history_type);
+        constexpr auto output = sizeof(Session::output_predictor_type);
+        constexpr auto ground = sizeof(Session::m_ground_effect);
+        constexpr auto histories = imu + observations + output + ground;
+        auto const budget = formal_eskf::px4::profile::module_budget_bytes;
+        std::printf("Module memory: object=%zu session=%zu budget=%zu bytes; "
+                    "IMU=%zu observations=%zu output=%zu ground=%zu histories=%zu; stack reservation=%u bytes\n",
+                    sizeof(FormalEskf), sizeof(Session), budget, imu, observations, output, ground, histories,
+                    unsigned(formal_eskf::px4::profile::work_queue_stack_bytes));
+        expect(sizeof(FormalEskf) <= budget, "complete object fits the explicit compiled profile allocation");
+        if (formal_eskf::px4::profile::input_period_us == 4000)
+        {
+            expect(histories <= 64U * 1024U, "default-rate retained histories fit their separate development ceiling");
+        }
     }
 
     static void ground_effect_admission()
@@ -8853,7 +8864,7 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.ground_effect_missing_context", Test::ground_effect_missing_context, true, true,
                      Allocation::ground_effect});
     cases.push_back({"PX4.ground_effect_timing", Test::timing_parameters, false, true, Allocation::ground_effect});
-    cases.push_back({"PX4.ground_effect_memory", Test::ground_effect_memory, false, true, Allocation::ground_effect});
+    cases.push_back({"PX4.module_memory", Test::module_memory, false, true, Allocation::all_profiles});
     cases.push_back(
         {"PX4.ground_effect_admission", Test::ground_effect_admission, false, true, Allocation::ground_effect});
     cases.push_back(

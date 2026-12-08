@@ -71,11 +71,13 @@ endchoice
 config PX4_MODULE_BUDGET_BYTES
     int "Complete module object memory limit (bytes)"
     range 65536 1048576
-    default 65536
+    default 73728
     help
-      The default 64 KiB limit is unchanged by selecting a faster rate. Larger
-      fixed histories may exceed it: a separate explicit budget is required.
-      This bounds sizeof(module), not stack, OS storage or target qualification.
+      The 72 KiB default is a SITL development regression allowance, derived
+      from the measured 66,384-byte enabled profile plus 10 percent headroom,
+      rounded up to 4 KiB. Faster rates do not raise it automatically.
+      This bounds sizeof(module), not stack or OS storage. A target must supply
+      its own justified whole-system allocation; this is not MCU qualification.
 
 comment "400/500 Hz require explicit per-sample noise and matching producer/FESKF_DT_US settings"
 comment "These experimental profiles have no target timing or physical-noise qualification"

@@ -111,8 +111,9 @@ transactions took approximately 5.63 µs median, 5.67 µs p99 and 6.83 µs maxim
 publication geometry took 0.75/0.78/0.96 µs. These are observed host samples,
 not WCET, scheduling response or flight-target performance.
 
-The module occupied 54,168 bytes; its history owners occupied 45,208 bytes under
-the existing 64 KiB history budget. GCC `-fcallgraph-info=su` on the actual five
+The earlier origin-only baseline occupied 54,168 bytes, with 45,208 bytes of
+history owners. These are not current module sizes; current whole-object and
+history accounting follows the [SITL profile](px4-sih-250hz.md#memory-accounting). GCC `-fcallgraph-info=su` on the actual five
 module translation units reported 4,176 bytes along the longest project-owned
 origin-policy/transaction chain (3,856 bytes below the transaction entry) and
 24,480 bytes along the longest project-owned `Run()` chain.
@@ -120,7 +121,7 @@ External library calls, indirect dispatch, interrupt/scheduler stack and compile
 changes are excluded. The existing 60 KiB work-queue stack reservation is not
 therefore a proved full-chain bound.
 
-Retain a **64 KiB module-object budget**, **8 KiB project-owned rebase-chain budget**
+Retain the SITL profile's configured **module-object budget**, **8 KiB project-owned rebase-chain budget**
 and **0.5 ms host rebase sample budget** for regression assessment. Full callback
 response must still satisfy the separate 3.8 ms timing profile on a qualified
 target. Host native checks permit functional automatic-selection development;

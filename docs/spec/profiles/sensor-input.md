@@ -180,7 +180,7 @@ verify actual `vehicle_imu` durations. PX4 VehicleIMU may constrain its requeste
 rate to the available gyro sampling; the parameter alone is not sufficient.
 Aggregate mode remains restricted to its separately implemented 250 Hz producer.
 
-Faster profiles are experimental. The module's default 64 KiB complete-object
+Faster profiles are experimental. The module's configured SITL complete-object
 limit is not automatically raised; an explicit build budget is required if the
 static assertion fails. Target stack, deadline, queue interference and physical
 sensor evidence remain required before a deployment support claim.

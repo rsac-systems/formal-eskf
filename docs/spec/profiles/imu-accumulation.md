@@ -113,7 +113,7 @@ aggregate effective rate variances explicitly; no flight tuning is supplied.
 | Maximum retention lag | 450 ms |
 | Aggregate/output capacity | 32 each; default lag needs ceil(200000/7200)+1 = 29 occupied slots |
 | Raw context / GNSS / magnetic / barometer capacity | 192 / 16 / 80 / 160 |
-| Module storage ceiling | Existing 64 KiB static assertion; includes staged output records |
+| Module storage ceiling | Configured SITL complete-object assertion; includes staged output records; see [memory accounting](px4-sih-250hz.md#memory-accounting) |
 
 These bounds instantiate a host-tested software profile. Holds are allowed only
 when the complete group remains inside its declared duration/angle/skew domain.

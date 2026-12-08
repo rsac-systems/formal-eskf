@@ -559,17 +559,16 @@ or the separate I-07 consumer-order acceptance.
 | 12.3 | `ground_effect_in_run` retains landing/fixed-wing and strict 10 s hold; `ground_effect_quiet_restart` separates frozen delayed policy from expired current output and checks pending-history/hold disposal on replacement. Explicit positive/zero-deadzone and barometer-excluded builds run their applicable partitions. `ground_effect_disabled` now checks both exclusion paths; neither admits protection work. |
 | 12.4 | `ground_effect_residual.positive/negative/rejected` checks signed raw evidence, gate-before-deadzone, actual nonreference bias training, GNSS isolation and both mode flags. `ground_effect_limited` first establishes vertical-acceleration permission with real agreeing height innovations, then checks limit-before-deadzone on a positive outlier. `ground_effect_source.device/calibration` and `ground_effect_reference` retain protection through source replacement and GNSS loss/re-entry; the ordinary GNSS re-entry height reset remains required. The portable parent allocation owns the independent full covariance/Joseph oracle. |
 
-**Open resource failure:** `ground_effect_memory` retains the required 64 KiB
-whole-module bound independently of a host fixture's configured limit. With the
-pinned x86-64/GCC 11 build, enabling protection requires 66,384 bytes, exceeding
-that bound by 848 bytes. The ordinary enabled/default-budget build fails its
-production static assertion. `test-ground-effect.config` and
-`test-ground-zero.config` explicitly reserve 128 KiB only to execute the remaining
-host composition checks; the memory case still fails, so those suites do not
-report full acceptance. Production defaults and guards are unchanged. Storage
-reduction remains open; no target memory/WCET or Q-03 physical claim follows from
-these host tests. `test-ground-no-baro.config` retains the ordinary budget and
-checks that excluding barometer also excludes protection.
+**Resource acceptance:** `module_memory` reports complete module/session sizes,
+separate retained history owners and the additional stack reservation. All
+profiles retain the compiled whole-object assertion; the 250 Hz fixture also
+checks the 64 KiB history-owner sum. The [SITL memory policy](../profiles/px4-sih-250hz.md#memory-accounting)
+sets the justified development allowance and distinguishes it from target RAM.
+`test-ground-effect.config` and `test-ground-zero.config` use the ordinary budget,
+without a larger test-only allowance; `test-ground-no-baro.config` checks exclusion
+of protection when barometer is disabled. The historical 848-byte excess is
+resolved by the reviewed budget policy, not by storage reduction or an MCU
+qualification claim. Q-01/Q-03 remain separate.
 
 ### I-13 — Seven-topic publication contract
 

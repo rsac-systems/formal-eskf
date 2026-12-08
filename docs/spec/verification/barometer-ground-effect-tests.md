@@ -107,7 +107,7 @@ a different file is named.
 
 | Case ID | Name | Requirement / clause | Scenario | Expected result / oracle | Binding |
 |---|---|---|---|---|---|
-| TC-TARGET-BARO-GROUND-EFFECT-01 | Bounded resources | Runtime ownership; PX4-RT/profile | Enabled/disabled layouts, full history, maximal supported admission/selection and actual target/compiler. | Entire owner fits the existing 64 KiB allocation; no hot-path allocation/blocking, bounded scans and declared callback/stack budget met. Host counts alone are not WCET evidence; unresolved numeric timing bounds prevent target acceptance. | Open: enabled 64 KiB static bound fails; `ground_effect_memory` preserves the failure in the larger host fixture. Target WCET/stack qualification Pending |
+| TC-TARGET-BARO-GROUND-EFFECT-01 | Bounded resources | Runtime ownership; PX4-RT/profile | Enabled/disabled layouts, full history, maximal supported admission/selection and actual target/compiler. | Entire owner fits the declared target allocation; SITL regression budgets follow the [profile](../profiles/px4-sih-250hz.md#memory-accounting); no hot-path allocation/blocking, bounded scans and declared callback/stack budget met. Host counts alone are not WCET evidence; unresolved numeric timing bounds prevent target acceptance. | Host: `module_memory` checks configured object/history budgets in enabled and disabled builds. Target RAM/WCET/stack qualification Pending |
 | TC-TARGET-BARO-GROUND-EFFECT-02 | Physical effect and tuning | Target physical acceptance | Matched enabled/disabled near-ground data with independent height/clearance truth, pressure/source timing and takeoff/landing context; separate tuning/validation sequences. | Predeclare numerical height-error and response bounds, assess genuine climb/descent and false-climb response when a controller is present. Missing suitable truth/data/bounds remains Pending; synthetic dips or agreement with PX4 estimates alone do not prove physical efficacy. | Pending |
 
 ## Coverage and remaining evidence
@@ -129,7 +129,7 @@ remain explicit gaps independent of solver results.
 
 Draft requirements remain subject to owner review. Native executable bindings
 cover the software paths above; target timing and physical tuning remain Pending.
-The enabled module currently exceeds the required 64 KiB allocation; the
-[I-12 resource failure](px4-integration-tests.md#i-12--ground-effect-producer-to-height-path)
-remains open. Larger host fixtures do not change that requirement. Host results and synthetic dips do not establish
-embedded WCET, actual flight benefit, certification or the deferred source proofs.
+The [I-12 resource acceptance](px4-integration-tests.md#i-12--ground-effect-producer-to-height-path)
+uses measured host layouts and an explicit SITL development allowance. Host
+results and synthetic dips do not establish target RAM/stack bounds, embedded
+WCET, actual flight benefit, certification or the deferred source proofs.

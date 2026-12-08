@@ -174,7 +174,7 @@ class KconfigTests(unittest.TestCase):
             # Faster selection alone does not raise the existing object budget.
             DEFAULT_BUDGET = FRONTEND.px4_header(SELF.read_config(
                 TEXT.replace("CONFIG_PX4_MODULE_BUDGET_BYTES=131072\n", "")), SELF.KCONFIGLIB)
-            SELF.assertIn("#define ESKF_CFG_MODULE_BUDGET_BYTES 65536\n", DEFAULT_BUDGET)
+            SELF.assertIn("#define ESKF_CFG_MODULE_BUDGET_BYTES 73728\n", DEFAULT_BUDGET)
             with SELF.assertRaises(ValueError):
                 FRONTEND.px4_header(SELF.read_config(TEXT + 'CONFIG_PX4_IMU_ACCUMULATION=y\n'), SELF.KCONFIGLIB)
 

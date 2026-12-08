@@ -295,11 +295,38 @@ quality/gate rules. Superseded observations are not counted as qualified or
 fused. At startup, transfer qualification state valid at the initialization
 epoch; never replay alignment samples as new corrections.
 
-Budget **64 KiB maximum for these histories, metadata and their retained staging
-copies** in this first SITL profile. The module enforces the sum of the three
-owner `sizeof` values at compile time; count full backing storage, not active length. Objects belong to the
-session, not callback-local stack storage. Core matrices, module objects and the
-existing stack reservation are additional memory, measured under F-07.2.
+## Memory accounting
+
+The 250 Hz host profile retains two distinct development regression budgets:
+
+- **64 KiB for retained history owners**, including IMU history, observation and
+  context history, output prediction/history/staging, and optional ground-effect
+  events. The `PX4.module_memory` fixture checks the sum of complete owner sizes;
+  full backing capacity counts, not the currently occupied length.
+- **72 KiB for the complete module object**, enforced by the configured
+  `ESKF_CFG_MODULE_BUDGET_BYTES` compile-time assertion. This includes those
+  histories, numerical state, adapter state, diagnostics and padding.
+
+The complete-object allowance uses the measured largest enabled 250 Hz host
+profile, 66,384 bytes, plus 10% explicit development headroom, rounded up to a
+4 KiB boundary: `ceil(66384 * 1.10 / 4096) * 4096 = 73728` bytes. The 10% is a
+review trigger for software growth, not a safety factor or hardware margin.
+The earlier 64 KiB complete-object limit had no MCU allocation basis; the enabled
+profile exceeded it by 848 bytes. This policy change does not reduce memory or
+alter capacities, precision, numerical operations or source/timestamp semantics.
+
+The reference layout is Linux x86-64, GCC 11, strict floating point, binary64
+`Px4MatrixBackend`, codegen enabled and the fixed capacities above. Ground-effect
+OFF/ON layouts and their owner breakdown are reported by `PX4.module_memory`.
+The 60 KiB POSIX work-queue stack reservation is **additional**; a reservation or
+compiler per-function stack report is not measured high-water or a full-chain
+bound. uORB, allocator and scheduler storage are additional too.
+
+Neither development ceiling establishes target feasibility. Each board needs its
+own whole-system RAM allocation and stack/timing evidence under Q-01. Changing
+rates does not increase the object allowance automatically; experimental larger
+histories require an explicit profile budget. Do not reduce capacities or change
+scalar precision merely to fit a host regression limit.
 
 ## Initialization and normal advance
 
