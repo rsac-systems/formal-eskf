@@ -64,6 +64,27 @@ class TestPlan(unittest.TestCase):
         with SELF.assertRaisesRegex(ValueError, "empty"):
             RUNNER.read_plan(SELF.PLAN_DIR, SELF.ROOT)
 
+    def test_partial_binding_keeps_supplemental_integration_outside_native_registration(SELF):
+        EXTERNAL = "tests/integration/px4/ModuleTest.cpp"
+        (SELF.ROOT / EXTERNAL).parent.mkdir(parents=True)
+        (SELF.ROOT / EXTERNAL).write_text("// Separately registered module test.\n")
+        FILE = SELF.PLAN_DIR / "cases.md"
+        FILE.write_text(SELF.write_case(f"Partial: [native](../{SOURCE}); "
+                                       f"actual [module](../{EXTERNAL}) runs separately."))
+        SELF.PLAN = RUNNER.read_plan(SELF.PLAN_DIR, SELF.ROOT)
+        SELF.assertEqual(SELF.PLAN[ID]["sources"], [SOURCE])
+        TESTS, ERRORS, _ = SELF.collect(f"{ID} binary64\n")
+        SELF.assertEqual(ERRORS, [])
+        SELF.assertEqual(len(TESTS), 1)
+        SELF.CTEST["tests"] = []
+        _, ERRORS, _ = SELF.collect("")
+        SELF.assertTrue(any(SOURCE in ERROR for ERROR in ERRORS))
+        SELF.assertTrue(any(ID in ERROR for ERROR in ERRORS))
+
+        FILE.write_text(SELF.write_case(f"Partial: context only; [module](../{EXTERNAL})"))
+        with SELF.assertRaisesRegex(ValueError, "has no test source"):
+            RUNNER.read_plan(SELF.PLAN_DIR, SELF.ROOT)
+
     def test_registry_rejects_empty_duplicate_or_malformed_results(SELF):
         SELF.assertEqual(RUNNER.parse_registry(f"Backend: Eigen\nCompiler: GCC\n{ID} binary64\n"),
                          [(ID, "binary64")])
@@ -212,12 +233,21 @@ class TestPlan(unittest.TestCase):
         SELF.assertTrue(any("unresolved" in ERROR for ERROR in ERRORS))
 
     def test_analysis_and_delegation_do_not_become_executable_passes(SELF):
-        SELF.CTEST["tests"] = []
         for KIND in ("Analysis", "Delegated"):
-            SELF.PLAN[ID] = {"kind": KIND, "sources": [], "binding": KIND + ": owner review"}
-            TESTS, ERRORS, NOT_SELECTED = SELF.collect("")
-            SELF.assertEqual(TESTS, [])
-            SELF.assertEqual(ERRORS, [])
+            SELF.PLAN[ID] = {"kind": KIND, "sources": [SOURCE], "binding": KIND + ": owner review"}
+            for INVENTORY in (SELF.CTEST, {"tests": []}):
+                with patch.object(RUNNER, "run_command", return_value=(0, f"{ID} binary64\n")) as COMMAND:
+                    TESTS, ERRORS, _ = RUNNER.collect_tests(INVENTORY, SELF.PLAN, SELF.ROOT, 1, SELF.ROOT)
+                COMMAND.assert_not_called()
+                SELF.assertEqual(TESTS, [])
+                SELF.assertEqual(ERRORS, [])
+
+    def test_analysis_id_cannot_register_as_a_native_case(SELF):
+        ANALYSIS_ID = "TC-ANALYSIS-case"
+        SELF.PLAN[ANALYSIS_ID] = {"kind": "Analysis", "sources": [SOURCE], "binding": "Analysis"}
+        TESTS, ERRORS, _ = SELF.collect(f"{ID} binary64\n{ANALYSIS_ID} binary64\n")
+        SELF.assertTrue(any("unbound case " + ANALYSIS_ID in ERROR for ERROR in ERRORS))
+        SELF.assertFalse(any(TEST["id"] == ANALYSIS_ID for TEST in TESTS))
 
     def execute(SELF, TEXT, CODE=0, TIMEOUT=1):
         TEST = {"id": ID, "profile": "binary64", "name": "fixture", "directory": str(SELF.ROOT),

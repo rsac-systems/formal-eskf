@@ -38,7 +38,9 @@ def read_plan(DIRECTORY, ROOT):
                 raise ValueError(f"duplicate planned ID: {ID}")
             KIND = BINDING.split(":", 1)[0]
             SOURCES = []
-            for LINK in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", BINDING):
+            # The first clause owns executable bindings. Text after ';' records
+            # supplemental acceptance, including separately run integration tests.
+            for LINK in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", BINDING.split(";", 1)[0]):
                 SOURCE = (FILE.parent / LINK).resolve()
                 if SOURCE.is_relative_to(ROOT / "tests"):
                     if not SOURCE.is_file():
@@ -93,7 +95,8 @@ def parse_registry(OUTPUT):
 
 def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
     TESTS, ERRORS, NOT_SELECTED = [], [], []
-    BOUND_SOURCES = {SOURCE for CASE in PLAN.values() for SOURCE in CASE["sources"]}
+    EXECUTABLE_PLAN = {ID: CASE for ID, CASE in PLAN.items() if CASE["kind"] in ("Native", "Partial")}
+    BOUND_SOURCES = {SOURCE for CASE in EXECUTABLE_PLAN.values() for SOURCE in CASE["sources"]}
     CONFIGURED_SOURCES = set()
     for TEST in CTEST.get("tests", []):
         PROPERTIES = {ITEM["name"]: ITEM["value"] for ITEM in TEST.get("properties", [])}
@@ -117,12 +120,12 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
             if CODE:
                 raise ValueError(f"registry command exited {CODE}")
             ENTRIES = parse_registry(OUTPUT)
-            EXPECTED = {ID for ID, CASE in PLAN.items() if SOURCES[0] in CASE["sources"]}
+            EXPECTED = {ID for ID, CASE in EXECUTABLE_PLAN.items() if SOURCES[0] in CASE["sources"]}
             MISSING = EXPECTED - {ID for ID, _ in ENTRIES}
             if MISSING:
                 ERRORS.append(f"{NAME}: missing source-bound IDs: {', '.join(sorted(MISSING))}")
             for ID, PROFILE in ENTRIES:
-                if ID not in PLAN or SOURCES[0] not in PLAN[ID]["sources"]:
+                if ID not in EXPECTED:
                     raise ValueError(f"unbound case {ID} in {SOURCES[0]}")
                 TESTS.append({"name": NAME, "id": ID, "profile": PROFILE, "source": SOURCES[0],
                               "command": TEST["command"] + ["--case", ID, "--profile", PROFILE],

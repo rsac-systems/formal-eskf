@@ -67,6 +67,13 @@ A failure returns exit code 1; missing/unresolved bindings,
 registrations or build errors return 2. The C++ case runner rejects empty or
 assertion-free cases; every selected command must return its exact result markers.
 
+In a case's executable-binding cell, `Native:` or `Partial:` lists all sources
+required by this runner before the first semicolon. Text after that semicolon
+describes supplemental acceptance, such as separately run PX4 integration tests.
+`Analysis:` and `Delegated:` retain their obligations and references without
+becoming native registrations or executable passes. A `Partial:` native result
+does not close the supplemental acceptance.
+
 Use `--build-dir PATH` for another configured backend/macro profile, `--list` to
 inspect registrations, or `--case CASE_ID` to select cases. `--no-build` uses existing
 binaries and explicitly leaves source-to-binary freshness unchecked. Registry
