@@ -6,7 +6,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 PROOF_DIR="${REPO_DIR}/formal/cpp/esbmc"
 SOURCE_FILE="${PROOF_DIR}/quaternion.cpp"
-SUITE=all
+SUITE=current
+PREFLIGHT_ONLY=0
 LIST_ONLY=0
 SHARD_INDEX=1
 SHARD_COUNT=1
@@ -27,10 +28,16 @@ ESBMC_ARGUMENTS=(
 
 parse_arguments()
 {
+    local SELECTED=0
     while (($#)); do
         case "$1" in
-            all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-height-update|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy) SUITE="$1" ;;
+            current|all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-height-update|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy)
+                ((SELECTED == 0)) || fail "select only one suite"
+                SUITE="$1"
+                SELECTED=1
+                ;;
             --list) LIST_ONLY=1 ;;
+            --preflight) PREFLIGHT_ONLY=1 ;;
             --shard)
                 [[ "${2:-}" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]] || fail "--shard requires INDEX/COUNT, starting at 1"
                 SHARD_INDEX="${BASH_REMATCH[1]}"
@@ -39,9 +46,9 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-height-update|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [current|all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-height-update|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list|--preflight] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
-                printf 'Defaults to all. --list prints the exact planned profile/entry-point inventory without running proofs.\n'
+                printf 'Defaults to current. all --list includes historical and pending rows. --preflight checks inputs and tool models only.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
                 printf 'injection selects caller proofs; all also runs their quaternion producer dependencies.\n'
                 printf 'jacobian selects flow, entries, final predicate and boundary witnesses; all also runs its norm/scalar dependencies.\n'
@@ -2554,7 +2561,7 @@ run_height_owner_suite()
             -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_STATE_SIZE=15
             -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=1)
         for KIND in selection transaction; do
-            [[ "${SUITE}" != height-process ]] || continue
+            [[ "$1" == all || "$1" == height ]] || continue
             SOURCE_FILE="${PROOF_DIR}/height_${KIND}.cpp"
             PROFILE="height-owner-invariants-binary$((32 + 32 * BINARY64))-${KIND}"
             verify "verify_height_${KIND}" "${ARGUMENTS[@]}" "${HEADER[@]}" --tuple-node-flattener --multi-property
@@ -4374,14 +4381,27 @@ run_session_construction_suite()
 main()
 {
     parse_arguments "$@"
+    local SCOPE="${SUITE}"
+    ((LIST_ONLY && PREFLIGHT_ONLY)) && fail "--list and --preflight are mutually exclusive"
+    # Share registration order and numbering. Only the full ledger includes
+    # superseded or pending callers, which remain available for inspection.
+    if [[ "${SCOPE}" == current ]]; then
+        SUITE=all
+    fi
     if ((!LIST_ONLY)); then
-        if [[ "${SUITE}" == all || "${SUITE}" == module-flow ]]; then
+        if [[ "${SCOPE}" == all || "${SCOPE}" == module-flow ]]; then
             # Reject pending caller bindings before tool selection or qualification.
             python3 "${PROOF_DIR}/module_source.py" "${REPO_DIR}/output/esbmc/module" --for-proof
         fi
-        if [[ "${SUITE}" == module-callers ]]; then
+        if [[ "${SCOPE}" == current || "${SCOPE}" == module-callers ]]; then
             python3 "${PROOF_DIR}/module_source.py" "${REPO_DIR}/output/esbmc/callers" --current --for-proof \
                 --px4 "${PX4_DIR:-${REPO_DIR}/../PX4-Autopilot}"
+        fi
+        if [[ "${SCOPE}" == delayed-observations ]]; then
+            python3 "${PROOF_DIR}/ring_steps.py" "${REPO_DIR}/output/esbmc/ring-steps"
+        fi
+        if [[ "${SCOPE}" == height ]]; then
+            python3 "${PROOF_DIR}/height_source.py" "${REPO_DIR}/output/esbmc/height"
         fi
         select_esbmc
         check_esbmc_version
@@ -4398,6 +4418,9 @@ main()
             check_array_copy_support
             check_temporary_support
         fi
+        if [[ "${SCOPE}" == current ]]; then
+            check_caller_optional_support
+        fi
         if [[ "${SUITE}" == module-callers ]]; then
             check_reference_support
             check_frame_support
@@ -4410,9 +4433,6 @@ main()
         if [[ "${SUITE}" == all || "${SUITE}" == delayed-views || "${SUITE}" == delayed-seed || "${SUITE}" == delayed-storage || "${SUITE}" == delayed-history || "${SUITE}" == delayed-observations || "${SUITE}" == delayed-output || "${SUITE}" == output-prediction || "${SUITE}" == output-feedback || "${SUITE}" == output-reset || "${SUITE}" == session-output-feedback || "${SUITE}" == session-output-reset || "${SUITE}" == session-output-prediction || "${SUITE}" == session-output-rebase ]]; then
             check_reference_support
             check_frame_support
-        fi
-        if [[ "${SUITE}" == all || "${SUITE}" == delayed-observations ]]; then
-            python3 "${PROOF_DIR}/ring_steps.py" "${REPO_DIR}/output/esbmc/ring-steps"
         fi
         if [[ "${SUITE}" == output-prediction ]]; then
             check_lambda_support
@@ -4466,9 +4486,6 @@ main()
             check_frame_support
             check_initialization_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == height ]]; then
-            python3 "${PROOF_DIR}/height_source.py" "${REPO_DIR}/output/esbmc/height"
-        fi
         if [[ "${SUITE}" == geodesy || "${SUITE}" == bias-reset || "${SUITE}" == power || "${SUITE}" == height-datum || "${SUITE}" == barometric-altitude || "${SUITE}" == frame-helpers || "${SUITE}" == origin-rebase ]]; then
             check_reference_support
             check_initialization_support
@@ -4480,7 +4497,11 @@ main()
                 --function verify_reference_loop --z3 >/dev/null ||
                 fail 'conditional class-reference tool preflight failed; see docs/spec/verification/proofs/esbmc-models.md'
         fi
-        printf 'SELECTION\t%s\tshard %d/%d\n' "${SUITE}" "${SHARD_INDEX}" "${SHARD_COUNT}"
+        if [[ "${SCOPE}" == current ]]; then
+            printf 'Current scope excludes module-flow, delayed-observations and legacy height selection/transaction.\n'
+        fi
+        ((PREFLIGHT_ONLY == 0)) || return 0
+        printf 'SELECTION\t%s\tshard %d/%d\n' "${SCOPE}" "${SHARD_INDEX}" "${SHARD_COUNT}"
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == quaternion ]]; then
         run_quaternion_suite
@@ -4639,7 +4660,7 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == height || "${SUITE}" == height-process ]]; then
         run_height_suite
-        run_height_owner_suite
+        run_height_owner_suite "${SCOPE}"
         run_height_correction_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == delayed-input || "${SUITE}" == output-prediction ]]; then
@@ -4657,7 +4678,7 @@ main()
     if [[ "${SUITE}" == all || "${SUITE}" == delayed-history || "${SUITE}" == output-prediction ]]; then
         run_delayed_history_suite
     fi
-    if [[ "${SUITE}" == all || "${SUITE}" == delayed-observations ]]; then
+    if [[ "${SCOPE}" == all || "${SCOPE}" == delayed-observations ]]; then
         run_delayed_observations_suite
     fi
     local OUTPUT_SCOPE
@@ -4720,7 +4741,7 @@ main()
     if [[ "${SUITE}" == all || "${SUITE}" == module-callers ]]; then
         run_module_callers_suite
     fi
-    if [[ "${SUITE}" == all || "${SUITE}" == module-flow ]]; then
+    if [[ "${SCOPE}" == all || "${SCOPE}" == module-flow ]]; then
         run_module_flow_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == bias-stability ]]; then
@@ -4732,6 +4753,7 @@ main()
     if [[ "${SUITE}" == all || "${SUITE}" == geodesy ]]; then
         run_geodesy_suite
     fi
+    ((PLANNED_CHECKS >= SHARD_INDEX)) || fail "no checks selected for this shard"
     if ((FAILED_CHECKS != 0)); then
         printf 'ESBMC: %d checks failed or did not complete\n' "${FAILED_CHECKS}" >&2
         return 1

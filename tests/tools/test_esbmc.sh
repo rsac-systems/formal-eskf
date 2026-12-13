@@ -1140,7 +1140,7 @@ check_property_results()
 check_plan()
 {
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
-    PLAN="$("${RUNNER}" --list)"
+    PLAN="$("${RUNNER}" all --list)"
     check_count 64 'session-handoff-binary64-'
     check_count 10075 '^PLAN'
     check_count 10 '[[:space:]]session-height-binary64-(dispatch|geometry|geographic-reset[01]-stage[0-3])[[:space:]]'
@@ -1412,8 +1412,16 @@ check_plan()
     done
     [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 678 ]] || fail 'entry-point inventory changed'
     [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10075 ]] || fail 'duplicate planned profile'
+    # Every ledger entry has exactly one disposition. Guard the current scope
+    # independently of the registration branches in the runner.
+    diff -u <(awk -F '\t' '$3 !~ /^(module-flow-|delayed-observations-|height-owner-invariants-binary(32|64)-(selection|transaction)$)/' <<<"${PLAN}") \
+        <("${RUNNER}" current --list)
+    diff -u <("${RUNNER}" current --list) <("${RUNNER}" --list)
+    if "${RUNNER}" quaternion --list --shard 75/75 >/dev/null 2>&1; then
+        fail 'an empty shard passed'
+    fi
     for SHARD in 1 2 3 4; do
-        SHARDED+="$("${RUNNER}" --list --shard "${SHARD}/4")"$'\n'
+        SHARDED+="$("${RUNNER}" all --list --shard "${SHARD}/4")"$'\n'
     done
     diff -u <(printf '%s\n' "${PLAN}" | sort) <(printf '%s' "${SHARDED}" | sort)
     [[ "$("${RUNNER}" quaternion --list | wc -l)" == 74 ]] || fail 'quaternion selection changed'
@@ -2437,7 +2445,7 @@ check_height_owner_arguments()
         esac
         COUNT=$((COUNT + 1))
     }
-    run_height_owner_suite
+    run_height_owner_suite height
     [[ "${COUNT}" == 16 ]] || fail 'height owner matrix incomplete'
 )
 

@@ -29,7 +29,17 @@ estimator defects. Do not use invocation counts as a functionality percentage.
 
 The runner owns registration: `./scripts/verify_esbmc.sh all --list` enumerates
 unique `(harness file, profile, entry point)` keys without selecting a verifier.
-Keep this inventory separate from both theorem counts and requirement coverage.
+The default `current` inventory excludes only the following ledger rows.
+
+| Excluded scope | Disposition |
+|---|---|
+| `module-flow` | [Historical allocation](proofs/px4-replay.md#historical-obligation-allocation). Use current caller and producer evidence for matching claims. |
+| `delayed-observations` | Legacy consumer bindings are stale. `session-selection` covers its own selected loops only. Unmatched obligations remain open. |
+| `height-owner-invariants` selection and transaction | Historical public owner. Check the [height producers](proofs/height-aiding.md) and current session transactions separately. |
+
+An exclusion confers no credit. A current pass covers only the selected profiles.
+Never mix shard numbers across scopes. Keep this inventory separate from both
+theorem counts and requirement coverage.
 Retain command arguments, scalar/macro modes, bounds, runner/harness hashes,
 producer contracts, generated-source bindings and the qualified tool/model identity
 with each result. Resolve included sources and settings as well as the entry file.

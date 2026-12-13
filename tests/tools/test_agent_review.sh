@@ -72,7 +72,8 @@ prepare_fixtures()
     # Expand these variables in the generated stub, not in this test process.
     # shellcheck disable=SC2016
     printf '%s\n' '#!/usr/bin/env bash' \
-        '[[ "${1:-}" == --list ]] || exit 64' \
+        'if [[ "$*" == "current --preflight" ]]; then exit "${PREFLIGHT_EXIT:-0}"; fi' \
+        '[[ "$*" == "current --list" ]] || exit 64' \
         'exec awk 1 "${0%/*}/plan.tsv"' >"${TEST_ROOT}/bin/verify_esbmc.sh"
     chmod +x "${TEST_ROOT}/bin/verify_esbmc.sh"
     printf 'PLAN\tformal/fixture.cpp\tbinary32\tverify_fixture\nPLAN\tformal/fixture.cpp\tbinary64\tverify_fixture\n' \
@@ -191,14 +192,15 @@ run_mocked_review()
 {
     # Only external execution is replaced; the real validation chain and exit
     # status logic run against the synthetic files prepared above.
+    SCRIPT_DIR="${TEST_ROOT}/bin"
     check_prerequisites() { :; }
     prepare_output() { :; }
     # Called indirectly by the sourced runner's EXIT handler.
     # shellcheck disable=SC2317
     clean_up() { :; }
-    run_verifiers() { :; }
+    run_verifiers() { touch "${TEST_ROOT}/verifiers-ran"; }
     validate_execution_inventory() { :; }
-    run_codex_review() { :; }
+    run_codex_review() { touch "${TEST_ROOT}/agent-ran"; }
     main
 }
 
@@ -225,6 +227,10 @@ test_exit_status()
 {
     local TOOL EXPECTED_STATUS
     cp "${TEST_ROOT}/base-audit.json" "${AUDIT_FILE}"
+    PREFLIGHT_EXIT=1 expect_status 'blocked scope stops before tools' 1 run_mocked_review
+    [[ ! -e "${TEST_ROOT}/verifiers-ran" && ! -e "${TEST_ROOT}/agent-ran" ]] || exit 1
+    expect_status 'ESBMC failure stops before audit' 1 run_mocked_failed_check esbmc
+    [[ -e "${TEST_ROOT}/verifiers-ran" && ! -e "${TEST_ROOT}/agent-ran" ]] || exit 1
     expect_status 'PASS exits zero' 0 run_mocked_review
     check_final_elapsed_time
     jq '.requirements[0].classification = "GAP"' "${TEST_ROOT}/base-audit.json" >"${AUDIT_FILE}"
@@ -237,10 +243,9 @@ test_exit_status()
     expect_status 'MISMATCH exits one' 1 run_mocked_review
     check_final_elapsed_time
     cp "${TEST_ROOT}/base-audit.json" "${AUDIT_FILE}"
-    for TOOL in lean esbmc cppcheck asan_ubsan; do
+    for TOOL in lean cppcheck asan_ubsan; do
         case "${TOOL}" in
             lean) EXPECTED_STATUS=9 ;;
-            esbmc) EXPECTED_STATUS=7 ;;
             cppcheck) EXPECTED_STATUS=2 ;;
             asan_ubsan) EXPECTED_STATUS=8 ;;
         esac
@@ -313,7 +318,7 @@ check_verifier_sequence()
     [[ "${ESBMC_RESULT}" == "$([[ ${EXPECTED_ESBMC} == 0 ]] && echo pass || echo fail)" ]] || return 1
     [[ "${CPPCHECK_RESULT}" == "$([[ ${EXPECTED_CPPCHECK} == 0 ]] && echo pass || echo fail)" ]] || return 1
     [[ "${SANITIZER_RESULT}" == "$([[ ${EXPECTED_SANITIZER} == 0 ]] && echo pass || echo fail)" ]] || return 1
-    printf '1\tLean\tlean.log\t%s/verify_lean.sh --wfail\n2\tESBMC\tesbmc.log\t%s/verify_esbmc.sh\n3\tCppcheck\tcppcheck.log\t%s/verify_cppcheck.sh\n4\tASan/UBSan\tsanitizers.log\t%s/verify_asan.sh\n' \
+    printf '1\tLean\tlean.log\t%s/verify_lean.sh --wfail\n2\tESBMC\tesbmc.log\t%s/verify_esbmc.sh current\n3\tCppcheck\tcppcheck.log\t%s/verify_cppcheck.sh\n4\tASan/UBSan\tsanitizers.log\t%s/verify_asan.sh\n' \
         "${SCRIPT_DIR}" "${SCRIPT_DIR}" "${SCRIPT_DIR}" "${SCRIPT_DIR}" >"${TEST_ROOT}/expected-sequence.tsv"
     diff -u "${TEST_ROOT}/expected-sequence.tsv" "${TEST_ROOT}/sequence.tsv"
 }

@@ -26,7 +26,15 @@ From the repository root, choose checks affected by the change:
 ./tests/tools/test_agent_review.sh
 ```
 
-`--list` inventories scheduled profiles; it does not run them. The two shell
+`--list` shows the default `current` scope. Use `all --list` to see the
+[full ledger](../spec/verification/runtime-composition.md#inventory-and-reuse-decisions).
+`current --preflight` checks source bindings, the pinned PX4 checkout
+(`PX4_DIR`), generated headers and verifier models before proof execution.
+It runs tool controls and produces no profile results. Use the resource
+limits below. Agent review checks the same prerequisites before Lean and
+requires a successful, complete current inventory before the audit.
+
+The two shell
 tests use offline fixtures by default. For real source checking and agent review,
 consult each runner's `--help` and the review criteria; do not launch the entire
 ESBMC suite for an editorial change. No formatting command above fixes source.
