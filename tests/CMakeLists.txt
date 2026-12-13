@@ -229,7 +229,7 @@ foreach(RATE IN ITEMS 250 400 500)
         string(REGEX REPLACE "#define ESKF_CFG_INPUT_${CHOICE} [01]"
                "#define ESKF_CFG_INPUT_${CHOICE} ${SELECTED}" RATE_CONFIG "${RATE_CONFIG}")
     endforeach()
-    file(WRITE "${PROFILE_DIR}/DeploymentConfig.hpp" "${RATE_CONFIG}")
+    file(GENERATE OUTPUT "${PROFILE_DIR}/DeploymentConfig.hpp" CONTENT "${RATE_CONFIG}")
     set(RATE_TARGET test_navigation_rate_${RATE})
     formal_eskf_add_backend_test(${RATE_TARGET} runtime/session/test_navigation_rate
         formal_eskf.navigation_rate_${RATE}.eigen formal_eskf::runtime)

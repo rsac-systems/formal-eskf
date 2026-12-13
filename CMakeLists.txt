@@ -15,26 +15,10 @@ target_compile_features(formal_eskf_scalar_math INTERFACE cxx_std_20)
 
 add_library(formal_eskf_linalg INTERFACE)
 add_library(formal_eskf::linalg ALIAS formal_eskf_linalg)
-
-target_include_directories(
-    formal_eskf_linalg
-    INTERFACE
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
-)
-target_compile_features(formal_eskf_linalg INTERFACE cxx_std_20)
 target_link_libraries(formal_eskf_linalg INTERFACE formal_eskf::scalar_math)
 
 add_library(formal_eskf_so3 INTERFACE)
 add_library(formal_eskf::so3 ALIAS formal_eskf_so3)
-
-target_include_directories(
-    formal_eskf_so3
-    INTERFACE
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
-)
-target_compile_features(formal_eskf_so3 INTERFACE cxx_std_20)
 target_link_libraries(formal_eskf_so3 INTERFACE formal_eskf::linalg)
 
 add_library(formal_eskf_geodesy INTERFACE)
@@ -43,14 +27,6 @@ target_link_libraries(formal_eskf_geodesy INTERFACE formal_eskf::linalg)
 
 add_library(formal_eskf_core INTERFACE)
 add_library(formal_eskf::core ALIAS formal_eskf_core)
-
-target_include_directories(
-    formal_eskf_core
-    INTERFACE
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        $<INSTALL_INTERFACE:include>
-)
-target_compile_features(formal_eskf_core INTERFACE cxx_std_20)
 target_link_libraries(formal_eskf_core INTERFACE formal_eskf::so3)
 
 option(ESKF_CODEGEN "Use generated INS matrix arithmetic" ON)
