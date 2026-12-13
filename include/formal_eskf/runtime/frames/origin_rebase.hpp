@@ -130,7 +130,7 @@ rebase_origin(configuration::Ins::NominalState<Linalg> const & state,
         return Status::non_finite_input;
     }
     if (!(minimum_norm > value_type{0}) || minimum_norm > value_type{1} ||
-        !linalg::is_symmetric(covariance, value_type{0}))
+        !linalg::detail::is_symmetric_finite(covariance, value_type{0}))
     {
         return Status::domain_error;
     }

@@ -522,7 +522,7 @@ template <std::size_t AttitudeOffset, typename Linalg, std::size_t Size>
     }
     if (yaw_variance < value_type{0} || minimum_horizontal_field < std::numeric_limits<value_type>::min() ||
         !(minimum_quaternion_norm > value_type{0}) || minimum_quaternion_norm > value_type{1} ||
-        !linalg::is_symmetric(covariance, value_type{0}))
+        !linalg::detail::is_symmetric_finite(covariance, value_type{0}))
     {
         return Status::domain_error;
     }

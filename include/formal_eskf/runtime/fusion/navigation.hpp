@@ -363,7 +363,7 @@ template <typename Linalg, std::size_t Size>
     {
         return Status::non_finite_input;
     }
-    if (!linalg::is_symmetric(covariance, value_type{0}))
+    if (!linalg::detail::is_symmetric_finite(covariance, value_type{0}))
     {
         return Status::domain_error;
     }
