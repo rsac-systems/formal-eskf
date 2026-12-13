@@ -6,7 +6,7 @@ reads its declared scope in bounded groups.
 
 | Task | Start here |
 |---|---|
-| Build or run a replay | [Project README](../README.md) |
+| Build or run a replay | [Quick Start](../README.md#quick-start) and [replay guide](guides/validation-data.md) |
 | Use the portable INS runtime | [Runtime guide](guides/navigation-runtime.md) |
 | Configure the library or module | [Configuration guide](guides/configuration.md) |
 | Deploy on PX4 | [PX4 application](../apps/px4/README.md) |
@@ -22,7 +22,6 @@ reads its declared scope in bounded groups.
   defines readability conventions and links the language subset.
 - [Specification template](spec/TEMPLATE.md) defines requirement and design writing.
 - [Call-graph review](guides/call-graph.md) supports source impact analysis.
-- [Validation data](guides/validation-data.md) separates replay inputs and independent oracles.
 - [SPDX adoption plan](analysis/spdx-adoption.md) defines the proposed exchange scope and migration work.
 - [TLA+ evaluation](analysis/tla-evaluation.md) defines the proposed lifecycle pilot and its acceptance boundaries.
 

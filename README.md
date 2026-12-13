@@ -34,66 +34,9 @@ See the [configuration guide](docs/guides/configuration.md#kconfiglib-integratio
 
 ## Examples and Integration
 
-Replay PX4 ULogs or KITTI Raw OXTS data through the INS runtime.
-Install the replay dependencies in a Python environment that permits package installation:
-
-```bash
-sudo apt install python3-pip
-python3 -m pip install -r requirements.txt
-```
-
-Datasets are not bundled. For PX4 module setup, see the [PX4 application](apps/px4/README.md).
-
-### PX4 ULog
-
-```bash
-python3 examples/replay/px4.py /path/to/flight.ulg --plot
-```
-
-<details>
-<summary>Download and replay a sample flight</summary>
-
-From [PX4 Flight Review](https://review.px4.io/plot_app?log=e8744135-8493-4f5b-bab8-625c5b287d5a), with `curl` installed:
-
-```bash
-LOG_ID=e8744135-8493-4f5b-bab8-625c5b287d5a
-curl --fail --location "https://review.px4.io/download?log=${LOG_ID}" --output "${LOG_ID}.ulg"
-python3 examples/replay/px4.py "${LOG_ID}.ulg" --plot
-```
-
-</details>
-
-### KITTI Raw
-
-Use an unsynced (`_extract`) drive containing `oxts/`:
-
-```bash
-python3 examples/replay/kitti.py /path/to/2011_10_03_drive_0027_extract --plot
-```
-
-OXTS GPS/INS estimates initialize and correct the filter; they are not independent
-ground truth. See the [KITTI assumptions](docs/guides/navigation-runtime.md#recorded-kitti-inputs).
-
-<details>
-<summary>Download and replay a sample drive</summary>
-
-From [KITTI Raw](https://www.cvlibs.net/datasets/kitti/raw_data.php), with `curl` and
-`unzip` installed. The archive is approximately 27 GB; only OXTS is extracted.
-
-```bash
-DRIVE_ID=2011_10_03_drive_0027
-curl --fail --location \
-    "https://s3.eu-central-1.amazonaws.com/avg-kitti/raw_data/${DRIVE_ID}/${DRIVE_ID}_extract.zip" \
-    --output "${DRIVE_ID}_extract.zip"
-unzip -n "${DRIVE_ID}_extract.zip" "2011_10_03/${DRIVE_ID}_extract/oxts/*"
-python3 examples/replay/kitti.py "2011_10_03/${DRIVE_ID}_extract" --plot
-```
-
-</details>
-
-Results and plots go to `output/replay/px4/<log>/` or `output/replay/kitti/<drive>/`.
-A successful rerun replaces the previous result for the same input path.
-Keep unrelated files outside the run directory.
+[Replay a PX4 flight or KITTI drive](docs/guides/validation-data.md) with the INS runtime.
+The guide includes sample downloads, Python dependencies and output files.
+See the [PX4 application](apps/px4/README.md) for flight stack integration.
 
 ## Verification and Traceability
 

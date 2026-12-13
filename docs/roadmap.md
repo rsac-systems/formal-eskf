@@ -5,8 +5,8 @@ and assurance. **T-01 through T-77 remain stable IDs.** Priority is the executio
 order below, not the ID number. Requirement IDs, proof-profile IDs and approval
 states are unchanged. Current behavior belongs to the [specifications](spec/README.md).
 
-The open tables contain **55 work items**: 32 main work items and 23 deferred or
-decision-pending items. 18 completed scopes and four
+The open tables contain **54 work items**: 31 main work items and 23 deferred or
+decision-pending items. 19 completed scopes and four
 consolidated implementation items are retained in the closure record, outside the
 open queue. These counts describe planning units, not proof coverage or readiness.
 
@@ -53,7 +53,7 @@ when PX4 adapter or producer inputs change.
 | 1 | T-09, T-10, T-11 and T-24: settle operating domains, sensor/timing inputs, benchmark criteria and requirement/test acceptance; then discharge applicable T-48 numerical premises. | Owner review is required for supported domains, error budgets and requirement approval. Mathematical work under explicit existing premises can proceed independently; bring any missing prerequisite forward when needed. |
 | 2 | T-12, T-13 and T-25–T-26: implement missing benchmark, independent regression and configuration/integration test coverage. | Use reviewed criteria and independent oracles; retain useful existing tests instead of rewriting them. |
 | 3 | T-01, T-02, T-06, T-08 and T-14–T-20: qualify implemented features and profiles. | No repeat implementation. Physical/recorded evidence needs admitted inputs/truth; target acceptance also needs T-49/T-50. |
-| 4 | T-22/T-23, T-28–T-32 and T-74/T-75: complete analysis validity, evidence/tooling and documentation obligations; review SPDX exchange and the proposed TLA+ pilot. | Apply relevant analysis/change-impact and evidence checks throughout earlier work. AST mapping/review policy, SPDX mapping and pilot scope need design review; unrelated cleanup does not block proofs. |
+| 4 | T-22/T-23, T-28–T-31 and T-74/T-75: complete analysis validity, evidence/tooling and documentation obligations; review SPDX exchange and the proposed TLA+ pilot. | Apply relevant analysis/change-impact and evidence checks throughout earlier work. AST mapping/review policy, SPDX mapping and pilot scope need design review; unrelated cleanup does not block proofs. |
 | 5 | T-49, T-50, then T-51: target resources, hardware/HIL and release acceptance. | Board/load/budget selection, hardware availability and owner residual-risk decisions are required. Host results do not qualify target timing. |
 | Deferred | T-21 and T-52–T-73. | Keep SIH contact investigation and optional features separate; each needs its stated decision or prerequisite before scheduling. |
 
@@ -122,7 +122,6 @@ to recreate the test suite.
 | <a id="t-74"></a>T-74 | Design | **SPDX requirements and evidence exchange.** Follow the [adoption plan](analysis/spdx-adoption.md): review the versioned mapping, pilot one scoped verification chain, export canonical requirements/bindings, connect results/safety artifacts, then validate CI/release exchange. Preserve authoritative records, IDs, approval states, analysis baselines and claim boundaries. Pin the candidate specification/tools and verify compatibility; no exporter or conformance claim exists yet. Reuse T-28/T-29 identity and rejection rules; SPDX adoption does not close their acceptance obligations. | SPDX adoption request |
 | <a id="t-30"></a>T-30 | Design | **AST-to-requirement baseline.** Establish reviewed versioned symbol-to-requirement/profile mappings, including new, removed, unclassified and configuration-dependent symbols. Reuse existing extraction and call-graph tools; hashes and declaration discovery do not establish semantic coverage. | V-03 mapping |
 | <a id="t-31"></a>T-31 | Design | **Agent-review completeness.** Enforce one required conclusion per mapped review item/profile, with missing/duplicate/stale and baseline-change controls. Keep unmapped symbols visible and distinguish machine results from agent judgment. Depends on T-30; do not treat an AI summary as exhaustive review. | V-03 enforcement |
-| <a id="t-32"></a>T-32 | Planned | **Replay documentation entrypoints.** Consolidate dependencies, dataset downloads, execution and output handling in one guide. Keep short runnable README commands until a verified replacement exists; link configuration/assumptions/validation limits instead of duplicating them. Test documented commands against actual entrypoints. | DOC-01 |
 
 ## Functional specification and implementation
 
@@ -248,6 +247,7 @@ Do not schedule their completed scope again merely to refresh counts.
 | <a id="t-77"></a>T-77 | Complete (reviewed paths) | **Output protection and redundant work.** Replay replacements, generated-file checks and extraction destinations have ownership guards. Header checks collect dependencies during compilation. Validated reset/rebase paths avoid repeated covariance scans. Ground-effect accounting stops at the first future event while hold expiry still runs. Keep the independent gate and correction checks pending target evidence that sharing intermediates warrants the extra stack and proof obligations. See [verification limits](guides/verification.md) and [delayed-update composition](spec/verification/proofs/ins-prediction.md#delayed-update-composition). | T-25, T-27, T-28, T-29, T-49 |
 | <a id="t-76"></a>T-76 | Complete (direct callers) | **PX4 source bindings and proof selection.** Rechecked the 39 current T-44 queries against the pinned interface, including callback join failure and owner retention. [Reuse conditions](spec/verification/proofs/px4-replay.md#revalidation-after-deployment-changes) separate caller results from producer changes, scheduling and other deployment profiles. | T-28, T-29, T-44, T-45 |
 | <a id="t-27"></a>T-27 | Complete (host checks) | **Tool and replay review.** [Supplemental test acceptance](spec/verification/tests/README.md) checks actual CTest results. Keep tool failure controls, decoded sensor selection and timestamp/unit tests, session sequencing and output preservation separate. Recorded ULog parsing and physical accuracy need their own data and validation under T-11–T-15. | V-02 step 6 |
+| <a id="t-32"></a>T-32 | Complete | **Replay documentation.** The [replay guide](guides/validation-data.md) owns setup, sample data, commands, output replacement and validation limits for PX4 ULog and KITTI Raw. | DOC-01 |
 
 ### Consolidated implementation items
 
