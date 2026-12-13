@@ -2,12 +2,15 @@
 """Export actual-source certificates against independently assembled matrices."""
 
 from pathlib import Path
+import argparse
 import hashlib
+import json
+import tempfile
 import sympy as S
 
 from ins.verify.product_reference import contracts, model, LAYOUTS
 from ins.verify.product_source import parse_header
-from ins.verify.lean import source_expression
+from ins.verify.lean import check_modules, source_expression
 
 ROOT = Path(__file__).resolve().parents[3]
 DEST = ROOT / 'formal/lean/FormalESKF/codegen/products'
@@ -187,7 +190,7 @@ theorem upper_eq_self {n : ℕ} {P : Matrix (Fin n) (Fin n) ℝ} (hP : Pᵀ = P)
     return '\n'.join(LINES)
 
 
-def export(NAME, SPEC, PROGRAM, HASH):
+def export(OUTPUT, NAME, SPEC, PROGRAM, HASH):
     INPUTS, _ = model(SPEC)
     VALUES = {N: symbol(E) for N, E in INPUTS.items()}
     ENTRIES = {}
@@ -225,7 +228,7 @@ theorem entry_{ROW}_{J} {PARAMS} :
 '''
             )
         LINES += ['end\nend Codegen.Products.' + MODULE + '\n']
-        (DEST / (ROW_MODULE + '.lean')).write_text(
+        (OUTPUT / (ROW_MODULE + '.lean')).write_text(
             TAG + '-- C++ header SHA256: ' + HASH + '\n' + '\n'.join(LINES)
         )
     LINES = [f'import FormalESKF.codegen.products.{R}' for R in ROW_MODULES]
@@ -276,11 +279,11 @@ theorem entry_{ROW}_{J} {PARAMS} :
 '''
         )
     LINES += ['end\nend Codegen.Products.' + MODULE + '\n']
-    (DEST / (MODULE + 'Entries.lean')).write_text(TAG + '\n'.join(LINES))
+    (OUTPUT / (MODULE + 'Entries.lean')).write_text(TAG + '\n'.join(LINES))
     return ROW_MODULES + [MODULE + 'Entries']
 
 
-def composition():
+def composition(OUTPUT):
     LINES = [f'import FormalESKF.codegen.products.{module_name(N)}Entries' for N in contracts()]
     LINES += ['namespace Codegen.Products', 'noncomputable section', 'open Matrix']
     for LAYOUT, COLS in LAYOUTS.items():
@@ -323,25 +326,36 @@ theorem {PREFIX}_joseph_composition
 '''
         )
     LINES += ['end', 'end Codegen.Products']
-    (DEST / 'Composition.lean').write_text(TAG + '\n'.join(LINES) + '\n')
+    (OUTPUT / 'Composition.lean').write_text(TAG + '\n'.join(LINES) + '\n')
 
 
-def main():
-    import json
-
-    DEST.mkdir(parents=True, exist_ok=True)
+def render(OUTPUT):
     SPECS = contracts()
     FILES = ['Model']
     SOURCES = {}
-    (DEST / 'Model.lean').write_text(TAG + model_file(SPECS))
+    (OUTPUT / 'Model.lean').write_text(TAG + model_file(SPECS))
     for GROUP in ('reset', 'innovation', 'joseph'):
         FILE = ROOT / f'include/formal_eskf/eskf/generated/ins_{GROUP}.hpp'
         HASH = hashlib.sha256(FILE.read_bytes()).hexdigest()
         SOURCES[str(FILE.relative_to(ROOT))] = HASH
         for NAME, PROGRAM in parse_header(FILE.read_text(), GROUP).items():
-            FILES += export(NAME, SPECS[NAME], PROGRAM, HASH)
-    composition()
+            FILES += export(OUTPUT, NAME, SPECS[NAME], PROGRAM, HASH)
+    composition(OUTPUT)
     FILES.append('Composition')
+    return FILES, SOURCES
+
+
+def main(ARGV=None):
+    PARSER = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    PARSER.add_argument('--check', action='store_true', help='compare without writing')
+    if PARSER.parse_args(ARGV).check:
+        with tempfile.TemporaryDirectory() as TEMP:
+            render(Path(TEMP))
+            check_modules(Path(TEMP), DEST)
+        return
+
+    DEST.mkdir(parents=True, exist_ok=True)
+    FILES, SOURCES = render(DEST)
     INVENTORY = ROOT / 'output/codegen/products/lean-inventory.json'
     INVENTORY.parent.mkdir(parents=True, exist_ok=True)
     INVENTORY.write_text(

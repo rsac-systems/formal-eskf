@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 import sympy
 
@@ -15,7 +16,7 @@ from ins.formatting import fingerprint, format_cpp
 from ins.verify import require
 from ins.verify.algebra import verify_identities
 from ins.verify.cpp import operation_counts, parse
-from ins.verify.lean import export
+from ins.verify.lean import check_modules, export
 
 ROOT = Path(__file__).resolve().parent
 REPO_DIR = ROOT.parent
@@ -115,7 +116,7 @@ def parse_args():
     )
     PARSER.add_argument(
         '--lean', type=Path,
-        help='export Lean certificates to this directory; does not run Lean',
+        help='export or check Lean certificates in this directory without running Lean',
     )
     return PARSER.parse_args()
 
@@ -138,7 +139,11 @@ def main():
             DESTINATION = ARGS.core / PINNED_HEADER
             DESTINATION.parent.mkdir(parents=True, exist_ok=True)
             DESTINATION.write_bytes(TEXT.encode('utf-8'))
-    if ARGS.lean:
+    if ARGS.lean and ARGS.check:
+        with tempfile.TemporaryDirectory() as TEMP:
+            export(TEXT, Path(TEMP))
+            check_modules(Path(TEMP), ARGS.lean, ('Properties.lean', 'ErrorBounds.lean'))
+    elif ARGS.lean:
         export(TEXT, ARGS.lean)
     print(f'INS covariance: {COUNT}/225 exact identities; complete source and manifest checked')
 

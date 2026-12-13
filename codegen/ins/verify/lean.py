@@ -201,6 +201,18 @@ def matrix_certificate(PROGRAM):
     return '\n'.join(LINES)
 
 
+def check_modules(CANDIDATE, PINNED, MANUAL=()):
+    """Compare the complete generated module set without writing to the pinned directory."""
+    EXPECTED = {FILE.name for FILE in CANDIDATE.glob('*.lean')}
+    ACTUAL = {FILE.name for FILE in PINNED.glob('*.lean')} - set(MANUAL)
+    if not EXPECTED or EXPECTED != ACTUAL:
+        raise ValueError(f'Lean module set mismatch in {PINNED}: {sorted(EXPECTED ^ ACTUAL)}')
+    for NAME in sorted(EXPECTED):
+        FILE = PINNED / NAME
+        if FILE.is_symlink() or FILE.read_bytes() != (CANDIDATE / NAME).read_bytes():
+            raise ValueError(f'stale pinned Lean module: {FILE}')
+
+
 def export(TEXT, OUTPUT):
     OUTPUT = Path(OUTPUT)
     INPUTS, _ = exact_model()

@@ -99,7 +99,7 @@ Use the configured scalar/backend/compiler profile for numerical acceptance.
 
 ```bash
 python3 -m pip install -r codegen/requirements.txt
-python3 codegen/generate.py --pin
+python3 codegen/generate.py --pin --lean formal/lean/FormalESKF/codegen
 python3 codegen/products.py generate
 python3 codegen/products.py derive
 python3 codegen/products.py native-export
@@ -114,10 +114,14 @@ verification/publication. Do not hand-edit generated C++ or Lean. The fixed date
 tag is `2026-11-18`, not the invocation date. Scratch records go to ignored
 `output/codegen/`; manifests record sources and tools, not executed proof success.
 
-Check pinned C++ without rewriting it:
+For a fresh checkout, generate the prediction candidate under ignored output
+first. The following comparisons leave pinned C++ and Lean files unchanged.
 
 ```bash
-python3 codegen/generate.py --pin --check
+python3 codegen/generate.py
+python3 codegen/generate.py --pin --check --lean formal/lean/FormalESKF/codegen
+python3 codegen/products.py native-export --check
+python3 codegen/products.py lean-export --check
 python3 codegen/products.py generate --check
 python3 codegen/products.py esbmc-export --check
 ```
@@ -128,7 +132,6 @@ Apply the [resource limits](../docs/guides/verification.md#proof-execution-resou
 before heavy verification. Commands run sequentially; `--list` only inventories.
 
 ```bash
-python3 codegen/generate.py --check --pin --lean formal/lean/FormalESKF/codegen
 ./scripts/verify_lean.sh --wfail
 ./scripts/verify_esbmc.sh codegen --list
 ./scripts/verify_esbmc.sh codegen

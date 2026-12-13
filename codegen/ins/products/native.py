@@ -2,6 +2,7 @@
 """Emit a native fixture driver around actual generated and dense C++ products."""
 
 from pathlib import Path
+import argparse
 import json
 from ins.verify.product_reference import contracts
 from ins.formatting import format_cpp
@@ -261,7 +262,10 @@ def test(NAME, SPEC):
     return '\n'.join(LINES)
 
 
-def main():
+def main(ARGV=None):
+    PARSER = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    PARSER.add_argument('--check', action='store_true', help='compare without writing')
+    ARGS = PARSER.parse_args(ARGV)
     SPECS = contracts()
     TEXT = HEADER + '\n'.join(reference(N, S) for N, S in SPECS.items())
     TEXT += '\n#ifndef PRODUCT_KERNELS_ONLY\n' + '\n'.join(test(N, S) for N, S in SPECS.items())
@@ -272,7 +276,12 @@ def main():
         TEXT += f'test_{NAME}<float>(bench); test_{NAME}<double>(bench);\n'
     TEXT += '}\n#endif\n'
     DEST = ROOT / 'codegen/tests/native/products.cpp'
-    DEST.write_text(format_cpp(TEXT))
+    CONTENT = format_cpp(TEXT).encode('utf-8')
+    if ARGS.check:
+        if DEST.is_symlink() or DEST.read_bytes() != CONTENT:
+            raise ValueError(f'stale pinned native fixture: {DEST}')
+    else:
+        DEST.write_bytes(CONTENT)
 
 
 if __name__ == '__main__':

@@ -96,7 +96,7 @@ class ProductTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=TEMP) as DIRECTORY:
             DIRECTORY = Path(DIRECTORY)
             with patch.object(product_lean, 'DEST', DIRECTORY):
-                product_lean.main()
+                product_lean.main([])
             PINNED = ROOT.parent / 'formal/lean/FormalESKF/codegen/products'
             self.assertEqual(sorted(P.name for P in DIRECTORY.glob('*.lean')),
                              sorted(P.name for P in PINNED.glob('*.lean')))
@@ -111,9 +111,40 @@ class ProductTests(unittest.TestCase):
             GENERATED = DIRECTORY / 'codegen/tests/native/products.cpp'
             GENERATED.parent.mkdir(parents=True)
             with patch.object(product_native, 'ROOT', DIRECTORY):
-                product_native.main()
+                product_native.main([])
+                product_native.main(['--check'])
             self.assertEqual(GENERATED.read_bytes(),
                              (ROOT / 'tests/native/products.cpp').read_bytes())
+
+    def test_read_only_exports_reject_drift(self):
+        with tempfile.TemporaryDirectory() as TEMP:
+            DEST = Path(TEMP)
+            FIXTURE = DEST / 'codegen/tests/native/products.cpp'
+            FIXTURE.parent.mkdir(parents=True)
+            FIXTURE.write_bytes(b'changed')
+            with patch.object(product_native, 'ROOT', DEST):
+                with self.assertRaisesRegex(ValueError, 'stale'):
+                    product_native.main(['--check'])
+            self.assertEqual(FIXTURE.read_bytes(), b'changed')
+
+            def render(OUTPUT):
+                (OUTPUT / 'Model.lean').write_bytes(b'expected')
+
+            MODULE = DEST / 'Model.lean'
+            with patch.object(product_lean, 'DEST', DEST), patch.object(product_lean, 'render', render):
+                with self.assertRaisesRegex(ValueError, 'set mismatch'):
+                    product_lean.main(['--check'])
+                self.assertFalse(MODULE.exists())
+                MODULE.write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError, 'stale'):
+                    product_lean.main(['--check'])
+                self.assertEqual(MODULE.read_bytes(), b'changed')
+                MODULE.write_bytes(b'expected')
+                product_lean.main(['--check'])
+                (DEST / 'Extra.lean').touch()
+                with self.assertRaisesRegex(ValueError, 'set mismatch'):
+                    product_lean.main(['--check'])
+                self.assertTrue((DEST / 'Extra.lean').exists())
 
     def test_caller_fixture_removes_stale_headers(self):
         TEMP = ROOT.parent / 'output/codegen'
