@@ -340,9 +340,13 @@ noise/tuning and target resource claims need their own evidence.
 
 The PX4 menu selects 250 Hz (default), 400 Hz or 500 Hz direct input. Faster
 profiles bind fixed capacities and nominal-period filter poles together and
-require explicit per-sample IMU variances. The selected module object memory
-limit defaults to 65536 bytes at every rate; increasing it is a separate explicit
-choice and does not qualify target RAM or stack. Aggregate mode remains restricted
+require explicit per-sample IMU variances. The unsuffixed acceleration and
+gyro settings apply to 250 Hz. For 400 or 500 Hz, enter both
+`PX4_ACCEL_VARIANCE_<rate>` and `PX4_GYRO_VARIANCE_<rate>` in the IMU noise
+menu. Migrate older experimental configurations by entering the intended
+values under that rate. The generator never infers them from another rate.
+The module object budget defaults to 73,728 bytes at every rate. Increasing
+it is a separate choice and does not qualify target RAM or stack. Aggregate mode remains restricted
 to its 250 Hz producer profile. Runtime rejects mismatched startup periods.
 
 See the [sensor-input profile](../spec/profiles/sensor-input.md#direct-rate-coefficient-and-noise-binding)

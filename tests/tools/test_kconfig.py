@@ -137,7 +137,10 @@ class KconfigTests(unittest.TestCase):
                             if FILE.suffix in (".cpp", ".hpp") and FILE.name != "DeploymentConfig.hpp")
         for SYMBOL in CONFIG.unique_defined_syms:
             if SYMBOL.name.startswith("PX4_"):
-                SELF.assertIn("ESKF_CFG_" + SYMBOL.name[4:], SOURCES, SYMBOL.name)
+                NAME = SYMBOL.name[4:]
+                if NAME.startswith(("ACCEL_VARIANCE_", "GYRO_VARIANCE_")):
+                    NAME = NAME.rsplit("_", 1)[0]
+                SELF.assertIn("ESKF_CFG_" + NAME, SOURCES, SYMBOL.name)
 
     def test_gnss_fusion_choices(SELF):
         for MASK in range(8):
@@ -168,6 +171,11 @@ class KconfigTests(unittest.TestCase):
             with SELF.assertRaisesRegex(ValueError, "explicit per-sample variance"):
                 FRONTEND.px4_header(SELF.read_config(f"CONFIG_PX4_INPUT_{RATE}=y\n"), SELF.KCONFIGLIB)
             TEXT = (REPO_DIR / f"tests/integration/px4/configs/test-{RATE}hz.config").read_text()
+            for VALUE in ("-1", "nan", "1e-1000"):
+                INVALID = SELF.read_config(TEXT)
+                INVALID.syms[f"PX4_GYRO_VARIANCE_{RATE}"].set_value(VALUE)
+                with SELF.assertRaisesRegex(ValueError, f"PX4_GYRO_VARIANCE_{RATE}"):
+                    FRONTEND.px4_header(INVALID, SELF.KCONFIGLIB)
             HEADER = FRONTEND.px4_header(SELF.read_config(TEXT), SELF.KCONFIGLIB)
             SELF.assertIn(f"#define ESKF_CFG_INPUT_{RATE} 1\n", HEADER)
             SELF.assertIn("#define ESKF_CFG_MODULE_BUDGET_BYTES 131072\n", HEADER)
@@ -177,6 +185,43 @@ class KconfigTests(unittest.TestCase):
             SELF.assertIn("#define ESKF_CFG_MODULE_BUDGET_BYTES 73728\n", DEFAULT_BUDGET)
             with SELF.assertRaises(ValueError):
                 FRONTEND.px4_header(SELF.read_config(TEXT + 'CONFIG_PX4_IMU_ACCUMULATION=y\n'), SELF.KCONFIGLIB)
+
+    def test_saved_rates_do_not_inherit_another_noise_pair(SELF):
+        CONFIG = SELF.read_config()
+        DEFAULT = FRONTEND.px4_header(CONFIG, SELF.KCONFIGLIB)
+
+        def reload_config():
+            CONFIG.write_config(str(SELF.CONFIG_FILE))
+            return FRONTEND.load_config(SELF.KCONFIGLIB, SELF.CONFIG_FILE)
+
+        CONFIG = reload_config()
+        for RATE in (400, 500):
+            CONFIG.syms[f"PX4_INPUT_{RATE}"].set_value(2)
+            CONFIG = reload_config()
+            for NAME, VALUE in (("ACCEL", "1.0"), ("GYRO", "0.0025")):
+                with SELF.assertRaisesRegex(ValueError, f"PX4_{NAME}_VARIANCE_{RATE}"):
+                    FRONTEND.px4_header(CONFIG, SELF.KCONFIGLIB)
+                # Equal numerical values are valid when supplied for this rate.
+                CONFIG.syms[f"PX4_{NAME}_VARIANCE_{RATE}"].set_value(VALUE)
+                CONFIG = reload_config()
+            HEADER = FRONTEND.px4_header(CONFIG, SELF.KCONFIGLIB)
+            SELF.assertIn("#define ESKF_CFG_ACCEL_VARIANCE 1.0\n", HEADER)
+            SELF.assertIn("#define ESKF_CFG_GYRO_VARIANCE 0.0025\n", HEADER)
+            SELF.assertNotIn("VARIANCE_400", HEADER)
+            SELF.assertNotIn("VARIANCE_500", HEADER)
+        CONFIG.syms["PX4_INPUT_250"].set_value(2)
+        SELF.assertEqual(FRONTEND.px4_header(reload_config(), SELF.KCONFIGLIB), DEFAULT)
+
+    def test_experimental_packages_use_only_the_selected_pair(SELF):
+        for RATE, ACCEL, GYRO in ((400, "1.6", "0.004"), (500, "2.0", "0.005")):
+            PACKAGE = SELF.ROOT / str(RATE)
+            CONFIG = REPO_DIR / f"tests/integration/px4/configs/test-{RATE}hz.config"
+            subprocess.run([sys.executable, str(REPO_DIR / "apps/px4/scripts/install.py"),
+                            "--export", str(PACKAGE), "--config", str(CONFIG)], check=True, capture_output=True)
+            HEADER = (PACKAGE / "overlay/src/modules/formal_eskf/DeploymentConfig.hpp").read_text()
+            SELF.assertIn(f"#define ESKF_CFG_INPUT_{RATE} 1\n", HEADER)
+            SELF.assertIn(f"#define ESKF_CFG_ACCEL_VARIANCE {ACCEL}\n", HEADER)
+            SELF.assertIn(f"#define ESKF_CFG_GYRO_VARIANCE {GYRO}\n", HEADER)
 
     def test_ground_effect_choices(SELF):
         DEFAULT = FRONTEND.px4_header(SELF.read_config(), SELF.KCONFIGLIB)

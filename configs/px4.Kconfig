@@ -116,12 +116,28 @@ endmenu
 menu "IMU noise and bias"
 
 config PX4_ACCEL_VARIANCE
-    string "Specific-force per-sample variance (m^2/s^4)"
+    string "250 Hz specific-force per-sample variance (m^2/s^4)"
     default "1.0"
 
 config PX4_GYRO_VARIANCE
-    string "Angular-rate per-sample variance (rad^2/s^2)"
+    string "250 Hz angular-rate per-sample variance (rad^2/s^2)"
     default "0.0025"
+
+config PX4_ACCEL_VARIANCE_400
+    string "400 Hz specific-force per-sample variance (m^2/s^4)"
+    default ""
+
+config PX4_GYRO_VARIANCE_400
+    string "400 Hz angular-rate per-sample variance (rad^2/s^2)"
+    default ""
+
+config PX4_ACCEL_VARIANCE_500
+    string "500 Hz specific-force per-sample variance (m^2/s^4)"
+    default ""
+
+config PX4_GYRO_VARIANCE_500
+    string "500 Hz angular-rate per-sample variance (rad^2/s^2)"
+    default ""
 
 config PX4_ACCEL_BIAS_DENSITY
     string "Accelerometer bias random-walk variance density (m^2/s^5)"

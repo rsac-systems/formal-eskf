@@ -77,10 +77,8 @@ def px4_header(CONFIG, KCONFIGLIB):
              "// Generated from Kconfig; configure through make menuconfig.\n"]
     for NAME in ("ESKF_CODEGEN", "ESKF_QUAT_APPROX", "ESKF_RESET_APPROX", "ESKF_MAG_TILT", "ESKF_ZUPT"):
         LINES.append(f"#define ESKF_CFG_{NAME[5:]} {int(SETTINGS[NAME][1] == 'ON')}\n")
-    if CONFIG.syms["PX4_INPUT_250"].str_value != "y":
-        for NAME in ("PX4_ACCEL_VARIANCE", "PX4_GYRO_VARIANCE"):
-            if CONFIG.syms[NAME].user_value is None:
-                raise ValueError(f"{NAME}: provide an explicit per-sample variance for the experimental rate")
+    RATE = CONFIG.named_choices["PX4_INPUT_RATE"].selection.name.removeprefix("PX4_INPUT_")
+    RATE_VARIANCES = ("ACCEL_VARIANCE", "GYRO_VARIANCE")
     VALUES = {}
     ALLOW_ZERO = {"ACCEL_VARIANCE", "GYRO_VARIANCE", "AGG_ACCEL_VARIANCE", "AGG_GYRO_VARIANCE", "ACCEL_BIAS_DENSITY", "GYRO_BIAS_DENSITY",
                   "FAULT_ACCEL_STD", "ACCEL_BIAS_LIMIT", "GYRO_BIAS_LIMIT", "MAG_STRENGTH_TOL",
@@ -89,6 +87,12 @@ def px4_header(CONFIG, KCONFIGLIB):
         if not SYMBOL.name.startswith("PX4_"):
             continue
         NAME = SYMBOL.name[4:]
+        if NAME.startswith(("ACCEL_VARIANCE_", "GYRO_VARIANCE_")):
+            continue
+        if NAME in RATE_VARIANCES and RATE != "250":
+            SYMBOL = CONFIG.syms[f"PX4_{NAME}_{RATE}"]
+            if not SYMBOL.str_value:
+                raise ValueError(f"{SYMBOL.name}: provide an explicit per-sample variance for {RATE} Hz")
         VALUE = SYMBOL.str_value
         if SYMBOL.type == KCONFIGLIB.BOOL:
             VALUE = str(int(VALUE == "y"))
