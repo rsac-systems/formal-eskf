@@ -8,6 +8,11 @@ tolerances are not acceptance criteria. Bindings distinguish **Native** executio
 **Partial** acceptance, **Analysis** and **Delegated** obligations; an unresolved
 **Pending** binding is a registration gap, never a passing case.
 
+The [native registration matrix](registrations.md) binds configured targets to
+the required case variants. The host compile suite checks portable dependencies
+without an Eigen include path and runs the remaining compile fixtures with Eigen
+even when the numerical backend under test is PX4 Matrix or CMSIS-DSP.
+
 ## Scope and configurations
 
 | Dimension | Required selection and reduction rule |

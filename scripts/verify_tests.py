@@ -93,6 +93,53 @@ def parse_registry(OUTPUT):
     return ENTRIES
 
 
+def profile_gaps(TESTS, PLAN, CACHE, TABLE):
+    """Compare every configured target with the independent profile plan."""
+    SETTINGS = dict(re.findall(r"^([^:#\n]+):(?:BOOL|STRING)=(.*)$", CACHE, re.MULTILINE))
+    def enabled(NAME):
+        return SETTINGS.get(NAME, "").upper() in ("1", "ON", "YES", "TRUE", "Y")
+
+    BACKENDS = [NAME for NAME in ("eigen", "px4_matrix", "cmsis_dsp")
+                if enabled(f"FORMAL_ESKF_BUILD_{NAME.upper()}_BACKEND")]
+    MODES = {"any", "approx" if enabled("ESKF_QUAT_APPROX") else "exact",
+             "release" if SETTINGS.get("CMAKE_BUILD_TYPE", "").lower() == "release" else "short"}
+    RULES = {}
+    for LINE in TABLE.read_text().splitlines():
+        if not LINE.startswith("| tests/"):
+            continue
+        SOURCE, TARGET, SCOPE, MODE, IDS, PROFILES = (V.strip() for V in LINE.split("|")[1:-1])
+        if not IDS or not PROFILES or len(PROFILES.split()) != len(set(PROFILES.split())):
+            raise ValueError(f"invalid registration profiles: {LINE}")
+        if MODE not in {"any", "exact", "approx", "release", "short"} or SCOPE not in {"host", "backend", "cmsis"}:
+            raise ValueError(f"invalid registration rule: {LINE}")
+        if MODE not in MODES or (SCOPE == "cmsis" and "cmsis_dsp" not in BACKENDS):
+            continue
+        TARGETS = [TARGET]
+        if SCOPE == "backend":
+            TARGETS = [TARGET if B == "eigen" else TARGET.removesuffix(".eigen") + "." + B for B in BACKENDS]
+        for NAME in TARGETS:
+            BY_CASE = RULES.setdefault((SOURCE, "formal_eskf." + NAME), {})
+            for ID in IDS.split():
+                if ID in BY_CASE or (ID != "*" and SOURCE not in PLAN.get(ID, {}).get("sources", [])):
+                    raise ValueError(f"invalid or duplicate registration rule: {LINE}")
+                BY_CASE[ID] = PROFILES.split()
+
+    EXPECTED = set()
+    for (SOURCE, NAME), BY_CASE in RULES.items():
+        IDS = [ID for ID, CASE in PLAN.items() if SOURCE in CASE["sources"]]
+        if not IDS or "*" not in BY_CASE:
+            raise ValueError(f"{SOURCE}: missing source binding or default profile for {NAME}")
+        for ID in IDS:
+            for PROFILE in BY_CASE.get(ID, BY_CASE["*"]):
+                EXPECTED.add((SOURCE, NAME, ID, PROFILE))
+    ACTUAL = [(T["source"], T["name"], T["id"], T["profile"]) for T in TESTS]
+    FOUND = set(ACTUAL)
+    ERRORS = ["duplicate configured registration"] if len(FOUND) != len(ACTUAL) else []
+    for LABEL, ITEMS in (("missing", EXPECTED - FOUND), ("unexpected", FOUND - EXPECTED)):
+        ERRORS.extend(f"{LABEL} profile: " + " ".join(ITEM) for ITEM in sorted(ITEMS))
+    return ERRORS
+
+
 def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
     TESTS, ERRORS, NOT_SELECTED = [], [], []
     EXECUTABLE_PLAN = {ID: CASE for ID, CASE in PLAN.items() if CASE["kind"] in ("Native", "Partial")}
@@ -146,6 +193,8 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
             ERRORS.append(f"{ID}: no executable registration in the configured build")
         elif CASE["kind"] not in ("Native", "Partial", "Analysis", "Delegated"):
             ERRORS.append(f"{ID}: unresolved binding: {CASE['binding']}")
+    if not ERRORS and EXECUTABLE_PLAN:
+        ERRORS.extend(profile_gaps(TESTS, EXECUTABLE_PLAN, CACHE, PLAN_DIR / "registrations.md"))
     return TESTS, ERRORS, NOT_SELECTED
 
 
@@ -285,6 +334,7 @@ def main():
         print(f"\nExecution: {PASS_COLOR}{PASS_COUNT} passed{NO_COLOR}, "
               f"{FAIL_COLOR}{FAIL_COUNT} failed{NO_COLOR}, "
               f"{GAP_COLOR}{len(ERRORS)} registration gaps{NO_COLOR}")
+        print(f"Coverage: {len({T['id'] for T in TESTS})} registered IDs, {len(TESTS)} execution variants")
         print(f"Design: {len(PLAN)} IDs; {PARTIAL} partial acceptance, {NON_EXECUTABLE} analysis/delegated obligations")
         print(f"Total elapsed: {ELAPSED:.1f} s\nReport: {LOG_DIR / 'report.json'}")
         write_report(LOG_DIR, PLAN, RESULTS, ERRORS, ELAPSED, BUILD_DIR, TESTS, not ARGS.no_build,

@@ -9,11 +9,11 @@ import subprocess
 import tempfile
 
 REPO_DIR = Path(__file__).resolve().parents[2]
-PROFILE = "host-eigen"
+PORTABLE = "TC-C-LAYER-BOUNDARY-DEPENDENCIES"
 CASES = (
     "TC-F-LINALG-SHAPES",
     "TC-C-CPP-SUBSET-CONFIGURATION",
-    "TC-C-LAYER-BOUNDARY-DEPENDENCIES",
+    PORTABLE,
     "TC-C-CPP-SUBSET-RESTRICTIONS",
     "TC-F-GEO-ECEF-FORMAT",
 )
@@ -196,6 +196,10 @@ namespace geo = formal_eskf::geodesy;
                            DIAGNOSTIC=None if SCALAR == "double" else "Geodesy requires IEEE-754 binary64 double")
 
 
+def profile(CASE):
+    return "host-portable" if CASE == PORTABLE else "host-eigen"
+
+
 def main():
     PARSER = argparse.ArgumentParser(description=__doc__)
     PARSER.add_argument("--compiler", default=os.environ.get("CXX", "c++"))
@@ -203,13 +207,15 @@ def main():
     PARSER.add_argument("--compiler-arg", action="append", default=[])
     PARSER.add_argument("--list", action="store_true")
     PARSER.add_argument("--case", choices=CASES)
-    PARSER.add_argument("--profile", choices=[PROFILE])
+    PARSER.add_argument("--profile", choices=["host-portable", "host-eigen"])
     ARGS = PARSER.parse_args()
     if bool(ARGS.case) != bool(ARGS.profile) or (ARGS.list and ARGS.case):
         PARSER.error("select --case and --profile together, or use --list")
+    if ARGS.case and ARGS.profile != profile(ARGS.case):
+        PARSER.error("profile does not match selected case")
     if ARGS.list:
         for CASE in CASES:
-            print(CASE, PROFILE)
+            print(CASE, profile(CASE))
         return 0
     if not ARGS.include_dir:
         ARGS.include_dir = ["/usr/include/eigen3"]
@@ -219,10 +225,14 @@ def main():
     for CASE, CALLBACK in zip(CASES, (shapes, configuration, dependencies, restrictions, geodesy_format)):
         if ARGS.case and CASE != ARGS.case:
             continue
+        PROFILE = profile(CASE)
         print(f"RUN {CASE} {PROFILE}", flush=True)
         try:
             with tempfile.TemporaryDirectory(prefix="check-", dir=OUTPUT_DIR) as TEMP:
-                CALLBACK(ARGS, Path(TEMP))
+                OPTIONS = argparse.Namespace(**vars(ARGS))
+                if CASE == PORTABLE:
+                    OPTIONS.include_dir = []
+                CALLBACK(OPTIONS, Path(TEMP))
         except (AssertionError, OSError, subprocess.SubprocessError) as ERROR:
             FAILED += 1
             print(ERROR)

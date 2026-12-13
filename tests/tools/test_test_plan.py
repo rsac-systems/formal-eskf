@@ -29,9 +29,14 @@ class TestPlan(unittest.TestCase):
         (SELF.ROOT / SOURCE).write_text("// Test source fixture.\n")
         SELF.PLAN_DIR = SELF.ROOT / "docs"
         SELF.PLAN_DIR.mkdir()
+        PLAN_PATCH = patch.object(RUNNER, "PLAN_DIR", SELF.PLAN_DIR)
+        PLAN_PATCH.start()
+        SELF.addCleanup(PLAN_PATCH.stop)
+        (SELF.PLAN_DIR / "registrations.md").write_text(
+            f"| {SOURCE} | fixture | host | any | * | binary64 |\n")
         SELF.PLAN = {ID: {"name": "Status classification", "kind": "Native", "sources": [SOURCE],
                          "binding": "Native", "design": "docs/cases.md"}}
-        SELF.CTEST = {"tests": [{"name": "fixture", "command": ["fixture-executable"],
+        SELF.CTEST = {"tests": [{"name": "formal_eskf.fixture", "command": ["fixture-executable"],
                                 "properties": [{"name": "LABELS", "value": ["plan-source:" + SOURCE]}]}]}
 
     def write_case(SELF, BINDING, CASE_ID=ID):
@@ -108,6 +113,21 @@ class TestPlan(unittest.TestCase):
         SELF.PLAN["TC-SECOND-case"] = dict(SELF.PLAN[ID])
         _, ERRORS, _ = SELF.collect(f"{ID} binary64\n")
         SELF.assertTrue(any("TC-SECOND-case" in ERROR for ERROR in ERRORS))
+
+    def test_profile_contract_detects_missing_precision_and_backend(SELF):
+        CACHE = ("FORMAL_ESKF_BUILD_EIGEN_BACKEND:BOOL=ON\n"
+                 "FORMAL_ESKF_BUILD_PX4_MATRIX_BACKEND:BOOL=ON\n")
+        TABLE = SELF.PLAN_DIR / "registrations.md"
+        TABLE.write_text(f"| {SOURCE} | fixture.eigen | backend | any | * | binary32 binary64 |\n")
+        TESTS = [{"name": "formal_eskf.fixture." + B, "source": SOURCE, "id": ID, "profile": P}
+                 for B in ("eigen", "px4_matrix") for P in ("binary32", "binary64")]
+        SELF.assertEqual(RUNNER.profile_gaps(TESTS, SELF.PLAN, CACHE, TABLE), [])
+        for COUNT in (1, 2):
+            ERRORS = RUNNER.profile_gaps(TESTS[COUNT:], SELF.PLAN, CACHE, TABLE)
+            SELF.assertEqual(len(ERRORS), COUNT)
+            SELF.assertIn("binary32", ERRORS[0])
+            SELF.assertIn("fixture.eigen", ERRORS[0])
+        SELF.assertTrue(RUNNER.profile_gaps(TESTS + TESTS[:1], SELF.PLAN, CACHE, TABLE))
 
     def test_shared_id_cannot_hide_one_sources_missing_case(SELF):
         SECOND = "tests/common/second.cpp"
@@ -267,7 +287,7 @@ class TestPlan(unittest.TestCase):
         SELF.assertFalse(any(TEST["id"] == ANALYSIS_ID for TEST in TESTS))
 
     def execute(SELF, TEXT, CODE=0, TIMEOUT=1):
-        TEST = {"id": ID, "profile": "binary64", "name": "fixture", "directory": str(SELF.ROOT),
+        TEST = {"id": ID, "profile": "binary64", "name": "formal_eskf.fixture", "directory": str(SELF.ROOT),
                 "environment": None, "command": [sys.executable, "-c", f"print({TEXT!r});raise SystemExit({CODE})"]}
         return RUNNER.execute_case(TEST, TIMEOUT, SELF.ROOT / "case.log")
 
@@ -281,7 +301,7 @@ class TestPlan(unittest.TestCase):
             SELF.assertFalse(SELF.execute(TEXT, CODE)["passed"])
 
     def test_missing_program_and_timeout_fail(SELF):
-        TEST = {"id": ID, "profile": "binary64", "name": "fixture", "directory": str(SELF.ROOT),
+        TEST = {"id": ID, "profile": "binary64", "name": "formal_eskf.fixture", "directory": str(SELF.ROOT),
                 "environment": None, "command": [str(SELF.ROOT / "absent")]}
         SELF.assertFalse(RUNNER.execute_case(TEST, 1, SELF.ROOT / "missing.log")["passed"])
         TEST["command"] = [sys.executable, "-c", "import time;time.sleep(5)"]

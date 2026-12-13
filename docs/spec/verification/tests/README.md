@@ -79,8 +79,11 @@ inspect registrations, or `--case CASE_ID` to select cases. `--no-build` uses ex
 binaries and explicitly leaves source-to-binary freshness unchecked. Registry
 reconciliation still checks the whole design when execution is filtered. Missing
 bound sources fail reconciliation; an explicitly disabled optional CMSIS adapter
-is reported as `Not selected`. Required scalar/macro/backend profile coverage is
-reviewed against [profiles](profiles.md), not inferred from the discovered registry.
+is reported as `Not selected`. The [registration matrix](registrations.md)
+checks target, source, case and profile for the configured build. Compare
+different builds against the [profile plan](profiles.md) before claiming coverage.
+Explicit execution of an analysis or delegated case fails with the review owner.
+Use `--list --case CASE_ID` to inspect the binding.
 
 CI builds each selected compiler/macro configuration, then runs
 `./scripts/verify_tests.py --build-dir build/ci --no-build --ctest`. The `--ctest`

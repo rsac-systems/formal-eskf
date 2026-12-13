@@ -45,7 +45,7 @@ set_tests_properties(formal_eskf.runtime.ring_buffer PROPERTIES LABELS "unit;pla
 
 if(FORMAL_ESKF_BUILD_EIGEN_BACKEND OR FORMAL_ESKF_BUILD_PX4_MATRIX_BACKEND OR
    FORMAL_ESKF_BUILD_CMSIS_DSP_BACKEND)
-    # Independent eigenvalue oracle in core/test_covariance.cpp only.
+    # Host-only covariance oracle and compile-contract fixtures.
     # PX4/CMSIS-DSP production targets never link Eigen.
     find_package(Eigen3 3.3 CONFIG REQUIRED)
 endif()
@@ -198,7 +198,7 @@ if(TARGET replay_ins)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay/test_replay_session.py
             --binary $<TARGET_FILE:replay_ins>)
 endif()
-if(FORMAL_ESKF_BUILD_EIGEN_BACKEND)
+if(TARGET Eigen3::Eigen)
     separate_arguments(TEST_COMPILER_ARGS NATIVE_COMMAND "${CMAKE_CXX_COMPILER_ARG1} ${CMAKE_CXX_FLAGS}")
     list(TRANSFORM TEST_COMPILER_ARGS PREPEND "--compiler-arg=")
     add_test(NAME formal_eskf.common.compile_contracts
