@@ -5,8 +5,8 @@ and assurance. **T-01 through T-77 remain stable IDs.** Priority is the executio
 order below, not the ID number. Requirement IDs, proof-profile IDs and approval
 states are unchanged. Current behavior belongs to the [specifications](spec/README.md).
 
-The open tables contain **58 work items**: 35 main work items and 23 deferred or
-decision-pending items. Fifteen completed scopes and four
+The open tables contain **57 work items**: 34 main work items and 23 deferred or
+decision-pending items. Sixteen completed scopes and four
 consolidated implementation items are retained in the closure record, outside the
 open queue. These counts describe planning units, not proof coverage or readiness.
 
@@ -45,8 +45,8 @@ graph and exact models. T-47 covers conditional geodesy. Numerical premises,
 additional profiles and target qualification stay open. Reuse accepted packages
 where their inputs and assumptions still hold.
 
-Preserve retained outputs under T-77. Recheck T-76 before applying earlier
-caller and composition evidence to a changed PX4 adapter.
+Preserve the output protections in T-77. Recheck T-76 before reusing caller
+and composition evidence after changes to the PX4 adapter.
 
 | Priority | Work | Prerequisite or decision |
 |---|---|---|
@@ -114,7 +114,6 @@ to recreate the test suite.
 | ID | Status | Work and completion boundary | Legacy references |
 |---|---|---|---|
 | <a id="t-76"></a>T-76 | Partial | **Revalidate PX4 source bindings and proof selection.** Current execution excludes historical and blocked profiles. The revised shutdown protocol has a scoped check. Reconcile retained evidence against current deployment and scheduling dependencies under T-44/T-45 before reusing earlier results. | T-28, T-29, T-44, T-45 |
-| <a id="t-77"></a>T-77 | Partial | **Protect outputs and remove redundant work.** Replay, generated-file checks and extraction destinations have guards. Preserve sole evidence before cleanup. Review repeated runtime computations under existing behavior, test and proof contracts. | T-25, T-27, T-28, T-29 |
 | <a id="t-12"></a>T-12 | Partial | **Benchmark scorer and false-pass controls.** The [SIH GNSS recovery case](spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery) has an independent truth scorer and offline negative controls; this does not qualify other datasets or scenarios. Qualify scoring and result manifests with analytic fixtures and wrong-axis/time/unit, frozen/missing-output, skipped-correction and inflated-covariance controls. Keep production inputs separate from scoring truth. A changed estimator must not silently change the scorer or reference mask. | F-07.1 step 2 |
 | <a id="t-13"></a>T-13 | Planned | **Independent synthetic regression baseline.** Establish independent INS/AHRS motion, stochastic/noise/fault campaigns, observable-state covariance checks and a frozen baseline. Reuse unit/codegen tests; dense/generated agreement is not an independent physical-model oracle. | F-07.1 step 3 |
 | <a id="t-25"></a>T-25 | Partial | **Scalar/backend/configuration test coverage.** Review required scalar/backend/macro profiles, structural gaps and registration/execution coverage, including ZUPT and frozen/live-configuration interactions. Retain meaningful existing cases and fill justified omissions; discovered IDs, AST symbols and raw case counts alone do not establish completeness. | V-02 step 2 |
@@ -226,7 +225,7 @@ the feature or authorize changing the current model.
 ## Closed implementation scopes
 
 Completion is scoped, not whole-system verification or requirement approval.
-The thirteen T-items below retain their acceptance boundaries and open dependencies.
+The following items retain their acceptance boundaries and open dependencies.
 Do not schedule their completed scope again merely to refresh counts.
 
 ### Completed work
@@ -249,6 +248,7 @@ Do not schedule their completed scope again merely to refresh counts.
 
 | <a id="t-45"></a>T-45 | Complete (scoped composition) | **Proof dependency and traceability closure.** The [direct binary64 source graph](spec/verification/runtime-composition.md#p12-direct-session-source-graph) has matching construction, startup, history, prediction/correction, height, frame, feedback/reporting and caller contracts, with source/tool identity and complete-result reconciliation. Exact models cover initialization, constrained guards, height, frames, output tracking and direct/aggregate committed operations. This is reviewed contract composition under admitted pre-states, not unconditional IEEE reachability or a machine-checked whole-session refinement. Optional source profiles remain T-25; numerical/backend premises T-48; target and release qualification retain their owners. | V-01/P12; A-03.8; A-04.6; A-05/N4/NB-G formal impacts |
 | <a id="t-47"></a>T-47 | Complete (conditional numerical) | **Geodesy convergence and numerical proofs.** The exact WGS84 inverse has a proved global contraction, an eight-step truncation bound and separate axis cases. Explicit arithmetic/libm error premises imply the agreed binary64 height and independent Cartesian reconstruction budgets over global latitude and ellipsoidal height −12,000–100,000 m; the [mathematical boundary](spec/verification/proofs/math.md) states every premise and additional ECEF/NED domain. This is the accepted conditional claim, not deployed-library qualification; discharge of those premises remains T-48. | F-05.3 formal scope |
+| <a id="t-77"></a>T-77 | Complete (reviewed paths) | **Output protection and redundant work.** Replay replacements, generated-file checks and extraction destinations have ownership guards. Header checks collect dependencies during compilation. Validated reset/rebase paths avoid repeated covariance scans. Ground-effect accounting stops at the first future event while hold expiry still runs. Keep the independent gate and correction checks pending target evidence that sharing intermediates warrants the extra stack and proof obligations. See [verification limits](guides/verification.md) and [delayed-update composition](spec/verification/proofs/ins-prediction.md#delayed-update-composition). | T-25, T-27, T-28, T-29, T-49 |
 
 ### Consolidated implementation items
 
