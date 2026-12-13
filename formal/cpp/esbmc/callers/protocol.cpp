@@ -212,11 +212,16 @@ struct FormalEskf
     {
         bool unregistered{};
 
-        void unregisterCallback() { unregistered = true; }
+        void unregisterCallback()
+        {
+            __ESBMC_assert(!unregistered, "Unregister the input callback once");
+            unregistered = true;
+        }
     } m_imu_sub;
 
     Session m_session;
-    bool exit{}, scheduled{}, read{}, cleared{}, cleaned{}, refreshed{}, model_available{};
+    bool exit{}, scheduled{}, read{}, refreshed{}, model_available{};
+    bool join_succeeds{}, join_requested{}, cleaned{}, shutdown_error{};
     unsigned model_value{};
     Input m_gps{2}, m_mag{3}, m_baro{4};
     unsigned m_cycle_perf{0}, m_output_perf{1}, m_fusion_perf{2};
@@ -224,11 +229,22 @@ struct FormalEskf
 
     bool should_exit() const { return exit; }
 
-    void ScheduleClear() { cleared = true; }
+    bool ScheduleClearAndWait()
+    {
+        __ESBMC_assert(exit && m_imu_sub.unregistered && !join_requested, "Unregister before a single timer join");
+        join_requested = true;
+        return join_succeeds;
+    }
+
+    void PX4_ERR(char const *)
+    {
+        __ESBMC_assert(join_requested && !join_succeeds && !shutdown_error, "Report a failed timer join once");
+        shutdown_error = true;
+    }
 
     void exit_and_cleanup()
     {
-        __ESBMC_assert(m_imu_sub.unregistered && cleared, "Exit unregisters before cleanup");
+        __ESBMC_assert(join_requested && join_succeeds && !cleaned, "Clean up once only after timer quiescence");
         cleaned = true;
     }
 
@@ -346,6 +362,7 @@ extern "C" void verify_module_protocol()
     }
     FormalEskf module;
     module.exit = nondet_bool();
+    module.join_succeeds = nondet_bool();
     module.updates.imu = nondet_bool();
     module.updates.gps = nondet_bool();
     module.updates.magnetic = nondet_bool();
@@ -381,9 +398,13 @@ extern "C" void verify_module_protocol()
     {
         __ESBMC_assert(balance == 0, "All performance scopes balance");
     }
+    __ESBMC_assert(module.exit == module.m_imu_sub.unregistered && module.exit == module.join_requested,
+                   "Only shutdown unregisters and joins the timer");
     if (module.exit)
     {
-        __ESBMC_assert(module.cleaned && !module.scheduled && !module.read && !module.refreshed && trace.process == 0 &&
+        __ESBMC_assert(module.cleaned == module.join_succeeds && module.shutdown_error == !module.join_succeeds,
+                       "Shutdown cleans up on success and retains the owner on failure");
+        __ESBMC_assert(!module.scheduled && !module.read && !module.refreshed && trace.process == 0 &&
                            trace.changes == 0 && trace.diagnostics == 0 && session.initialized() == active &&
                            session.fault() == fault && session.stats.errors == errors &&
                            module.m_last_status == last_status,

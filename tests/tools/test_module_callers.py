@@ -50,6 +50,21 @@ MUTATIONS = (
     ),
     (
         'protocol', 'px4_callback.inc',
+        'if (!ScheduleClearAndWait())', 'if (!ScheduleClearAndWait() && false)',
+        'Clean up once only after timer quiescence',
+    ),
+    (
+        'protocol', 'px4_callback.inc',
+        'exit_and_cleanup();', 'exit_and_cleanup(); exit_and_cleanup();',
+        'Clean up once only after timer quiescence',
+    ),
+    (
+        'protocol', 'px4_callback.inc',
+        'exit_and_cleanup();', 'return;',
+        'Shutdown cleans up on success and retains the owner on failure',
+    ),
+    (
+        'protocol', 'px4_callback.inc',
         'if (was_initialized && !m_session.fault())',
         'if (was_initialized)',
         'Only admitted new sensor arrivals are received; seed tick does not enqueue twice',
@@ -143,7 +158,7 @@ def check_extraction():
             shutil.copyfile(ROOT / NAME, TARGET)
         COMMAND = [sys.executable, str(FIXTURE / RELATIVE)]
         OUTPUT = FIXTURE / 'output'
-        subprocess.run([*COMMAND, str(OUTPUT), '--current'], check=True, capture_output=True)
+        subprocess.run([*COMMAND, str(OUTPUT), '--current'], check=True, stdout=subprocess.DEVNULL)
         MANIFEST = json.loads((OUTPUT / 'manifest.json').read_text())
         assert MANIFEST['source_sha256'] == SOURCE.CURRENT_PINS
         for NAME, HASH in MANIFEST['generated_sha256'].items():

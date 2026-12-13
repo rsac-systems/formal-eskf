@@ -48,6 +48,14 @@ missing sources, unknown allocations, colliding artifacts and linked output file
 fail closed. Its limited brace reader is not an AST parser. The external header
 normalization removes only the generator comment's absolute input directory.
 
+For shutdown, the protocol checks one callback unregistration before timer
+cancellation. The host join can succeed or fail. Success permits exactly one
+cleanup. Failure reports the error and retains the owner. Both paths bypass the
+normal estimator and publication work. The result is conditional on the host
+join contract in [PX4-LIFE](../../requirements/integration/px4/lifecycle.md).
+The timer implementation, stop command, generation tracking and reader lifetime
+need separate scheduling and integration evidence.
+
 PX4 definitions execute verbatim against explicit session, clock, uORB, parameter
 and numerical-producer contracts. Payload tokens are used only where control flow
 does not inspect numerical contents; separate decoder/publication profiles use real
@@ -118,7 +126,7 @@ in [session](ins-session.md), [output](output-predictor.md),
 | `replay_navigation` | Current GNSS/land reader and drain, tick and plot output; matching selection/aid/frame producers. |
 | `replay_magnetic` | Current magnetic reader/drain and provider routing; matching magnetic producer. |
 
-This closes the local current-caller work package, not the complete producer graph.
+Changed source bindings require matching results before existing caller evidence can be reused.
 T-45 must reconcile exact layouts, settings, footprints and required evidence.
 Replay uses its own larger histories and KITTI overrides; default PX4 producer
 results do not automatically prove those instantiations. T-25 owns additional
