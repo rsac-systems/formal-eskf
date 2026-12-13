@@ -167,7 +167,7 @@ def validate_checkout(PX4):
         raise ValueError(f"PX4 must be at {PX4_COMMIT}; existing work was preserved")
 
 
-def check_owned_files(PX4, MANIFEST, FILES):
+def check_owned_files(PX4, MANIFEST, FILES, CHECK=False):
     """Preflight every managed destination before any mutation."""
     MARKER = destination(PX4, RECEIPT)
     PREVIOUS = json.loads(MARKER.read_text()) if MARKER.exists() else {"files": {}}
@@ -175,7 +175,7 @@ def check_owned_files(PX4, MANIFEST, FILES):
     # Only previously managed files may be replaced or removed. Preserve edits.
     for NAME in set(FILES) | set(OLD_FILES):
         DEST = destination(PX4, NAME)
-        if DEST.exists():
+        if not CHECK and DEST.exists():
             CURRENT = digest(DEST.read_bytes())
             if CURRENT not in (OLD_FILES.get(NAME), MANIFEST["files"].get(NAME)):
                 raise ValueError(f"Local changes or unowned file at {DEST}; move or reconcile it first")
@@ -187,7 +187,7 @@ def check_owned_files(PX4, MANIFEST, FILES):
     return MARKER, PREVIOUS, OLD_FILES
 
 
-def prepare_host_files(PX4, PATCH, PREVIOUS):
+def prepare_host_files(PX4, PATCH, PREVIOUS, CHECK=False):
     """Build the exact patched baseline and preserve local edits on package upgrades."""
     LIST = git(PX4, "apply", "--numstat", "-", INPUT=PATCH)
     if LIST.returncode:
@@ -215,7 +215,7 @@ def prepare_host_files(PX4, PATCH, PREVIOUS):
             DATA = (ROOT / NAME).read_bytes()
             DEST = destination(PX4, NAME)
             ALLOWED = (digest(BASELINES[NAME]), digest(DATA), PREVIOUS.get("host_files", {}).get(NAME))
-            if not DEST.is_file() or digest(DEST.read_bytes()) not in ALLOWED:
+            if not CHECK and (not DEST.is_file() or digest(DEST.read_bytes()) not in ALLOWED):
                 raise ValueError(f"Local changes or conflicting PX4 host patch at {NAME}; existing work was preserved")
             FILES[NAME] = DATA
     if PREVIOUS.get("host_files", {}).keys() - FILES.keys():
@@ -225,16 +225,24 @@ def prepare_host_files(PX4, PATCH, PREVIOUS):
 
 def install_package(PX4, MANIFEST, FILES, PATCH, CHECK):
     validate_checkout(PX4)
-    MARKER, PREVIOUS, OLD_FILES = check_owned_files(PX4, MANIFEST, FILES)
-    HOST_FILES = prepare_host_files(PX4, PATCH, PREVIOUS)
+    MARKER, PREVIOUS, OLD_FILES = check_owned_files(PX4, MANIFEST, FILES, CHECK)
+    HOST_FILES = prepare_host_files(PX4, PATCH, PREVIOUS, CHECK)
     RECEIPT_DATA = {**MANIFEST, "host_files": {NAME: digest(DATA) for NAME, DATA in HOST_FILES.items()}}
     if CHECK:
-        MATCHES = MARKER.exists() and PREVIOUS == RECEIPT_DATA
-        MATCHES = MATCHES and all((PX4 / NAME).read_bytes() == DATA for NAME, DATA in HOST_FILES.items())
-        MATCHES = MATCHES and all((PX4 / NAME).is_file() and digest((PX4 / NAME).read_bytes()) == HASH
-                                  for NAME, HASH in MANIFEST["files"].items())
-        if not MATCHES:
-            raise ValueError("Installed package differs from this source/export; run installation first")
+        DIFFERENCES = []
+        if not MARKER.exists():
+            DIFFERENCES.append("missing installation receipt")
+        else:
+            for KEY in sorted(PREVIOUS.keys() | RECEIPT_DATA.keys()):
+                if KEY not in PREVIOUS or KEY not in RECEIPT_DATA or PREVIOUS[KEY] != RECEIPT_DATA[KEY]:
+                    DIFFERENCES.append(f"receipt {KEY}")
+        for GROUP, EXPECTED in (("payload", FILES), ("host", HOST_FILES)):
+            for NAME, DATA in sorted(EXPECTED.items()):
+                DEST = PX4 / NAME
+                if not DEST.is_file() or DEST.read_bytes() != DATA:
+                    DIFFERENCES.append(f"{GROUP} {NAME}")
+        if DIFFERENCES:
+            raise ValueError("Installed package differs from this source/export:\n  " + "\n  ".join(DIFFERENCES))
         print(f"Verified {len(FILES)} installed files and PX4 host patch")
         return
 

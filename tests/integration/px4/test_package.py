@@ -83,6 +83,26 @@ class PackageTests(unittest.TestCase):
         SELF.assertEqual(SELF.snapshot(), BEFORE)
         SELF.assertEqual(UNRELATED.read_text(), "Preserve unrelated work.\n")
 
+    def test_check_separates_receipt_and_file_differences(SELF):
+        SELF.install()
+        MARKER = SELF.PX4 / RECEIPT
+        ORIGINAL = json.loads(MARKER.read_text())
+        DIFFERENT = dict(ORIGINAL, formal_eskf_commit="old", formal_eskf_dirty=not ORIGINAL["formal_eskf_dirty"],
+                         configuration_sha256="old", extra=True)
+        for METADATA, CONTENT in ((True, False), (False, True), (True, True)):
+            with SELF.subTest(metadata=METADATA, content=CONTENT):
+                MARKER.write_text(json.dumps(DIFFERENT if METADATA else ORIGINAL))
+                if CONTENT:
+                    (SELF.PX4 / BOARD).unlink(missing_ok=True)
+                    (SELF.PX4 / HOST_FILES[0]).write_bytes(b"local edit")
+                BEFORE = SELF.snapshot()
+                ERROR = SELF.install("--check", SUCCESS=False).stderr
+                for KEY in ("formal_eskf_commit", "formal_eskf_dirty", "configuration_sha256", "extra"):
+                    SELF.assertEqual(f"receipt {KEY}" in ERROR, METADATA)
+                SELF.assertEqual(f"payload {BOARD}" in ERROR, CONTENT)
+                SELF.assertEqual(f"host {HOST_FILES[0]}" in ERROR, CONTENT)
+                SELF.assertEqual(SELF.snapshot(), BEFORE)
+
     def test_local_edits_are_preserved(SELF):
         SELF.install()
         for NAME in (f"{MODULE}/FormalEskf.cpp", BOARD):
