@@ -129,7 +129,9 @@ public:
         parameters.session_id = 81;
         Fixture f{parameters};
         f.send_gnss = f.send_barometer = f.send_magnetic = false;
-        t.expect(f.run(1500), p, "tilt-only operation");
+        // Allow the same gravity-only convergence window as the direct-rate fixture.
+        constexpr auto startup = ESKF_ZUPT ? 1500U : 60'000'000U / ins_test_profile::period_us;
+        t.expect(f.run(startup), p, "tilt-only operation");
         auto & s = f.session;
         auto const cap = s.capabilities(f.imu.time_us);
         t.expect(cap.attitude.available && !cap.heading.available && !cap.global_position.available, p,

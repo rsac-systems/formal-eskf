@@ -117,17 +117,18 @@ class TestPlan(unittest.TestCase):
     def test_profile_contract_detects_missing_precision_and_backend(SELF):
         CACHE = ("FORMAL_ESKF_BUILD_EIGEN_BACKEND:BOOL=ON\n"
                  "FORMAL_ESKF_BUILD_PX4_MATRIX_BACKEND:BOOL=ON\n")
+        SETTINGS = RUNNER.build_options(CACHE)
         TABLE = SELF.PLAN_DIR / "registrations.md"
         TABLE.write_text(f"| {SOURCE} | fixture.eigen | backend | any | * | binary32 binary64 |\n")
         TESTS = [{"name": "formal_eskf.fixture." + B, "source": SOURCE, "id": ID, "profile": P}
                  for B in ("eigen", "px4_matrix") for P in ("binary32", "binary64")]
-        SELF.assertEqual(RUNNER.profile_gaps(TESTS, SELF.PLAN, CACHE, TABLE), [])
+        SELF.assertEqual(RUNNER.profile_gaps(TESTS, SELF.PLAN, SETTINGS, TABLE), [])
         for COUNT in (1, 2):
-            ERRORS = RUNNER.profile_gaps(TESTS[COUNT:], SELF.PLAN, CACHE, TABLE)
+            ERRORS = RUNNER.profile_gaps(TESTS[COUNT:], SELF.PLAN, SETTINGS, TABLE)
             SELF.assertEqual(len(ERRORS), COUNT)
             SELF.assertIn("binary32", ERRORS[0])
             SELF.assertIn("fixture.eigen", ERRORS[0])
-        SELF.assertTrue(RUNNER.profile_gaps(TESTS + TESTS[:1], SELF.PLAN, CACHE, TABLE))
+        SELF.assertTrue(RUNNER.profile_gaps(TESTS + TESTS[:1], SELF.PLAN, SETTINGS, TABLE))
 
     def test_shared_id_cannot_hide_one_sources_missing_case(SELF):
         SECOND = "tests/common/second.cpp"
@@ -299,6 +300,15 @@ class TestPlan(unittest.TestCase):
                            (GOOD + "\nRUN TC-OTHER binary64\nPASS TC-OTHER binary64", 0),
                            (f"RUN {ID} binary64\nFAIL {ID} binary64", 0)):
             SELF.assertFalse(SELF.execute(TEXT, CODE)["passed"])
+
+    def test_zupt_session_must_run_the_selected_branch(SELF):
+        TEST = {"id": ID, "profile": "session", "name": "zero_velocity", "command": ["fixture"],
+                "directory": str(SELF.ROOT), "environment": {}, "zupt": 1}
+        for MARKER, EXPECTED in (("ESKF_ZUPT=1\n", True), ("ESKF_ZUPT=0\n", False), ("", False),
+                                 ("ESKF_ZUPT=1\nESKF_ZUPT=0\n", False)):
+            RESULT = MARKER + f"RUN {ID} session\nPASS {ID} session\n"
+            with patch.object(RUNNER, "run_command", return_value=(0, RESULT)):
+                SELF.assertEqual(RUNNER.execute_case(TEST, 1, SELF.ROOT / "log")["passed"], EXPECTED)
 
     def test_missing_program_and_timeout_fail(SELF):
         TEST = {"id": ID, "profile": "binary64", "name": "formal_eskf.fixture", "directory": str(SELF.ROOT),

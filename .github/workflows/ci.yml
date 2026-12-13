@@ -61,7 +61,7 @@ jobs:
         run: ./scripts/verify_ci.sh cppcheck
 
   build_and_test:
-    name: Build and test (${{ matrix.cxx }}, ${{ matrix.build_type }}, quat=${{ matrix.quat_approx }}, reset=${{ matrix.reset_approx }}, mag_tilt=${{ matrix.mag_tilt }}, codegen=${{ matrix.codegen }})
+    name: Build and test (${{ matrix.cxx }}, ${{ matrix.build_type }}, quat=${{ matrix.quat_approx }}, reset=${{ matrix.reset_approx }}, mag_tilt=${{ matrix.mag_tilt }}, codegen=${{ matrix.codegen }}, zupt=${{ matrix.zupt }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -73,6 +73,7 @@ jobs:
         reset_approx: ['OFF', 'ON']
         mag_tilt: ['ON']
         codegen: ['ON']
+        zupt: ['ON']
         include:
           - cxx: g++-11
             build_type: Release
@@ -80,18 +81,21 @@ jobs:
             reset_approx: 'OFF'
             mag_tilt: 'ON'
             codegen: 'ON'
+            zupt: 'ON'
           - cxx: clang++-14
             build_type: Release
             quat_approx: 'OFF'
             reset_approx: 'OFF'
             mag_tilt: 'OFF'
             codegen: 'ON'
+            zupt: 'OFF'
           - cxx: g++-11
             build_type: Debug
             quat_approx: 'OFF'
             reset_approx: 'OFF'
             mag_tilt: 'ON'
             codegen: 'OFF'
+            zupt: 'ON'
     env:
       CXX: ${{ matrix.cxx }}
       BUILD_TYPE: ${{ matrix.build_type }}
@@ -99,6 +103,7 @@ jobs:
       RESET_APPROX: ${{ matrix.reset_approx }}
       MAG_TILT: ${{ matrix.mag_tilt }}
       CODEGEN: ${{ matrix.codegen }}
+      ZUPT: ${{ matrix.zupt }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:

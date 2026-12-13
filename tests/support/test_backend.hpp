@@ -58,6 +58,9 @@ inline void configure_backend_test()
 #if defined(ESKF_MAG_TILT)
     std::cout << "ESKF_MAG_TILT=" << ESKF_MAG_TILT << '\n';
 #endif
+#if defined(ESKF_ZUPT)
+    std::cout << "ESKF_ZUPT=" << ESKF_ZUPT << '\n';
+#endif
 }
 
 } /* end namespace formal_eskf::test */

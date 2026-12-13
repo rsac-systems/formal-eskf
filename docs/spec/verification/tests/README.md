@@ -87,9 +87,16 @@ Use `--list --case CASE_ID` to inspect the binding.
 
 CI builds each selected compiler/macro configuration, then runs
 `./scripts/verify_tests.py --build-dir build/ci --no-build --ctest`. The `--ctest`
-option also runs CTest targets not already handled by the case plan, including
-replay, PX4 component and tool tests. Selection comes from the CTest inventory;
-there is no separate target list and no duplicate execution of planned targets.
+option also runs the remaining configured CTest targets. The default CI build
+adds the two replay fixtures, case selector and test-plan checks. The Clang
+Release job exercises the disabled session ZUPT path. GCC keeps the enabled
+path across the paired approximation and generated arithmetic builds.
+Session zero-velocity results must agree with the configured switch.
+
+PX4 module, package, scheduler and SITL tests require separate runs. Missing
+fixture binaries can cause explicit skips. Kconfig round trips, code generation
+and safety checks also have separate entry points. Cppcheck and ASan/UBSan
+use their own configurations without examples.
 Additional CTest results are recorded separately in `report.json` and `ctest.log`;
 their failures also fail the command. This option cannot be combined with
 `--case` or `--list`. CI retains the test reports and logs for 14 days; release

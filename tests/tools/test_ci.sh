@@ -52,13 +52,14 @@ FAIL_STEP='' "${RUNNER}" all > "${FIXTURE}/result"
 [[ "$(grep -c 'Pass' "${FIXTURE}/result")" == 6 ]]
 grep -q -- 'format --check' "${TRACE}"
 grep -q -- '-DCMAKE_CXX_FLAGS=-Werror' "${TRACE}"
+grep -q -- '-DESKF_ZUPT=ON' "${TRACE}"
 grep -q -- '--no-build --ctest' "${TRACE}"
 
 : > "${TRACE}"
-CXX=clang++-14 BUILD_TYPE=Debug QUAT_APPROX=ON RESET_APPROX=ON MAG_TILT=OFF CODEGEN=OFF \
+CXX=clang++-14 BUILD_TYPE=Debug QUAT_APPROX=ON RESET_APPROX=ON MAG_TILT=OFF CODEGEN=OFF ZUPT=OFF \
     BUILD_JOBS=3 "${RUNNER}" build > "${FIXTURE}/result"
 for OPTION in CMAKE_CXX_COMPILER=clang++-14 CMAKE_BUILD_TYPE=Debug ESKF_QUAT_APPROX=ON \
-              ESKF_RESET_APPROX=ON ESKF_MAG_TILT=OFF ESKF_CODEGEN=OFF; do
+              ESKF_RESET_APPROX=ON ESKF_MAG_TILT=OFF ESKF_CODEGEN=OFF ESKF_ZUPT=OFF; do
     grep -q -- "-D${OPTION}" "${TRACE}"
 done
 grep -q -- '--parallel 3' "${TRACE}"

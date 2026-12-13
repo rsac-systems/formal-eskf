@@ -11,7 +11,9 @@ public:
         using namespace ins_test;
         Fixture f;
         f.send_gnss = f.send_barometer = false;
-        test.expect(f.session.configure_magnetic({false, true, 0.1}) && f.run(1000), profile,
+        // Allow the same gravity-only convergence window as the direct-rate fixture.
+        constexpr auto startup = ESKF_ZUPT ? 1000U : 60'000'000U / ins_test_profile::period_us;
+        test.expect(f.session.configure_magnetic({false, true, 0.1}) && f.run(startup), profile,
                     "real magnetic initialization establishes an explicit saved true-North reference");
         f.send_magnetic = false;
         // Drain the 200 ms delayed queue and exceed the heading-guard cadence,

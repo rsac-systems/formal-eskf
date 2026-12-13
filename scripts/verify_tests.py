@@ -93,15 +93,18 @@ def parse_registry(OUTPUT):
     return ENTRIES
 
 
-def profile_gaps(TESTS, PLAN, CACHE, TABLE):
-    """Compare every configured target with the independent profile plan."""
-    SETTINGS = dict(re.findall(r"^([^:#\n]+):(?:BOOL|STRING)=(.*)$", CACHE, re.MULTILINE))
-    def enabled(NAME):
-        return SETTINGS.get(NAME, "").upper() in ("1", "ON", "YES", "TRUE", "Y")
+def build_options(CACHE):
+    OPTIONS = {}
+    for NAME, TYPE, VALUE in re.findall(r"^([^:#\n]+):(BOOL|STRING)=(.*)$", CACHE, re.MULTILINE):
+        OPTIONS[NAME] = VALUE if TYPE == "STRING" else VALUE.upper() in ("1", "ON", "YES", "TRUE", "Y")
+    return OPTIONS
 
+
+def profile_gaps(TESTS, PLAN, SETTINGS, TABLE):
+    """Compare every configured target with the independent profile plan."""
     BACKENDS = [NAME for NAME in ("eigen", "px4_matrix", "cmsis_dsp")
-                if enabled(f"FORMAL_ESKF_BUILD_{NAME.upper()}_BACKEND")]
-    MODES = {"any", "approx" if enabled("ESKF_QUAT_APPROX") else "exact",
+                if SETTINGS.get(f"FORMAL_ESKF_BUILD_{NAME.upper()}_BACKEND")]
+    MODES = {"any", "approx" if SETTINGS.get("ESKF_QUAT_APPROX") else "exact",
              "release" if SETTINGS.get("CMAKE_BUILD_TYPE", "").lower() == "release" else "short"}
     RULES = {}
     for LINE in TABLE.read_text().splitlines():
@@ -140,8 +143,14 @@ def profile_gaps(TESTS, PLAN, CACHE, TABLE):
     return ERRORS
 
 
+def matches_zupt(LINES, EXPECTED):
+    return [LINE for LINE in LINES if LINE.startswith("ESKF_ZUPT=")] == [f"ESKF_ZUPT={EXPECTED}"]
+
+
 def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
     TESTS, ERRORS, NOT_SELECTED = [], [], []
+    CACHE_FILE = BUILD_DIR / "CMakeCache.txt"
+    SETTINGS = build_options(CACHE_FILE.read_text()) if CACHE_FILE.is_file() else {}
     EXECUTABLE_PLAN = {ID: CASE for ID, CASE in PLAN.items() if CASE["kind"] in ("Native", "Partial")}
     BOUND_SOURCES = {SOURCE for CASE in EXECUTABLE_PLAN.values() for SOURCE in CASE["sources"]}
     CONFIGURED_SOURCES = set()
@@ -167,6 +176,13 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
             if CODE:
                 raise ValueError(f"registry command exited {CODE}")
             ENTRIES = parse_registry(OUTPUT)
+            ZUPT = None
+            if SOURCES[0] == "tests/runtime/session/test_zero_velocity.cpp":
+                if "ESKF_ZUPT" not in SETTINGS:
+                    raise ValueError("missing ESKF_ZUPT build selection")
+                ZUPT = int(SETTINGS["ESKF_ZUPT"])
+                if not matches_zupt(OUTPUT.splitlines(), ZUPT):
+                    raise ValueError(f"registry does not match ESKF_ZUPT={ZUPT}")
             EXPECTED = {ID for ID, CASE in EXECUTABLE_PLAN.items() if SOURCES[0] in CASE["sources"]}
             MISSING = EXPECTED - {ID for ID, _ in ENTRIES}
             if MISSING:
@@ -174,14 +190,12 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
             for ID, PROFILE in ENTRIES:
                 if ID not in EXPECTED:
                     raise ValueError(f"unbound case {ID} in {SOURCES[0]}")
-                TESTS.append({"name": NAME, "id": ID, "profile": PROFILE, "source": SOURCES[0],
+                TESTS.append({"name": NAME, "id": ID, "profile": PROFILE, "source": SOURCES[0], "zupt": ZUPT,
                               "command": TEST["command"] + ["--case", ID, "--profile", PROFILE],
                               "directory": str(DIRECTORY), "environment": ENVIRONMENT})
         except ValueError as ERROR:
             ERRORS.append(f"{NAME}: {ERROR}")
-    CACHE_FILE = BUILD_DIR / "CMakeCache.txt"
-    CACHE = CACHE_FILE.read_text() if CACHE_FILE.is_file() else ""
-    CMSIS_DISABLED = re.search(r"^FORMAL_ESKF_BUILD_CMSIS_DSP_BACKEND:[^=\n]+=OFF$", CACHE, re.MULTILINE) is not None
+    CMSIS_DISABLED = SETTINGS.get("FORMAL_ESKF_BUILD_CMSIS_DSP_BACKEND") is False
     for SOURCE in sorted(BOUND_SOURCES - CONFIGURED_SOURCES):
         if SOURCE == "tests/unit/math/test_cmsis_dsp_backend.cpp" and CMSIS_DISABLED:
             NOT_SELECTED.append({"source": SOURCE, "reason": "FORMAL_ESKF_BUILD_CMSIS_DSP_BACKEND=OFF"})
@@ -194,7 +208,7 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
         elif CASE["kind"] not in ("Native", "Partial", "Analysis", "Delegated"):
             ERRORS.append(f"{ID}: unresolved binding: {CASE['binding']}")
     if not ERRORS and EXECUTABLE_PLAN:
-        ERRORS.extend(profile_gaps(TESTS, EXECUTABLE_PLAN, CACHE, PLAN_DIR / "registrations.md"))
+        ERRORS.extend(profile_gaps(TESTS, EXECUTABLE_PLAN, SETTINGS, PLAN_DIR / "registrations.md"))
     return TESTS, ERRORS, NOT_SELECTED
 
 
@@ -208,8 +222,12 @@ def execute_case(TEST, TIMEOUT, LOG_FILE):
     MARKERS = [LINE for LINE in LINES if LINE.startswith(("RUN ", "PASS ", "FAIL "))]
     PASSED = (CODE == 0 and MARKERS == ["RUN " + SUFFIX, "PASS " + SUFFIX] and
               not any(LINE.startswith("ERROR:") for LINE in LINES))
-    return {"id": TEST["id"], "profile": TEST["profile"], "target": TEST["name"],
-            "passed": PASSED, "exit_code": CODE, "log": str(LOG_FILE)}
+    RESULT = {"id": TEST["id"], "profile": TEST["profile"], "target": TEST["name"],
+              "passed": PASSED, "exit_code": CODE, "log": str(LOG_FILE)}
+    if TEST.get("zupt") is not None:
+        RESULT["expected_zupt"] = TEST["zupt"]
+        RESULT["passed"] &= matches_zupt(LINES, TEST["zupt"])
+    return RESULT
 
 
 def run_remaining_tests(CTEST, TESTS, BUILD_DIR, TIMEOUT, LOG_DIR):

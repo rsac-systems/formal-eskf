@@ -12,7 +12,7 @@ usage()
     printf 'Run the same non-proof checks locally and in GitHub CI (default: all).\n'
     printf 'all stops at the first failure; it does not run Lean or ESBMC.\n'
     printf 'Build profile: CXX=g++-11, BUILD_TYPE=Release, QUAT_APPROX=OFF,\n'
-    printf 'RESET_APPROX=OFF, MAG_TILT=ON, CODEGEN=ON; override via environment.\n'
+    printf 'RESET_APPROX=OFF, MAG_TILT=ON, CODEGEN=ON, ZUPT=ON; override via environment.\n'
     printf 'BUILD_DIR selects the native build; BUILD_JOBS defaults to 2.\n'
     printf 'ASan uses two test jobs by default; override CTEST_PARALLEL_LEVEL.\n'
     printf 'One invocation validates one native profile, not the whole CI matrix.\n'
@@ -49,7 +49,7 @@ build()
         -DESKF_RESET_APPROX="${RESET_APPROX:-OFF}" \
         -DESKF_MAG_TILT="${MAG_TILT:-ON}" \
         -DESKF_CODEGEN="${CODEGEN:-ON}" \
-        -DESKF_ZUPT=ON
+        -DESKF_ZUPT="${ZUPT:-ON}"
     cmake --build "${BUILD_DIR}" --parallel "${BUILD_JOBS}"
 }
 
