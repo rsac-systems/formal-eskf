@@ -85,8 +85,6 @@ public:
 
     static void mandatory(Context & t, std::string_view p)
     {
-        Fixture initial;
-        warm(initial, t, p);
         enum class Invalid
         {
             velocity,

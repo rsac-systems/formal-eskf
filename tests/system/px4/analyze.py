@@ -533,7 +533,6 @@ def assess_gnss_recovery(FLIGHT, LOG):
 
     LOCAL = DATA["vehicle_local_position"]
     ESTIMATOR = DATA["estimator_status"]
-    GPS = DATA["sensor_gps"]
     CHECKS.update(odometry_checks(LOCAL, DATA["vehicle_odometry"], START, END))
     for NAME in ("sensor_gps", "vehicle_gps_position"):
         SOURCE = DATA[NAME]

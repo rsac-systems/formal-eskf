@@ -98,7 +98,8 @@ volatile double checksum;
 def reference(NAME, SPEC):
     DIMS = SPEC['dimensions']
     KIND = SPEC['kind']
-    M = SPEC['shape'][1]
+    if len(SPEC['shape']) != 2:
+        raise ValueError(f'{NAME}: expected a matrix shape')
     PARAMS = ', '.join(f'Matrix<S,{R}U,{C}U> const & {N}' for N, (R, C) in DIMS.items())
     LINES = [f'template <typename S> __attribute__((noinline)) auto dense_{NAME}({PARAMS}) {{']
     if KIND == 'reset':

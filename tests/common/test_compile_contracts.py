@@ -158,10 +158,10 @@ formal_eskf::Status step(Types::nominal_state_type & state, Types::imu_sample_ty
 bool history(formal_eskf::runtime::RingBuffer<Sample,8> & buffer, Sample const & sample, Sample & output) {
     buffer.push(sample); return buffer.pop_first_older_than(sample.time_us,&output);
 }
-auto magnitude(formal_eskf::runtime::AccelerometerMagnitude<Backend> & filter, Types::vector3_type const & sample) {
+auto magnitude(formal_eskf::runtime::AccelerometerMagnitude<Backend> & filter, formal_eskf::linalg::Vector<Backend,3> const & sample) {
     return filter.update(sample);
 }
-""".replace("Types::vector3_type", "formal_eskf::linalg::Vector<Backend,3>")
+"""
     OBJECT = DIRECTORY / "restrictions.o"
     compile_source(ARGS, DIRECTORY, SOURCE, OPTIONS=("-O2", "-fstack-usage", "-c", "-o", str(OBJECT)))
     RESULT = subprocess.run(["nm", "-u", str(OBJECT)], text=True, capture_output=True, check=True, timeout=30)
