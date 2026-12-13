@@ -4,18 +4,7 @@ function(formal_eskf_configure_test target_name)
         RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
     target_include_directories(${target_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/support)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(
-            ${target_name}
-            PRIVATE
-                -Wall
-                -Wextra
-                -Wpedantic
-                -Wconversion
-                -Wsign-conversion
-                -UNDEBUG
-                -fno-fast-math
-                -ffp-contract=off
-        )
+        target_compile_options(${target_name} PRIVATE ${FORMAL_ESKF_HOST_OPTIONS} -UNDEBUG)
     endif()
 endfunction()
 

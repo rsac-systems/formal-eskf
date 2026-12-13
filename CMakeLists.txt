@@ -108,6 +108,14 @@ if(FORMAL_ESKF_BUILD_CMSIS_DSP_BACKEND)
     )
 endif()
 
+# Private to host executables. Embedders select their own numerical profile.
+set(FORMAL_ESKF_HOST_OPTIONS "")
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set(FORMAL_ESKF_HOST_OPTIONS
+        -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion
+        -fno-fast-math -ffp-contract=off)
+endif()
+
 option(FORMAL_ESKF_BUILD_EXAMPLES "Build host-side examples" OFF)
 
 if(FORMAL_ESKF_BUILD_EXAMPLES)
