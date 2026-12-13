@@ -32,13 +32,14 @@ required acceptance inputs. `--list` inventories queries; it does not execute th
 PX4_DIR=/path/to/pinned/PX4-Autopilot ./scripts/verify_esbmc.sh module-callers --list
 PX4_DIR=/path/to/pinned/PX4-Autopilot ./scripts/verify_esbmc.sh module-callers
 python3 tests/tools/test_module_callers.py --px4 /path/to/pinned/PX4-Autopilot \
-    --output output/caller-controls
+    --output output/esbmc/caller-controls
 python3 tests/tools/test_module_callers.py --px4 /path/to/pinned/PX4-Autopilot \
-    --output output/caller-mutations --mutations
+    --output output/esbmc/caller-mutations --mutations
 ```
 
 Apply the [execution resource limits](../../../guides/verification.md#proof-execution-resources)
-to solver runs. Native controls do not invoke ESBMC.
+to solver runs. Give each native control an empty directory under
+`output/esbmc/`. Native controls do not invoke ESBMC.
 
 ## Source and model correspondence
 
@@ -126,8 +127,25 @@ in [session](ins-session.md), [output](output-predictor.md),
 | `replay_navigation` | Current GNSS/land reader and drain, tick and plot output; matching selection/aid/frame producers. |
 | `replay_magnetic` | Current magnetic reader/drain and provider routing; matching magnetic producer. |
 
-Changed source bindings require matching results before existing caller evidence can be reused.
-T-45 must reconcile exact layouts, settings, footprints and required evidence.
+## Revalidation after deployment changes
+
+Compare the ordered query identities, external wire declarations and extracted
+bodies before reusing T-44 evidence. Re-run affected queries and their original
+and mutated native controls. For the direct profile above, the changed callback
+requires both join outcomes. The remaining extracted bodies and pinned wire
+declarations match the prior publication bindings. Moving the adapter and raising
+the host object-size ceiling change neither the selected histories nor the
+decoded settings. The host ceiling gives no target memory guarantee.
+
+T-45 reuse also requires matching producer settings, layouts and write footprints.
+The rebase, navigation and magnetic paths retain the same finite-input and
+zero-tolerance symmetry checks after removing duplicate scans. The optional
+ground-effect loop is outside this profile. Keep the earlier producer results
+at their recorded revisions, with separate evidence for changed bodies. Check
+actual cancellation, reader lifetime and controller consumption against the
+[PX4 integration cases](../px4-integration-tests.md) independently of the
+symbolic callback.
+
 Replay uses its own larger histories and KITTI overrides; default PX4 producer
 results do not automatically prove those instantiations. T-25 owns additional
 profiles. Shell diagnostic snapshot synchronization/delivery, external logger and
