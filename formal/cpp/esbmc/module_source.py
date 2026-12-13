@@ -14,6 +14,9 @@ import re
 import sys
 
 REPO_DIR = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_DIR / "scripts"))
+from output_paths import check_outputs
+
 PINS = {
     "examples/common/profile.hpp": "d0e7449d4f7ba67852c830a71610c361d6603419123a8fcf6b1bf8d571787848",
     "examples/replay/io.cpp": "a1da17197415fd3d7674b98bc69edf37286ffe5a2cc1ef331b6ff8a2a01bf886",
@@ -340,13 +343,6 @@ def generate(OUTPUT_DIR, FOR_PROOF=False, CURRENT=False, PX4_DIR=None):
     SELECTED_PINS = CURRENT_PINS if CURRENT else PINS
     SELECTED_GROUPS = CURRENT_GROUPS if CURRENT else GROUPS
     SELECTED_BINDINGS = CURRENT_BINDINGS if CURRENT else BINDINGS
-    OUTPUT_DIR = OUTPUT_DIR.resolve()
-    if OUTPUT_DIR == REPO_DIR.resolve():
-        raise ValueError("verification output must not replace source files")
-    for DIRECTORY in ("include", "integrations", "formal", "tests", "scripts", "configs",
-                      "docs", "codegen", "examples", ".agents", ".github", ".git"):
-        if OUTPUT_DIR.is_relative_to((REPO_DIR / DIRECTORY).resolve()):
-            raise ValueError("verification output must not replace source files")
     SOURCES = {}
     for NAME, EXPECTED in SELECTED_PINS.items():
         DATA = (REPO_DIR / NAME).read_bytes()
@@ -396,12 +392,9 @@ def generate(OUTPUT_DIR, FOR_PROOF=False, CURRENT=False, PX4_DIR=None):
         MANIFEST["bindings"][ENTRY] = {"status": "executable" if CURRENT else "pending", "groups": GROUP_NAMES, "work_items": ITEMS}
     # Finish validation/extraction before replacing any existing artifact.
     EXPECTED = {*OUTPUTS, "manifest.json"}
+    check_outputs(REPO_DIR, [OUTPUT_DIR / NAME for NAME in EXPECTED], MANIFEST=OUTPUT_DIR / "manifest.json")
     if OUTPUT_DIR.exists() and any(FILE.name not in EXPECTED for FILE in OUTPUT_DIR.iterdir()):
         raise ValueError("output contains unrelated or obsolete artifacts; select an empty directory")
-    for NAME in (*OUTPUTS, "manifest.json"):
-        TARGET = OUTPUT_DIR / NAME
-        if TARGET.is_symlink() or (TARGET.exists() and (not TARGET.is_file() or TARGET.stat().st_nlink != 1)):
-            raise ValueError("verification output must not replace a symlink, hardlink or non-file target")
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     for NAME, TEXT in OUTPUTS.items():
         (OUTPUT_DIR / NAME).write_text(TEXT)

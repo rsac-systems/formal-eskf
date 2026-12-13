@@ -69,6 +69,7 @@ Keep the previous snapshot under a different name and generate a new one:
 
 ```bash
 mv output/call-graph/current.json output/call-graph/previous.json
+mv output/call-graph/current.md output/call-graph/previous.md
 python3 scripts/call_graph.py \
     --compile-commands build/ast/compile_commands.json \
     --entry formal_eskf::predict_nominal --entry formal_eskf::correct \

@@ -14,6 +14,9 @@ import re
 import sys
 
 REPO_DIR = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_DIR / "scripts"))
+from output_paths import check_outputs
+
 PINS = {
     "include/formal_eskf/runtime/session/output_predictor.hpp": "20e7ea457490a9acb2f9fb4f3dc4c3e331b41459c17fd53097ddc3c705a13f6d",
     "include/formal_eskf/runtime/history/ring_buffer.hpp": "a62489c35672161ec2b118b395fee9b9680bd5833e8b11a5b3804015e0c458cd",
@@ -242,9 +245,6 @@ def generate_rebase(TEXT):
 
 def generate(OUTPUT_DIR):
     check_sources()
-    for DIRECTORY in ('include', 'integrations', 'formal', 'tests', 'scripts', 'configs'):
-        if OUTPUT_DIR.resolve().is_relative_to((REPO_DIR / DIRECTORY).resolve()):
-            raise ValueError('verification output must not replace production or proof sources')
     TEXT = (REPO_DIR / 'include/formal_eskf/runtime/session/output_predictor.hpp').read_text()
     HISTORY, HISTORY_PARTS = generate_history(TEXT)
     FEEDBACK, INTERVAL, FEEDBACK_PARTS = generate_feedback(TEXT)
@@ -254,12 +254,7 @@ def generate(OUTPUT_DIR):
     # directory alone misses a pre-existing linked header or manifest.
     TARGETS = [OUTPUT_DIR / (NAME + '.hpp') for NAME in OUTPUTS]
     TARGETS.append(OUTPUT_DIR / 'output-steps.json')
-    for TARGET in TARGETS:
-        if TARGET.is_symlink() or (TARGET.exists() and TARGET.stat().st_nlink != 1):
-            raise ValueError('verification output must not use symlinks or hardlinks')
-        if any(TARGET.resolve().is_relative_to((REPO_DIR / NAME).resolve())
-               for NAME in ('include', 'integrations', 'formal', 'tests', 'scripts', 'configs')):
-            raise ValueError('verification output must not replace production or proof sources')
+    check_outputs(REPO_DIR, TARGETS, MANIFEST=TARGETS[-1])
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     for NAME, CONTENT in OUTPUTS.items():
         (OUTPUT_DIR / (NAME + '.hpp')).write_text(CONTENT)

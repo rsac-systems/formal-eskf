@@ -11,6 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from output_steps import body, sha256
 
 REPO_DIR = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_DIR / "scripts"))
+from output_paths import check_outputs
+
 SOURCE = 'include/formal_eskf/runtime/session/ins_session_frames.hpp'
 SOURCE_SHA = '4ae2f9728e00bb4f2a898e7bcda059fa28d5cccb6d9751c349b345355d4eadb6'
 HEADER = """// Verification-only extracted source; production methods are unchanged.
@@ -69,12 +72,7 @@ def generate(OUTPUT_DIR):
         raise ValueError('attachment source correspondence requires review')
     CONTENT, FRAGMENTS = extract(TEXT)
     TARGETS = [OUTPUT_DIR / 'attachment_steps.hpp', OUTPUT_DIR / 'attachment-steps.json']
-    for TARGET in TARGETS:
-        if TARGET.is_symlink() or (TARGET.exists() and TARGET.stat().st_nlink != 1):
-            raise ValueError('verification output must not use symlinks or hardlinks')
-        if any(TARGET.resolve().is_relative_to((REPO_DIR / NAME).resolve())
-               for NAME in ('include', 'src', 'integrations', 'formal', 'tests', 'scripts', 'configs')):
-            raise ValueError('verification output must not replace sources')
+    check_outputs(REPO_DIR, TARGETS, MANIFEST=TARGETS[-1])
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     TARGETS[0].write_text(CONTENT)
     TARGETS[1].write_text(json.dumps({

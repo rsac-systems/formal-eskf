@@ -18,6 +18,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from output_paths import check_outputs
+
 
 def digest(DATA):
     return hashlib.sha256(DATA).hexdigest()
@@ -339,6 +342,7 @@ def main():
             return 0
         if not ARGS.compile_commands or not ARGS.output:
             raise ValueError("generation requires --compile-commands and --output")
+        check_outputs(ROOT, [ARGS.output], "ast")
         RESULT = inventory(ROOT, repository_path(ROOT, ARGS.config), ARGS.compile_commands)
         if any(ARGS.output.resolve() == (ROOT / I["file"]).resolve() for I in RESULT["inputs"]):
             raise ValueError("output must not overwrite an inventory input")

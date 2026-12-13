@@ -139,7 +139,7 @@ def dependencies(ARGS, DIRECTORY):
         if ENTRY != NAME and str(HEADER) not in TOKENS:
             raise AssertionError(f"{NAME} is not included by its owning header {ENTRY}")
         TOKENS = [TOKEN.removeprefix(str(REPO_DIR) + "/") for TOKEN in TOKENS]
-        FORBIDDEN = ("integrations/", "examples/", "uORB/", "px4_platform_common/", "nuttx/")
+        FORBIDDEN = ("apps/", "integrations/", "examples/", "uORB/", "px4_platform_common/", "nuttx/")
         FORBIDDEN += tuple(f"formal_eskf/{LAYER}/" for LAYER in UPPER_LAYERS.get(RELATIVE.parts[0], ()))
         FORBIDDEN += tuple("formal_eskf/" + PART for PART in DATA_BOUNDARIES.get(RELATIVE.as_posix(), ()))
         BAD = [TOKEN for TOKEN in TOKENS if any(PART in TOKEN for PART in FORBIDDEN)]

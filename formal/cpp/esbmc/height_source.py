@@ -13,6 +13,9 @@ from pathlib import Path
 import sys
 
 REPO_DIR = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_DIR / "scripts"))
+from output_paths import check_outputs
+
 PINS = {
     "include/formal_eskf/runtime/sensors/height/height_aiding.hpp": "3f3042740a2f2689c083e66ba9a8ace713ba4d9b8fb23419280935a4cd325c93",
 }
@@ -53,9 +56,6 @@ def replace_once(TEXT, BEFORE, AFTER):
 
 def generate(OUTPUT_DIR, LIBRARY_ONLY=False):
     SELECTED_PINS = MODEL_PINS if LIBRARY_ONLY else PINS
-    for DIRECTORY in ("include", "integrations", "formal", "tests", "scripts", "configs"):
-        if OUTPUT_DIR.resolve().is_relative_to((REPO_DIR / DIRECTORY).resolve()):
-            raise ValueError("verification output must not replace source files")
     SOURCES = {}
     for NAME, EXPECTED in SELECTED_PINS.items():
         DATA = (REPO_DIR / NAME).read_bytes()
@@ -81,11 +81,10 @@ def generate(OUTPUT_DIR, LIBRARY_ONLY=False):
         ANCHOR = "    static constexpr std::size_t index(Source source)"
         HEIGHT = replace_once(HEIGHT, ANCHOR, HELPER + ANCHOR)
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUTS = {"HeightAiding.hpp": HEIGHT}
-    for NAME in [*OUTPUTS, "manifest.json"]:
-        if (OUTPUT_DIR / NAME).is_symlink():
-            raise ValueError("verification output must not follow file symlinks")
+    MANIFEST_FILE = OUTPUT_DIR / "manifest.json"
+    check_outputs(REPO_DIR, [OUTPUT_DIR / "HeightAiding.hpp", MANIFEST_FILE], MANIFEST=MANIFEST_FILE)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     for NAME, TEXT in OUTPUTS.items():
         (OUTPUT_DIR / NAME).write_text(TEXT)
     MANIFEST = {

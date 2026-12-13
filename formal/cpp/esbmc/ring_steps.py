@@ -13,6 +13,9 @@ from pathlib import Path
 import sys
 
 REPO_DIR = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_DIR / "scripts"))
+from output_paths import check_outputs
+
 # Changes to source structure, record/storage types or the complete field oracle
 # require correspondence review. Do not update these solely to make a run pass.
 PINS = {
@@ -66,8 +69,8 @@ def generate(OUTPUT_DIR, PIN_SET=None):
     check_sources(PIN_SET)
     ORIGINAL = REPO_DIR / "include/formal_eskf/runtime/history/ring_buffer.hpp"
     OUTPUT = OUTPUT_DIR / "formal_eskf/runtime/history/ring_buffer.hpp"
-    if OUTPUT.resolve() == ORIGINAL.resolve():
-        raise ValueError("verification output must not replace production source")
+    MANIFEST_FILE = OUTPUT_DIR / "ring-steps.json"
+    check_outputs(REPO_DIR, [OUTPUT, MANIFEST_FILE], MANIFEST=MANIFEST_FILE)
     SOURCE = ORIGINAL.read_text()
     SEARCH = extract_body(SOURCE, "for (std::size_t inspected = 0; inspected < m_count; ++inspected)")
     RETIRE = extract_body(SOURCE, "for (std::size_t retired = 0; retired < removed; ++retired)")
@@ -141,6 +144,11 @@ bool RingBuffer<Sample, Capacity>::proof_finish(std::size_t removed, bool select
     (OUTPUT_DIR / "ring-steps.json").write_text(json.dumps(MANIFEST, indent=2) + "\n")
 
 
+def check_context_outputs(OUTPUT_DIR):
+    MANIFEST_FILE = OUTPUT_DIR / "context-steps.json"
+    check_outputs(REPO_DIR, [OUTPUT_DIR / "context/context_step.hpp", MANIFEST_FILE], MANIFEST=MANIFEST_FILE)
+
+
 def generate_context(OUTPUT_DIR, PIN_SET=None, SELECTION=False):
     PIN_SET = PINS if PIN_SET is None else PIN_SET
     SOURCE = (REPO_DIR / "include/formal_eskf/runtime/history/observation_history.hpp").read_text()
@@ -180,6 +188,7 @@ inline bool context_step(observation_proof::Observations const & owner, std::siz
     # Separate include directory: context profiles execute the original ring,
     # without accidentally importing the augmented ring-step class.
     OUTPUT = OUTPUT_DIR / "context/context_step.hpp"
+    check_context_outputs(OUTPUT_DIR)
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(TEXT)
     MANIFEST = {
@@ -202,6 +211,7 @@ def main():
     ARGS = PARSER.parse_args()
     try:
         PIN_SET = SELECTION_PINS if ARGS.selection else PINS
+        check_context_outputs(ARGS.output_dir)
         generate(ARGS.output_dir, PIN_SET)
         generate_context(ARGS.output_dir, PIN_SET, ARGS.selection)
     except (OSError, ValueError, IndexError) as ERROR:

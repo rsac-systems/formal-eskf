@@ -100,7 +100,7 @@ def check_binding():
         ORIGINAL_ROOT = prediction_steps.REPO_DIR
         prediction_steps.REPO_DIR = FIXTURE
         try:
-            OUTPUT = FIXTURE / 'output'
+            OUTPUT = FIXTURE / 'output/esbmc/steps'
             prediction_steps.generate(OUTPUT)
             SNAPSHOT = {str(P.relative_to(OUTPUT)): P.read_bytes() for P in OUTPUT.rglob('*') if P.is_file()}
             MANIFEST = json.loads(SNAPSHOT['prediction-steps.json'])
@@ -113,7 +113,7 @@ def check_binding():
             assert prediction_steps.body(SNAPSHOT[prediction_steps.STEPS].decode()) == BODY
             assert MANIFEST['phase_sha256'] == [hashlib.sha256(P.encode()).hexdigest()
                                                for P in prediction_steps.split(BODY)]
-            LIBRARY = FIXTURE / 'library'
+            LIBRARY = FIXTURE / 'output/esbmc/library'
             prediction_steps.generate_navigation(LIBRARY)
             LIBRARY_HEADER = LIBRARY / prediction_steps.NAVIGATION
             MODEL = LIBRARY_HEADER.read_text()
@@ -124,7 +124,7 @@ def check_binding():
                 prediction_steps.NAVIGATION: prediction_steps.PINS[prediction_steps.NAVIGATION]}
             assert LIBRARY_MANIFEST['overlay_sha256'] == {
                 prediction_steps.NAVIGATION: hashlib.sha256(MODEL.encode()).hexdigest()}
-            HEIGHT = FIXTURE / 'height-transaction'
+            HEIGHT = FIXTURE / 'output/esbmc/height-transaction'
             prediction_steps.generate_height(HEIGHT)
             HEIGHT_SNAPSHOT = {str(P.relative_to(HEIGHT)): P.read_bytes()
                                for P in HEIGHT.rglob('*') if P.is_file()}
@@ -167,7 +167,7 @@ def check_binding():
                 TARGET.write_bytes(ORIGINAL)
                 assert SNAPSHOT == {str(P.relative_to(OUTPUT)): P.read_bytes()
                                     for P in OUTPUT.rglob('*') if P.is_file()}
-            for NAME in ('include', 'formal', 'tests', 'scripts', 'configs', 'integrations'):
+            for NAME in ('include', 'formal', 'tests', 'scripts', 'configs', 'apps', 'integrations'):
                 try:
                     prediction_steps.generate(FIXTURE / NAME)
                 except ValueError as ERROR:

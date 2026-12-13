@@ -14,6 +14,9 @@ import sys
 import ring_steps
 
 REPO_DIR = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_DIR / "scripts"))
+from output_paths import check_outputs
+
 HEADER = 'include/formal_eskf/runtime/sensors/height/ground_effect.hpp'
 RING = 'include/formal_eskf/runtime/history/ring_buffer.hpp'
 PINS = {
@@ -84,11 +87,8 @@ def generate(OUTPUT):
     if OVERLAY.replace(METHODS, '') != SOURCE:
         raise ValueError('ground-effect original source was changed')
     TARGET = OUTPUT / HEADER.removeprefix('include/')
-    if TARGET.is_symlink() or (TARGET.exists() and TARGET.stat().st_nlink != 1):
-        raise ValueError('verification output must not alias source')
-    if any(OUTPUT.resolve().is_relative_to((REPO_DIR / NAME).resolve())
-           for NAME in ('include', 'formal', 'tests', 'scripts', 'configs', 'integrations')):
-        raise ValueError('verification output must not replace source')
+    MANIFEST_FILE = OUTPUT / "ground-steps.json"
+    check_outputs(REPO_DIR, [TARGET, MANIFEST_FILE], MANIFEST=MANIFEST_FILE)
     ring_steps.generate(OUTPUT, {RING: PINS[RING]})
     TARGET.parent.mkdir(parents=True, exist_ok=True)
     TARGET.write_text(OVERLAY)

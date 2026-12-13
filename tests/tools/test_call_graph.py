@@ -152,8 +152,30 @@ return selected_zero();
             with SELF.assertRaisesRegex(ValueError, "tool changed during extraction"):
                 GRAPH.build_graph(SELF.ROOT, SELF.CONFIG, [SELF.DATABASE], [])
 
+    def test_both_destinations_are_checked_before_publishing(SELF):
+        from unittest.mock import patch
+        AREA = SELF.ROOT / "output/call-graph"
+        AREA.mkdir(parents=True)
+        USER_FILE = SELF.ROOT / "notes.md"
+        USER_FILE.write_text("keep")
+        (AREA / "existing.md").write_text("keep")
+        (AREA / "linked.md").symlink_to(USER_FILE)
+        (AREA / "parent").symlink_to(SELF.ROOT, target_is_directory=True)
+        for TARGET in (AREA / "existing.json", AREA / "linked.json", AREA / "parent/other.json",
+                       SELF.ROOT / "apps/px4/config.json"):
+            ARGS = ["call_graph.py", "--repo", str(SELF.ROOT), "--compile-commands", str(SELF.DATABASE),
+                    "--output", str(TARGET)]
+            with patch.object(sys, "argv", ARGS), patch.object(GRAPH, "build_graph") as BUILD, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                SELF.assertEqual(GRAPH.main(), 1)
+            BUILD.assert_not_called()
+            SELF.assertFalse(TARGET.exists())
+        SELF.assertEqual(USER_FILE.read_text(), "keep")
+        SELF.assertEqual((AREA / "existing.md").read_text(), "keep")
+
     def test_cli_snapshot_freshness_and_no_input_overwrite(SELF):
-        OUTPUT = SELF.ROOT / "graph.json"
+        OUTPUT = SELF.ROOT / "output/call-graph/graph.json"
+        OUTPUT.parent.mkdir(parents=True)
         ARGS = ["call_graph.py", "--repo", str(SELF.ROOT), "--config", "config.json", "--compile-commands", str(SELF.DATABASE), "--entry", "example::root", "--output", str(OUTPUT)]
         from unittest.mock import patch
         with patch.object(sys, "argv", ARGS), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):

@@ -14,6 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from output_steps import body, body_range, replace_once, sha256
 
 REPO_DIR = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_DIR / "scripts"))
+from output_paths import check_outputs
+
 SOURCE = 'include/formal_eskf/runtime/session/ins_continuity.hpp'
 SOURCE_SHA = '37d10bc10b514beb3bd6b7915d0988043a8aa1260d5fcf320caf2893cb2e0ef8'
 HEADER = '''// Verification-only extracted source; production methods are unchanged.
@@ -67,12 +70,7 @@ def generate(OUTPUT_DIR):
         raise ValueError('translation source correspondence requires review')
     CONTENT, FRAGMENTS = extract(TEXT)
     TARGETS = [OUTPUT_DIR / 'continuity_steps.hpp', OUTPUT_DIR / 'continuity-steps.json']
-    for TARGET in TARGETS:
-        if TARGET.is_symlink() or (TARGET.exists() and TARGET.stat().st_nlink != 1):
-            raise ValueError('verification output must not use symlinks or hardlinks')
-        if any(TARGET.resolve().is_relative_to((REPO_DIR / NAME).resolve())
-               for NAME in ('include', 'src', 'integrations', 'formal', 'tests', 'scripts', 'configs')):
-            raise ValueError('verification output must not replace production or proof sources')
+    check_outputs(REPO_DIR, TARGETS, MANIFEST=TARGETS[-1])
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     TARGETS[0].write_text(CONTENT)
     TARGETS[1].write_text(json.dumps({

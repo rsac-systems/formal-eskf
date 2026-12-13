@@ -150,14 +150,14 @@ def check_extraction():
     SOURCE = load_module('caller_source', ROOT / RELATIVE)
     with tempfile.TemporaryDirectory(prefix='formal-eskf-current-callers-') as TEMP:
         FIXTURE = Path(TEMP) / 'repo'
-        for NAME in [*SOURCE.CURRENT_PINS, str(RELATIVE),
+        for NAME in [*SOURCE.CURRENT_PINS, str(RELATIVE), "scripts/output_paths.py",
                      'formal/cpp/esbmc/callers/replay_source.py', 'formal/cpp/esbmc/callers/px4_source.py',
                      'formal/cpp/esbmc/callers/px4-source.json']:
             TARGET = FIXTURE / NAME
             TARGET.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / NAME, TARGET)
         COMMAND = [sys.executable, str(FIXTURE / RELATIVE)]
-        OUTPUT = FIXTURE / 'output'
+        OUTPUT = FIXTURE / 'output/esbmc'
         subprocess.run([*COMMAND, str(OUTPUT), '--current'], check=True, stdout=subprocess.DEVNULL)
         MANIFEST = json.loads((OUTPUT / 'manifest.json').read_text())
         assert MANIFEST['source_sha256'] == SOURCE.CURRENT_PINS

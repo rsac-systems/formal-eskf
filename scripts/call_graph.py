@@ -13,6 +13,7 @@ import sys
 
 sys.dont_write_bytecode = True
 import inventory_cpp as AST
+from output_paths import check_outputs
 
 
 class Calls:
@@ -355,6 +356,7 @@ def main():
             return 0
         if not ARGS.compile_commands or not ARGS.output or ARGS.output.suffix != ".json":
             raise ValueError("generation requires --compile-commands and --output ending in .json")
+        check_outputs(ROOT, [ARGS.output, ARGS.output.with_suffix(".md")], "call-graph")
         PREVIOUS = json.loads(ARGS.previous.read_text()) if ARGS.previous else None
         RESULT = build_graph(ROOT, AST.repository_path(ROOT, ARGS.config), ARGS.compile_commands, ARGS.entry, PREVIOUS)
         OUTPUTS = [ARGS.output.resolve(), ARGS.output.with_suffix(".md").resolve()]

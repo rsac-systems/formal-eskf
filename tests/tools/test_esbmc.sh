@@ -2207,12 +2207,12 @@ if not check_source_binding(ROOT, RELATIVE, MODULE, 'requires review'):
     sys.exit(0)
 with tempfile.TemporaryDirectory(prefix='formal-eskf-output-steps-') as TEMP:
     FIXTURE = Path(TEMP) / 'repo'
-    for NAME in [*MODULE.PINS, str(RELATIVE)]:
+    for NAME in [*MODULE.PINS, str(RELATIVE), "scripts/output_paths.py"]:
         DESTINATION = FIXTURE / NAME
         DESTINATION.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / NAME, DESTINATION)
     COMMAND = [sys.executable, str(FIXTURE / RELATIVE)]
-    OUTPUT = FIXTURE / 'output'
+    OUTPUT = FIXTURE / 'output/esbmc'
     subprocess.run([*COMMAND, str(OUTPUT)], check=True, capture_output=True)
     MANIFEST = json.loads((OUTPUT / 'output-steps.json').read_text())
     assert MANIFEST['source_sha256'] == MODULE.PINS
@@ -2231,7 +2231,7 @@ with tempfile.TemporaryDirectory(prefix='formal-eskf-output-steps-') as TEMP:
         RESULT = subprocess.run([*COMMAND, str(OUTPUT)], capture_output=True, text=True)
         assert RESULT.returncode == 1 and 'requires review' in RESULT.stderr and NAME in RESULT.stderr
         SOURCE_FILE.write_bytes(ORIGINAL)
-    for NAME in ['include', 'integrations', 'formal', 'tests', 'scripts', 'configs']:
+    for NAME in ['include', 'apps', 'integrations', 'formal', 'tests', 'scripts', 'configs']:
         RESULT = subprocess.run([*COMMAND, str(FIXTURE / NAME)], capture_output=True, text=True)
         assert RESULT.returncode == 1 and 'must not replace' in RESULT.stderr
     ORIGINAL_OUTPUT = {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
@@ -2276,11 +2276,11 @@ SPEC.loader.exec_module(MODULE)
 MODULE.check_sources(MODULE.SELECTION_PINS)
 with tempfile.TemporaryDirectory(prefix='formal-eskf-selection-binding-') as TEMP:
     FIXTURE = Path(TEMP)
-    for NAME in [*MODULE.SELECTION_PINS, str(RELATIVE)]:
+    for NAME in [*MODULE.SELECTION_PINS, str(RELATIVE), "scripts/output_paths.py"]:
         TARGET = FIXTURE / NAME
         TARGET.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / NAME, TARGET)
-    OUTPUT = FIXTURE / 'output'
+    OUTPUT = FIXTURE / 'output/esbmc'
     COMMAND = [sys.executable, str(FIXTURE / RELATIVE), str(OUTPUT), '--selection']
     subprocess.run(COMMAND, check=True, capture_output=True)
     MANIFEST = json.loads((OUTPUT / 'ring-steps.json').read_text())
@@ -2305,6 +2305,15 @@ with tempfile.TemporaryDirectory(prefix='formal-eskf-selection-binding-') as TEM
     RESULT = subprocess.run([sys.executable, str(FIXTURE / RELATIVE), str(FIXTURE / 'include'), '--selection'],
                             capture_output=True, text=True)
     assert RESULT.returncode == 1 and 'must not replace production' in RESULT.stderr
+    # A blocked context destination must prevent publishing the ring first.
+    BLOCKED = FIXTURE / "output/esbmc/bad"
+    BLOCKED.mkdir()
+    NOTE = BLOCKED / "context-steps.json"
+    NOTE.write_text("keep")
+    RESULT = subprocess.run([sys.executable, str(FIXTURE / RELATIVE), str(BLOCKED), '--selection'],
+                            capture_output=True, text=True)
+    assert RESULT.returncode == 1 and list(BLOCKED.iterdir()) == [NOTE] and NOTE.read_text() == "keep"
+
     assert PRODUCTION.read_bytes() == BEFORE
 print('Current selection extraction: pass; legacy bindings retain independent rejection')
 PYTHON
@@ -2343,12 +2352,12 @@ if not check_source_binding(ROOT, RELATIVE, MODULE, 'requires review'):
     sys.exit(0)
 with tempfile.TemporaryDirectory(prefix='formal-eskf-ring-steps-') as TEMP:
     FIXTURE = Path(TEMP) / 'repo'
-    for NAME in [*MODULE.PINS, str(RELATIVE)]:
+    for NAME in [*MODULE.PINS, str(RELATIVE), "scripts/output_paths.py"]:
         DESTINATION = FIXTURE / NAME
         DESTINATION.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / NAME, DESTINATION)
     COMMAND = [sys.executable, str(FIXTURE / RELATIVE)]
-    OUTPUT = FIXTURE / 'output'
+    OUTPUT = FIXTURE / 'output/esbmc'
     subprocess.run([*COMMAND, str(OUTPUT)], check=True, capture_output=True)
     MANIFEST = json.loads((OUTPUT / 'ring-steps.json').read_text())
     OVERLAY = OUTPUT / 'formal_eskf/runtime/history/ring_buffer.hpp'
@@ -2620,13 +2629,13 @@ if not check_source_binding(ROOT, RELATIVE, MODULE, 'requires review'):
 with tempfile.TemporaryDirectory(prefix='formal-eskf-module-source-') as TEMP:
     FIXTURE = Path(TEMP) / 'repo'
     ORIGINALS = {}
-    for NAME in [*MODULE.PINS, str(RELATIVE)]:
+    for NAME in [*MODULE.PINS, str(RELATIVE), "scripts/output_paths.py"]:
         TARGET = FIXTURE / NAME
         TARGET.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / NAME, TARGET)
         ORIGINALS[NAME] = TARGET.read_text()
     COMMAND = [sys.executable, str(FIXTURE / RELATIVE)]
-    OUTPUT = FIXTURE / 'output'
+    OUTPUT = FIXTURE / 'output/esbmc'
     subprocess.run([*COMMAND, str(OUTPUT)], check=True, capture_output=True)
     MANIFEST = json.loads((OUTPUT / 'manifest.json').read_text())
     assert MANIFEST['source_sha256'] == MODULE.PINS
@@ -2684,7 +2693,7 @@ with tempfile.TemporaryDirectory(prefix='formal-eskf-module-source-') as TEMP:
         assert RESULT.returncode == 1 and NAME in RESULT.stderr
         assert SNAPSHOT == {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
         TARGET.write_text(ORIGINALS[NAME])
-    for NAME in ('.', 'include', 'integrations', 'formal', 'tests', 'scripts', 'configs', 'docs', 'codegen', 'examples', '.agents', '.github', '.git'):
+    for NAME in ('.', 'include', 'apps', 'integrations', 'formal', 'tests', 'scripts', 'configs', 'docs', 'codegen', 'examples', '.agents', '.github', '.git'):
         RESULT = subprocess.run([*COMMAND, str(FIXTURE / NAME)], capture_output=True, text=True)
         assert RESULT.returncode == 1 and 'must not replace' in RESULT.stderr
     RESULT = subprocess.run([*COMMAND, str(OUTPUT), '--for-proof'], capture_output=True, text=True)
@@ -2768,12 +2777,12 @@ for TEXT in ('absent', 'target target'):
 # The current producer mode is independent of the stale historical caller pin.
 with tempfile.TemporaryDirectory(prefix='formal-eskf-height-model-') as TEMP:
     FIXTURE = Path(TEMP) / 'repo'
-    for NAME in [*MODULE.MODEL_PINS, str(RELATIVE)]:
+    for NAME in [*MODULE.MODEL_PINS, str(RELATIVE), "scripts/output_paths.py"]:
         TARGET = FIXTURE / NAME
         TARGET.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / NAME, TARGET)
     COMMAND = [sys.executable, str(FIXTURE / RELATIVE), '--library-only']
-    OUTPUT = FIXTURE / 'output'
+    OUTPUT = FIXTURE / 'output/esbmc'
     SOURCE = FIXTURE / next(iter(MODULE.MODEL_PINS))
     ORIGINAL = SOURCE.read_text()
     subprocess.run([*COMMAND, str(OUTPUT)], check=True, capture_output=True)
@@ -2793,7 +2802,7 @@ with tempfile.TemporaryDirectory(prefix='formal-eskf-height-model-') as TEMP:
     assert RESULT.returncode == 1 and 'source changed' in RESULT.stderr
     assert SNAPSHOT == {P.name: P.read_bytes() for P in OUTPUT.iterdir()}
     SOURCE.write_text(ORIGINAL)
-    for NAME in ('include', 'integrations', 'formal', 'tests', 'scripts', 'configs'):
+    for NAME in ('include', 'apps', 'integrations', 'formal', 'tests', 'scripts', 'configs'):
         RESULT = subprocess.run([*COMMAND, str(FIXTURE / NAME)], capture_output=True, text=True)
         assert RESULT.returncode == 1 and 'must not replace' in RESULT.stderr
     for NAME in ('HeightAiding.hpp', 'manifest.json'):
@@ -2820,13 +2829,13 @@ if not check_source_binding(ROOT, RELATIVE, MODULE, 'source changed'):
 with tempfile.TemporaryDirectory(prefix='formal-eskf-height-source-') as TEMP:
     FIXTURE = Path(TEMP) / 'repo'
     ORIGINALS = {}
-    for NAME in [*MODULE.PINS, str(RELATIVE)]:
+    for NAME in [*MODULE.PINS, str(RELATIVE), "scripts/output_paths.py"]:
         TARGET = FIXTURE / NAME
         TARGET.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / NAME, TARGET)
         ORIGINALS[NAME] = TARGET.read_text()
     COMMAND = [sys.executable, str(FIXTURE / RELATIVE)]
-    OUTPUT = FIXTURE / 'output'
+    OUTPUT = FIXTURE / 'output/esbmc'
     subprocess.run([*COMMAND, str(OUTPUT)], check=True, capture_output=True)
     MANIFEST = json.loads((OUTPUT / 'manifest.json').read_text())
     assert MANIFEST['source_sha256'] == MODULE.PINS
@@ -2845,7 +2854,7 @@ with tempfile.TemporaryDirectory(prefix='formal-eskf-height-source-') as TEMP:
         RESULT = subprocess.run([*COMMAND, str(OUTPUT)], capture_output=True, text=True)
         assert RESULT.returncode == 1 and 'source changed' in RESULT.stderr and NAME in RESULT.stderr
         TARGET.write_text(ORIGINALS[NAME])
-    for NAME in ('include', 'integrations', 'formal', 'tests', 'scripts', 'configs'):
+    for NAME in ('include', 'apps', 'integrations', 'formal', 'tests', 'scripts', 'configs'):
         RESULT = subprocess.run([*COMMAND, str(FIXTURE / NAME)], capture_output=True, text=True)
         assert RESULT.returncode == 1 and 'must not replace' in RESULT.stderr
     assert all((FIXTURE / NAME).read_text() == TEXT for NAME, TEXT in ORIGINALS.items())

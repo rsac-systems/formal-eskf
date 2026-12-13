@@ -209,7 +209,8 @@ class InventoryTests(unittest.TestCase):
                 INVENTORY.compile_arguments({**ENTRY, "command": COMMAND})
 
     def test_atomic_json_output(SELF):
-        OUTPUT = SELF.ROOT / "inventory.json"
+        OUTPUT = SELF.ROOT / "output/ast/inventory.json"
+        OUTPUT.parent.mkdir(parents=True)
         INVENTORY.write_output(OUTPUT, {"old": True})
         with SELF.assertRaises(TypeError):
             INVENTORY.write_output(OUTPUT, {"invalid": object()})
@@ -232,7 +233,8 @@ class InventoryTests(unittest.TestCase):
             INVENTORY.validate_snapshot(SELF.ROOT, RESULT)
 
     def test_cli_exports_symbols_without_review_files(SELF):
-        OUTPUT = SELF.ROOT / "inventory.json"
+        OUTPUT = SELF.ROOT / "output/ast/inventory.json"
+        OUTPUT.parent.mkdir(parents=True)
         ARGUMENTS = ["inventory_cpp.py", "--repo", str(SELF.ROOT), "--config", "config.json",
                      "--compile-commands", str(SELF.DATABASE), "--output", str(OUTPUT)]
         with mock.patch.object(sys, "argv", ARGUMENTS), \

@@ -23,7 +23,7 @@ def check_source_binding(ROOT, RELATIVE, MODULE, ERROR_TEXT):
     with tempfile.TemporaryDirectory(prefix="formal-eskf-stale-binding-") as TEMP:
         FIXTURE = Path(TEMP) / "repo"
         ORIGINALS = {}
-        for NAME in [*MODULE.PINS, str(RELATIVE)]:
+        for NAME in [*MODULE.PINS, str(RELATIVE), "scripts/output_paths.py"]:
             if not (ROOT / NAME).is_file():
                 continue
             TARGET = FIXTURE / NAME
@@ -31,11 +31,11 @@ def check_source_binding(ROOT, RELATIVE, MODULE, ERROR_TEXT):
             shutil.copyfile(ROOT / NAME, TARGET)
             ORIGINALS[NAME] = TARGET.read_bytes()
         COMMAND = [sys.executable, str(FIXTURE / RELATIVE)]
-        OUTPUT = FIXTURE / "output"
+        OUTPUT = FIXTURE / "output/esbmc"
         EXPECTED_ERROR = ERROR_TEXT if (ROOT / STALE[0]).is_file() else "No such file"
         for EXISTING in (False, True):
             if EXISTING:
-                OUTPUT.mkdir()
+                OUTPUT.mkdir(parents=True)
                 (OUTPUT / "sentinel").write_bytes(b"previous evidence")
             RESULT = subprocess.run([*COMMAND, str(OUTPUT)], capture_output=True, text=True)
             assert RESULT.returncode == 1, RESULT.stdout + RESULT.stderr

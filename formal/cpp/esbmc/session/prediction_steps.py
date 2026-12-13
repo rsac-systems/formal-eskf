@@ -12,6 +12,9 @@ from pathlib import Path
 import sys
 
 REPO_DIR = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_DIR / "scripts"))
+from output_paths import check_outputs
+
 HEADER = 'include/formal_eskf/runtime/session/ins_session.hpp'
 STEPS = 'include/formal_eskf/runtime/session/ins_session_steps.hpp'
 NAVIGATION = 'include/formal_eskf/runtime/session/ins_session_navigation.hpp'
@@ -45,12 +48,7 @@ def navigation_models(TEXT):
 
 def publish(OUTPUT, OVERLAYS, MANIFEST_NAME, MANIFEST):
     TARGETS = [OUTPUT / NAME for NAME in (*OVERLAYS, MANIFEST_NAME)]
-    for TARGET in TARGETS:
-        if TARGET.is_symlink() or (TARGET.exists() and TARGET.stat().st_nlink != 1):
-            raise ValueError('verification output must not use symlinks or hardlinks')
-        if any(TARGET.resolve().is_relative_to((REPO_DIR / NAME).resolve())
-               for NAME in ('include', 'formal', 'tests', 'scripts', 'configs', 'integrations')):
-            raise ValueError('verification overlay must not replace source')
+    check_outputs(REPO_DIR, TARGETS, MANIFEST=TARGETS[-1])
     for NAME, TEXT in OVERLAYS.items():
         TARGET = OUTPUT / NAME
         TARGET.parent.mkdir(parents=True, exist_ok=True)
