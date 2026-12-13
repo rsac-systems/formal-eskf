@@ -20,6 +20,60 @@ ID = "TC-C-FAILURE-STATUS"
 SOURCE = "tests/common/test_contracts.cpp"
 
 
+class RetainedRun(unittest.TestCase):
+    def setUp(SELF):
+        TEMP = tempfile.TemporaryDirectory()
+        SELF.addCleanup(TEMP.cleanup)
+        SELF.ROOT = Path(TEMP.name)
+        SPEC = importlib.util.spec_from_file_location("run_evidence", REPO_DIR / "scripts/run_evidence.py")
+        SELF.E = importlib.util.module_from_spec(SPEC)
+        SPEC.loader.exec_module(SELF.E)
+        SELF.E.ROOT = SELF.ROOT
+        SELF.SOURCE = SELF.ROOT / "source.hpp"
+        SELF.SOURCE.write_text("original")
+        SELF.E.source_files = lambda: [SELF.SOURCE]
+        with patch.object(SELF.E.subprocess, "check_output", return_value="fixture"):
+            SELF.RUN = SELF.E.begin("fixture", ["verify_tests.py", "--ctest"])
+        SELF.LOG = SELF.RUN / "ctest.log"
+        SELF.LOG.write_text("failed or passed")
+        SELF.CONFIG = SELF.ROOT / "CMakeCache.txt"
+        SELF.BINARY = SELF.ROOT / "executable"
+        for FILE in (SELF.CONFIG, SELF.BINARY):
+            FILE.write_text(FILE.name)
+        SELF.E.write(SELF.RUN / "native.json", {str(F): SELF.E.digest(F) for F in (SELF.CONFIG, SELF.BINARY)})
+
+    def test_reject_changed_inputs_and_logs(SELF):
+        SELF.E.finish(SELF.RUN, 0)
+        RECORD = SELF.RUN / "manifest.json"
+        HASH = SELF.E.digest(RECORD)
+        SELF.E.check(SELF.RUN, HASH)
+        for FILE in (SELF.SOURCE, SELF.BINARY, SELF.CONFIG, SELF.LOG, SELF.RUN / "source.json", RECORD):
+            ORIGINAL = FILE.read_bytes()
+            with SELF.subTest(file=FILE.name), SELF.assertRaises(ValueError):
+                FILE.write_bytes(ORIGINAL + b" ")
+                SELF.E.check(SELF.RUN, HASH)
+            FILE.write_bytes(ORIGINAL)
+        SELF.LOG.unlink()
+        with SELF.assertRaises(ValueError):
+            SELF.E.check(SELF.RUN, HASH)
+
+    def test_collision_and_failure_do_not_replace_artifacts(SELF):
+        with SELF.assertRaises(FileExistsError):
+            SELF.E.begin("fixture", [])
+        with SELF.assertRaises(ValueError):
+            SELF.E.directory("../other")
+        SELF.E.finish(SELF.RUN, 2)
+        with SELF.assertRaises(ValueError):
+            SELF.E.check(SELF.RUN, SELF.E.digest(SELF.RUN / "manifest.json"))
+        SELF.assertTrue(SELF.LOG.is_file())
+
+    def test_input_change_during_run_prevents_success(SELF):
+        SELF.SOURCE.write_text("different")
+        with SELF.assertRaises(ValueError):
+            SELF.E.finish(SELF.RUN, 0)
+        SELF.assertFalse((SELF.RUN / "manifest.json").exists())
+
+
 class TestPlan(unittest.TestCase):
     def setUp(SELF):
         SELF.TEMP = tempfile.TemporaryDirectory()
@@ -205,6 +259,7 @@ class TestPlan(unittest.TestCase):
             SELF.assertEqual(RESULT["exit_code"], CODE)
             SELF.assertEqual(Path(RESULT["log"]).read_text(), "CTest output\n")
             ARGS = COMMAND.call_args.args[0]
+            SELF.assertEqual(RESULT["command"], ARGS)
             PATTERN = ARGS[ARGS.index("-R") + 1]
             for NAME in RESULT["targets"]:
                 SELF.assertIsNotNone(re.search(PATTERN, NAME))

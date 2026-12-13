@@ -482,6 +482,21 @@ check_repository_map()
     validate_traceability_map
 }
 
+test_report_destination()
+{
+    OUTPUT_FILE="${TEST_ROOT}/new-report.json"
+    expect_status 'create a new report' 0 save_review_report
+    cmp "${OUTPUT_FILE}" "${REPORT_FILE}"
+    printf 'existing' >"${OUTPUT_FILE}"
+    expect_status 'reject an occupied report at publication' 1 save_review_report
+    [[ "$(cat "${OUTPUT_FILE}")" == existing ]]
+    OUTPUT_FILE="${TEST_ROOT}/linked-report.json"
+    ln -s "${TEST_ROOT}/missing" "${OUTPUT_FILE}"
+    expect_status 'reject dangling report symlink' 1 save_review_report
+    [[ ! -e "${TEST_ROOT}/missing" ]]
+    OUTPUT_FILE=""
+}
+
 prepare_fixtures
 test_reports
 test_map
@@ -492,5 +507,6 @@ test_verifiers
 test_audit_assembly
 expect_status 'quality-check results and logs do not enter or influence the agent prompt' 0 check_review_prompt
 expect_status 'agent writes semantic output and runner assembles the final report' 0 check_agent_invocation
+test_report_destination
 expect_status 'repository map references' 0 check_repository_map
 printf '%bAgent-review regression tests: %d passed%b\n' "${PASS_COLOR}" "${TEST_COUNT}" "${NO_COLOR}"

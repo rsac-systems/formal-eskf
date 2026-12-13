@@ -17,6 +17,7 @@ NUMERICAL_COLOR='\e[36;01m'
 NO_COLOR='\e[0m'
 
 OUTPUT_FILE=""
+RETAIN_RUN=""
 REVIEW_WORK_DIR=""
 REPORT_FILE=""
 AUDIT_FILE=""
@@ -37,7 +38,8 @@ START_SECONDS=0
 
 usage()
 {
-    echo "usage: $0 [report.json]"
+    echo "usage: $0 [new-report.json | --retain NAME]"
+    echo "       --retain keeps the complete working directory in output/evidence/NAME"
     echo "       omit report.json to print a summary without saving the detailed JSON"
 }
 
@@ -49,6 +51,11 @@ fail()
 
 parse_arguments()
 {
+    if [[ "${1:-}" == --retain ]]; then
+        [[ $# == 2 && -n "$2" ]] || { usage >&2; exit 2; }
+        RETAIN_RUN="$2"
+        return
+    fi
     if [[ $# -gt 1 ]]; then
         usage >&2
         exit 2
@@ -71,7 +78,7 @@ check_prerequisites()
     esac
 
     local REQUIRED_COMMAND
-    for REQUIRED_COMMAND in "${CODEX_COMMAND}" python3 jq rg diff tail mktemp sed cp awk sort; do
+    for REQUIRED_COMMAND in "${CODEX_COMMAND}" python3 jq rg diff tail mktemp sed awk sort; do
         command -v "${REQUIRED_COMMAND}" >/dev/null 2>&1 ||
             fail "${REQUIRED_COMMAND} was not found in PATH"
     done
@@ -104,14 +111,23 @@ print_elapsed_time()
 finish_review()
 {
     local STATUS=$?
-    clean_up
+    if [[ -n "${RETAIN_RUN}" && -n "${REVIEW_WORK_DIR}" ]]; then
+        python3 "${SCRIPT_DIR}/run_evidence.py" finish "${RETAIN_RUN}" "${STATUS}" || STATUS=1
+    else
+        clean_up
+    fi
     print_elapsed_time "$((SECONDS - START_SECONDS))"
     exit "${STATUS}"
 }
 
 prepare_output()
 {
-    REVIEW_WORK_DIR="$(mktemp -d)" || fail "could not create a temporary directory"
+    if [[ -n "${RETAIN_RUN}" ]]; then
+        REVIEW_WORK_DIR="$(python3 "${SCRIPT_DIR}/run_evidence.py" begin "${RETAIN_RUN}" -- "$0" --retain "${RETAIN_RUN}")" ||
+            fail "could not prepare retained review"
+    else
+        REVIEW_WORK_DIR="$(mktemp -d)" || fail "could not create a temporary directory"
+    fi
     REPORT_FILE="${REVIEW_WORK_DIR}/review.json"
     AUDIT_FILE="${REVIEW_WORK_DIR}/audit.json"
     AUDIT_SCHEMA="${REVIEW_WORK_DIR}/audit-schema.json"
@@ -121,6 +137,7 @@ prepare_output()
     fi
 
     [[ -d "$(dirname -- "${OUTPUT_FILE}")" ]] || fail "report directory does not exist"
+    [[ ! -e "${OUTPUT_FILE}" && ! -L "${OUTPUT_FILE}" ]] || fail "report path already exists"
 }
 
 validate_traceability_map()
@@ -172,6 +189,10 @@ run_verifier()
     shift 3
 
     printf '[%s/5] %s\n' "${STEP}" "${NAME}" >&2
+    if [[ -n "${RETAIN_RUN}" ]]; then
+        printf '%q ' "$@" >>"${REVIEW_WORK_DIR}/commands.log"
+        printf '\n' >>"${REVIEW_WORK_DIR}/commands.log"
+    fi
     "$@" >"${LOG_FILE}" 2>&1
     local STATUS=$?
 
@@ -517,7 +538,11 @@ validate_review_report()
 save_review_report()
 {
     if [[ -n "${OUTPUT_FILE}" ]]; then
-        cp -- "${REPORT_FILE}" "${OUTPUT_FILE}" || fail "could not write ${OUTPUT_FILE}"
+        python3 - "${REPORT_FILE}" "${OUTPUT_FILE}" <<'PYTHON' || fail "could not create ${OUTPUT_FILE}"
+import sys
+with open(sys.argv[1], "rb") as SOURCE, open(sys.argv[2], "xb") as DEST:
+    DEST.write(SOURCE.read())
+PYTHON
     fi
 }
 

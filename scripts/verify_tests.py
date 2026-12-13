@@ -244,7 +244,7 @@ def run_remaining_tests(CTEST, TESTS, BUILD_DIR, TIMEOUT, LOG_DIR):
     LOG_FILE = LOG_DIR / "ctest.log"
     LOG_FILE.write_text(OUTPUT)
     print(OUTPUT, end="" if OUTPUT.endswith("\n") else "\n", flush=True)
-    return {"targets": TARGETS, "exit_code": CODE, "log": str(LOG_FILE)}
+    return {"command": COMMAND, "targets": TARGETS, "exit_code": CODE, "log": str(LOG_FILE)}
 
 
 def write_report(LOG_DIR, PLAN, RESULTS, ERRORS, ELAPSED, BUILD_DIR, TESTS, BUILD_PERFORMED,
@@ -287,16 +287,34 @@ def main():
     PARSER.add_argument("--case", action="append", default=[], help="run only these IDs after full registry checks")
     PARSER.add_argument("--list", action="store_true", help="list reconciled case/profile registrations")
     PARSER.add_argument("--ctest", action="store_true", help="also run remaining CTest targets (replay, PX4 and tools)")
+    PARSER.add_argument("--retain", metavar="NAME", help="retain a fresh Linux/Ninja run under output/evidence")
     ARGS = PARSER.parse_args()
     if ARGS.jobs < 1 or not math.isfinite(ARGS.timeout) or ARGS.timeout <= 0:
         PARSER.error("jobs and timeout must be positive")
     if ARGS.ctest and (ARGS.case or ARGS.list):
         PARSER.error("--ctest cannot be combined with --case or --list")
-    START = time.monotonic()
     BUILD_DIR = ARGS.build_dir.resolve()
-    OUTPUT_DIR = REPO_DIR / "output/tests"
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    LOG_DIR = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=OUTPUT_DIR))
+    if ARGS.retain is None:
+        OUTPUT_DIR = REPO_DIR / "output/tests"
+        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        LOG_DIR = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=OUTPUT_DIR))
+        return run_tests(ARGS, BUILD_DIR, LOG_DIR)
+
+    if ARGS.list or ARGS.no_build or BUILD_DIR.exists():
+        PARSER.error("--retain requires execution with a fresh --build-dir")
+    import run_evidence
+    try:
+        LOG_DIR = run_evidence.begin(ARGS.retain, sys.argv)
+        STATUS = run_tests(ARGS, BUILD_DIR, LOG_DIR)
+        run_evidence.finish(LOG_DIR, STATUS)
+        return STATUS
+    except (OSError, ValueError, subprocess.CalledProcessError) as ERROR:
+        print(f"error: {ERROR}", file=sys.stderr)
+        return 2
+
+
+def run_tests(ARGS, BUILD_DIR, LOG_DIR):
+    START = time.monotonic()
     try:
         PLAN = read_plan(PLAN_DIR, REPO_DIR)
         UNKNOWN = set(ARGS.case) - PLAN.keys()
@@ -312,6 +330,9 @@ def main():
             COMMANDS = [(["cmake", "-S", str(REPO_DIR), "-B", str(BUILD_DIR), "-DBUILD_TESTING=ON",
                           "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"], "configure"),
                         (["cmake", "--build", str(BUILD_DIR), "--parallel", str(ARGS.jobs)], "build")]
+            if ARGS.retain:
+                COMMANDS[0][0].extend(["-G", "Ninja"])
+                (LOG_DIR / "build.json").write_text(json.dumps(COMMANDS, indent=2))
             for COMMAND, NAME in COMMANDS:
                 print(f"{NAME.capitalize()} tests...", flush=True)
                 CODE, OUTPUT = run_command(COMMAND, REPO_DIR, 1800)
@@ -323,6 +344,9 @@ def main():
             raise ValueError(f"CTest inventory failed ({CODE}): {OUTPUT}")
         (LOG_DIR / "ctest.json").write_text(OUTPUT)
         CTEST = json.loads(OUTPUT)
+        if ARGS.retain:
+            import run_evidence
+            run_evidence.bind_native(LOG_DIR, BUILD_DIR, CTEST)
         TESTS, ERRORS, NOT_SELECTED = collect_tests(CTEST, PLAN, BUILD_DIR, ARGS.timeout, LOG_DIR)
         for ERROR in ERRORS:
             print(f"[Missing] {ERROR}")
@@ -337,6 +361,8 @@ def main():
                 print(f"{TEST['id']}: {LABEL}")
                 continue
             RESULT = execute_case(TEST, ARGS.timeout, LOG_DIR / f"case-{INDEX:04d}.log")
+            if ARGS.retain:
+                RESULT["command"] = TEST["command"]
             RESULTS.append(RESULT)
             COLOR = PASS_COLOR if RESULT["passed"] else FAIL_COLOR
             print(f"{COLOR}[{'Pass' if RESULT['passed'] else 'Fail'}]{NO_COLOR} {LABEL}", flush=True)
