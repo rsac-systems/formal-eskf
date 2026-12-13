@@ -470,9 +470,11 @@ check_agent_invocation()
         sed -n 'p' >"${TEST_ROOT}/agent-input.txt"
         cp "${TEST_ROOT}/base-audit.json" "${OUTPUT_PATH}"
     }
+    local RETAIN_RUN=fixture REVIEW_MODEL=fixture-audit
     CODEX_COMMAND=fixture_codex
     prepare_proof_logs
     run_codex_review
+    grep -Fq -- "--model fixture-audit" "${REVIEW_WORK_DIR}/commands.log" || return 1
     diff -u "${REVIEW_WORK_DIR}/prompt.txt" "${TEST_ROOT}/agent-input.txt" || return 1
     check_assembled_audit
 }

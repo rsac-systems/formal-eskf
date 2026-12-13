@@ -368,7 +368,7 @@ def main():
         STATUS = run_tests(ARGS, BUILD_DIR, LOG_DIR)
         run_evidence.finish(LOG_DIR, STATUS)
         return STATUS
-    except (OSError, ValueError, subprocess.CalledProcessError) as ERROR:
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as ERROR:
         print(f"error: {ERROR}", file=sys.stderr)
         return 2
 
@@ -414,10 +414,12 @@ def run_tests(ARGS, BUILD_DIR, LOG_DIR):
             print(f"[Missing] {ERROR}")
         for ITEM in NOT_SELECTED:
             print(f"[Not selected] {ITEM['source']}: {ITEM['reason']}")
+        SELECTED = [(I, T) for I, T in enumerate(TESTS) if not ARGS.case or T["id"] in ARGS.case]
+        if ARGS.retain:
+            run_evidence.write(LOG_DIR / "selection.json", {
+                "cases": [[T["name"], T["id"], T["profile"]] for _, T in SELECTED], "ctest": ARGS.ctest})
         RESULTS = []
-        for INDEX, TEST in enumerate(TESTS):
-            if ARGS.case and TEST["id"] not in ARGS.case:
-                continue
+        for INDEX, TEST in SELECTED:
             LABEL = case_label(TEST, PLAN)
             if ARGS.list:
                 print(f"{TEST['id']}: {LABEL}")
@@ -425,6 +427,7 @@ def run_tests(ARGS, BUILD_DIR, LOG_DIR):
             RESULT = execute_case(TEST, ARGS.timeout, LOG_DIR / f"case-{INDEX:04d}.log")
             if ARGS.retain:
                 RESULT["command"] = TEST["command"]
+                RESULT["log_sha256"] = run_evidence.digest(Path(RESULT["log"]))
             RESULTS.append(RESULT)
             COLOR = PASS_COLOR if RESULT["passed"] else FAIL_COLOR
             print(f"{COLOR}[{'Pass' if RESULT['passed'] else 'Fail'}]{NO_COLOR} {LABEL}", flush=True)

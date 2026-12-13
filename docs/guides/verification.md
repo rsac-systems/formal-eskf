@@ -142,21 +142,26 @@ file. To preserve logs on failure, select retention before starting the work.
 
 ```bash
 ./scripts/verify_tests.py --retain native-01 --build-dir build/native-01 --ctest
-./scripts/run_evidence.py check native-01 "$RECORDED_SHA256"
+python3 scripts/run_evidence.py check native-01 "$RECORDED_SHA256"
 ```
 
 Record the printed manifest digest separately in the review or release record.
 Keep the matching `output/evidence/<name>` directory. A digest reconstructed
 from an untrusted directory cannot authenticate it. The check compares the
 recorded sources, files and artifacts on the original host. A failed run or
-missing manifest cannot serve as a successful run.
+missing manifest cannot serve as a successful run. The manifest includes
+elapsed time in nanoseconds through runner completion. Retain older formats
+as historical records when required inputs or selections are missing.
 
 The native option requires a fresh Linux/Ninja build and captures CTest commands,
 profile and build files, test binaries, compiler dependency paths and hashes,
-resolved ELF dependencies and logs. Ordinary `--no-build` runs keep their
+resolved ELF dependencies and logs. A successful record requires exactly the
+planned case identities in order, a distinct matching log per result, and any
+requested supplemental CTest results. Ordinary `--no-build` runs keep their
 unchecked freshness status. The optional `--retain <name>` form of the agent
-runner keeps the verifier logs, selected entry point identities, audit inputs and
-outputs. Install the selected tools first. Review access to these artifacts
+runner keeps the verifier logs, selected entry point identities, audit command,
+inputs and outputs. A recorded CLI selection cannot identify an unpinned
+remote model or its implementation. Install the selected tools first. Review access to these artifacts
 before sharing them.
 
 The archive contains Git-tracked working files. Use a clean, isolated checkout.

@@ -34,8 +34,15 @@ class RetainedRun(unittest.TestCase):
         SELF.E.source_files = lambda: [SELF.SOURCE]
         with patch.object(SELF.E.subprocess, "check_output", return_value="fixture"):
             SELF.RUN = SELF.E.begin("fixture", ["verify_tests.py", "--ctest"])
-        SELF.LOG = SELF.RUN / "ctest.log"
-        SELF.LOG.write_text("failed or passed")
+        SELF.LOG = SELF.RUN / "case-0000.log"
+        SELF.LOG.write_text(f"RUN {ID} binary64\nPASS {ID} binary64\n")
+        SELF.E.write(SELF.RUN / "selection.json", {"cases": [["fixture", ID, "binary64"]], "ctest": False})
+        SELF.RESULT = {"target": "fixture", "id": ID, "profile": "binary64", "passed": True, "exit_code": 0,
+                       "log": str(SELF.LOG), "log_sha256": SELF.E.digest(SELF.LOG)}
+        SELF.REPORT = {"results": [SELF.RESULT], "errors": [], "build_performed": True, "additional_ctest": None}
+        SELF.E.write(SELF.RUN / "report.json", SELF.REPORT)
+        for NAME in ("ctest.json", "build.json", "configure.log", "build.log"):
+            (SELF.RUN / NAME).write_text("fixture")
         SELF.CONFIG = SELF.ROOT / "CMakeCache.txt"
         SELF.BINARY = SELF.ROOT / "executable"
         for FILE in (SELF.CONFIG, SELF.BINARY):
@@ -56,6 +63,42 @@ class RetainedRun(unittest.TestCase):
         SELF.LOG.unlink()
         with SELF.assertRaises(ValueError):
             SELF.E.check(SELF.RUN, HASH)
+
+    def test_cannot_seal_incomplete_or_changed_native_runs(SELF):
+        R = SELF.RESULT
+        for RESULTS in ([], [R, R], [dict(R, profile="binary32")], [dict(R, id="unknown")],
+                        [dict(R, exit_code=2)], [dict(R, passed=False)], [dict(R, log_sha256="stale")]):
+            (SELF.RUN / "report.json").write_text(json.dumps(dict(SELF.REPORT, results=RESULTS)))
+            with SELF.subTest(results=RESULTS), SELF.assertRaises(ValueError):
+                SELF.E.finish(SELF.RUN, 0)
+            SELF.assertFalse((SELF.RUN / "manifest.json").exists())
+        (SELF.RUN / "report.json").write_text(json.dumps(SELF.REPORT))
+        (SELF.RUN / "native.json").unlink()
+        with SELF.assertRaisesRegex(ValueError, "native.json"):
+            SELF.E.finish(SELF.RUN, 0)
+
+    def test_review_must_retain_the_matching_executions_and_outcome(SELF):
+        with patch.object(SELF.E.subprocess, "check_output", return_value="fixture"):
+            RUN = SELF.E.begin("review", ["run_agent_review.sh"], "review")
+        SELF.E.write(RUN / "tools.json", {str(SELF.BINARY): SELF.E.digest(SELF.BINARY)})
+        for FILE in ("commands.log", "lean.log", "esbmc.log", "cppcheck.log", "sanitizers.log", "prompt.txt",
+                     "codex.log", "audit-schema.json", "audit.json", "expected-executions.tsv", "actual-executions.tsv"):
+            (RUN / FILE).write_text("fixture")
+        SELF.E.write(RUN / "review.json", {"overall": "incomplete"})
+        with SELF.assertRaises(ValueError):
+            SELF.E.finish(RUN, 0)
+        (RUN / "review.json").write_text(json.dumps({"overall": "pass"}))
+        (RUN / "actual-executions.tsv").write_text("different")
+        with SELF.assertRaises(ValueError):
+            SELF.E.finish(RUN, 0)
+        (RUN / "actual-executions.tsv").write_text("fixture")
+        SELF.E.finish(RUN, 0)
+        RECORD = RUN / "manifest.json"
+        SELF.assertGreaterEqual(json.loads(RECORD.read_text())["elapsed_ns"], 0)
+        SELF.E.check(RUN, SELF.E.digest(RECORD))
+        SELF.BINARY.write_text("changed")
+        with SELF.assertRaisesRegex(ValueError, "input changed"):
+            SELF.E.check(RUN, SELF.E.digest(RECORD))
 
     def test_collision_and_failure_do_not_replace_artifacts(SELF):
         with SELF.assertRaises(FileExistsError):

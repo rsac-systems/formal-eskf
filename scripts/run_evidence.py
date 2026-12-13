@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,7 +43,8 @@ def write(FILE, DATA):
         STREAM.write("\n")
 
 
-def begin(NAME, COMMAND):
+def begin(NAME, COMMAND, KIND="native"):
+    START = time.monotonic_ns()
     RUN = directory(NAME)
     RUN.mkdir(parents=True, mode=0o700)
     print(f"Retained run: {RUN}", file=sys.stderr)
@@ -54,7 +56,8 @@ def begin(NAME, COMMAND):
         for FILE in FILES:
             ARCHIVE.add(FILE, arcname=FILE.relative_to(ROOT), recursive=False)
     HEAD = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    write(RUN / "source.json", {"command": COMMAND, "files": HASHES, "head": HEAD})
+    write(RUN / "source.json", {"command": COMMAND, "files": HASHES, "head": HEAD,
+                                "kind": KIND, "start_monotonic_ns": START})
     return RUN
 
 
@@ -119,14 +122,17 @@ def bind_native(RUN, BUILD, INVENTORY):
 
 def check_inputs(RUN):
     SOURCES = json.loads((RUN / "source.json").read_text())["files"]
-    if set(SOURCES) != set(map(str, source_files())):
+    if not SOURCES or set(SOURCES) != set(map(str, source_files())):
         raise ValueError("source inventory changed")
     for NAME, HASH in SOURCES.items():
-        if digest(Path(NAME)) != HASH:
+        if Path(NAME).is_symlink() or digest(Path(NAME)) != HASH:
             raise ValueError(f"source changed: {NAME}")
     for RECORD in ("native.json", "tools.json"):
         if (RUN / RECORD).exists():
-            for NAME, HASH in json.loads((RUN / RECORD).read_text()).items():
+            INPUTS = json.loads((RUN / RECORD).read_text())
+            if not INPUTS:
+                raise ValueError(f"empty input binding: {RECORD}")
+            for NAME, HASH in INPUTS.items():
                 if digest(Path(NAME)) != HASH:
                     raise ValueError(f"input changed: {NAME}")
 
@@ -141,11 +147,61 @@ def outputs(RUN):
     return HASHES
 
 
+def check_result(RUN, KIND):
+    """Check completeness before sealing. Each runner owns its semantic verdict."""
+    REQUIRED = {"source.tar", "source.json"}
+    if KIND == "native":
+        REQUIRED.update(("native.json", "selection.json", "report.json", "ctest.json", "build.json",
+                         "configure.log", "build.log"))
+        PLAN = json.loads((RUN / "selection.json").read_text())
+        REPORT = json.loads((RUN / "report.json").read_text())
+        RESULTS = REPORT["results"]
+        EXPECTED = [tuple(ITEM) for ITEM in PLAN["cases"]]
+        ACTUAL = [(R["target"], R["id"], R["profile"]) for R in RESULTS]
+        if (not EXPECTED or len(set(EXPECTED)) != len(EXPECTED) or ACTUAL != EXPECTED
+                or REPORT["errors"] or REPORT["build_performed"] is not True):
+            raise ValueError("incomplete or inconsistent native case inventory")
+        for R in RESULTS:
+            LOG = Path(R["log"])
+            if (R["passed"] is not True or R["exit_code"] != 0 or LOG.parent != RUN
+                    or digest(LOG) != R["log_sha256"]):
+                raise ValueError(f"invalid native result: {R['id']}")
+        if len({R["log"] for R in RESULTS}) != len(RESULTS):
+            raise ValueError("duplicate native case log")
+        EXTRA = REPORT["additional_ctest"]
+        if PLAN["ctest"]:
+            REQUIRED.update(("ctest.log", "ctest.xml"))
+            if not EXTRA or EXTRA["exit_code"] != 0 or not EXTRA["targets"]:
+                raise ValueError("missing successful supplemental CTest execution")
+        elif EXTRA is not None:
+            raise ValueError("unexpected supplemental CTest result")
+    elif KIND == "review":
+        REQUIRED.update(("tools.json", "commands.log", "lean.log", "esbmc.log", "cppcheck.log",
+                         "sanitizers.log", "expected-executions.tsv", "actual-executions.tsv",
+                         "prompt.txt", "codex.log", "audit-schema.json", "audit.json", "review.json"))
+        EXPECTED = (RUN / "expected-executions.tsv").read_bytes()
+        if not EXPECTED.strip() or (RUN / "actual-executions.tsv").read_bytes() != EXPECTED:
+            raise ValueError("inconsistent review inventories")
+        REVIEW = json.loads((RUN / "review.json").read_text())
+        if REVIEW["overall"] != "pass":
+            raise ValueError("review did not pass")
+    else:
+        raise ValueError("unknown retained run kind")
+    for NAME in sorted(REQUIRED):
+        if not (RUN / NAME).is_file():
+            raise ValueError(f"missing required artifact: {NAME}")
+
+
 def finish(RUN, STATUS):
+    SOURCE = json.loads((RUN / "source.json").read_text())
+    ELAPSED = time.monotonic_ns() - SOURCE["start_monotonic_ns"]
+    if ELAPSED < 0:
+        raise ValueError("invalid run duration")
     if not STATUS:
         check_inputs(RUN)
+        check_result(RUN, SOURCE["kind"])
     RECORD = RUN / "manifest.json"
-    write(RECORD, {"exit_code": STATUS, "artifacts": outputs(RUN)})
+    write(RECORD, {"exit_code": STATUS, "elapsed_ns": ELAPSED, "artifacts": outputs(RUN)})
     print(f"Manifest SHA-256: {digest(RECORD)}", file=sys.stderr)
 
 
@@ -157,6 +213,7 @@ def check(RUN, EXPECTED):
     if DATA["exit_code"] != 0 or outputs(RUN) != DATA["artifacts"]:
         raise ValueError("failed run or changed artifacts")
     check_inputs(RUN)
+    check_result(RUN, json.loads((RUN / "source.json").read_text()).get("kind"))
 
 
 if __name__ == "__main__":
@@ -167,7 +224,7 @@ if __name__ == "__main__":
     ARGS = PARSER.parse_args()
     try:
         if ARGS.operation == "begin":
-            RUN = begin(ARGS.name, ARGS.values)
+            RUN = begin(ARGS.name, ARGS.values, "review")
             bind_review(RUN)
             print(RUN)
         elif ARGS.operation == "finish":
@@ -175,5 +232,5 @@ if __name__ == "__main__":
         else:
             check(directory(ARGS.name), ARGS.values[0])
             print("Inputs and artifacts match the supplied digest. Review scope and assumptions separately.")
-    except (ValueError, OSError, subprocess.CalledProcessError) as ERROR:
+    except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError) as ERROR:
         sys.exit(f"error: {ERROR}")

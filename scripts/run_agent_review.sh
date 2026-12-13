@@ -182,6 +182,14 @@ validate_traceability_map()
     done <"${REFERENCE_LIST_FILE}"
 }
 
+record_command()
+{
+    if [[ -n "${RETAIN_RUN}" ]]; then
+        printf '%q ' "$@" >>"${REVIEW_WORK_DIR}/commands.log"
+        printf '\n' >>"${REVIEW_WORK_DIR}/commands.log"
+    fi
+}
+
 run_verifier()
 {
     local STEP="$1"
@@ -190,10 +198,7 @@ run_verifier()
     shift 3
 
     printf '[%s/5] %s\n' "${STEP}" "${NAME}" >&2
-    if [[ -n "${RETAIN_RUN}" ]]; then
-        printf '%q ' "$@" >>"${REVIEW_WORK_DIR}/commands.log"
-        printf '\n' >>"${REVIEW_WORK_DIR}/commands.log"
-    fi
+    record_command "$@"
     "$@" >"${LOG_FILE}" 2>&1
     local STATUS=$?
 
@@ -364,6 +369,7 @@ run_codex_review()
     write_review_prompt "${PROMPT_FILE}"
 
     printf '[5/5] Codex semantic audit\n' >&2
+    record_command "${CODEX_COMMAND}" "${CODEX_ARGUMENTS[@]}" -
     if ! "${CODEX_COMMAND}" "${CODEX_ARGUMENTS[@]}" - <"${PROMPT_FILE}" >"${CODEX_LOG}" 2>&1; then
         echo "Codex audit log tail:" >&2
         tail -n 80 "${CODEX_LOG}" >&2
