@@ -2,6 +2,21 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
+    "scope": {
+      "type": "object",
+      "properties": {
+        "canonical": {"type": "integer", "minimum": 1},
+        "esbmc_selection": {"const": "current"},
+        "outside_review": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array", "uniqueItems": true, "items": {"type": "string"}
+          }
+        }
+      },
+      "required": ["canonical", "esbmc_selection", "outside_review"],
+      "additionalProperties": false
+    },
     "overall": {
       "type": "string",
       "enum": ["pass", "incomplete", "fail"]
@@ -168,6 +183,7 @@
     }
   },
   "required": [
+    "scope",
     "overall",
     "summary",
     "tool_results",

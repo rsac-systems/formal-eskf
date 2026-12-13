@@ -49,13 +49,13 @@ prepare_fixtures()
             ["spec", "lean", "cpp", "esbmc"] |
             map({key: ., value: [{file: "evidence.txt", symbol: "synthetic witness"}]}) |
             from_entries;
-        {version: 1, requirements: ["R-ONE", "R-TWO"] |
+        {version: 1, outside_review: {cross_cutting: ["C-OTHER"]}, requirements: ["R-ONE", "R-TWO"] |
             map({id: ., title: "Synthetic requirement", references: references})}
     ' >"${TEST_ROOT}/base-map.json"
     cp "${TEST_ROOT}/base-map.json" "${TRACEABILITY_MAP}"
 
     jq '
-        {overall: "pass", summary: "Synthetic validator fixture, not an audit.",
+        {scope: {canonical: 3, esbmc_selection: "current", outside_review: .outside_review}, overall: "pass", summary: "Synthetic validator fixture, not an audit.",
          tool_results: ["lean", "esbmc", "cppcheck", "asan_ubsan"] |
             map({tool: ., status: "pass", exit_code: 0, summary: "Not executed."}),
          requirements: [.requirements[] |
@@ -66,7 +66,7 @@ prepare_fixtures()
              assumption_differences: [], findings: [], next_action: ""}],
          unmapped_references: [], limitations: ["No verifiers or agent were run."]}
     ' "${TRACEABILITY_MAP}" >"${TEST_ROOT}/base-report.json"
-    jq 'del(.overall, .tool_results)' "${TEST_ROOT}/base-report.json" >"${TEST_ROOT}/base-audit.json"
+    jq 'del(.overall, .tool_results, .scope)' "${TEST_ROOT}/base-report.json" >"${TEST_ROOT}/base-audit.json"
     write_audit_schema
 
     # Expand these variables in the generated stub, not in this test process.
@@ -109,6 +109,8 @@ test_reports()
     check_report 'missing requirement' 1 '.requirements |= .[0:1]'
     check_report 'duplicate requirement' 1 '.requirements[1] = .requirements[0]'
     check_report 'reordered requirements' 1 '.requirements |= reverse'
+    check_report 'inflated denominator' 1 '.scope.canonical = 4'
+    check_report 'hidden omission' 1 '.scope.outside_review = {} | .scope.canonical = 2'
     check_report 'changed verifier result' 1 '.tool_results[0].exit_code = 1'
     check_report 'duplicate tool result' 1 '.tool_results[1] = .tool_results[0]'
     check_report 'old two-tool report rejected' 1 '.tool_results |= .[0:2]'
@@ -266,7 +268,7 @@ check_assembled_failure()
         any(.tool_results[]; .tool == $TOOL and .status == "fail" and .exit_code == $EXPECTED_STATUS) and
         all(.tool_results[] | select(.tool != $TOOL); .status == "pass" and .exit_code == 0)
     ' "${REPORT_FILE}" >/dev/null || return 1
-    diff -u <(jq -S . "${AUDIT_FILE}") <(jq -S 'del(.overall, .tool_results)' "${REPORT_FILE}")
+    diff -u <(jq -S . "${AUDIT_FILE}") <(jq -S 'del(.overall, .tool_results, .scope)' "${REPORT_FILE}")
 }
 
 run_mocked_prerequisite_failure()
@@ -414,7 +416,7 @@ check_audit_schema()
         (.required | sort) == ["limitations", "requirements", "summary", "unmapped_references"] and
         .additionalProperties == false
     ' "${AUDIT_SCHEMA}" >/dev/null || return 1
-    diff -u <(jq -S 'del(.properties.overall, .properties.tool_results) | .required -= ["overall", "tool_results"]' "${REPORT_SCHEMA}") \
+    diff -u <(jq -S 'del(.properties.overall, .properties.tool_results, .properties.scope) | .required -= ["overall", "tool_results", "scope"]' "${REPORT_SCHEMA}") \
         <(jq -S . "${AUDIT_SCHEMA}")
 }
 
@@ -444,7 +446,7 @@ check_assembled_audit()
 {
     assemble_review_report
     validate_review_report
-    diff -u <(jq -S . "${AUDIT_FILE}") <(jq -S 'del(.overall, .tool_results)' "${REPORT_FILE}")
+    diff -u <(jq -S . "${AUDIT_FILE}") <(jq -S 'del(.overall, .tool_results, .scope)' "${REPORT_FILE}")
 }
 
 check_agent_invocation()

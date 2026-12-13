@@ -29,7 +29,7 @@ class DocumentReferences(unittest.TestCase):
                    "**Parent:** [A](../software/owner.md).\n")
         SELF.write("docs/spec/README.md", "# Specifications\n\n"
                    "[A](requirements/software/owner.md) and [B](requirements/core/child.md).\n")
-        SELF.write(CHECKER.MAP_FILE, json.dumps({"requirements": [
+        SELF.write(CHECKER.MAP_FILE, json.dumps({"outside_review": {"missing_core_bindings": ["B"]}, "requirements": [
             {"id": "A", "references": {"spec": [{"file": OWNER, "symbol": "# A: Owner"}]}}]}))
         SELF.stage()
 
@@ -113,6 +113,14 @@ class DocumentReferences(unittest.TestCase):
         SELF.write(CHECKER.MAP_FILE, json.dumps({"requirements": [
             {"id": "A", "references": {"spec": []}}]}))
         SELF.assertIn("empty specification bindings", SELF.errors())
+
+    def test_outside_review_is_an_exact_partition(SELF):
+        DATA = json.loads((SELF.REPO / CHECKER.MAP_FILE).read_text())
+        for GROUPS in ({}, {"missing_core_bindings": ["A", "B"]}, {"cross_cutting": ["B"]},
+                       {"missing_core_bindings": ["B", "B"]}, {"missing_core_bindings": ["B", "C"]}):
+            DATA["outside_review"] = GROUPS
+            SELF.write(CHECKER.MAP_FILE, json.dumps(DATA))
+            SELF.assertIn("disposition", SELF.errors())
 
     def test_empty_map_rejected(SELF):
         SELF.write(CHECKER.MAP_FILE, json.dumps({"requirements": []}))

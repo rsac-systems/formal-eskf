@@ -100,6 +100,29 @@ Process noise, covariance prediction, injection/reset, correction/solve, sensor 
 
 The map is not a complete estimator coverage denominator. Unmapped code must remain visible through the [function inventory and review queue](source-inventory.md); the mandatory function-by-function review baseline is still a design task. Keep registered-requirement coverage separate from whole-source and configuration coverage.
 
+### Requirement accounting
+
+The [map](../../../formal/agent-review/traceability-map.json) partitions the
+canonical IDs between direct review and `outside_review`. Each ID occurs once.
+The runner reports the canonical count and excluded IDs separately from the
+mapped result. A mapped PASS does not pass an excluded child, a parent, an
+adapter or a different configuration. The ESBMC selection is `current`.
+Use its actual execution inventory to identify scalar, backend, flags and
+domain before crediting any result. A summary alone is insufficient.
+
+| Outside group | Disposition and next review |
+|---|---|
+| `allocated_parents` | [Software owners](../README.md) allocate children. Review composition and consumer obligations separately. No automatic roll-up. |
+| `cross_cutting` | Apply the [common contracts](../index/common.md) to each affected build, numerical domain and failure path. Check the release profile and FMEA-A13/A14. |
+| `missing_core_bindings` | The [prediction, observation and step children](../index/core.md) lack direct entries. Inspect parent evidence by clause before allocating child results. |
+| `missing_runtime_bindings` | Review [runtime](../index/runtime.md) startup, histories, bias, aiding and output owners against their exact configuration. Producer evidence does not close caller transactions. |
+| `separate_px4` | Require [integration cases](px4-integration-tests.md) and the [caller boundary](proofs/px4-replay.md) for the claimed host, patches, rate and consumer. Reconcile FMEA-A11/A12. |
+| `separate_replay` | Inspect [replay session inputs](replay-session-tests.md), preprocessing and dataset assumptions against the caller profile. Retain FTA-C010 for evidence misuse. |
+
+See the [action owners](../../analysis/fmea/actions.md) and [safety inventory](../../analysis/scenarios/README.md).
+The outstanding review and configuration work remains under
+[T-25](../../roadmap.md#t-25) and [T-31](../../roadmap.md#t-31).
+
 ## ESBMC assumptions
 
 General quaternion/SO(3) and state/prediction profiles use both binary32 and binary64; prediction also covers both attitude modes. Each result is limited to its harness domain, fixed dimensions and configuration. Splitting coefficient checks must preserve the same quantified input domain and include every required coefficient.

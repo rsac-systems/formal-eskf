@@ -86,6 +86,7 @@ check_prerequisites()
     python3 -c 'from jsonschema import Draft202012Validator' >/dev/null 2>&1 ||
         fail "Python jsonschema with Draft 2020-12 support is required; install or upgrade jsonschema for python3"
 
+    python3 "${SCRIPT_DIR}/verify_docs.py" || fail "requirement accounting failed"
     [[ -f "${TRACEABILITY_MAP}" ]] || fail "missing ${TRACEABILITY_MAP}"
     [[ -f "${REPORT_SCHEMA}" ]] || fail "missing ${REPORT_SCHEMA}"
     [[ -x "${SCRIPT_DIR}/verify_lean.sh" ]] || fail "scripts/verify_lean.sh is not executable"
@@ -333,8 +334,8 @@ write_review_prompt()
 write_audit_schema()
 {
     # Reuse the semantic fields without giving the agent runner-owned fields.
-    jq 'del(.properties.overall, .properties.tool_results) |
-        .required -= ["overall", "tool_results"]' \
+    jq 'del(.properties.overall, .properties.tool_results, .properties.scope) |
+        .required -= ["overall", "tool_results", "scope"]' \
         "${REPORT_SCHEMA}" >"${AUDIT_SCHEMA}" || fail "could not write the audit schema"
 }
 
@@ -411,6 +412,8 @@ validate_requirement_coverage()
     # the cited mathematics or implementation actually establishes the claim.
     jq -e --slurpfile MAP "${TRACEABILITY_MAP}" '
         .requirements as $RESULTS |
+        .scope.outside_review == $MAP[0].outside_review and
+        .scope.canonical == (($RESULTS | length) + ([.scope.outside_review[][]] | length)) and
         all(range(0; $RESULTS | length);
             . as $INDEX |
             $RESULTS[$INDEX] as $RESULT |
@@ -492,7 +495,7 @@ assemble_review_report()
     validate_json_schema "${AUDIT_SCHEMA}" "${AUDIT_FILE}"
     local OVERALL_RESULT
     OVERALL_RESULT="$(calculate_overall_result "${AUDIT_FILE}")" || fail "could not calculate the review result"
-    jq --arg OVERALL_RESULT "${OVERALL_RESULT}" \
+    jq --slurpfile MAP "${TRACEABILITY_MAP}" --arg OVERALL_RESULT "${OVERALL_RESULT}" \
         --arg LEAN_RESULT "${LEAN_RESULT}" --argjson LEAN_STATUS "${LEAN_STATUS}" \
         --arg ESBMC_RESULT "${ESBMC_RESULT}" --argjson ESBMC_STATUS "${ESBMC_STATUS}" \
         --arg CPPCHECK_RESULT "${CPPCHECK_RESULT}" --argjson CPPCHECK_STATUS "${CPPCHECK_STATUS}" \
@@ -500,6 +503,10 @@ assemble_review_report()
         def tool_result($TOOL; $STATUS; $EXIT_CODE; $SUMMARY):
             {tool: $TOOL, status: $STATUS, exit_code: $EXIT_CODE, summary: $SUMMARY};
         . + {
+            scope: {
+                canonical: ((.requirements | length) + ([$MAP[0].outside_review[][]] | length)),
+                esbmc_selection: "current", outside_review: $MAP[0].outside_review
+            },
             overall: $OVERALL_RESULT,
             tool_results: [
                 tool_result("lean"; $LEAN_RESULT; $LEAN_STATUS;
@@ -573,7 +580,9 @@ print_review_summary()
     esac
     printf 'Formal verification review: %b%s%b\n\n' "${OVERALL_COLOR}" "${OVERALL}" "${NO_COLOR}"
 
-    printf 'Tools\n'
+    printf 'Mapped scope: %s of %s canonical requirements (ESBMC current)\n' "${TOTAL}" "$(jq -r .scope.canonical "${REPORT_FILE}")"
+    jq -r '.scope.outside_review | to_entries[] | "  \(.key): \(.value | join(", "))"' "${REPORT_FILE}"
+    printf "\nTools\n"
     while IFS=$'\t' read -r TOOL STATUS; do
         case "${TOOL}" in
             lean) TOOL_LABEL="Lean" ;;

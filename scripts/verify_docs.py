@@ -173,6 +173,21 @@ def check_bindings(MAPPING, DOCUMENTS, IDS, ERRORS):
             FILE = REF["file"]
             if FILE not in DOCUMENTS or REF["symbol"] not in DOCUMENTS[FILE]:
                 ERRORS.append(f"{ID}: missing specification binding {FILE}: {REF['symbol']}")
+    OUTSIDE = set()
+    for GROUP, MEMBERS in MAPPING.get("outside_review", {}).items():
+        LAYER = {"allocated_parents": "software", "cross_cutting": "common",
+                 "missing_core_bindings": "core", "missing_runtime_bindings": "runtime",
+                 "separate_px4": "integration/px4", "separate_replay": "integration/replay"}.get(GROUP)
+        if not LAYER or not MEMBERS:
+            ERRORS.append(f"{MAP_FILE}: unknown or empty disposition {GROUP}")
+        for ID in MEMBERS:
+            if ID in SEEN or ID in OUTSIDE or ID not in IDS:
+                ERRORS.append(f"{MAP_FILE}: duplicate or unknown disposition for {ID}")
+            elif not IDS[ID].startswith(f"docs/spec/requirements/{LAYER}/"):
+                ERRORS.append(f"{MAP_FILE}: wrong disposition for {ID}")
+            OUTSIDE.add(ID)
+    for ID in sorted(IDS.keys() - SEEN - OUTSIDE):
+        ERRORS.append(f"{MAP_FILE}: missing disposition for {ID}")
     return len(SEEN)
 
 

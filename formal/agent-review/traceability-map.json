@@ -15,6 +15,75 @@
     "exact algebra versus IEEE-754 claims",
     "ESBMC assumptions and vacuity risk"
   ],
+  "outside_review": {
+    "allocated_parents": [
+      "SW-CORE",
+      "SW-GNSS",
+      "SW-GRAVITY",
+      "SW-IMU",
+      "SW-MAGNETIC",
+      "SW-NAV",
+      "SW-PX4",
+      "SW-REPLAY"
+    ],
+    "cross_cutting": [
+      "C-CPP-SUBSET",
+      "C-FAILURE",
+      "C-INPUT-DOMAIN",
+      "C-LAYER-BOUNDARY",
+      "C-NUMERICAL-ACCEPTANCE",
+      "C-NUMERICAL-PROFILE"
+    ],
+    "missing_core_bindings": [
+      "E-PRED-ATTITUDE",
+      "E-STEP-CORRECT",
+      "E-OBS-ACCEL",
+      "E-STEP-INJECT-RESET",
+      "E-OBS-MAGNETIC",
+      "E-OBS-POSITION",
+      "E-STEP-PRED",
+      "E-PRED-INS",
+      "E-OBS-VELOCITY"
+    ],
+    "missing_runtime_bindings": [
+      "R-ACCELEROMETER-SAMPLING",
+      "R-HEIGHT-AIDING",
+      "R-IMU-HISTORY",
+      "R-OBSERVATION-HISTORY",
+      "R-IMU-BIAS-INHIBITION",
+      "R-IMU-PREDICTION",
+      "R-INS-INITIALIZATION",
+      "R-MAGNETIC-MODEL",
+      "R-OUTPUT-PREDICTOR",
+      "R-TILT-ALIGNMENT"
+    ],
+    "separate_px4": [
+      "PX4-VERIFY",
+      "R-PX4-BARO-GROUND-EFFECT",
+      "PX4-CONFIG",
+      "PX4-EXEC",
+      "R-PX4-GNSS-QUALITY",
+      "R-PX4-GRAVITY",
+      "PX4-LIFE",
+      "R-PX4-MAGNETIC-AIDING",
+      "R-PX4-MAGNETIC-MODEL",
+      "PX4-OWN",
+      "PX4-OUT",
+      "PX4-RT",
+      "PX4-TIME"
+    ],
+    "separate_replay": [
+      "R-REPLAY-GNSS-GATING",
+      "R-REPLAY-GNSS-LIFECYCLE",
+      "R-REPLAY-GNSS-QUALITY",
+      "R-REPLAY-GRAVITY-CONDITIONS",
+      "R-REPLAY-GRAVITY-SAMPLING",
+      "R-REPLAY-MAGNETIC-FIELD",
+      "R-REPLAY-MAGNETIC-LIFECYCLE",
+      "R-REPLAY-MAGNETIC-MODEL",
+      "R-REPLAY-MAGNETIC-OBSERVATION"
+    ]
+  },
   "requirements": [
     {
       "id": "E-OBS",
