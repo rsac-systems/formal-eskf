@@ -23,6 +23,8 @@ reads its declared scope in bounded groups.
 - [Specification template](spec/TEMPLATE.md) defines requirement and design writing.
 - [Call-graph review](guides/call-graph.md) supports source impact analysis.
 - [Validation data](guides/validation-data.md) separates replay inputs and independent oracles.
+- [SPDX adoption plan](analysis/spdx-adoption.md) defines the proposed exchange scope and migration work.
+- [TLA+ evaluation](analysis/tla-evaluation.md) defines the proposed lifecycle pilot and its acceptance boundaries.
 
 ## Supporting explanations
 

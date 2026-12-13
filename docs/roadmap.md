@@ -1,11 +1,11 @@
 # Unified Project Plan
 
 This is the inventory of identified work for the portable INS library, integrations
-and assurance. **T-01 through T-73 remain stable IDs.** Priority is the execution
+and assurance. **T-01 through T-77 remain stable IDs.** Priority is the execution
 order below, not the ID number. Requirement IDs, proof-profile IDs and approval
 states are unchanged. Current behavior belongs to the [specifications](spec/README.md).
 
-The open tables contain **54 work items**: 31 main work items and 23 deferred or
+The open tables contain **58 work items**: 35 main work items and 23 deferred or
 decision-pending items. Fifteen completed scopes and four
 consolidated implementation items are retained in the closure record, outside the
 open queue. These counts describe planning units, not proof coverage or readiness.
@@ -39,18 +39,21 @@ open queue. These counts describe planning units, not proof coverage or readines
 ## Execution order
 
 The six proof-readiness steps and scoped direct binary64 packages T-33–T-44
-are complete at their recorded boundaries. Current PX4/replay callers retain
-explicit producer/platform contracts. T-45 completes the selected source-contract
-graph and exact models; T-47 completes the accepted conditional geodesy scope.
-Numerical-premise, additional-profile and target qualification stay open. Reuse
-accepted packages instead of rerunning unchanged work.
+are complete at their recorded boundaries. PX4 and replay callers retain
+explicit producer and platform contracts. T-45 covers the selected source-contract
+graph and exact models. T-47 covers conditional geodesy. Numerical premises,
+additional profiles and target qualification stay open. Reuse accepted packages
+where their inputs and assumptions still hold.
+
+Preserve retained outputs under T-77. Recheck T-76 before applying earlier
+caller and composition evidence to a changed PX4 adapter.
 
 | Priority | Work | Prerequisite or decision |
 |---|---|---|
 | 1 | T-09, T-10, T-11 and T-24: settle operating domains, sensor/timing inputs, benchmark criteria and requirement/test acceptance; then discharge applicable T-48 numerical premises. | Owner review is required for supported domains, error budgets and requirement approval. Mathematical work under explicit existing premises can proceed independently; bring any missing prerequisite forward when needed. |
 | 2 | T-12, T-13 and T-25–T-27: implement missing benchmark, independent regression and configuration/integration test coverage. | Use reviewed criteria and independent oracles; retain useful existing tests instead of rewriting them. |
 | 3 | T-01, T-02, T-06, T-08 and T-14–T-20: qualify implemented features and profiles. | No repeat implementation. Physical/recorded evidence needs admitted inputs/truth; target acceptance also needs T-49/T-50. |
-| 4 | T-22/T-23 and T-28–T-32: complete analysis validity, evidence/tooling and documentation obligations. | Apply relevant analysis/change-impact and evidence checks throughout earlier work. AST mapping/review policy needs design review; unrelated cleanup does not block proofs. |
+| 4 | T-22/T-23, T-28–T-32 and T-74/T-75: complete analysis validity, evidence/tooling and documentation obligations; review SPDX exchange and the proposed TLA+ pilot. | Apply relevant analysis/change-impact and evidence checks throughout earlier work. AST mapping/review policy, SPDX mapping and pilot scope need design review; unrelated cleanup does not block proofs. |
 | 5 | T-49, T-50, then T-51: target resources, hardware/HIL and release acceptance. | Board/load/budget selection, hardware availability and owner residual-risk decisions are required. Host results do not qualify target timing. |
 | Deferred | T-21 and T-52–T-73. | Keep SIH contact investigation and optional features separate; each needs its stated decision or prerequisite before scheduling. |
 
@@ -85,6 +88,7 @@ qualification. Reuse existing theorems; this inventory is not an execution repor
 | ID | Status | Work and completion boundary | Legacy references |
 |---|---|---|---|
 | <a id="t-48"></a>T-48 | Partial | **Numerical and dependency assurance boundaries.** [Premise ownership and claim boundaries](spec/architecture/numerics.md#numerical-premises-and-proof-readiness) are defined. Select and review the actual domains/budgets, then discharge required deployed linalg/libm contracts, scalar-format error bounds and repeated-step invariants for the accepted profile. Separate formal bounds, native high-precision checks and physical-model evidence; finite outputs and exact-real theorems do not establish library accuracy. Full proof of every Eigen/libm execution is not assumed. | V-01 open boundaries; V-05; F-05.2; F-07 |
+| <a id="t-75"></a>T-75 | Design | **TLA+ lifecycle pilot evaluation.** Follow the [proposal](analysis/tla-evaluation.md): review a bounded PX4 stop/callback/reader/restart protocol model, source correspondence, known-defect negative controls, conditional progress and resource budgets before implementation. Evaluate TLC results and maintenance cost before extending to source handoff or reset/publication. No model or run exists yet; model checking does not replace scoped source proofs, native tests or target timing qualification. | TLA+ evaluation request |
 
 ## Validation and analysis
 
@@ -109,6 +113,8 @@ to recreate the test suite.
 
 | ID | Status | Work and completion boundary | Legacy references |
 |---|---|---|---|
+| <a id="t-76"></a>T-76 | Partial | **Revalidate PX4 source bindings and proof selection.** Current execution excludes historical and blocked profiles. The revised shutdown protocol has a scoped check. Reconcile retained evidence against current deployment and scheduling dependencies under T-44/T-45 before reusing earlier results. | T-28, T-29, T-44, T-45 |
+| <a id="t-77"></a>T-77 | Partial | **Protect outputs and remove redundant work.** Replay, generated-file checks and extraction destinations have guards. Preserve sole evidence before cleanup. Review repeated runtime computations under existing behavior, test and proof contracts. | T-25, T-27, T-28, T-29 |
 | <a id="t-12"></a>T-12 | Partial | **Benchmark scorer and false-pass controls.** The [SIH GNSS recovery case](spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery) has an independent truth scorer and offline negative controls; this does not qualify other datasets or scenarios. Qualify scoring and result manifests with analytic fixtures and wrong-axis/time/unit, frozen/missing-output, skipped-correction and inflated-covariance controls. Keep production inputs separate from scoring truth. A changed estimator must not silently change the scorer or reference mask. | F-07.1 step 2 |
 | <a id="t-13"></a>T-13 | Planned | **Independent synthetic regression baseline.** Establish independent INS/AHRS motion, stochastic/noise/fault campaigns, observable-state covariance checks and a frozen baseline. Reuse unit/codegen tests; dense/generated agreement is not an independent physical-model oracle. | F-07.1 step 3 |
 | <a id="t-25"></a>T-25 | Partial | **Scalar/backend/configuration test coverage.** Review required scalar/backend/macro profiles, structural gaps and registration/execution coverage, including ZUPT and frozen/live-configuration interactions. Retain meaningful existing cases and fill justified omissions; discovered IDs, AST symbols and raw case counts alone do not establish completeness. | V-02 step 2 |
@@ -116,6 +122,7 @@ to recreate the test suite.
 | <a id="t-27"></a>T-27 | Partial | **Tool and replay test review.** Retain distinct defect detection for configuration/false-pass tooling and replay mapping, sequencing, failure propagation and output consistency. Consolidate duplicates only with a retained owner. CSV tests do not qualify ULog preprocessing or physical accuracy, and tool tests are not estimator coverage. | V-02 step 6 |
 | <a id="t-28"></a>T-28 | Partial | **Execution evidence and release retention.** Bind native/formal/agent results with complete source, dependency, build, tool, fixture and configuration identities, durations and retrievable artifact hashes. Keep native execution, exact mathematics and scoped source proofs distinct; review the accepted release profile. | V-02 step 3 |
 | <a id="t-29"></a>T-29 | Partial | **Evidence rejection and offline negative controls.** Reject missing, unknown, duplicate, stale or modified results and runner-owned outcomes with offline positive/negative fixtures. Preserve historical artifacts; a changed source/profile cannot inherit a prior PASS. This is evidence acceptance, not another estimator test campaign. | V-02 step 4 |
+| <a id="t-74"></a>T-74 | Design | **SPDX requirements and evidence exchange.** Follow the [adoption plan](analysis/spdx-adoption.md): review the versioned mapping, pilot one scoped verification chain, export canonical requirements/bindings, connect results/safety artifacts, then validate CI/release exchange. Preserve authoritative records, IDs, approval states, analysis baselines and claim boundaries. Pin the candidate specification/tools and verify compatibility; no exporter or conformance claim exists yet. Reuse T-28/T-29 identity and rejection rules; SPDX adoption does not close their acceptance obligations. | SPDX adoption request |
 | <a id="t-30"></a>T-30 | Design | **AST-to-requirement baseline.** Establish reviewed versioned symbol-to-requirement/profile mappings, including new, removed, unclassified and configuration-dependent symbols. Reuse existing extraction and call-graph tools; hashes and declaration discovery do not establish semantic coverage. | V-03 mapping |
 | <a id="t-31"></a>T-31 | Design | **Agent-review completeness.** Enforce one required conclusion per mapped review item/profile, with missing/duplicate/stale and baseline-change controls. Keep unmapped symbols visible and distinguish machine results from agent judgment. Depends on T-30; do not treat an AI summary as exhaustive review. | V-03 enforcement |
 | <a id="t-32"></a>T-32 | Planned | **Replay documentation entrypoints.** Consolidate dependencies, dataset downloads, execution and output handling in one guide. Keep short runnable README commands until a verified replacement exists; link configuration/assumptions/validation limits instead of duplicating them. Test documented commands against actual entrypoints. | DOC-01 |
