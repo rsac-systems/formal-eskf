@@ -121,27 +121,30 @@ public:
         {
             return false;
         }
-        // Account for retired entries against the same strict age window used by
-        // RingBuffer. Superseded eligible events are not expired events.
+        // Admission orders selection times. Only the nonfuture prefix can retire,
+        // including expired entries that the ring will not publish.
         std::size_t eligible = 0;
-        for (std::size_t i = 0; i < m_history.entries(); ++i)
+        std::size_t due = 0;
+        for (; due < m_history.entries(); ++due)
         {
-            auto const index = (m_history.get_oldest_index() + i) % m_history.get_length();
+            auto const index = (m_history.get_oldest_index() + due) % m_history.get_length();
             auto const stamp = m_history[index].time_us;
-            if (stamp <= time_us)
+            if (stamp > time_us)
             {
-                if (time_us - stamp < RingBuffer<GroundEffectEvent, Capacity>::default_max_age_us)
-                {
-                    ++eligible;
-                }
-                else
-                {
-                    ++m_counts.expired;
-                }
+                break;
+            }
+            if (time_us - stamp < RingBuffer<GroundEffectEvent, Capacity>::default_max_age_us)
+            {
+                ++eligible;
+            }
+            else
+            {
+                ++m_counts.expired;
             }
         }
+
         GroundEffectEvent event;
-        bool const selected = m_history.pop_first_older_than(time_us, &event);
+        bool const selected = due != 0 && m_history.pop_first_older_than(time_us, &event);
         if (selected)
         {
             m_state.event = event;

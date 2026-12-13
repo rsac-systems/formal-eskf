@@ -995,6 +995,10 @@ def check_ground_steps(WORK):
     START = ORIGINAL.index('    // Verification-only data-free phases;')
     METHODS = ORIGINAL[START:ORIGINAL.index('private:\n', START)]
     CONTROLS = [
+        ('prefix-boundary', 'stamp > time_us', 'stamp >= time_us',
+         'Ground source prefix matches the full ledger'),
+        ('single-due-event', 'due != 0 &&', 'due > 1 &&',
+         'Ground source'),
         ('eligible-count', '++eligible;', 'eligible += 2;',
          'Ground source phases agree with the complete original owner update'),
         ('expired-count', '++m_counts.expired;', 'm_counts.expired += 2;',
@@ -1037,7 +1041,8 @@ def check_ground_steps(WORK):
                 raise RuntimeError(f'ground-step stale source was accepted: {NAME}')
     finally:
         ground_steps.REPO_DIR = ORIGINAL_ROOT
-    print('Ground-effect source steps: pass (4 native profiles, 5 mutations, 2 stale-source controls)', flush=True)
+    print(f'Ground-effect source steps: pass (4 native profiles, {len(CONTROLS)} mutations, '
+          f'{len(ground_steps.PINS)} stale-source controls)', flush=True)
 
 
 def check_covariance_witness(WORK):

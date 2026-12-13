@@ -11913,6 +11913,10 @@
           },
           {
             "file": "formal/lean/FormalESKF/GroundEffect.lean",
+            "symbol": "theorem future_suffix"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GroundEffect.lean",
             "symbol": "theorem selected_iff_fresh"
           },
           {

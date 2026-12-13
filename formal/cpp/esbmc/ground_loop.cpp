@@ -16,9 +16,10 @@ void check_count_step(Owner & owner, Metadata metadata, std::uint64_t time, std:
     auto const stamp = owner.m_history.m_samples[slot(metadata.oldest, i, metadata.length)].time_us;
     std::size_t value = eligible;
 
-    owner.proof_count_step(time, i, value);
+    bool const advance = owner.proof_count_step(time, i, value);
 
     bool const past = stamp <= time;
+    __ESBMC_assert(advance == past, "Ground accounting stops exactly at the first future timestamp");
     bool const fresh = past && time - stamp < Ring::default_max_age_us;
     auto expected = before.counts;
     expected.expired += past && !fresh;
@@ -194,22 +195,20 @@ void check_ring_initialize(Owner & owner, Metadata metadata, std::uint8_t watche
 
 void check_ring_empty(Owner & owner, Event event, std::uint64_t time, std::uint8_t watched)
 {
-    // GroundEffect always supplies an output object. The real zero-entry path
-    // consumes no index or slot, even for arbitrary retained inactive metadata.
+    // An empty due prefix bypasses ring selection even with queued future events.
     __ESBMC_assume(watched < capacity);
-    owner.m_history.m_count = 0;
     auto const before = Snapshot(owner, false);
     auto const retained = owner.m_history.m_samples[watched];
     auto const output = event;
 
-    bool const selected = owner.proof_select(time, event);
+    bool const selected = owner.proof_select(time, 0, event);
 
     __ESBMC_assert(!selected && same_event(event, output),
-                   "Ground selection returns no event and preserves its output for empty history");
+                   "Ground selection returns no event and preserves its output for an empty due prefix");
     __ESBMC_assert(same_event(owner.m_history.m_samples[watched], retained) &&
                        same_state(owner.m_state, before.state) && same_counts(owner.m_counts, before.counts) &&
                        owner.m_history.m_length == before.length && owner.m_history.m_oldest == before.oldest &&
-                       owner.m_history.m_write == before.write && owner.m_history.m_count == 0 &&
+                       owner.m_history.m_write == before.write && owner.m_history.m_count == before.count &&
                        owner.m_hold_us == before.hold && owner.m_last_processing_us == before.processing &&
                        owner.m_last_selection_us == before.selection,
                    "Ground empty selection preserves every owner field and physical slot");

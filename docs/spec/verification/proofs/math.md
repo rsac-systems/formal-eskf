@@ -374,8 +374,9 @@ Preservation covers values, signed zero and NaN classification, not NaN payloads
 list. Its theorems establish the complete counter-loop result, uint64 expired
 counter wrap, the capacity bound, and selection exactly when the eligible count
 is positive. The latter justifies subtracting one selected event when counting
-superseded events. Logical enqueue and prefix retirement preserve event ordering;
-reversing that order connects counting to the ring's newest-first search.
+superseded events. Logical enqueue and prefix retirement preserve event ordering.
+An ordered suffix starting in the future adds no counts. Searching it in reverse
+finds no match and removes nothing.
 
 These are list/integer properties using `FormalESKF.RingBuffer`, with explicit
 ordering, capacity and counter-range premises. They do not establish C++ source

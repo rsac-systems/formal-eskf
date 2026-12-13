@@ -305,12 +305,17 @@ void check_update(Owner & owner, std::uint64_t time)
     bool const admitted = composed.proof_initialize(time, counted);
     if (admitted)
     {
-        for (std::size_t i = 0; i < composed.m_history.entries(); ++i)
+        std::size_t due = 0;
+        for (; due < composed.m_history.entries(); ++due)
         {
-            composed.proof_count_step(time, i, counted);
+            if (!composed.proof_count_step(time, due, counted))
+            {
+                break;
+            }
         }
+        __ESBMC_assert(due == retired, "Ground source prefix matches the full ledger");
         Event event;
-        bool const selected = composed.proof_select(time, event);
+        bool const selected = composed.proof_select(time, due, event);
         __ESBMC_assert(selected == (counted != 0), "Ground source loops agree on the eligible population");
         __ESBMC_assert(composed.proof_finish(time, event, selected, counted), "Ground source suffix completes");
     }

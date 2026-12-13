@@ -86,13 +86,28 @@ public:
 
     static void timeout(Context & t, std::string_view)
     {
-        Policy p;
-        setup(p, t);
-        adopt(p, t, 1000000);
-        for (auto time : {4000001ULL, 10999999ULL, 11000000ULL, 11000001ULL})
+        for (bool pending : {false, true})
         {
-            t.expect(p.update(time) && p.state().active == (time <= 11000000), "hold",
-                     "no three-second timeout; strict H boundary");
+            Policy p;
+            setup(p, t);
+            adopt(p, t, 1000000);
+            if (pending)
+            {
+                t.expect(p.push(event(11002002), 2000, 0), "queue", "selection time is two microseconds past hold");
+            }
+            for (auto time : {4000001ULL, 10999999ULL, 11000000ULL, 11000001ULL})
+            {
+                t.expect(p.update(time) && p.state().active == (time <= 11000000) &&
+                             p.state().evaluation_time_us == time && p.entries() == (pending ? 1U : 0U) &&
+                             p.counts().selected == 1 && p.counts().expired == 0 && p.counts().superseded == 0,
+                         "hold", "empty and future-only queues neither freeze nor renew the hold");
+            }
+            if (pending)
+            {
+                t.expect(p.update(11000002) && p.state().active && p.entries() == 0 && p.counts().selected == 2 &&
+                             p.state().last_detection_us == 11000002,
+                         "hold", "retained event renews at its exact selection time");
+            }
         }
     }
 

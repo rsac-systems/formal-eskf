@@ -68,6 +68,32 @@ theorem countLoop_result {α : Type} (time : α → ℕ) (horizon age : ℕ) (xs
           ih eligible ((expired + 1) % 2 ^ 64) he'
     · simpa [countLoop, hp, eligibleCount, expiredCount, fresh] using ih eligible expired he
 
+/-- An ordered suffix starting in the future contributes no counts. If it is
+the entire history, searching from the newest end would retire nothing. -/
+theorem future_suffix {α : Type} (time : α → ℕ) (horizon age : ℕ)
+    (a : α) (xs : List α) (eligible expired : ℕ)
+    (hs : (a :: xs).Pairwise fun x y => time x ≤ time y) (hf : horizon < time a) :
+    countLoop time horizon age (a :: xs) eligible expired = (eligible, expired) ∧
+    (Ring.search time horizon (a :: xs).reverse).candidate = none ∧
+    (Ring.search time horizon (a :: xs).reverse).removed = 0 := by
+  have future : ∀ x ∈ a :: xs, horizon < time x := by
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact hf
+    · exact lt_of_lt_of_le hf ((List.pairwise_cons.mp hs).1 x hx)
+  have noMatch := (Ring.search_none_iff time horizon (a :: xs).reverse).mpr
+    (fun x hx => future x (List.mem_reverse.mp hx))
+  refine ⟨?_, noMatch, Ring.search_none_removed _ _ _ noMatch⟩
+  suffices ∀ ys : List α, (∀ x ∈ ys, horizon < time x) →
+      countLoop time horizon age ys eligible expired = (eligible, expired) from this _ future
+  intro ys
+  induction ys with
+  | nil => intro _; rfl
+  | cons y rest ih =>
+    intro later
+    simpa only [countLoop, if_neg (Nat.not_le.mpr (later y (by simp)))] using
+      ih (fun x hx => later x (List.mem_cons_of_mem _ hx))
+
 /-- In newest-first ordered history, the first nonfuture event is fresh exactly
 when any event in that history is fresh. An expired newest match ends search. -/
 theorem selected_iff_fresh {α : Type} (time : α → ℕ) (horizon age : ℕ) (old : α)

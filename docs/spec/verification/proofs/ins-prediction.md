@@ -276,15 +276,18 @@ Neither oracle reduces capacity or samples a subset of stored fields.
 
 `ground_steps.py` pins both the ground owner and ring sources. Its four adjacent
 phases reconstruct the complete `update` body: admission/count initialization,
-the count-loop body, the exact ring-selection call with its default age, and
-policy publication. The overlay adds data-free methods and retains every
-original method unchanged. Source or phase-boundary changes fail closed.
+the count-loop body, the guarded ring-selection call with its default age, and
+policy publication. The overlay runs one copied iteration. A break returns false
+and fallthrough returns true. All original methods remain unchanged. Source or
+phase-boundary changes fail closed.
 
 The eight step profiles establish initialization, one arbitrary count iteration,
 policy publication, and ring initialization/search/retirement/finalization/empty
 selection. Each checks every event field at an independently quantified physical
 slot, plus the complete policy and metadata frame. The count step admits every
-active index and every reachable eligibility accumulator. Ring retirement and
+active index and every reachable eligibility accumulator. It advances exactly
+for nonfuture timestamps. An empty due prefix bypasses selection even if the
+ring contains future events. Policy publication still runs. Ring retirement and
 finalization permit intermediate cursors that need not satisfy the quiescent
 write/count relation. They do not assume that selection succeeds.
 
@@ -293,10 +296,11 @@ unsigned expired-counter wrap, eligibility bound and equivalence between a
 selected event and a positive eligible count. This establishes the premise for
 `eligible - 1` in the publication suffix. The existing `FormalESKF.RingBuffer`
 search/retirement induction supplies the ring traversal. Ordered admission and
-prefix retirement preserve the ordering needed by subsequent updates: retained
-events precede the last admitted selection epoch, and each new admitted epoch
-is strictly later. Reset establishes an empty history; hold renewal records the
-current evaluation epoch, preserving the nonfuture-detection premise.
+prefix retirement preserve the ordering needed by subsequent updates. No
+retained event is newer than the last admitted epoch. The future suffix
+contributes no counts. A nonempty expired prefix still requires retirement.
+Reset establishes an empty history. Hold renewal records the current evaluation
+epoch, preserving the nonfuture-detection premise.
 
 The correspondence between these list models, physical ring indices and C++
 step contracts is reviewed; no machine-checked Lean-to-C++ refinement is claimed.

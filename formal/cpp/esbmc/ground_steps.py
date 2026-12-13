@@ -20,7 +20,7 @@ from output_paths import check_outputs
 HEADER = 'include/formal_eskf/runtime/sensors/height/ground_effect.hpp'
 RING = 'include/formal_eskf/runtime/history/ring_buffer.hpp'
 PINS = {
-    HEADER: 'bdbd47cda463703a4e0e0e5ba6e67a08976381fdc09b97674eb19ec6020dc65b',
+    HEADER: '4dfc81663e34505971b5609d7d50182a691a3ccbf5e01546fde4dbd1d1b114fd',
     RING: 'a62489c35672161ec2b118b395fee9b9680bd5833e8b11a5b3804015e0c458cd',
 }
 
@@ -31,7 +31,7 @@ def digest(DATA):
 
 def phases(SOURCE):
     BODY = ring_steps.extract_body(SOURCE, 'bool update(std::uint64_t time_us)')
-    LOOP = '        for (std::size_t i = 0; i < m_history.entries(); ++i)'
+    LOOP = '        std::size_t due = 0;'
     SELECT = '        GroundEffectEvent event;'
     FINISH = '        if (selected)'
     if any(BODY.count(MARKER) != 1 for MARKER in (LOOP, SELECT, FINISH)):
@@ -53,9 +53,12 @@ def generate(OUTPUT):
             raise ValueError(f'source correspondence requires review: {NAME}')
     SOURCE = (REPO_DIR / HEADER).read_text()
     INITIALIZE, LOOP, SELECT, FINISH = phases(SOURCE)
-    COUNT = ring_steps.extract_body(LOOP, 'for (std::size_t i = 0;')
+    HEAD = '        std::size_t due = 0;\n        for (; due < m_history.entries(); ++due)'
+    COUNT = ring_steps.extract_body(LOOP, HEAD)
+    if LOOP != HEAD + '\n        {' + COUNT + '}\n\n' or COUNT.count('break;') != 1:
+        raise ValueError('ground-effect prefix loop requires review')
     if SELECT != ('        GroundEffectEvent event;\n'
-                  '        bool const selected = m_history.pop_first_older_than(time_us, &event);\n'):
+                  '        bool const selected = due != 0 && m_history.pop_first_older_than(time_us, &event);\n'):
         raise ValueError('ground-effect ring call/default age requires review')
     METHODS = '''
     // Verification-only data-free phases; original update remains unchanged.
@@ -65,11 +68,14 @@ def generate(OUTPUT):
         output = eligible;
         return true;
     }
-    void proof_count_step(std::uint64_t time_us, std::size_t i, std::size_t & eligible)
+    bool proof_count_step(std::uint64_t time_us, std::size_t due, std::size_t & eligible)
     {
-''' + COUNT + '''
+        do
+        {''' + COUNT + '''    return true;
+        } while (false);
+        return false;
     }
-    bool proof_select(std::uint64_t time_us, GroundEffectEvent & event)
+    bool proof_select(std::uint64_t time_us, std::size_t due, GroundEffectEvent & event)
     {
 ''' + SELECT.removeprefix('        GroundEffectEvent event;\n') + '''
         return selected;
@@ -99,7 +105,7 @@ def generate(OUTPUT):
         'phase_sha256': {NAME: digest(PART.encode()) for NAME, PART in
                          zip(('initialize', 'count_loop', 'select', 'finish'), phases(SOURCE))},
         'overlay_sha256': digest(OVERLAY.encode()),
-        'transformation': 'Add data-free methods. Copy the admission prelude, counting body, exact ring call and policy suffix. Expose locals as parameters/results; preserve every arithmetic expression, branch and original method.',
+        'transformation': 'Add data-free methods. Copy the prelude, counting body, guarded ring call and suffix. In one iteration a break returns false and fallthrough returns true. Expose locals as parameters/results; preserve every arithmetic expression, branch and original method.',
     }
     (OUTPUT / 'ground-steps.json').write_text(json.dumps(MANIFEST, indent=2) + '\n')
 
