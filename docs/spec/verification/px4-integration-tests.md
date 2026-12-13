@@ -16,17 +16,10 @@ not replacements for requirement IDs, existing TC IDs or roadmap IDs.
 
 ## Acceptance scope
 
-Retain useful existing tests, make their scope and execution selectable, then
-complete the actual input -> module -> output -> consumer paths. Do not rewrite
-portable core/runtime numerical tests or use their counts as integration coverage.
-Implement the 18 integration families in the order below, followed by the six
-system scenarios. Target qualification remains a separate three-part allocation.
-
-Every numbered row below is an acceptance work unit containing the listed
-partitions. Several rows reuse existing TC families; one row is not necessarily
-one new executable test. There are 91 such units across the 18 integration
-families, six system scenarios and three separate qualification allocations.
-This allocation is not a coverage percentage or a count of missing tests.
+The 18 integration families allocate 91 numbered units. Each unit may require
+multiple stimuli or share a fixture with other units. The six system scenarios
+and three qualification allocations are separate. Neither a selector count nor
+an integration pass establishes flight or target coverage.
 
 ## Scope and boundaries
 
@@ -60,25 +53,21 @@ this test-design task and are not resumed by this plan.
 
 ## Existing bindings and retained gaps
 
-The [module fixture](../../../tests/integration/px4/ModuleTest.cpp) already
-contains useful real-uORB, geometry, reset, failure and consumer checks. Its
-executable partition count is not a requirement-coverage denominator. Execution
-records remain separate from this design.
+Use the [module and scheduling commands](../../../tests/integration/px4/README.md)
+for I-01 through I-18 and the [SIH commands](../../../tests/system/px4/README.md)
+for S-01 through S-06. Selector names below omit the `PX4.` prefix where
+unambiguous. A family stem such as `output_mapping.*` denotes multiple
+partitions. Check the compiled profile, configuration ID and applicability
+before attributing a result to a case.
 
-| Finding from source inspection | Treatment |
+| Evidence | Limit or complementary check |
 |---|---|
-| Executable partitions have stable selectors, isolated process state and assertion-result delivery. Unknown selectors/options fail before execution. | Retain unique assertions and canonical TC bindings; the selector registry is not a requirement-coverage denominator. |
-| Common-suite applicability for accumulation, barometer OFF and alternate direct rates remains incomplete. Unselected runs report a gap; explicit smoke selectors remain available. | I-07 must qualify and register all applicable common cases. A successful smoke branch cannot represent the rest of that build. |
-| `navigation_tick` and `fuse_mag` call internal phases; some helpers seed qualification/permissions directly. | Retain as isolated composition checks; add real ingress/Run paths for claims about admission, phase ordering and source qualification. Mark setup accesses explicitly. |
-| `input_decoding`, `innovation_reporting` and several other cases are operation-level tests inside the module executable. | Keep their useful assertions, label their level; do not count them as complete sensor-to-consumer tests. Moving files is secondary to preserving assertions. |
-| `portable_session_equivalence` uses the same decoders and runtime on both sides. | Retain as adapter-sequencing differential evidence; it is not an independent oracle for decoding or filter equations. |
-| Native fixture does not start the work-queue manager; normal mutex/reader shutdown is tested separately with controlled dispatch. | Add actual scheduled lifecycle tests. Existing results do not qualify queue interference or forced-stop lifetime. |
-| Actual Commander checks, attitude/position controllers, land detector and VehicleIMU are linked. Some consumer inputs are deliberately fabricated boundary candidates. | Retain predicate tests, then connect actual module-produced messages for complete-chain claims. Do not replace these consumers with local policy copies. |
-| Default `tick()` publishes most sensors every IMU tick and relies on admission rate limits. | Add independently scheduled 250 Hz IMU, 20 Hz GNSS, 100 Hz magnetic and 200 Hz barometer streams, then jitter/burst partitions. Keep overload tests separately. |
-| Packaging/build checks, offline SITL scorer tests and core PX4-backend tests have their own runners. | Reuse them at their respective levels, rather than claiming estimator coverage from installer/scorer success. |
-| Real SIH square flight and airborne GNSS recovery exist. | Retain them. Only the GNSS recovery case currently has its detailed retained contract and independent recovery assessment; inspect each extension's oracle before reuse. |
-| SIH GPS sets MSL and ellipsoid altitude to the same value. | Use independent nonzero-separation fixtures for datum/sign/attachment tests. SIH flight alone cannot expose those mistakes. |
-| GitHub CI has native/tool/static/sanitizer/Lean jobs but no actual PX4 build/module/SITL job. | Add a bounded PX4 integration lane after local selection/registration is trustworthy; system and target tests have separate scheduling. |
+| Direct decoder, phase and policy tests | `input_decoding`, `navigation_tick` and `fuse_mag` isolate operations. Use real uORB ingress and `Run` for admission, ordering and qualification. |
+| `portable_session_equivalence` | Checks adapter sequencing. Shared decoders and estimator equations require independent numerical and field oracles. |
+| Timing and lifecycle | I-04 exercises independent sensor clocks and bursts. Controlled dispatch cannot replace the linked work queue and cancellation tests in I-18. |
+| Consumer predicates | Fabricated boundary inputs isolate decisions. Use module-produced publications for end-to-end reset, validity and bias-consumer checks. |
+| Rate and feature variants | I-07 covers common direct and accumulated profiles. Dedicated feature suites have narrower applicability. Reject unsupported combinations as a full suite even if a selected case passes. |
+| SIH and physical inputs | SIH GPS uses equal MSL and ellipsoid altitudes. Keep the independent nonzero-separation fixtures in I-03 and I-09. |
 
 ### Contract precedence
 
@@ -1012,66 +1001,21 @@ There is no requirement to fly the entire compile-option matrix in SIH.
 These are retained obligations, not blockers for the deterministic software cases.
 No new rangefinder/terrain/external-vision feature is implied by the qualification plan.
 
-## Organization and execution proposal
+## Execution ownership
 
-Keep the already separated layers:
-
-- `apps/px4/`: deployable module, packaging and operation only.
-- `tests/integration/px4/`: package/configuration tests, actual module fixture,
-  consumer/producer cases and scheduled host integration.
-- `tests/system/px4/`: SIH driver, scenarios and independent assessment.
-- `tests/unit/tools/px4/`: runner/scorer negative controls, not flight evidence.
-
-Split ModuleTest gradually into cohesive family sources
-with one shared bounded fixture and one entry/registry. Reuse existing test-case
-selection/result conventions; keep actual PX4 tests opt-in in the external build.
-Do not introduce a generic sensor framework or per-case scripts/directories.
-Keep a separate scheduled fixture because its real clock/work queue cannot share
-the controlled-timer linker wrappers. Update installer exports and manifest tests
-when sources split; the flight binary still excludes test sources.
-
-| Existing execution entry | Planned role |
+| Entry | Scope |
 |---|---|
-| `test_package.py`, `test_entrypoints.py` and existing Kconfig tests | I-01 package/configuration checks; retain the current runners |
-| `formal_eskf_module_test` and its CTest entry | Selectable deterministic I-family cases; extend this executable instead of adding a runner per family |
-| New separately linked scheduled fixture | I-02/I-18 real scheduler/lifetime cases; register in the same opt-in external PX4 build |
-| `test_core.sh` | Reused PX4-backend core evidence; it is not a substitute for module cases |
-| `tests/system/px4/run.py` and `analyze.py` | S-01..S-06 with scenario-specific setup and independently reviewed assertions |
+| [Package tests](../../../tests/integration/px4/test_package.py) and Kconfig controls | I-01 export, install and configuration. The optional build check inspects actual flags and linkage. |
+| [Entry checks](../../../tests/integration/px4/test_entrypoints.py) | Supply both binaries to check real selectors and results. Without them only the shell commands are checked. |
+| [Module registry](../../../tests/integration/px4/ModuleTest.cpp) | Deterministic uORB and consumer partitions. Keep controlled timers out of the scheduled executable. |
+| [Scheduling registry](../../../tests/integration/px4/SchedulingTest.cpp) | I-18 host work queue, synchronization and resource probes. |
+| [Backend suite](../../../tests/integration/px4/test_core.sh) | Core and runtime using PX4 Matrix, independent of the PX4 application. |
+| [System tests](../../../tests/system/px4/README.md) and [scorer controls](../../../tests/unit/tools/px4/test_sitl_tools.py) | Retain the flight inputs, logs and independent assessment separately from offline tool checks. |
 
-The scheduled fixture is the only new execution target proposed here. Specific
-case selectors and bindings are adopted with the registry, not presented as
-commands that already exist.
-
-Adopt one canonical specification per cohesive integration family under the test standard.
-The existing staged/ground-effect/baro/diagnostic plans retain their TC IDs;
-extract/link their integration allocation instead of copying a second authoritative
-table. Component rows remain owned by core/runtime plans. Use the test index as
-the entry and keep planned obligations distinct from executable registrations.
-
-### Commit/action order
-
-1. **Baseline reconciliation:** narrow obsolete status/supersession cleanup,
-   requirement-to-partition inventory, retained TC/source/profile bindings. Commit
-   only canonical necessary plan content when adopted, not execution diaries.
-2. **Fixture/registry foundation:** selectable named cases, explicit level/profile
-   applicability, isolated setup and machine-readable results. Preserve all unique
-   assertions, including direct-phase fixtures, before any cleanup. Test failure,
-   unknown selection and missing-registration reporting.
-3. **I-01 through I-18, in order:** one family per reviewable commit; if meaningful
-   fixture refactoring is large, separate its behavior-preserving commit from new
-   assertions. Each family reviews existing cases, fills actual gaps, runs relevant
-   profiles and self-reviews oracle/production binding. No blanket rewrite.
-4. **S-01 through S-06:** one scenario/scorer contract per commit, including its
-   false-pass controls. Retain the existing GNSS scenario rather than duplicating it.
-5. **CI binding:** cheap package/configuration and default deterministic module
-   selection first; remaining native profiles and default S-01/S-02 in a manual or
-   scheduled lane after measuring cost. A changed module/consumer/configuration
-   needs the relevant extended families before release. Share commands with local
-   runners; no test execution logic duplicated inside YAML. Cap concurrency for
-   memory; any caching policy is a separate user choice.
-6. **Final reconciliation:** every required row has a real binding, an explicitly
-   justified alternate evidence owner or a named unresolved prerequisite. Only then
-   retire duplicated assertions/obsolete fixtures; never turn missing data into Pass.
+The standard CI jobs do not build an external PX4 tree. Retain a separate
+package and default module run before release. Repeat affected profiles and
+consumer scenarios when dependencies change. A bounded CI selection still
+needs measured cost and a pinned PX4 checkout.
 
 ### Completion record per family
 
@@ -1122,7 +1066,5 @@ execution result is not an assertion-level coverage audit. Adopted case-family
 bindings retain their canonical TC IDs and requirement approval states.
 
 The plan does not approve Draft requirements, repair production, change tuning,
-rerun proofs or establish universal completeness. Genuine behavior conflicts,
-unsafe forced-stop behavior, new physical limits and unsupported target choices
-return for owner decision. Already-specified software cases can proceed without
-repeated permission within the authorized implementation scope.
+rerun proofs or establish universal completeness. Behavior conflicts, new physical limits
+and unsupported target choices require owner review.

@@ -38,6 +38,7 @@ class ModuleCommandTests(unittest.TestCase):
         SELF.assertTrue(ENTRIES)
         SELF.assertTrue(all(len(ENTRY) == 3 and ENTRY[0].startswith("PX4.")
                             and ENTRY[2] in ("default", "explicit", "pending", "not-applicable") for ENTRY in ENTRIES))
+        SELF.assertEqual(len({ENTRY[1] for ENTRY in ENTRIES}), 1)
         SELF.assertEqual(len({ENTRY[0] for ENTRY in ENTRIES}), len(ENTRIES))
         SELF.assertEqual(SELF.run_module("--list").stdout, RESULT.stdout)
 
@@ -114,10 +115,18 @@ class SchedulingCommandTests(unittest.TestCase):
         SELF.assertEqual(RESULT.returncode, 0, RESULT.stdout + RESULT.stderr)
         SELF.assertEqual(RESULT.stderr, "")
         ENTRIES = [LINE.split() for LINE in RESULT.stdout.splitlines()]
-        SELF.assertEqual(len(ENTRIES), 11)
-        SELF.assertEqual(len({ENTRY[0] for ENTRY in ENTRIES}), len(ENTRIES))
-        SELF.assertTrue(all(len(ENTRY) == 3 and ENTRY[0].startswith("PX4.scheduler.")
-                            and ENTRY[2] in ("default", "not-applicable") for ENTRY in ENTRIES))
+        SELF.assertTrue(all(len(ENTRY) == 3 for ENTRY in ENTRIES))
+        REQUIRED = ("callbacks", "lifecycle", "restart_overlap", "forced_stop", "timer_stop", "resources",
+                    "timer", "timer_ordering", "timer_self_cancel", "lockstep_waits", "load")
+        SELF.assertCountEqual([NAME for NAME, _, _ in ENTRIES], ["PX4.scheduler." + NAME for NAME in REQUIRED])
+        SELF.assertEqual(len({PROFILE for _, PROFILE, _ in ENTRIES}), 1)
+        for NAME, PROFILE, ALLOCATION in ENTRIES:
+            if NAME == "PX4.scheduler.load":
+                # The direct-250 label alone cannot establish all sensor dependencies.
+                SELF.assertIn(ALLOCATION, ("default", "not-applicable") if PROFILE == "direct-250"
+                              else ("not-applicable",))
+            else:
+                SELF.assertEqual(ALLOCATION, "default", NAME)
         with tempfile.TemporaryDirectory() as TEMP:
             for ARGS in ((), ("--case",), ("--unknown",), ("--case", "missing"),
                          ("--case", "PX4.scheduler.resources", "extra")):
