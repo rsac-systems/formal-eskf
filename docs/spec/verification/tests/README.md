@@ -91,14 +91,17 @@ option also runs the remaining configured CTest targets. The default CI build
 adds the two replay fixtures, case selector and test-plan checks. The Clang
 Release job exercises the disabled session ZUPT path. GCC keeps the enabled
 path across the paired approximation and generated arithmetic builds.
-Session zero-velocity results must agree with the configured switch.
+Every backend registry and execution must match the [selected build](profiles.md#scope-and-configurations).
 
 PX4 module, package, scheduler and SITL tests require separate runs. Missing
 fixture binaries can cause explicit skips. Kconfig round trips, code generation
 and safety checks also have separate entry points. Cppcheck and ASan/UBSan
 use their own configurations without examples.
-Additional CTest results are recorded separately in `report.json` and `ctest.log`;
-their failures also fail the command. This option cannot be combined with
+The case selector and plan checks must be registered. With examples enabled,
+both replay targets are also required. Compare the selected names against
+`ctest.xml`; each must run and pass exactly once. A missing report, extra
+result, disabled target or skip fails the command even if CTest returns zero.
+See `report.json` and `ctest.log` for the separate result. This option cannot be combined with
 `--case` or `--list`. CI retains the test reports and logs for 14 days; release
 acceptance must retain its selected evidence separately. ASan/UBSan continues to
 run its own instrumented CTest suite.

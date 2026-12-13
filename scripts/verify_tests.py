@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 
 REPO_DIR = Path(__file__).resolve().parents[1]
 PLAN_DIR = REPO_DIR / "docs/spec/verification/tests"
@@ -257,6 +258,30 @@ def execute_case(TEST, TIMEOUT, LOG_FILE):
     return RESULT
 
 
+def supplemental_gaps(CTEST, BUILD_DIR):
+    REQUIRED = {"formal_eskf.test_cases.TC-TOOL-test-cases-selection.host", "formal_eskf.tools.test_plan"}
+    SETTINGS = build_options((BUILD_DIR / "CMakeCache.txt").read_text())
+    if SETTINGS["FORMAL_ESKF_BUILD_EXAMPLES"]:
+        REQUIRED.update(("formal_eskf.replay_geodesy", "formal_eskf.replay_session"))
+    NAMES = [TEST["name"] for TEST in CTEST["tests"]]
+    ERRORS = ["duplicate CTest target"] if len(NAMES) != len(set(NAMES)) else []
+    return ERRORS + [f"missing CTest target: {NAME}" for NAME in sorted(REQUIRED.difference(NAMES))]
+
+
+def check_ctest_results(FILE, TARGETS):
+    # CTest can exit successfully when a selected test was skipped or disabled.
+    try:
+        SUITE = ET.parse(FILE).getroot()
+    except (OSError, ET.ParseError) as ERROR:
+        raise ValueError(f"missing or invalid CTest results: {ERROR}") from ERROR
+    CASES = SUITE.findall("testcase")
+    if SUITE.tag != "testsuite" or sorted(C.get("name", "") for C in CASES) != sorted(TARGETS):
+        raise ValueError("CTest results differ from the selected targets")
+    for CASE in CASES:
+        if CASE.get("status") != "run" or any(CHILD.tag in ("skipped", "failure", "error") for CHILD in CASE):
+            raise ValueError(f"CTest did not pass: {CASE.get('name')}")
+
+
 def run_remaining_tests(CTEST, TESTS, BUILD_DIR, TIMEOUT, LOG_DIR):
     PLANNED_TARGETS = {TEST["name"] for TEST in TESTS}
     TARGETS = sorted({TEST["name"] for TEST in CTEST.get("tests", [])} - PLANNED_TARGETS)
@@ -264,10 +289,18 @@ def run_remaining_tests(CTEST, TESTS, BUILD_DIR, TIMEOUT, LOG_DIR):
         print("\nCTest: no additional targets")
         return None
     PATTERN = "^(" + "|".join(re.escape(NAME) for NAME in TARGETS) + ")$"
+    JUNIT = LOG_DIR / "ctest.xml"
     COMMAND = ["ctest", "--test-dir", str(BUILD_DIR), "--output-on-failure", "--no-tests=error",
+               "--output-junit", str(JUNIT),
                "--timeout", str(TIMEOUT), "-R", PATTERN]
     print(f"\nCTest: {len(TARGETS)} targets outside the case plan", flush=True)
     CODE, OUTPUT = run_command(COMMAND, REPO_DIR, TIMEOUT * len(TARGETS) + 30)
+    if CODE == 0:
+        try:
+            check_ctest_results(JUNIT, TARGETS)
+        except ValueError as ERROR:
+            OUTPUT += f"\nERROR: {ERROR}\n"
+            CODE = 1
     LOG_FILE = LOG_DIR / "ctest.log"
     LOG_FILE.write_text(OUTPUT)
     print(OUTPUT, end="" if OUTPUT.endswith("\n") else "\n", flush=True)
@@ -375,6 +408,8 @@ def run_tests(ARGS, BUILD_DIR, LOG_DIR):
             import run_evidence
             run_evidence.bind_native(LOG_DIR, BUILD_DIR, CTEST)
         TESTS, ERRORS, NOT_SELECTED = collect_tests(CTEST, PLAN, BUILD_DIR, ARGS.timeout, LOG_DIR)
+        if ARGS.ctest:
+            ERRORS.extend(supplemental_gaps(CTEST, BUILD_DIR))
         for ERROR in ERRORS:
             print(f"[Missing] {ERROR}")
         for ITEM in NOT_SELECTED:

@@ -256,6 +256,9 @@ class TestPlan(unittest.TestCase):
     def test_remaining_ctest_targets_do_not_repeat_planned_targets(SELF):
         INVENTORY = {"tests": [{"name": NAME} for NAME in ("planned", "planned.extra", "replay[0]+(case)")]}
         PLANNED = [{"name": "planned", "profile": PROFILE} for PROFILE in ("binary32", "binary64")]
+        (SELF.ROOT / "ctest.xml").write_text(
+            '<testsuite><testcase name="planned.extra" status="run"/>'
+            '<testcase name="replay[0]+(case)" status="run"/></testsuite>')
         for CODE in (0, 8):
             with patch.object(RUNNER, "run_command", return_value=(CODE, "CTest output\n")) as COMMAND, \
                     contextlib.redirect_stdout(io.StringIO()):
@@ -277,8 +280,34 @@ class TestPlan(unittest.TestCase):
                                                        PLANNED, SELF.ROOT, 10, SELF.ROOT))
             COMMAND.assert_not_called()
 
+    def test_supplemental_targets_follow_the_example_build(SELF):
+        CACHE = SELF.ROOT / "CMakeCache.txt"
+        CACHE.write_text("FORMAL_ESKF_BUILD_EXAMPLES:BOOL=OFF\n")
+        SELF.CTEST["tests"].extend([{"name": "formal_eskf.test_cases.TC-TOOL-test-cases-selection.host"},
+                                    {"name": "formal_eskf.tools.test_plan"}])
+        SELF.assertFalse(RUNNER.supplemental_gaps(SELF.CTEST, SELF.ROOT))
+        CACHE.write_text("FORMAL_ESKF_BUILD_EXAMPLES:BOOL=ON\n")
+        SELF.assertEqual(len(RUNNER.supplemental_gaps(SELF.CTEST, SELF.ROOT)), 2)
+        SELF.CTEST["tests"].extend([{"name": "formal_eskf.replay_session"}, {"name": "formal_eskf.replay_geodesy"}])
+        SELF.assertFalse(RUNNER.supplemental_gaps(SELF.CTEST, SELF.ROOT))
+        SELF.CTEST["tests"].append({"name": "formal_eskf.replay_session"})
+        SELF.assertTrue(RUNNER.supplemental_gaps(SELF.CTEST, SELF.ROOT))
+
+    def test_successful_ctest_cannot_hide_missing_or_skipped_results(SELF):
+        CASE = '<testcase name="replay" status="run"/>'
+        FILE = SELF.ROOT / "ctest.xml"
+        for XML in (None, "", CASE * 2, CASE.replace("replay", "other"), CASE.replace("run", "disabled"),
+                    CASE.replace("/>", "><skipped/></testcase>"), CASE.replace("/>", "><failure/></testcase>")):
+            if XML is not None:
+                FILE.write_text("<testsuite>" + XML + "</testsuite>")
+            with patch.object(RUNNER, "run_command", return_value=(0, "")), contextlib.redirect_stdout(io.StringIO()):
+                RESULT = RUNNER.run_remaining_tests({"tests": [{"name": "replay"}]}, [], SELF.ROOT, 1, SELF.ROOT)
+                SELF.assertNotEqual(RESULT["exit_code"], 0)
+
     def test_remaining_ctest_failure_fails_main_and_is_reported(SELF):
-        SELF.CTEST["tests"].append({"name": "replay", "command": ["replay-executable"]})
+        (SELF.ROOT / "CMakeCache.txt").write_text("FORMAL_ESKF_BUILD_EXAMPLES:BOOL=OFF\n")
+        TARGETS = ["formal_eskf.test_cases.TC-TOOL-test-cases-selection.host", "formal_eskf.tools.test_plan", "replay"]
+        SELF.CTEST["tests"].extend({"name": NAME, "command": ["fixture"]} for NAME in TARGETS)
         RESPONSES = [(0, json.dumps(SELF.CTEST)), (0, f"{ID} binary64\n"),
                      (0, f"RUN {ID} binary64\nPASS {ID} binary64\n"), (8, "Replay failed\n")]
         with patch.object(RUNNER, "REPO_DIR", SELF.ROOT), \
@@ -289,7 +318,7 @@ class TestPlan(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             SELF.assertEqual(RUNNER.main(), 1)
         SELF.assertEqual(REPORT.call_args.args[-1]["exit_code"], 8)
-        SELF.assertEqual(REPORT.call_args.args[-1]["targets"], ["replay"])
+        SELF.assertEqual(REPORT.call_args.args[-1]["targets"], TARGETS)
         SELF.assertTrue(REPORT.call_args.args[2][0]["passed"])
 
     def test_ctest_option_rejects_partial_selection(SELF):

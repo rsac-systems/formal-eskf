@@ -111,6 +111,24 @@ class ReplayGeodesy(unittest.TestCase):
                              [0, 6378237, 6378237, 2, -4, 3])
             self.assertEqual(META["gnss_rows"], 3)
 
+    def test_px4_imu_selection_uses_sample_time_and_keeps_both_sensor_clocks(self):
+        ULOG = ulog_fixture()
+        IMU = PX4.topic(ULOG, "sensor_combined")
+        LENGTH = len(IMU["timestamp"])
+        IMU.update(gyro_integral_dt=[9800] * LENGTH, accelerometer_integral_dt=[9900] * LENGTH,
+                   accelerometer_clipping=[5] * LENGTH, accel_calibration_count=[3] * LENGTH,
+                   gyro_calibration_count=[7] * LENGTH)
+        ULOG.data_list.append(SimpleNamespace(name="sensor_selection", multi_id=0, data={
+            "timestamp": [1000000, 1020000], "accel_device_id": [11, 12], "gyro_device_id": [21, 22]}))
+        with tempfile.TemporaryDirectory() as DIRECTORY:
+            OUTPUT = Path(DIRECTORY) / "input"
+            PX4.prepare(ULOG, OUTPUT, BINARY)
+            ROWS = read_csv(OUTPUT / "imu.csv")
+        self.assertEqual([(R["timestamp_us"], R["accel_id"], R["gyro_id"]) for R in ROWS[:3]],
+                         [(1000000, 11, 21), (1010000, 11, 21), (1020000, 12, 22)])
+        self.assertEqual([ROWS[2][KEY] for KEY in ("gyro_dt_us", "accel_dt_us", "clipping",
+                                                 "accel_calibration", "gyro_calibration")], [9800, 9900, 5, 3, 7])
+
     def test_px4_invalid_height_reaches_runtime(self):
         ULOG = ulog_fixture()
         PX4.topic(ULOG, "vehicle_gps_position")["alt_ellipsoid"][1] = 100001000
