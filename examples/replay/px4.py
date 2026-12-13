@@ -16,7 +16,7 @@ from pathlib import Path
 import subprocess
 
 from runner import (NAVIGATION_HEADER, PROGRESS_FORMAT,
-                    check_output, dot, executable, project_coordinates, replace_output,
+                    dot, executable, project_coordinates, replay_output,
                     run_estimator, write_csv, write_metadata)
 from plots import plot_replay
 
@@ -280,7 +280,7 @@ def prepare(ULOG, OUTPUT, BINARY, MAGNETIC_MODEL=None):
             "bias_limit_sources": LIMIT_SOURCES}
 
 
-def run_replay(LOG_FILE, BINARY, COMPARE_MAG=False, MAGNETIC_MODEL=None):
+def run_replay(LOG_FILE, BINARY, COMPARE_MAG=False, MAGNETIC_MODEL=None, PLOT=False):
     BINARY = executable(BINARY)
     if MAGNETIC_MODEL is not None:
         MAGNETIC_MODEL = executable(MAGNETIC_MODEL)
@@ -288,50 +288,50 @@ def run_replay(LOG_FILE, BINARY, COMPARE_MAG=False, MAGNETIC_MODEL=None):
         raise ValueError(f"ULog file not found: {LOG_FILE}")
     if LOG_FILE.stem in ("", ".", ".."):
         raise ValueError("ULog filename must have a nonempty name before the extension")
-    OUTPUT = Path("output") / LOG_FILE.stem
+    DESTINATION = Path("output/replay/px4") / LOG_FILE.stem
     LOG_FILE = LOG_FILE.resolve()
     INPUT_PATHS = [LOG_FILE, BINARY] + ([MAGNETIC_MODEL] if MAGNETIC_MODEL is not None else [])
-    check_output(OUTPUT, INPUT_PATHS)
     from pyulog import ULog
     from tqdm import tqdm as TQDM
-    with TQDM(total=3 + int(COMPARE_MAG), desc="Read ULog", dynamic_ncols=True, bar_format=PROGRESS_FORMAT) as PROGRESS:
-        ULOG = ULog(str(LOG_FILE), message_name_filter_list=[
-            "sensor_combined", "vehicle_gps_position", "vehicle_magnetometer", "vehicle_land_detected", "sensor_selection"])
-        PROGRESS.update(1)
-        PROGRESS.set_description_str("Prepare CSV / metadata")
-        if replace_output(OUTPUT):
-            PROGRESS.write(f"Removed previous replay output: {OUTPUT}")
-        META = prepare(ULOG, OUTPUT / "input", BINARY, MAGNETIC_MODEL)
-        with LOG_FILE.open("rb") as STREAM:
-            HASH = hashlib.sha256()
-            for CHUNK in iter(lambda: STREAM.read(1048576), b""):
-                HASH.update(CHUNK)
-        META.update(source=str(LOG_FILE.resolve()), sha256=HASH.hexdigest(),
-                    px4_version=ULOG.msg_info_dict.get("ver_sw"), hardware=ULOG.msg_info_dict.get("ver_hw"),
-                    logged_dropout_count=len(ULOG.dropouts))
-        write_metadata(OUTPUT / "input/source.json", META)
-        PROGRESS.write(f"Prepared {META['imu_rows']} IMU rows, {META['gnss_rows']} GNSS events, "
-                       f"{META['magnetometer_rows']} magnetometer events")
-        PROGRESS.update(1)
-        PROGRESS.set_description_str("Run C++ replay")
-        RESULT = run_estimator(BINARY, OUTPUT / "input", OUTPUT / "result", MAGNETIC_MODEL=MAGNETIC_MODEL)
-        PROGRESS.update(1)
-        if COMPARE_MAG:
-            PROGRESS.set_description_str("Run magnetic loss after alignment")
-            BASELINE = run_estimator(BINARY, OUTPUT / "input", OUTPUT / "result_no_mag", MAGNETIC=False, MAGNETIC_MODEL=MAGNETIC_MODEL)
+    with replay_output(DESTINATION, INPUT_PATHS) as OUTPUT:
+        with TQDM(total=3 + int(COMPARE_MAG), desc="Read ULog", dynamic_ncols=True, bar_format=PROGRESS_FORMAT) as PROGRESS:
+            ULOG = ULog(str(LOG_FILE), message_name_filter_list=[
+                "sensor_combined", "vehicle_gps_position", "vehicle_magnetometer", "vehicle_land_detected", "sensor_selection"])
             PROGRESS.update(1)
-        PROGRESS.set_description_str("Replay complete")
+            PROGRESS.set_description_str("Prepare CSV / metadata")
+            META = prepare(ULOG, OUTPUT / "input", BINARY, MAGNETIC_MODEL)
+            with LOG_FILE.open("rb") as STREAM:
+                HASH = hashlib.sha256()
+                for CHUNK in iter(lambda: STREAM.read(1048576), b""):
+                    HASH.update(CHUNK)
+            META.update(source=str(LOG_FILE.resolve()), sha256=HASH.hexdigest(),
+                        px4_version=ULOG.msg_info_dict.get("ver_sw"), hardware=ULOG.msg_info_dict.get("ver_hw"),
+                        logged_dropout_count=len(ULOG.dropouts))
+            write_metadata(OUTPUT / "input/source.json", META)
+            PROGRESS.write(f"Prepared {META['imu_rows']} IMU rows, {META['gnss_rows']} GNSS events, "
+                           f"{META['magnetometer_rows']} magnetometer events")
+            PROGRESS.update(1)
+            PROGRESS.set_description_str("Run C++ replay")
+            RESULT = run_estimator(BINARY, OUTPUT / "input", OUTPUT / "result", MAGNETIC_MODEL=MAGNETIC_MODEL)
+            PROGRESS.update(1)
+            if COMPARE_MAG:
+                PROGRESS.set_description_str("Run magnetic loss after alignment")
+                BASELINE = run_estimator(BINARY, OUTPUT / "input", OUTPUT / "result_no_mag", MAGNETIC=False, MAGNETIC_MODEL=MAGNETIC_MODEL)
+                PROGRESS.update(1)
+            PROGRESS.set_description_str("Replay complete")
+        if PLOT:
+            plot_replay(OUTPUT)
     print(RESULT, end="", flush=True)
     if COMPARE_MAG:
         print("Magnetic input stopped after initial heading alignment:", flush=True)
         print(BASELINE, end="", flush=True)
-    print(f"Output: {OUTPUT}", flush=True)
-    return OUTPUT
+    print(f"Output: {DESTINATION}", flush=True)
+    return DESTINATION
 
 
 def main():
     PARSER = argparse.ArgumentParser(description=__doc__,
-                                     epilog="Results replace output/<ulog filename without .ulg>/ on each run.")
+                                     epilog="Results are saved under output/replay/px4/<log name>/.")
     PARSER.add_argument("ulog", type=Path)
     PARSER.add_argument("--binary", type=Path, default=Path("build/demo/replay_ins"),
                         help="prebuilt C++ executable (default: build/demo/replay_ins)")
@@ -345,9 +345,7 @@ def main():
         if ARGS.plot:
             # Check the optional dependency before creating the output directory.
             import matplotlib.pyplot
-        OUTPUT = run_replay(ARGS.ulog, ARGS.binary, ARGS.compare_mag, ARGS.magnetic_model)
-        if ARGS.plot:
-            plot_replay(OUTPUT)
+        run_replay(ARGS.ulog, ARGS.binary, ARGS.compare_mag, ARGS.magnetic_model, ARGS.plot)
     except subprocess.CalledProcessError as ERROR:
         PARSER.exit(1, f"error: C++ replay failed (exit {ERROR.returncode})\n")
     except subprocess.TimeoutExpired:

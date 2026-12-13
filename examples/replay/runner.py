@@ -1,5 +1,6 @@
 """Input preparation and process/output management for host replay entrypoints."""
 
+from contextlib import contextmanager
 import csv
 import hashlib
 import math
@@ -8,6 +9,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 
 
 NAVIGATION_HEADER = "timestamp_us,pn,pe,pd,vn,ve,vd,eph,epv,speed_accuracy"
@@ -53,7 +55,7 @@ def executable(PATH):
 
 def check_output(OUTPUT, INPUTS):
     """A replay may replace only its own output, never its source or executable."""
-    if OUTPUT.is_symlink() or OUTPUT.parent.is_symlink():
+    if OUTPUT.is_symlink() or any(PARENT.is_symlink() for PARENT in OUTPUT.parents):
         raise ValueError(f"replay output path must not be a symlink: {OUTPUT}")
     DESTINATION = OUTPUT.resolve()
     for INPUT in INPUTS:
@@ -62,15 +64,51 @@ def check_output(OUTPUT, INPUTS):
             raise ValueError("dataset, executable and replay output paths must not overlap")
 
 
-def replace_output(OUTPUT):
-    """Create an empty run directory; callers decide when input validation is complete."""
-    REMOVED = OUTPUT.exists()
-    if REMOVED:
-        if not OUTPUT.is_dir():
-            raise ValueError(f"replay output already exists and is not a directory: {OUTPUT}")
-        shutil.rmtree(OUTPUT)
-    OUTPUT.mkdir(parents=True, exist_ok=False)
-    return REMOVED
+def replay_files(ROOT):
+    FILES = []
+    for ENTRY in ROOT.rglob("*"):
+        if ENTRY.is_symlink():
+            raise ValueError(f"unexpected symlink in replay results: {ENTRY}")
+        if ENTRY != ROOT / ".replay.json":
+            FILES.append(ENTRY.relative_to(ROOT).as_posix())
+    return sorted(FILES)
+
+
+@contextmanager
+def replay_output(DESTINATION, INPUTS):
+    """Build a complete run beside its destination. Replace only this dataset's own files."""
+    check_output(DESTINATION, INPUTS)
+    SOURCE = str(INPUTS[0].resolve())
+
+    def check_owner():
+        MARKER = DESTINATION / ".replay.json"
+        if DESTINATION.exists() and (MARKER.is_symlink() or not MARKER.is_file() or
+                json.loads(MARKER.read_text()) != {"source": SOURCE, "files": replay_files(DESTINATION)}):
+            raise ValueError(f"refusing to replace unrelated replay data: {DESTINATION}")
+
+    check_owner()
+    DESTINATION.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=DESTINATION.parent, prefix=".replay-") as STAGING:
+        OUTPUT = Path(STAGING) / "new"
+        OUTPUT.mkdir()
+        yield OUTPUT
+        write_metadata(OUTPUT / ".replay.json", {"source": SOURCE, "files": replay_files(OUTPUT)})
+
+        check_output(DESTINATION, INPUTS)
+        check_owner()
+        if not DESTINATION.exists():
+            OUTPUT.rename(DESTINATION)
+            return
+
+        # Keep the backup outside automatic cleanup, even if restoring it fails.
+        PREVIOUS = Path(STAGING).with_suffix(".previous")
+        DESTINATION.rename(PREVIOUS)
+        try:
+            OUTPUT.rename(DESTINATION)
+        except BaseException:
+            PREVIOUS.rename(DESTINATION)
+            raise
+        shutil.rmtree(PREVIOUS)
 
 
 def write_metadata(PATH, METADATA):

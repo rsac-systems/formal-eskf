@@ -17,7 +17,7 @@ import statistics
 import subprocess
 
 from runner import (NAVIGATION_HEADER, PROGRESS_FORMAT,
-                    check_output, dot, executable, project_coordinates, replace_output,
+                    dot, executable, project_coordinates, replay_output,
                     run_estimator, write_csv, write_metadata)
 from plots import plot_replay
 
@@ -276,41 +276,41 @@ def combine_results(OUTPUT, SEGMENTS):
     return TOTALS
 
 
-def run_replay(DRIVE, BINARY, NAVIGATION_HZ):
+def run_replay(DRIVE, BINARY, NAVIGATION_HZ, PLOT=False):
     from tqdm import tqdm as TQDM
 
     DRIVE, BINARY = DRIVE.resolve(), executable(BINARY)
     if not DRIVE.is_dir() or not (DRIVE / "oxts").is_dir():
         raise ValueError(f"expected a KITTI drive directory containing oxts/: {DRIVE}")
-    OUTPUT = Path("output") / ("kitti-" + DRIVE.name)
-    check_output(OUTPUT, [DRIVE, DRIVE / "oxts", BINARY])
-    RECORDS, HASH, TIMING = read_oxts(DRIVE)
-    SEGMENTS, NAVIGATION, META = prepare(RECORDS, NAVIGATION_HZ, BINARY)
-    if replace_output(OUTPUT):
-        print(f"Removed previous replay output: {OUTPUT}")
-    INPUT = OUTPUT / "input"
-    INPUT.mkdir(parents=True, exist_ok=False)
-    write_csv(INPUT / "navigation.csv", NAVIGATION_HEADER, NAVIGATION)
-    META.update(source=str(DRIVE), oxts_sha256=HASH, **TIMING)
-    write_metadata(INPUT / "source.json", META)
-    ORIGIN = [META["origin_lat_deg"], META["origin_lon_deg"], META["origin_alt_m"]]
-    with TQDM(total=len(SEGMENTS), desc="Replay independent segments", dynamic_ncols=True,
-              bar_format=PROGRESS_FORMAT) as PROGRESS:
-        for SEGMENT in SEGMENTS:
-            ROOT = OUTPUT / "segments" / str(SEGMENT["segment"])
-            write_segment(ROOT / "input", SEGMENT, META["settings"], ORIGIN)
-            run_estimator(BINARY, ROOT / "input", ROOT / "result", MODE="kitti")
-            PROGRESS.update(1)
-    TOTALS = combine_results(OUTPUT, SEGMENTS)
+    DESTINATION = Path("output/replay/kitti") / DRIVE.name
+    with replay_output(DESTINATION, [DRIVE, DRIVE / "oxts", BINARY]) as OUTPUT:
+        RECORDS, HASH, TIMING = read_oxts(DRIVE)
+        SEGMENTS, NAVIGATION, META = prepare(RECORDS, NAVIGATION_HZ, BINARY)
+        INPUT = OUTPUT / "input"
+        INPUT.mkdir(parents=True, exist_ok=False)
+        write_csv(INPUT / "navigation.csv", NAVIGATION_HEADER, NAVIGATION)
+        META.update(source=str(DRIVE), oxts_sha256=HASH, **TIMING)
+        write_metadata(INPUT / "source.json", META)
+        ORIGIN = [META["origin_lat_deg"], META["origin_lon_deg"], META["origin_alt_m"]]
+        with TQDM(total=len(SEGMENTS), desc="Replay independent segments", dynamic_ncols=True,
+                  bar_format=PROGRESS_FORMAT) as PROGRESS:
+            for SEGMENT in SEGMENTS:
+                ROOT = OUTPUT / "segments" / str(SEGMENT["segment"])
+                write_segment(ROOT / "input", SEGMENT, META["settings"], ORIGIN)
+                run_estimator(BINARY, ROOT / "input", ROOT / "result", MODE="kitti")
+                PROGRESS.update(1)
+        TOTALS = combine_results(OUTPUT, SEGMENTS)
+        if PLOT:
+            plot_replay(OUTPUT, SOURCE_LABEL="OXTS navigation")
     print(f"{len(SEGMENTS)} independent sessions; {len(META['imu_gaps'])} IMU gaps; no synthetic IMU rows")
     print(f"Delayed predictions: {TOTALS['predictions']}; GNSS corrections: {TOTALS['gnss_corrections']}")
-    print(f"Output: {OUTPUT}", flush=True)
-    return OUTPUT
+    print(f"Output: {DESTINATION}", flush=True)
+    return DESTINATION
 
 
 def main():
     PARSER = argparse.ArgumentParser(description=__doc__,
-                                     epilog="Results replace output/kitti-<drive directory name>/ on each run.")
+                                     epilog="Results are saved under output/replay/kitti/<drive name>/.")
     PARSER.add_argument("drive", type=Path, help="unsynced/extract drive directory containing oxts/")
     PARSER.add_argument("--binary", type=Path, default=Path("build/demo/replay_ins"),
                         help="prebuilt C++ executable (default: build/demo/replay_ins)")
@@ -323,9 +323,7 @@ def main():
     try:
         if ARGS.plot:
             import matplotlib.pyplot
-        OUTPUT = run_replay(ARGS.drive, ARGS.binary, ARGS.navigation_hz)
-        if ARGS.plot:
-            plot_replay(OUTPUT, SOURCE_LABEL="OXTS navigation")
+        run_replay(ARGS.drive, ARGS.binary, ARGS.navigation_hz, ARGS.plot)
     except subprocess.CalledProcessError as ERROR:
         PARSER.exit(1, f"error: C++ replay failed (exit {ERROR.returncode})\n")
     except ImportError as ERROR:

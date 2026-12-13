@@ -170,16 +170,48 @@ class ReplayExecution(unittest.TestCase):
                 COMMON.check_output(OUTPUT, [BINARY])
             self.assertTrue(TARGET.is_dir())
 
-    def test_replacement_is_limited_to_run_directory(self):
+    def test_replace_only_successful_run_for_the_same_source(self):
         with tempfile.TemporaryDirectory() as DIRECTORY:
             ROOT = Path(DIRECTORY)
-            OUTPUT = ROOT / "output"
-            (ROOT / "keep").write_text("keep")
-            self.assertFalse(COMMON.replace_output(OUTPUT))
-            (OUTPUT / "old.csv").write_text("old")
-            self.assertTrue(COMMON.replace_output(OUTPUT))
-            self.assertEqual(list(OUTPUT.iterdir()), [])
-            self.assertEqual((ROOT / "keep").read_text(), "keep")
+            for NAME in ("px4", "kitti"):
+                with self.subTest(adapter=NAME):
+                    OUTPUT = ROOT / "output/replay" / NAME / "tests"
+                    SOURCE = ROOT / "tests"
+                    with COMMON.replay_output(OUTPUT, [SOURCE, BINARY]) as RUN:
+                        (RUN / "old.csv").write_text("old")
+
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        with COMMON.replay_output(OUTPUT, [SOURCE, BINARY]) as RUN:
+                            COMMON.run_estimator(BINARY, RUN, RUN / "result")
+                    with self.assertRaises(ValueError):
+                        with COMMON.replay_output(OUTPUT, [ROOT / "other/tests", BINARY]):
+                            self.fail("different dataset replaced prior result")
+                    self.assertEqual((OUTPUT / "old.csv").read_text(), "old")
+
+                    with COMMON.replay_output(OUTPUT, [SOURCE, BINARY]) as RUN:
+                        (RUN / "result").write_text("new")
+                    self.assertFalse((OUTPUT / "old.csv").exists())
+                    self.assertEqual((OUTPUT / "result").read_text(), "new")
+
+                    (OUTPUT / "unrelated").write_text("keep")
+                    with self.assertRaises(ValueError):
+                        with COMMON.replay_output(OUTPUT, [SOURCE, BINARY]):
+                            self.fail("extra data in owned result was discarded")
+                    self.assertEqual((OUTPUT / "unrelated").read_text(), "keep")
+
+    def test_unowned_output_and_linked_ancestor_are_rejected(self):
+        with tempfile.TemporaryDirectory() as DIRECTORY:
+            ROOT = Path(DIRECTORY)
+            KEEP = ROOT / "evidence"
+            KEEP.mkdir()
+            (KEEP / "old.csv").write_text("keep")
+            (ROOT / "link").symlink_to(KEEP)
+            for DESTINATION in (KEEP, ROOT / "link/px4/log"):
+                with self.assertRaises(ValueError):
+                    with COMMON.replay_output(DESTINATION, [ROOT / "tests.ulg", BINARY]):
+                        self.fail("unsafe output accepted")
+            self.assertEqual((KEEP / "old.csv").read_text(), "keep")
+            self.assertFalse((KEEP / "px4").exists())
 
     def test_estimator_failure_is_not_reported_as_success(self):
         with tempfile.TemporaryDirectory() as DIRECTORY:

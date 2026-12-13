@@ -91,8 +91,9 @@ python3 examples/replay/kitti.py "2011_10_03/${DRIVE_ID}_extract" --plot
 
 </details>
 
-Results and plots are saved under `output/`, named after the log or drive.
-Rerunning the same input replaces its previous output.
+Results and plots go to `output/replay/px4/<log>/` or `output/replay/kitti/<drive>/`.
+A successful rerun replaces the previous result for the same input path.
+Keep unrelated files outside the run directory.
 
 ## Verification and Traceability
 

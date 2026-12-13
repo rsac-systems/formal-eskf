@@ -170,7 +170,6 @@ def plot_replay(OUTPUT, SOURCE_LABEL="GNSS"):
             FIGURE.savefig(PLOT_DIR / f"{NAME}.png", dpi=150)
             PROGRESS.update(1)
         PROGRESS.set_description_str("Plots complete")
-    print(f"Plots: {PLOT_DIR}", flush=True)
     if PLOT.get_backend().lower() != "agg":
         print("Displaying plots; close the plot windows to finish.", flush=True)
         PLOT.show()
