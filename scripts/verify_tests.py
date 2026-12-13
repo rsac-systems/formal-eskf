@@ -95,8 +95,13 @@ def parse_registry(OUTPUT):
 
 def build_options(CACHE):
     OPTIONS = {}
+    TRUE = ("1", "ON", "YES", "TRUE", "Y")
+    FALSE = ("0", "OFF", "NO", "FALSE", "N")
     for NAME, TYPE, VALUE in re.findall(r"^([^:#\n]+):(BOOL|STRING)=(.*)$", CACHE, re.MULTILINE):
-        OPTIONS[NAME] = VALUE if TYPE == "STRING" else VALUE.upper() in ("1", "ON", "YES", "TRUE", "Y")
+        if TYPE == "BOOL" and NAME.startswith(("ESKF_", "FORMAL_ESKF_")):
+            if NAME in OPTIONS or VALUE.upper() not in TRUE + FALSE:
+                raise ValueError(f"invalid or duplicate build selection: {NAME}")
+        OPTIONS[NAME] = VALUE if TYPE == "STRING" else VALUE.upper() in TRUE
     return OPTIONS
 
 
@@ -107,6 +112,7 @@ def profile_gaps(TESTS, PLAN, SETTINGS, TABLE):
     MODES = {"any", "approx" if SETTINGS.get("ESKF_QUAT_APPROX") else "exact",
              "release" if SETTINGS.get("CMAKE_BUILD_TYPE", "").lower() == "release" else "short"}
     RULES = {}
+    BACKEND_SOURCES = set()
     for LINE in TABLE.read_text().splitlines():
         if not LINE.startswith("| tests/"):
             continue
@@ -119,6 +125,7 @@ def profile_gaps(TESTS, PLAN, SETTINGS, TABLE):
             continue
         TARGETS = [TARGET]
         if SCOPE == "backend":
+            BACKEND_SOURCES.add(SOURCE)
             TARGETS = [TARGET if B == "eigen" else TARGET.removesuffix(".eigen") + "." + B for B in BACKENDS]
         for NAME in TARGETS:
             BY_CASE = RULES.setdefault((SOURCE, "formal_eskf." + NAME), {})
@@ -138,13 +145,36 @@ def profile_gaps(TESTS, PLAN, SETTINGS, TABLE):
     ACTUAL = [(T["source"], T["name"], T["id"], T["profile"]) for T in TESTS]
     FOUND = set(ACTUAL)
     ERRORS = ["duplicate configured registration"] if len(FOUND) != len(ACTUAL) else []
+    WRONG_SCOPE = {T["name"] for T in TESTS if bool(T.get("build")) != (T["source"] in BACKEND_SOURCES)}
+    ERRORS.extend(f"{NAME}: configured backend scope differs from plan" for NAME in sorted(WRONG_SCOPE))
     for LABEL, ITEMS in (("missing", EXPECTED - FOUND), ("unexpected", FOUND - EXPECTED)):
         ERRORS.extend(f"{LABEL} profile: " + " ".join(ITEM) for ITEM in sorted(ITEMS))
     return ERRORS
 
 
-def matches_zupt(LINES, EXPECTED):
-    return [LINE for LINE in LINES if LINE.startswith("ESKF_ZUPT=")] == [f"ESKF_ZUPT={EXPECTED}"]
+def expected_build(NAME, LABELS, SETTINGS):
+    LIBRARIES = [LABEL.removeprefix("plan-library:formal_eskf::") for LABEL in LABELS
+                 if LABEL.startswith("plan-library:")]
+    if not LIBRARIES:
+        return []
+    if len(LIBRARIES) != 1 or LIBRARIES[0] not in ("linalg", "so3", "geodesy", "core", "runtime"):
+        raise ValueError(f"invalid test library: {LIBRARIES}")
+    BACKEND = {"px4_matrix": "PX4 matrix", "cmsis_dsp": "CMSIS-DSP"}.get(
+        NAME.rsplit(".", 1)[-1], "Eigen (runtime allocation guard enabled)")
+    EXPECTED = ["Backend: " + BACKEND]
+    if LIBRARIES[0] in ("core", "runtime"):
+        OPTIONS = ["ESKF_CODEGEN", "ESKF_QUAT_APPROX", "ESKF_RESET_APPROX", "ESKF_MAG_TILT"]
+        if LIBRARIES[0] == "runtime":
+            OPTIONS.append("ESKF_ZUPT")
+        for KEY in OPTIONS:
+            if not isinstance(SETTINGS.get(KEY), bool):
+                raise ValueError(f"missing {KEY} build selection")
+            EXPECTED.append(f"{KEY}={int(SETTINGS[KEY])}")
+    return sorted(EXPECTED)
+
+
+def build_markers(LINES):
+    return sorted(LINE for LINE in LINES if LINE.startswith(("Backend: ", "ESKF_")))
 
 
 def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
@@ -176,13 +206,10 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
             if CODE:
                 raise ValueError(f"registry command exited {CODE}")
             ENTRIES = parse_registry(OUTPUT)
-            ZUPT = None
-            if SOURCES[0] == "tests/runtime/session/test_zero_velocity.cpp":
-                if "ESKF_ZUPT" not in SETTINGS:
-                    raise ValueError("missing ESKF_ZUPT build selection")
-                ZUPT = int(SETTINGS["ESKF_ZUPT"])
-                if not matches_zupt(OUTPUT.splitlines(), ZUPT):
-                    raise ValueError(f"registry does not match ESKF_ZUPT={ZUPT}")
+            BUILD = expected_build(NAME, PROPERTIES["LABELS"], SETTINGS)
+            ACTUAL = build_markers(OUTPUT.splitlines())
+            if ACTUAL != BUILD:
+                raise ValueError(f"registry build mismatch: expected {BUILD}, got {ACTUAL}")
             EXPECTED = {ID for ID, CASE in EXECUTABLE_PLAN.items() if SOURCES[0] in CASE["sources"]}
             MISSING = EXPECTED - {ID for ID, _ in ENTRIES}
             if MISSING:
@@ -190,7 +217,7 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
             for ID, PROFILE in ENTRIES:
                 if ID not in EXPECTED:
                     raise ValueError(f"unbound case {ID} in {SOURCES[0]}")
-                TESTS.append({"name": NAME, "id": ID, "profile": PROFILE, "source": SOURCES[0], "zupt": ZUPT,
+                TESTS.append({"name": NAME, "id": ID, "profile": PROFILE, "source": SOURCES[0], "build": BUILD,
                               "command": TEST["command"] + ["--case", ID, "--profile", PROFILE],
                               "directory": str(DIRECTORY), "environment": ENVIRONMENT})
         except ValueError as ERROR:
@@ -224,9 +251,9 @@ def execute_case(TEST, TIMEOUT, LOG_FILE):
               not any(LINE.startswith("ERROR:") for LINE in LINES))
     RESULT = {"id": TEST["id"], "profile": TEST["profile"], "target": TEST["name"],
               "passed": PASSED, "exit_code": CODE, "log": str(LOG_FILE)}
-    if TEST.get("zupt") is not None:
-        RESULT["expected_zupt"] = TEST["zupt"]
-        RESULT["passed"] &= matches_zupt(LINES, TEST["zupt"])
+    if build_markers(LINES) != TEST.get("build", []):
+        RESULT["expected_build"] = TEST.get("build", [])
+        RESULT["passed"] = False
     return RESULT
 
 

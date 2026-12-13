@@ -38,6 +38,18 @@ alternate path; test all combinations touching a backend-specific dispatch.
 Document any further profile reduction before claiming acceptance. Behavioral
 policy-only cases do not need repeats for unrelated macros.
 
+Run the [stationary update](runtime/zero-velocity.md) and [session configuration](runtime/navigation-configuration.md)
+cases with ZUPT enabled and disabled. Exercise startup immutability and live
+GNSS requests in both builds. The build switch controls availability. A live
+GNSS request cannot enable a compiled-out update.
+
+For each backend target, both registration and individual execution must report
+the selected backend and the applicable build options exactly once. Core targets
+report all four algorithm switches. Runtime targets also report `ESKF_ZUPT`.
+Compare against the target and CMake cache, including when reusing executables.
+This check covers one build and does not establish source freshness or coverage
+of other configurations.
+
 ## Fixtures and expected values
 
 Each family names its fixture recipe. Implementation shall materialize exact

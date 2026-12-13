@@ -168,13 +168,18 @@ class TestPlan(unittest.TestCase):
         _, ERRORS, _ = SELF.collect(f"{ID} binary64\n")
         SELF.assertTrue(any("TC-SECOND-case" in ERROR for ERROR in ERRORS))
 
+    def test_build_selection_cannot_silently_default_to_off(SELF):
+        for VALUE in ("unknown", "ON\nESKF_ZUPT:BOOL=OFF"):
+            with SELF.assertRaisesRegex(ValueError, "ESKF_ZUPT"):
+                RUNNER.build_options("ESKF_ZUPT:BOOL=" + VALUE)
+
     def test_profile_contract_detects_missing_precision_and_backend(SELF):
         CACHE = ("FORMAL_ESKF_BUILD_EIGEN_BACKEND:BOOL=ON\n"
                  "FORMAL_ESKF_BUILD_PX4_MATRIX_BACKEND:BOOL=ON\n")
         SETTINGS = RUNNER.build_options(CACHE)
         TABLE = SELF.PLAN_DIR / "registrations.md"
         TABLE.write_text(f"| {SOURCE} | fixture.eigen | backend | any | * | binary32 binary64 |\n")
-        TESTS = [{"name": "formal_eskf.fixture." + B, "source": SOURCE, "id": ID, "profile": P}
+        TESTS = [{"name": "formal_eskf.fixture." + B, "source": SOURCE, "id": ID, "profile": P, "build": [B]}
                  for B in ("eigen", "px4_matrix") for P in ("binary32", "binary64")]
         SELF.assertEqual(RUNNER.profile_gaps(TESTS, SELF.PLAN, SETTINGS, TABLE), [])
         for COUNT in (1, 2):
@@ -356,14 +361,36 @@ class TestPlan(unittest.TestCase):
                            (f"RUN {ID} binary64\nFAIL {ID} binary64", 0)):
             SELF.assertFalse(SELF.execute(TEXT, CODE)["passed"])
 
-    def test_zupt_session_must_run_the_selected_branch(SELF):
-        TEST = {"id": ID, "profile": "session", "name": "zero_velocity", "command": ["fixture"],
-                "directory": str(SELF.ROOT), "environment": {}, "zupt": 1}
-        for MARKER, EXPECTED in (("ESKF_ZUPT=1\n", True), ("ESKF_ZUPT=0\n", False), ("", False),
-                                 ("ESKF_ZUPT=1\nESKF_ZUPT=0\n", False)):
-            RESULT = MARKER + f"RUN {ID} session\nPASS {ID} session\n"
-            with patch.object(RUNNER, "run_command", return_value=(0, RESULT)):
-                SELF.assertEqual(RUNNER.execute_case(TEST, 1, SELF.ROOT / "log")["passed"], EXPECTED)
+    def test_registry_and_case_require_the_selected_build(SELF):
+        (SELF.PLAN_DIR / "registrations.md").write_text(
+            f"| {SOURCE} | fixture.eigen | backend | any | * | binary64 |\n")
+        MARKERS = ["Backend: PX4 matrix", "ESKF_CODEGEN=1", "ESKF_QUAT_APPROX=0",
+                   "ESKF_RESET_APPROX=1", "ESKF_MAG_TILT=0", "ESKF_ZUPT=1"]
+        CACHE = SELF.ROOT / "CMakeCache.txt"
+        CACHE.write_text("FORMAL_ESKF_BUILD_PX4_MATRIX_BACKEND:BOOL=ON\n" +
+                         "".join(L.replace("=", ":BOOL=") + "\n" for L in MARKERS[1:]))
+        TARGET = SELF.CTEST["tests"][0]
+        TARGET["name"] += ".px4_matrix"
+        LABELS = TARGET["properties"][0]["value"]
+        LABELS.append("plan-library:formal_eskf::runtime")
+        CASE = f"{ID} binary64"
+        TESTS, ERRORS, _ = SELF.collect("\n".join(MARKERS + [CASE]))
+        SELF.assertFalse(ERRORS)
+        for LINE in MARKERS:
+            WRONG = "Backend: CMSIS-DSP" if LINE == MARKERS[0] else LINE[:-1] + str(1 - int(LINE[-1]))
+            for REPLACE in (LINE, WRONG, "", LINE + "\n" + LINE):
+                TEXT = "\n".join(MARKERS).replace(LINE, REPLACE) + "\n"
+                _, ERRORS, _ = SELF.collect(TEXT + CASE)
+                SELF.assertEqual(not ERRORS, LINE == REPLACE)
+                OUTPUT = TEXT + f"RUN {CASE}\nPASS {CASE}\n"
+                with patch.object(RUNNER, "run_command", return_value=(0, OUTPUT)):
+                    RESULT = RUNNER.execute_case(TESTS[0], 1, SELF.ROOT / "log")
+                    SELF.assertEqual(RESULT["passed"], LINE == REPLACE)
+
+        CACHE.write_text("FORMAL_ESKF_BUILD_PX4_MATRIX_BACKEND:BOOL=ON\n")
+        SELF.assertTrue(SELF.collect("\n".join(MARKERS + [CASE]))[1])
+        LABELS.pop()
+        SELF.assertTrue(SELF.collect(CASE)[1])
 
     def test_missing_program_and_timeout_fail(SELF):
         TEST = {"id": ID, "profile": "binary64", "name": "formal_eskf.fixture", "directory": str(SELF.ROOT),
