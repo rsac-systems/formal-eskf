@@ -235,6 +235,12 @@ def main():
         UNKNOWN = set(ARGS.case) - PLAN.keys()
         if UNKNOWN:
             raise ValueError("unknown requested IDs: " + ", ".join(sorted(UNKNOWN)))
+        REVIEW_ONLY = sorted(ID for ID in set(ARGS.case) if PLAN[ID]["kind"] in ("Analysis", "Delegated"))
+        if REVIEW_ONLY:
+            OWNERS = "\n".join(f"{ID}: {PLAN[ID]['binding']}" for ID in REVIEW_ONLY)
+            if not ARGS.list:
+                raise ValueError(f"requested cases require separate review:\n{OWNERS}")
+            print(OWNERS)
         if not ARGS.no_build:
             COMMANDS = [(["cmake", "-S", str(REPO_DIR), "-B", str(BUILD_DIR), "-DBUILD_TESTING=ON",
                           "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"], "configure"),

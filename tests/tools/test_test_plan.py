@@ -242,6 +242,23 @@ class TestPlan(unittest.TestCase):
                 SELF.assertEqual(TESTS, [])
                 SELF.assertEqual(ERRORS, [])
 
+    def test_explicit_selection_requires_an_executable_for_every_id(SELF):
+        for KIND in ("Analysis", "Delegated"):
+            REVIEW_ID = "TC-REVIEW-only"
+            SELF.PLAN[REVIEW_ID] = {"kind": KIND, "binding": KIND + ": review owner", "sources": []}
+            for REQUEST in ([REVIEW_ID], [ID, REVIEW_ID], [ID, "TC-UNKNOWN"]):
+                ARGV = ["verify_tests.py"] + [ARG for CASE in REQUEST for ARG in ("--case", CASE)]
+                ERROR = io.StringIO()
+                with patch.object(RUNNER, "REPO_DIR", SELF.ROOT), \
+                        patch.object(RUNNER, "read_plan", return_value=SELF.PLAN), \
+                        patch.object(RUNNER, "run_command") as COMMAND, \
+                        patch.object(sys, "argv", ARGV), contextlib.redirect_stderr(ERROR):
+                    SELF.assertEqual(RUNNER.main(), 2)
+                COMMAND.assert_not_called()
+                SELF.assertIn(REQUEST[-1], ERROR.getvalue())
+                if REVIEW_ID in REQUEST:
+                    SELF.assertIn("review owner", ERROR.getvalue())
+
     def test_analysis_id_cannot_register_as_a_native_case(SELF):
         ANALYSIS_ID = "TC-ANALYSIS-case"
         SELF.PLAN[ANALYSIS_ID] = {"kind": "Analysis", "sources": [SOURCE], "binding": "Analysis"}
