@@ -124,6 +124,7 @@ def dependencies(ARGS, DIRECTORY):
         "runtime/session/output_predictor.hpp": ("runtime/sensors/imu/accumulator.hpp",
                                                  "runtime/history/imu_history.hpp"),
     }
+    BY_ENTRY = {}
     for HEADER in HEADERS:
         RELATIVE = HEADER.relative_to(INCLUDE_DIR)
         NAME = "formal_eskf/" + RELATIVE.as_posix()
@@ -131,11 +132,13 @@ def dependencies(ARGS, DIRECTORY):
         ENTRY = ("formal_eskf/runtime/session/ins_session.hpp"
                  if RELATIVE.parent.as_posix() == "runtime/session" and RELATIVE.stem.startswith("ins_session_")
                  else NAME)
-        SOURCE = f"#include <{ENTRY}>\nint main() {{}}\n"
-        if ENTRY == NAME:
-            compile_source(ARGS, DIRECTORY, SOURCE)
-        DEPENDENCIES = compile_source(ARGS, DIRECTORY, SOURCE, OPTIONS=("-MM", "-MT", "fixture"))
-        TOKENS = shlex.split(DEPENDENCIES.replace("\\\n", " "))[1:]
+        if ENTRY not in BY_ENTRY:
+            SOURCE = f"#include <{ENTRY}>\nint main() {{}}\n"
+            DEPFILE = DIRECTORY / f"fixture-{len(BY_ENTRY)}.d"
+            compile_source(ARGS, DIRECTORY, SOURCE,
+                           OPTIONS=("-fsyntax-only", "-MMD", "-MF", str(DEPFILE), "-MT", "fixture"))
+            BY_ENTRY[ENTRY] = shlex.split(DEPFILE.read_text().replace("\\\n", " "))[1:]
+        TOKENS = BY_ENTRY[ENTRY]
         if ENTRY != NAME and str(HEADER) not in TOKENS:
             raise AssertionError(f"{NAME} is not included by its owning header {ENTRY}")
         TOKENS = [TOKEN.removeprefix(str(REPO_DIR) + "/") for TOKEN in TOKENS]
