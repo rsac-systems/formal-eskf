@@ -328,17 +328,48 @@ def finite_errors(COMPARISON):
                 COMPARISON.attitude_error_deg, COMPARISON.quaternion_norm_error))
 
 
+def binary32_bounds(VALUES):
+    """Enclose nonnegative values that round to a given PX4 float, including ties."""
+    X = np.asarray(VALUES, dtype=np.float32)
+    LOWER = np.nextafter(X, np.float32(-np.inf)).astype(np.float64)
+    # At the largest finite float, extrapolate the last bin instead of using infinity.
+    with np.errstate(over="ignore"):
+        UPPER = np.nextafter(X, np.float32(np.inf)).astype(np.float64)
+    X = X.astype(np.float64)
+    UPPER = np.where(np.isinf(UPPER), X + (X - LOWER), UPPER)
+    return np.maximum(0., (LOWER + X) / 2.), (X + UPPER) / 2.
+
+
+def uncertainty_matches(ERROR, VARIANCES):
+    """The squared local accuracy and sum of odometry variances must overlap."""
+    if not all(np.isfinite(V).all() and (V >= 0).all() for V in (ERROR, VARIANCES)):
+        return False
+    LOW, HIGH = binary32_bounds(ERROR)
+    MINIMUM, MAXIMUM = binary32_bounds(VARIANCES)
+    return bool(((LOW**2 <= MAXIMUM.sum(axis=1)) & (HIGH**2 >= MINIMUM.sum(axis=1))).all())
+
+
 def odometry_checks(LOCAL, ODOMETRY, START, END):
-    """Unknown navigation is NaN by R-PX4-STATUS, not a numerical failure."""
-    MASK = require_window(ODOMETRY, START, END)
-    OT = clock(ODOMETRY)[MASK]
-    LT = clock(LOCAL)
-    INDICES = np.searchsorted(LT, OT)
-    if np.any(INDICES >= len(LT)) or not np.array_equal(LT[INDICES], OT):
-        raise ValueError("Odometry has no matching local-position epochs for validity checks")
-    return odometry_value_checks(ODOMETRY, MASK,
-        columns(LOCAL, ["xy_valid", "xy_valid", "z_valid"])[INDICES].astype(bool),
-        columns(LOCAL, ["v_xy_valid", "v_xy_valid", "v_z_valid"])[INDICES].astype(bool))
+    """S-02 logs both NED outputs at full rate from the same publisher."""
+    LMASK, MASK = require_window(LOCAL, START, END), require_window(ODOMETRY, START, END)
+    if not np.array_equal(clock(LOCAL)[LMASK], clock(ODOMETRY)[MASK]):
+        raise ValueError("Missing or shifted local-position/odometry sample")
+    POSITION = columns(LOCAL, ["xy_valid", "xy_valid", "z_valid"])[LMASK].astype(bool)
+    VELOCITY = columns(LOCAL, ["v_xy_valid", "v_xy_valid", "v_z_valid"])[LMASK].astype(bool)
+    CHECKS = odometry_value_checks(ODOMETRY, MASK, POSITION, VELOCITY)
+    CHECKS["odometry_ned_frames"] = bool((ODOMETRY["pose_frame"][MASK] == 1).all()
+                                         and (ODOMETRY["velocity_frame"][MASK] == 1).all())
+    for GROUP, VALID, FIELDS, H, V in (("position", POSITION, ("x", "y", "z"), "eph", "epv"),
+                                      ("velocity", VELOCITY, ("vx", "vy", "vz"), "evh", "evv")):
+        VALUES = columns(ODOMETRY, [f"{GROUP}[{I}]" for I in range(3)])[MASK]
+        EXPECTED = columns(LOCAL, FIELDS)[LMASK]
+        CHECKS[f"odometry_{GROUP}_matches_local"] = np.array_equal(VALUES[VALID], EXPECTED[VALID])
+        VAR = columns(ODOMETRY, [f"{GROUP}_variance[{I}]" for I in range(3)])[MASK]
+        XY, Z = VALID[:, 0], VALID[:, 2]
+        CHECKS[f"odometry_{GROUP}_uncertainty_matches_local"] = (
+            uncertainty_matches(LOCAL[H][LMASK][XY], VAR[XY, :2])
+            and uncertainty_matches(LOCAL[V][LMASK][Z], VAR[Z, 2:]))
+    return CHECKS
 
 
 def odometry_value_checks(ODOMETRY, MASK, POSITION_VALID, VELOCITY_VALID):
@@ -404,6 +435,10 @@ def recovery_data(LOG, START, END):
     PERIODIC = ("vehicle_status", "failsafe_flags", "vehicle_land_detected")
     TOPICS = CONTINUOUS + PERIODIC + ("sensor_gps", "vehicle_gps_position")
     DATA = {NAME: LOG.get_dataset(NAME).data for NAME in TOPICS}
+    for NAME in ("vehicle_local_position", "vehicle_odometry", "vehicle_attitude",
+                 "vehicle_local_position_groundtruth", "vehicle_attitude_groundtruth"):
+        if "timestamp_sample" not in DATA[NAME]:
+            raise ValueError(f"Missing sample clock for {NAME}")
     CHECKS = {}
     for NAME in CONTINUOUS:
         CHECKS[f"coverage_{NAME}"] = covered(DATA[NAME], START, END)
@@ -506,6 +541,35 @@ def commander_checks(STATUS, FAILSAFE, START, STOP, RESTART_REQUESTED, END):
     }
 
 
+def gnss_correction_progress(FLIGHT):
+    """Check actual applied corrections separately from fusion flags and resets."""
+    MARKS = FLIGHT["milestones_us"]
+    WINDOWS = {"baseline": (MARKS["baseline_start"], MARKS["stop_requested"]),
+               "outage": (MARKS["stop_completed"] + 6_000_000, MARKS["restart_requested"]),
+               "recovery": (MARKS["restart_completed"] + 35_000_000, MARKS["observation_end"])}
+    if not WINDOWS.keys() <= FLIGHT.get("status_stages", {}).keys():
+        raise ValueError("S-02 needs recorded GNSS correction snapshots. Run the updated flight scenario.")
+    STAGES = sequence_intervals(FLIGHT, WINDOWS)
+    SESSION = status_value(FLIGHT, "baseline", "before", "session")
+    CHECKS, COUNTS, PREVIOUS = {}, {}, {}
+    TIMES = ("before", "after")
+    for STAGE, (START, END) in STAGES.items():
+        LOWER, UPPER = WINDOWS[STAGE]
+        FIRST, LAST = (status_value(FLIGHT, STAGE, T, "snapshot_us") for T in TIMES)
+        if not LOWER <= START <= FIRST < LAST <= END <= UPPER:
+            raise ValueError(f"GNSS correction snapshots outside {STAGE}")
+        if any(status_value(FLIGHT, STAGE, T, "session") != SESSION for T in TIMES):
+            raise ValueError("GNSS correction counts span multiple sessions")
+        for GROUP in ("position", "velocity"):
+            BEFORE, AFTER = (status_value(FLIGHT, STAGE, T, "corrected", f"GNSS {GROUP}:") for T in TIMES)
+            KEY = f"gnss_{GROUP}_corrections_{STAGE}"
+            COUNTS[KEY] = AFTER - BEFORE
+            EXPECTED = AFTER == BEFORE if STAGE == "outage" else AFTER > BEFORE
+            CHECKS[KEY] = BEFORE >= PREVIOUS.get(GROUP, 0) and EXPECTED
+            PREVIOUS[GROUP] = AFTER
+    return CHECKS, COUNTS
+
+
 def assess_gnss_recovery(FLIGHT, LOG):
     """Independent observations; runner milestones identify commands, not verdicts."""
     MARKS = FLIGHT["milestones_us"]
@@ -549,8 +613,11 @@ def assess_gnss_recovery(FLIGHT, LOG):
     CHECKS.update(reset_checks(LOCAL, ESTIMATOR, MARKS))
     COMPARISON = compare_truth(LOCAL, DATA["vehicle_local_position_groundtruth"], DATA["vehicle_attitude"],
                                DATA["vehicle_attitude_groundtruth"], START, END)
-    NUMERICAL_CHECKS, VALUES = recovery_accuracy(COMPARISON, MARKS, LOG.dropouts)
+    PROGRESS, COUNTS = gnss_correction_progress(FLIGHT)
+    CHECKS.update(PROGRESS)
+    NUMERICAL_CHECKS, VALUES = recovery_accuracy(COMPARISON, DATA, MARKS, LOG.dropouts)
     CHECKS.update(NUMERICAL_CHECKS)
+    VALUES.update(COUNTS)
     for NAME, MASK in (("withdrawal", (LOCAL["xy_valid"] == 0) & window(LOCAL, STOP, RESTART_REQUESTED)),
                        ("recovery", LOCAL["xy_valid"] & window(LOCAL, RESTART, END))):
         INDICES = np.flatnonzero(MASK)
@@ -559,10 +626,47 @@ def assess_gnss_recovery(FLIGHT, LOG):
     return CHECKS, VALUES, COMPARISON
 
 
-def recovery_accuracy(COMPARISON, MARKS, DROPOUTS):
+def navigation_metrics(COMPARISON, DATA, MARKS):
+    """Fixed truth windows are independent of the estimator's validity decisions."""
+    LOCAL = DATA["vehicle_local_position"]
+    GPS = clock(DATA["vehicle_gps_position"], "timestamp")
     START, END = MARKS["baseline_start"], MARKS["observation_end"]
-    STOP, RESTART = MARKS["stop_completed"], MARKS["restart_completed"]
     TIMES = COMPARISON.position_time
+    SETTLED = {"baseline": TIMES <= MARKS["stop_requested"], "recovery": TIMES >= END - 5_000_000}
+    OUTAGE = (TIMES >= MARKS["stop_completed"]) & (TIMES <= MARKS["restart_completed"])
+    # Hold each validity flag to the next sample, clipping both edge intervals.
+    DURATION = np.diff(np.clip(clock(LOCAL), START, END))
+    ROWS = np.flatnonzero(window(LOCAL, START, END))
+    VALUES = {"navigation_samples": len(ROWS)}
+    for FIELD, VALID in (("eph", "xy_valid"), ("epv", "z_valid"), ("evh", "v_xy_valid"), ("evv", "v_z_valid")):
+        AVAILABLE = LOCAL[FIELD][ROWS][LOCAL[VALID][ROWS] != 0]
+        VALUES[f"max_valid_{FIELD}"] = float(AVAILABLE.max()) if AVAILABLE.size else None
+    for GROUP, ERRORS, UNIT, H, V, RESET in (
+            ("position", COMPARISON.position_error, "m", "xy_valid", "z_valid", "xy_reset_counter"),
+            ("velocity", COMPARISON.velocity_error, "m_s", "v_xy_valid", "v_z_valid", "vxy_reset_counter")):
+        VALID = (LOCAL[H] != 0) & (LOCAL[V] != 0)
+        VALUES[f"{GROUP}_unavailable_us"] = int(DURATION[~VALID[:-1]].sum())
+        VALUES[f"valid_{GROUP}_samples"] = int(VALID[ROWS].sum())
+        NORMS = np.linalg.norm(ERRORS, axis=1)
+        for PHASE, MASK in {**SETTLED, "outage": OUTAGE, "valid": VALID[ROWS]}.items():
+            if PHASE in SETTLED:
+                VALUES[f"{PHASE}_{GROUP}_rmse_{UNIT}"] = rms(ERRORS[MASK])
+            INDICES = np.flatnonzero(MASK)
+            PEAK = INDICES[np.argmax(NORMS[INDICES])] if INDICES.size else None
+            KEY = f"{PHASE}_max_{GROUP}_error"
+            VALUES[f"{KEY}_{UNIT}"] = float(NORMS[PEAK]) if PEAK is not None else None
+            VALUES[f"{KEY}_sample_us"] = int(TIMES[PEAK]) if PEAK is not None else None
+            if PHASE == "valid" and PEAK is not None:
+                I = ROWS[PEAK]
+                VALUES[f"{KEY}_at_horizontal_reset"] = bool(LOCAL[RESET][I] != LOCAL[RESET][I - 1]) if I else None
+                DELIVERED = GPS[GPS <= TIMES[PEAK]]
+                VALUES[f"{KEY}_last_gnss_delivery_us"] = int(DELIVERED.max()) if DELIVERED.size else None
+    return VALUES
+
+
+def recovery_accuracy(COMPARISON, DATA, MARKS, DROPOUTS):
+    START, END = MARKS["baseline_start"], MARKS["observation_end"]
+    STOP = MARKS["stop_completed"]
     CHECKS = {"finite_estimation_errors": finite_errors(COMPARISON)}
     VALUES = {
         "attitude_rmse_deg": float(np.sqrt(np.mean(COMPARISON.attitude_error_deg**2))),
@@ -571,13 +675,8 @@ def recovery_accuracy(COMPARISON, MARKS, DROPOUTS):
         "outage_duration_s": (MARKS["restart_requested"] - STOP) * 1e-6,
         "ulog_dropout_total_s": sum(D.duration for D in DROPOUTS) * 1e-3,
     }
-    OUTAGE = (TIMES >= STOP) & (TIMES <= RESTART)
-    VALUES["outage_max_position_error_m"] = float(np.max(np.linalg.norm(COMPARISON.position_error[OUTAGE], axis=1)))
-    VALUES["outage_max_velocity_error_m_s"] = float(np.max(np.linalg.norm(COMPARISON.velocity_error[OUTAGE], axis=1)))
-    for PHASE, BEGIN, FINISH in (("baseline", START, MARKS["stop_requested"]), ("recovery", END - 5_000_000, END)):
-        MASK = (TIMES >= BEGIN) & (TIMES <= FINISH)
-        VALUES[f"{PHASE}_position_rmse_m"] = rms(COMPARISON.position_error[MASK])
-        VALUES[f"{PHASE}_velocity_rmse_m_s"] = rms(COMPARISON.velocity_error[MASK])
+    VALUES.update(navigation_metrics(COMPARISON, DATA, MARKS))
+    for PHASE in ("baseline", "recovery"):
         CHECKS[f"{PHASE}_position_rmse_below_1_5_m"] = VALUES[f"{PHASE}_position_rmse_m"] < 1.5
         CHECKS[f"{PHASE}_velocity_rmse_below_0_5_m_s"] = VALUES[f"{PHASE}_velocity_rmse_m_s"] < 0.5
     CHECKS.update({
@@ -619,13 +718,22 @@ def plot_gnss_recovery(DIRECTORY, MARKS, COMPARISON, LOG):
 
 def analyze_gnss_recovery(DIRECTORY):
     FLIGHT, LOG, LOG_PATH = load_flight(DIRECTORY)
+    if FLIGHT["scenario_id"] != "S-02" or FLIGHT["scenario"] != "gnss-recovery":
+        raise ValueError("Expected S-02 GNSS recovery evidence")
+    RECORDED = json.loads((DIRECTORY / "provenance.json").read_text())["test_files"]["analyze.py"]
     CHECKS, VALUES, COMPARISON = assess_gnss_recovery(FLIGHT, LOG)
     REPORT = {"result": "pass" if all(CHECKS.values()) else "fail", "scenario": "gnss-recovery", "scenario_id": "S-02",
               "checks": CHECKS, "metrics": VALUES, "ulog": str(LOG_PATH.relative_to(DIRECTORY)),
               "ulog_sha256": hashlib.sha256(LOG_PATH.read_bytes()).hexdigest(),
               "analyzer_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              "recorded_analyzer_sha256": RECORDED,
+              "flight_sha256": hashlib.sha256((DIRECTORY / "flight.json").read_bytes()).hexdigest(),
+              "provenance_sha256": FLIGHT["provenance_sha256"],
+              "position_velocity_peaks": "Diagnostic only. No peak acceptance limits are defined.",
               "scope": "Pinned PX4 SIH; one airborne GNSS outage/recovery. Landing/contact, hardware and broad accuracy qualification excluded."}
     (DIRECTORY / "analysis.json").write_text(json.dumps(REPORT, indent=2, allow_nan=False))
+    if RECORDED != REPORT["analyzer_sha256"]:
+        print("Reassessment uses a different scorer from the one recorded at flight time.")
     plot_gnss_recovery(DIRECTORY, FLIGHT["milestones_us"], COMPARISON, LOG)
     show_checks(CHECKS)
     print(json.dumps(VALUES, indent=2, allow_nan=False))

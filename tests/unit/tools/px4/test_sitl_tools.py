@@ -18,7 +18,9 @@ REPO_DIR = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO_DIR / "tests/system/px4"))
 
 import numpy as np
-from analyze import acceptance_checks, load_flight, assess_gnss_recovery, flight_variances, compare_truth, square_phase_checks, assess_staged_startup, assess_magnetic_sequence, assess_height_sequence, assess_imu_sequence
+from analyze import (acceptance_checks, analyze_gnss_recovery, assess_gnss_recovery, assess_height_sequence,
+                     assess_imu_sequence, assess_magnetic_sequence, assess_staged_startup, compare_truth,
+                     flight_variances, load_flight, square_phase_checks)
 from run import Flight
 import scenarios
 
@@ -326,6 +328,8 @@ def recovery_fixture():
     POSITION = series(x=0., y=0., z=-5., vx=0., vy=0., vz=0., ref_timestamp=1,
                       ref_lat=47., ref_lon=8., ref_alt=500., xy_global=True, z_global=True)
     LOCAL = copy.deepcopy(POSITION)
+    for NAME, VAR in (("eph", .2), ("epv", .1), ("evh", .2), ("evv", .1)):
+        LOCAL[NAME] = np.full(COUNT, np.sqrt(VAR), dtype=np.float32)
     LOCAL.update(xy_valid=~LOST, v_xy_valid=~LOST, z_valid=np.ones(COUNT, dtype=bool), v_z_valid=np.ones(COUNT, dtype=bool),
                  xy_reset_counter=RETURNED.astype(int), vxy_reset_counter=2 * RETURNED.astype(int))
     for NAME in ("delta_xy[0]", "delta_xy[1]", "delta_vxy[0]", "delta_vxy[1]"):
@@ -350,12 +354,12 @@ def recovery_fixture():
         "vehicle_gps_position": {"timestamp": T[GPS_MASK], "timestamp_sample": T[GPS_MASK]},
         "vehicle_imu": series(), "vehicle_magnetometer": series(), "vehicle_air_data": series(),
         "offboard_control_mode": series(position=True),
-        "vehicle_odometry": series(**{f"{GROUP}_variance[{AXIS}]": .1
+        "vehicle_odometry": series(pose_frame=1, velocity_frame=1, **{f"{GROUP}_variance[{AXIS}]": .1
                                        for GROUP in ("position", "orientation", "velocity") for AXIS in range(3)}),
     }
-    for GROUP in ("position", "velocity"):
-        for AXIS in range(3):
-            TOPICS["vehicle_odometry"][f"{GROUP}[{AXIS}]"] = np.zeros(COUNT)
+    for GROUP, FIELDS in (("position", ("x", "y", "z")), ("velocity", ("vx", "vy", "vz"))):
+        for AXIS, FIELD in enumerate(FIELDS):
+            TOPICS["vehicle_odometry"][f"{GROUP}[{AXIS}]"] = LOCAL[FIELD].copy()
             if AXIS < 2:
                 TOPICS["vehicle_odometry"][f"{GROUP}[{AXIS}]"][LOST] = np.nan
                 TOPICS["vehicle_odometry"][f"{GROUP}_variance[{AXIS}]"][LOST] = np.nan
@@ -367,10 +371,177 @@ def recovery_fixture():
               "milestones_us": dict(zip(("baseline_start", "stop_requested", "stop_completed", "restart_requested",
                                          "restart_completed", "observation_end"),
                                         (2_000_000, 7_100_000, 7_300_000, 17_500_000, 17_700_000, 57_900_000)))}
+    FLIGHT["status_stages"] = {}
+    for STAGE, BEGIN, END, BEFORE, AFTER in (("baseline", 2_000_000, 7_000_000, 20, 40),
+                                             ("outage", 14_400_000, 17_400_000, 41, 41),
+                                             ("recovery", 52_800_000, 57_800_000, 60, 80)):
+        FLIGHT["milestones_us"][f"{STAGE}_start"] = BEGIN
+        FLIGHT["milestones_us"][f"{STAGE}_end"] = END
+        FLIGHT["status_stages"][STAGE] = {}
+        for WHEN, TIME, CORRECTIONS in (("before", BEGIN + 10000, BEFORE), ("after", END - 10000, AFTER)):
+            OUTPUT = (f"session=1000 diagnostics: snapshot_us={TIME}\n"
+                      f"GNSS position: corrected={CORRECTIONS} resets=1\n"
+                      f"GNSS velocity: corrected={CORRECTIONS + 1} resets=2")
+            FLIGHT["status_stages"][STAGE][WHEN] = {"returncode": 0, "output": OUTPUT}
     return FLIGHT, LOG, TOPICS
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_single_paired_spike_is_visible_even_when_rmse_passes(SELF):
+        FLIGHT, LOG, TOPICS = recovery_fixture()
+        TOPICS["vehicle_local_position"]["x"][100] = 10.
+        TOPICS["vehicle_odometry"]["position[0]"][100] = 10.
+        CHECKS, VALUES, _ = assess_gnss_recovery(FLIGHT, LOG)
+        SELF.assertTrue(CHECKS["baseline_position_rmse_below_1_5_m"])
+        SELF.assertEqual(VALUES["baseline_max_position_error_m"], 10.)
+        SELF.assertEqual(VALUES["valid_max_position_error_sample_us"], 5_000_000)
+        SELF.assertEqual(VALUES["valid_max_position_error_m"], 10.)
+        SELF.assertEqual(VALUES["valid_max_position_error_last_gnss_delivery_us"], 5_000_000)
+
+    def test_transient_outside_rmse_windows_and_withdrawn_output(SELF):
+        FLIGHT, LOG, TOPICS = recovery_fixture()
+        LOCAL = TOPICS["vehicle_local_position"]
+        LOCAL["vx"][350] = 50.  # Horizontal velocity unavailable at 15 s.
+        LOCAL["vx"][550] = TOPICS["vehicle_odometry"]["velocity[0]"][550] = 7.
+        _, VALUES, _ = assess_gnss_recovery(FLIGHT, LOG)
+        SELF.assertEqual(VALUES["outage_max_velocity_error_m_s"], 50.)
+        SELF.assertEqual(VALUES["valid_max_velocity_error_m_s"], 7.)
+        SELF.assertEqual(VALUES["valid_max_velocity_error_sample_us"], 23_000_000)
+        SELF.assertEqual(VALUES["velocity_unavailable_us"], 6_480_000)
+        SELF.assertFalse(VALUES["valid_max_velocity_error_at_horizontal_reset"])
+
+    def test_motion_controls_against_independent_truth(SELF):
+        # A 2 m/s northbound trajectory makes a one-second offset exactly 2 m.
+        for FAULT in ("none", "axis", "seconds", "centimetres", "frozen"):
+            with SELF.subTest(FAULT=FAULT):
+                FLIGHT, LOG, TOPICS = recovery_fixture()
+                LOCAL, ODOM = TOPICS["vehicle_local_position"], TOPICS["vehicle_odometry"]
+                TRUTH = TOPICS["vehicle_local_position_groundtruth"]
+                NORTH = 2. * (TRUTH["timestamp_sample"] - 2_000_000) / 1_000_000
+                TRUTH["x"] = NORTH
+                TRUTH["vx"][:] = 2.
+                LOCAL["x"] += NORTH
+                ODOM["position[0]"] += NORTH
+                LOCAL["vx"] += 2.
+                ODOM["velocity[0]"] += 2.
+                BASE = (LOCAL["timestamp_sample"] >= 2_000_000) & (LOCAL["timestamp_sample"] <= 7_100_000)
+                XY = np.column_stack((NORTH[BASE], np.zeros(BASE.sum())))
+                if FAULT == "axis":
+                    XY = XY[:, ::-1]
+                elif FAULT == "seconds":
+                    XY[:, 0] -= 2.
+                elif FAULT == "centimetres":
+                    XY *= 100.
+                elif FAULT == "frozen":
+                    XY[:] = XY[0]
+                for AXIS, FIELD in enumerate(("x", "y")):
+                    LOCAL[FIELD][BASE] = ODOM[f"position[{AXIS}]"][BASE] = XY[:, AXIS]
+                CHECKS, VALUES, _ = assess_gnss_recovery(FLIGHT, LOG)
+                EXPECTED = [] if FAULT == "none" else ["baseline_position_rmse_below_1_5_m"]
+                SELF.assertEqual([K for K, PASSED in CHECKS.items() if not PASSED], EXPECTED)
+                if FAULT == "seconds":
+                    SELF.assertAlmostEqual(VALUES["baseline_position_rmse_m"], 2.)
+
+    def test_odom_must_match_every_local_sample_and_ned_component(SELF):
+        for FIELD, VALUE, CHECK in (("position[0]", 10., "odometry_position_matches_local"),
+                                    ("velocity[2]", -1., "odometry_velocity_matches_local"),
+                                    ("pose_frame", 2, "odometry_ned_frames"),
+                                    ("velocity_frame", 3, "odometry_ned_frames")):
+            with SELF.subTest(FIELD=FIELD):
+                FLIGHT, LOG, TOPICS = recovery_fixture()
+                TOPICS["vehicle_odometry"][FIELD][100] = VALUE
+                CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+                SELF.assertFalse(CHECKS[CHECK])
+        for FAULT in ("omit", "shift", "missing_clock"):
+            with SELF.subTest(FAULT=FAULT):
+                FLIGHT, LOG, TOPICS = recovery_fixture()
+                ODOM = TOPICS["vehicle_odometry"]
+                if FAULT == "omit":
+                    TOPICS["vehicle_odometry"] = {K: np.delete(V, 100) for K, V in ODOM.items()}
+                elif FAULT == "shift":
+                    ODOM["timestamp_sample"][100] -= 1
+                else:
+                    del ODOM["timestamp_sample"]
+                with SELF.assertRaises(ValueError):
+                    assess_gnss_recovery(FLIGHT, LOG)
+
+    def test_uncertainty_agreement_uses_rounded_sum_and_vertical_variance(SELF):
+        FLIGHT, LOG, TOPICS = recovery_fixture()
+        LOCAL, ODOM = TOPICS["vehicle_local_position"], TOPICS["vehicle_odometry"]
+        ODOM["position_variance[0]"][100] = .01
+        ODOM["position_variance[1]"][100] = .19
+        CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+        SELF.assertTrue(all(CHECKS.values()))
+        for FIELD, TOPIC, GROUP in (("position_variance[0]", ODOM, "position"), ("velocity_variance[2]", ODOM, "velocity"),
+                                    ("epv", LOCAL, "position"), ("evh", LOCAL, "velocity")):
+            for VALUE in (1e8, -1., np.nan):
+                with SELF.subTest(FIELD=FIELD, VALUE=VALUE):
+                    ORIGINAL = TOPIC[FIELD][100]
+                    TOPIC[FIELD][100] = VALUE
+                    CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+                    SELF.assertFalse(CHECKS[f"odometry_{GROUP}_uncertainty_matches_local"])
+                    TOPIC[FIELD][100] = ORIGINAL
+
+    def test_matching_inflation_is_visible_but_not_a_cross_topic_disagreement(SELF):
+        FLIGHT, LOG, TOPICS = recovery_fixture()
+        TOPICS["vehicle_odometry"]["position_variance[2]"][100] = 1e8
+        TOPICS["vehicle_local_position"]["epv"][100] = 10000.
+        CHECKS, VALUES, _ = assess_gnss_recovery(FLIGHT, LOG)
+        SELF.assertTrue(CHECKS["odometry_position_uncertainty_matches_local"])
+        SELF.assertEqual(VALUES["max_valid_epv"], 10000.)
+
+    def test_active_flags_do_not_substitute_for_applied_gnss_corrections(SELF):
+        for STAGE, GROUP, BEFORE, AFTER in (("baseline", "position", 40, 20), ("recovery", "position", 80, 60),
+                                           ("recovery", "velocity", 81, 61), ("outage", "position", 41, 42)):
+            with SELF.subTest(STAGE=STAGE, GROUP=GROUP):
+                FLIGHT, LOG, _ = recovery_fixture()
+                STATUS = FLIGHT["status_stages"][STAGE]["after"]
+                STATUS["output"] = STATUS["output"].replace(f"corrected={BEFORE} ", f"corrected={AFTER} ")
+                CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+                SELF.assertFalse(CHECKS[f"gnss_{GROUP}_corrections_{STAGE}"])
+
+    def test_stale_or_missing_correction_snapshots_cannot_qualify_recovery(SELF):
+        for FAULT in ("stale", "missing", "restart", "ambiguous"):
+            with SELF.subTest(FAULT=FAULT):
+                FLIGHT, LOG, _ = recovery_fixture()
+                STAGES = FLIGHT["status_stages"]
+                AFTER = STAGES["recovery"]["after"]
+                if FAULT == "stale":
+                    STAGES["recovery"]["before"] = STAGES["baseline"]["before"]
+                elif FAULT == "restart":
+                    AFTER["output"] = AFTER["output"].replace("session=1000", "session=2000")
+                elif FAULT == "ambiguous":
+                    AFTER["output"] += "\nGNSS velocity: corrected=91"
+                else:
+                    del FLIGHT["status_stages"]
+                with SELF.assertRaises((ValueError, KeyError)):
+                    assess_gnss_recovery(FLIGHT, LOG)
+
+    def test_report_identifies_scenario_flight_and_scorer(SELF):
+        FLIGHT, LOG, _ = recovery_fixture()
+        with tempfile.TemporaryDirectory() as TEMP, patch("analyze.ULog", return_value=LOG), \
+                patch("analyze.plot_gnss_recovery"), patch("builtins.print"):
+            ROOT = Path(TEMP)
+            LOG_BYTES = b"fixture log"
+            (ROOT / "flight.ulg").write_bytes(LOG_BYTES)
+            FLIGHT.update(scenario="gnss-recovery", ulogs=["flight.ulg"],
+                          ulog_sha256={"flight.ulg": hashlib.sha256(LOG_BYTES).hexdigest()})
+            for ID in ("S-01", "S-02"):
+                RECORD = {"scenario_id": ID, "test_files": {"analyze.py": "0" * 64}}
+                PROVENANCE = json.dumps(RECORD).encode()
+                (ROOT / "provenance.json").write_bytes(PROVENANCE)
+                FLIGHT.update(scenario_id=ID, provenance_sha256=hashlib.sha256(PROVENANCE).hexdigest())
+                (ROOT / "flight.json").write_text(json.dumps(FLIGHT))
+                if ID == "S-01":
+                    with SELF.assertRaisesRegex(ValueError, "S-02"):
+                        analyze_gnss_recovery(ROOT)
+            SELF.assertTrue(analyze_gnss_recovery(ROOT))
+            REPORT = json.loads((ROOT / "analysis.json").read_text())
+            SELF.assertEqual(REPORT["flight_sha256"], hashlib.sha256((ROOT / "flight.json").read_bytes()).hexdigest())
+            SELF.assertEqual(REPORT["provenance_sha256"], FLIGHT["provenance_sha256"])
+            SELF.assertEqual(REPORT["recorded_analyzer_sha256"], "0" * 64)
+            SELF.assertNotEqual(REPORT["recorded_analyzer_sha256"], REPORT["analyzer_sha256"])
+
     def test_loss_must_reach_selected_gnss_without_removing_other_sensors(SELF):
         FLIGHT, LOG, TOPICS = recovery_fixture()
         TOPICS["vehicle_gps_position"] = copy.deepcopy(TOPICS["vehicle_imu"])

@@ -59,11 +59,16 @@ and original ULog. `analyze.py` writes `analysis.json` and `flight.png`.
 Use a new output directory for each attempt; failed evidence is retained.
 
 Acceptance is [TC-R-PX4-STATUS-STAGED-08](../../../docs/spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery).
-Unavailable odometry fields are intentionally NaN; available fields and their
-variances must remain valid. Reset counters may aggregate multiple real operations
-in one publication. Landing is cleanup for this scenario, not contact-model
-acceptance. Sensor realism, hardware timing and broader flight qualification
-remain separate. Offline scorer checks run with:
+The scorer pairs local position and odometry at every logged sample, checks
+their NED values and uncertainty, and requires applied GNSS position and
+velocity corrections before and after the outage. Older runs without status
+snapshots need a new flight. The report records the flight and provenance
+hashes and identifies the scorer at capture and reassessment.
+
+Inspect peak errors, times without valid 3D output and maximum reported
+uncertainty alongside RMSE. Peaks have no acceptance limit. A pass does not
+establish covariance calibration, landing physics or hardware performance.
+Offline scorer checks run with
 
 ```bash
 MPLCONFIGDIR="$(pwd)/output/matplotlib" python3 tests/unit/tools/px4/test_sitl_tools.py

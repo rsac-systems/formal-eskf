@@ -75,13 +75,25 @@ Required observations and predeclared acceptance:
   Output and truth streams must cover the assessment interval without gaps over
   0.5 s. Periodic Commander/failsafe/land reports have a separate 2 s freshness
   bound and may contain same-tick events; their timestamps must not go backwards.
-  Match odometry and local-position epochs: available values/variances are finite
-  and nonnegative where applicable; unavailable navigation values/variances are
-  NaN as required by R-PX4-STATUS. Missing streams, invalid clocks or insufficient
-  truth fail assessment.
+  Require sample clocks for local position, odometry, attitude and their truth
+  references. Pair every logged local-position and odometry sample one-to-one.
+  Both odometry frames must be NED. Available position and velocity components
+  must equal their local counterparts. Require finite nonnegative variances and
+  preserve NaN for unavailable odometry values and variances per R-PX4-STATUS.
+  For each available group, the squared local accuracy (eph, epv, evh, evv)
+  must agree with the sum of horizontal variances or the vertical variance.
+  Allow overlapping binary32 rounding intervals for the separately published
+  quantities. This checks publication consistency only. Missing streams,
+  invalid clocks or insufficient truth fail assessment.
 - Withdraw horizontal validity and stop GNSS position/velocity fusion during
   the outage. For the default profile, assess withdrawal at 6--9 s and fusion
   stop at 8--9 s after stopping GNSS, allowing the declared delayed horizon.
+- Record paired module status snapshots during baseline (5 s), late outage
+  (3 s after waiting 7 s) and settled recovery (5 s after waiting 35 s).
+  Require increasing snapshot times inside each stage and one session throughout.
+  Applied GNSS position and velocity counts must each increase during baseline
+  and recovery, remain unchanged during late outage and never decrease between
+  stages. Resets and fusion flags alone do not demonstrate a correction.
 - Observe Commander's navigation-loss failsafe and Altitude response while
   airborne with default `COM_OBL_RC_ACT=0`, `COM_POSCTL_NAVL=0`,
   `COM_OF_LOSS_T=1`, `COM_FAIL_ACT_T=5` and the harness's `COM_RC_IN_MODE=4`.
@@ -118,14 +130,21 @@ Required observations and predeclared acceptance:
   assessment interval, retain the existing attitude RMSE below 5 degrees,
   maximum below 15 degrees and quaternion norm error below 1e-5. These are SIH
   regression bounds, not a deployment accuracy claim.
-  Report outage peak position/velocity errors separately; no bounded horizontal
-  accuracy is claimed after validity withdrawal without external aiding.
+  Report position and velocity peak errors and sample times over the fixed
+  baseline, outage and final recovery windows, including withdrawn outputs.
+  Separately report the worst valid 3D sample over the full interval, its
+  horizontal reset context, most recent selected GNSS delivery and time
+  unavailable. Hold validity to the next sample. No position or velocity peak
+  limit is specified. Accuracy during withdrawal is unqualified.
 
 Use geographic references to relate local origins, never fit away estimation
 error. Retain raw logs, installed package/configuration, binary and test hashes,
 PX4 changes, event epochs and every failed check. Offline negative controls must
-reject absent/frozen streams, unsuccessful injection, missing withdrawal or
-recovery, numerical faults, inaccurate estimates and reset disagreement.
+reject absent or frozen streams, mismatched axes, units or times, skipped
+correction progress, one-sided variance inflation, unsuccessful injection,
+missing withdrawal or recovery, numerical faults and reset disagreement.
+Preserve quaternion sign equivalence. Matching inflation on both topics and
+single-sample spikes below the RMSE limits must remain visible in diagnostics.
 
 The consumer oracle follows the pinned
 [OffboardChecks](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/commander/HealthAndArmingChecks/checks/offboardCheck.cpp)

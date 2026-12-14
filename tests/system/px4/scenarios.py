@@ -129,8 +129,7 @@ def gnss_recovery(FLIGHT, RESULT):
     """Lose GNSS in hover; allow Commander's configured fallback, then restore it."""
     takeoff(FLIGHT)
     RESULT["phases"].append(FLIGHT.phase("takeoff_hover", (0., 0., -5., 0.), 18.))
-    FLIGHT.mark(RESULT, "baseline_start")
-    FLIGHT.observe(5.)
+    status_stage(FLIGHT, RESULT, "baseline", 5.)
 
     FLIGHT.mark(RESULT, "stop_requested")
     ACTION = FLIGHT.cli("sensor_gps_sim", "stop")
@@ -138,7 +137,8 @@ def gnss_recovery(FLIGHT, RESULT):
     if ACTION["returncode"] != 0:
         raise RuntimeError(f"Could not stop simulated GNSS: {ACTION}")
     FLIGHT.mark(RESULT, "stop_completed")
-    FLIGHT.observe(10.)
+    FLIGHT.observe(7.)
+    status_stage(FLIGHT, RESULT, "outage")
 
     FLIGHT.mark(RESULT, "restart_requested")
     ACTION = FLIGHT.cli("sensor_gps_sim", "start")
@@ -146,7 +146,8 @@ def gnss_recovery(FLIGHT, RESULT):
     if ACTION["returncode"] != 0:
         raise RuntimeError(f"Could not restart simulated GNSS: {ACTION}")
     FLIGHT.mark(RESULT, "restart_completed")
-    FLIGHT.observe(40.)
+    FLIGHT.observe(35.)
+    status_stage(FLIGHT, RESULT, "recovery", 5.)
     FLIGHT.mark(RESULT, "observation_end")
     # Landing is cleanup. The separate square-flight acceptance retains its
     # ground-contact criterion; this scenario does not qualify contact physics.
