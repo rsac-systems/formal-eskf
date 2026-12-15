@@ -60,6 +60,26 @@ the inventory, without updating the older Boolean model or its cut sets.
   Review changed contributors and shared causes under FMEA-A14 and FTA-A04
   before any detailed reassessment or residual-risk decision.
 
+### Implementation and evidence applicability
+
+This informed review compares portable code and verification inputs from
+`836260e` to `be82868`. The bound requirement and architecture files have
+unchanged bodies. Retain the scenario IDs and exclusions for this scope. Reuse of a
+detailed finding still depends on its own input manifest, operating context
+and the affected consumer. The existing action records own the decisions.
+
+| Affected path and premise | Reuse decision and remaining check |
+|---|---|
+| R-ORIGIN-REBASE, navigation correction and magnetic heading reset | Each finite-only symmetry check follows validation of the same covariance with zero tolerance. Retain invalid-input and failure-preservation scenarios. Revisit if validation moves or storage aliases change. The adjacent positive, zero and negative pivot controls in `TC-F-SOLVE-CONDITIONING` do not bound roundoff or guarantee PSD. [FMEA-A02](../fmea/actions.md#fmea-a02) and [FMEA-A06](../fmea/actions.md#fmea-a06) remain open. |
+| R-BARO-GROUND-EFFECT and R-HEIGHT-AIDING | Admission enforces strictly increasing selection times. Scanning stops at the first future event. Only due entries can expire or be superseded. Keep the strict age boundary, overflow, future-event retention and source-reset cases. Revisit the ordering premise for any new producer. [FMEA-A05](../fmea/actions.md#fmea-a05) and [FMEA-A10](../fmea/actions.md#fmea-a10) retain timing and physical-response obligations. |
+| Position, velocity, heading and consumer resets | Local normal displacement in `TC-F-GEO-NED-GEOMETRY` checks the Down sign. The [PX4 witnesses](../../../tests/integration/px4/design-cases.tsv) distinguish deployment, output, reset and scheduler checks. A selector cannot establish that a receiver consumed an update exactly once in every phase. Keep the frame, restart and freshness paths under [FHA-A05](../fha/actions.md#fha-a05), [FMEA-A11](../fmea/actions.md#fmea-a11) and [FTA-A03](../fta/actions.md#fta-a03). |
+| Service loss and recovery | A GNSS reset can share a sample with a correction. Neither event alone demonstrates stable service. Trace first valid output, repeated loss and accuracy through the end separately. Preserve the demand and exposure questions in [FHA-A01](../fha/actions.md#fha-a01) and [FTA-A01](../fta/actions.md#fta-a01). Synthetic regression limits cannot determine vehicle severity. |
+| Shared review inputs | The function map, test registry and retained selections can all inherit an incorrect requirement allocation. Verify the original request, observed profile and independent oracle. Reconcile changes to the evaluator before reusing a baseline. Keep missing proof layers and common input errors under [FMEA-A14](../fmea/actions.md#fmea-a14) and [FTA-A04](../fta/actions.md#fta-a04). |
+
+These dispositions retain the scoped clipping resolution in
+[FMEA-A01](../fmea/actions.md#fmea-a01). They grant no additional mitigation
+credit and do not refresh historical assessment fingerprints.
+
 ## Detailed FHA reconciliation
 
 The [functional assessment](../fha/README.md) preserves the preceding informed
