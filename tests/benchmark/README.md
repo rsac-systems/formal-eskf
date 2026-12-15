@@ -112,6 +112,7 @@ separate bundle and review.
 | `stress` (default) | What happens when filter weights are used directly as independent sensor errors? |
 | `correlated` | With the same random draws, what changes when startup biases and GNSS position increments follow the recorded scales? |
 | `log-scaled` | On independent seeds, what happens when magnetic and velocity noise also use recorded scales? |
+| `independent-after-ramp` | With the same startup as `log-scaled`, how sensitive are the estimates to persistent GNSS position errors? |
 
 ```bash
 python3 tests/benchmark/monte_carlo.py "$MC_RUN" --model correlated --px4 "$PX4_ROOT" --jobs 8
@@ -123,6 +124,12 @@ Use `--candidate` on the collector to select other estimator headers. For a
 smoke test, add `--pilot` to collect six separate seeds. A pilot always leaves
 the statistical comparisons incomplete.
 
+To [isolate position correlation](../../docs/spec/verification/navigation-benchmark.md#isolating-gnss-position-correlation),
+run both `log-scaled` and `independent-after-ramp` with separate directories and
+pins. Check that both `build.json` files match. Compare the same scenario,
+epoch and state group in both reports. The scorer regenerates each planned
+sensor input and bias history to detect mislabeled trials.
+
 The [campaign design](../../docs/spec/verification/navigation-benchmark.md#monte-carlo-campaign)
 defines input distributions, delayed epochs, group scores and review limits.
 The model changes the synthetic observations only. Estimator settings, service
@@ -132,8 +139,10 @@ The driver records current outputs as usual. With `--snapshots`, lines beginning
 with `#` also record the delayed state, covariance and working frame at whole
 fusion seconds. Times in the files include the 1,000,000 µs starting offset.
 
-Inspect `report.json` for service failures and all 144 comparisons. The six
-scenario files retain per-seed results, including unavailable estimates.
+Inspect `report.json` for service failures and all 144 comparisons. A high
+score indicates larger errors than the covariance predicts. A low score
+indicates smaller errors. The six scenario files retain per-seed results,
+including unavailable estimates.
 Collector success only establishes driver completion. Scoring exits with 1
 for execution, evidence or required-service failures or incomplete comparisons,
 2 for statistical excursions alone, and 0 when all criteria are met. A failed

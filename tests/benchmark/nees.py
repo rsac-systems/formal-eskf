@@ -1,6 +1,7 @@
 """Score a sealed INS campaign at the delayed fusion epochs, one seed per comparison."""
 
 import argparse
+import hashlib
 import io
 import json
 import math
@@ -16,7 +17,7 @@ from scipy.spatial.transform import Rotation
 from scipy.stats import chi2
 
 import baseline
-from monte_carlo import COLLECTORS, PROFILE, SCENARIOS, TRIALS, plan
+from monte_carlo import COLLECTORS, PROFILE, SCENARIOS, TRIALS, plan, trial_input
 from run import write
 from score import CAPABILITIES, assess, availability, errors, require, statistics
 from trajectory import AXES, HZ, ORIGIN, SCORE_S, START_US, TO_LLA, inputs, motion, ned_axes
@@ -76,7 +77,8 @@ def state_error(ROW, TRUTH, BIAS, INDEX):
 
     Q = ROW["q"]
     if abs(Q @ Q - 1) <= 1e-10:
-        ESTIMATE = Rotation.from_quat(Q, scalar_first=True)
+        # The snapshot stores the scalar first. SciPy's native order is xyzw.
+        ESTIMATE = Rotation.from_quat(Q[[1, 2, 3, 0]])
         TRUE = Rotation.from_matrix(FROM_LOCAL @ TRUTH["rotation"][INDEX])
         ERROR[6:9] = (ESTIMATE.inv() * TRUE).as_rotvec()
     return ERROR
@@ -168,7 +170,10 @@ def trial(JOB):
     with np.load(FILE, allow_pickle=False) as DATA:
         require(DATA["model"].item() == MODEL, f"Unexpected sensor model in {FILE.name}")
         require(DATA["seed"].item() == SEED, f"Unexpected seed in {FILE.name}")
+        TAPE, BIAS = trial_input(NAME, GAP, SEED, MODEL)
         RECORD["input_sha256"] = str(DATA["input_sha256"])
+        require(RECORD["input_sha256"] == hashlib.sha256(TAPE).hexdigest(), f"Wrong input tape in {FILE.name}")
+        require(np.array_equal(DATA["bias"], BIAS), f"Wrong bias history in {FILE.name}")
         if DATA["exit_code"]:
             RECORD["failure"] = f"Driver exit {int(DATA['exit_code'])}: {DATA['stderr']}"
         try:
@@ -176,7 +181,6 @@ def trial(JOB):
         except ValueError as EXC:
             RECORD.setdefault("failure", str(EXC))
             return RECORD
-        BIAS = DATA["bias"]
 
     if not len(OUTPUT):
         RECORD.setdefault("failure", "No INS output")
@@ -208,7 +212,9 @@ def compare(SCORES, DIMENSION):
     VALUES = np.asarray(SCORES)
     require(VALUES.shape == (TRIALS,) and np.isfinite(VALUES).all() and (VALUES >= 0).all(), "Invalid score")
     A = math.fsum(VALUES) / (DIMENSION * TRIALS)
-    return dict(RESULT, mean_per_dimension=A, status="inside" if LOWER <= A <= UPPER else "review")
+    if LOWER <= A <= UPPER:
+        return dict(RESULT, mean_per_dimension=A, status="inside")
+    return dict(RESULT, mean_per_dimension=A, status="review", direction="low" if A < LOWER else "high")
 
 
 def summarize(RECORDS):
@@ -280,6 +286,11 @@ def analyze(SOURCE, PIN, DEST, WORKERS):
     require(sum(COUNTS.values()) == COMPARISONS, "Incomplete comparison inventory")
     write(DEST / "report.json", REPORT)
     print(f"NEES ({PLAN['model']}): {COUNTS['inside']} inside, {COUNTS['review']} review, {COUNTS['incomplete']} incomplete")
+    if COUNTS["review"]:
+        for GROUP in GROUPS:
+            CELLS = (C["comparisons"][f"{T}/{GROUP}"] for C in REPORT["scenarios"].values() for T in EPOCHS)
+            EXCURSIONS = Counter(C["direction"] for C in CELLS if C["status"] == "review")
+            print(f"  {GROUP}: {EXCURSIONS['low']} low, {EXCURSIONS['high']} high")
     if FAILED or COUNTS["incomplete"]:
         return 1
     return 2 if COUNTS["review"] else 0

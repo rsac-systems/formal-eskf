@@ -15,7 +15,7 @@ import numpy as np
 import baseline
 from run import HERE, ROOT, TOOLS, build, write
 from score import require
-from trajectory import AXES, GAPS, HZ, MOTIONS, ORIGIN, TO_LLA, inputs, motion
+from trajectory import AXES, GAPS, HZ, MOTIONS, ORIGIN, START_US, TO_LLA, inputs, motion
 
 PROFILE = "ins-gnss-250hz-monte-carlo"
 COLLECTORS = [*TOOLS, HERE / "monte_carlo.py"]
@@ -33,18 +33,20 @@ class SensorNoise(NamedTuple):
     VELOCITY: tuple = (0.3, 0.3, 0.45)
 
 
+POSITION_CONTROL = "independent-after-ramp"
+LOG_SCALED = SensorNoise((0.023, 0.00266), (0.230, 0.189, 0.456), (0.0314, 0.0286, 0.0590))
 MODELS = {
     "stress": SensorNoise((0.2, 0.1)),
     "correlated": SensorNoise((0.023, 0.00266)),
-    "log-scaled": SensorNoise((0.023, 0.00266), (0.230, 0.189, 0.456), (0.0314, 0.0286, 0.0590)),
+    "log-scaled": LOG_SCALED,
+    POSITION_CONTROL: LOG_SCALED,
 }
 
 
 def plan(PILOT, MODEL="stress"):
-    # Pair stress and correlated inputs. Reserve independent streams for
-    # the subsequent log-scaled check and keep pilots outside both sets.
+    # Each pair shares innovations. Pilots and the other pair use disjoint streams.
     require(MODEL in MODELS, "Unknown sensor model")
-    SERIES = (2 if MODEL == "log-scaled" else 0) + int(PILOT)
+    SERIES = (2 if MODEL in ("log-scaled", POSITION_CONTROL) else 0) + int(PILOT)
     COUNT = 1 if PILOT else TRIALS
     return [
         (NAME, GAP, INDEX, (SERIES * len(SCENARIOS) + CASE) * TRIALS + INDEX)
@@ -54,7 +56,7 @@ def plan(PILOT, MODEL="stress"):
 
 
 def position_error(TIME_US, DRAWS, MODEL):
-    """Stationary GNSS error at delivered fixes, including time elapsed during outages."""
+    """GNSS errors at delivered fixes, including time elapsed during outages."""
     require(MODEL in MODELS, "Unknown sensor model")
     ERROR = DRAWS * POSITION_STD_M
     if MODEL == "stress":
@@ -66,6 +68,10 @@ def position_error(TIME_US, DRAWS, MODEL):
     require(np.all(DT > 0) and len(TIME_US) == len(ERROR), "Invalid GNSS epochs")
     RHO = 1 - 0.5 * (STEP_RMS_M / POSITION_STD_M) ** 2
     A = RHO ** (DT[:, None] / STEP_PERIOD_S)
+    if MODEL == POSITION_CONTROL:
+        # Preserve startup and acceleration. Subsequent fixes have the same
+        # marginal variance but no memory of the previous position error.
+        A[TIME_US[1:] > START_US + 26_000_000] = 0.0
     ERROR[1:] *= np.sqrt(1 - A * A)
     for I, DECAY in enumerate(A, start=1):
         ERROR[I] += DECAY * ERROR[I - 1]
@@ -102,13 +108,17 @@ def noisy_inputs(NAME, GAP, SEED, MODEL="stress"):
     return TAPE, BIAS
 
 
-def collect(JOB):
-    PROGRAM, DEST, MODEL, (NAME, GAP, INDEX, SEED) = JOB
-    KEY = f"{NAME}-{GAP}-{INDEX:03d}"
+def trial_input(NAME, GAP, SEED, MODEL):
     TAPE, BIAS = noisy_inputs(NAME, GAP, SEED, MODEL)
     INPUT = io.BytesIO()
     np.savetxt(INPUT, TAPE, fmt="%.17g")
-    DATA = INPUT.getvalue()
+    return INPUT.getvalue(), BIAS
+
+
+def collect(JOB):
+    PROGRAM, DEST, MODEL, (NAME, GAP, INDEX, SEED) = JOB
+    KEY = f"{NAME}-{GAP}-{INDEX:03d}"
+    DATA, BIAS = trial_input(NAME, GAP, SEED, MODEL)
     try:
         RESULT = subprocess.run([PROGRAM, "--snapshots"], input=DATA, capture_output=True, cwd=PROGRAM.parent, timeout=60)
         TRACE, CODE, ERROR = RESULT.stdout, RESULT.returncode, RESULT.stderr.decode(errors="replace")

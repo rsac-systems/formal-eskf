@@ -144,6 +144,21 @@ in body axes and GNSS velocity noise to (0.0314, 0.0286, 0.0590) m/s in NED.
 All models retain the same estimator, observation metadata, gates, service
 windows and scoring limits.
 
+### Isolating GNSS position correlation
+
+Pair `log-scaled` with `independent-after-ramp` on the same build and seeds.
+Keep every input identical through 26 s, the end of acceleration. On each
+later delivered fix, the control sets `a = 0` in the position recurrence.
+This preserves the marginal variance and reuses the same random draws.
+IMU, bias histories, magnetic field, GNSS velocity and outage timing must
+match throughout. Changing correlation at startup would also test the
+stationary drift checks and could prevent navigation from starting.
+
+Compare corresponding epochs and groups. Check aiding availability,
+rejections and resets before attributing a change to covariance weighting.
+Both campaigns retain their own verdicts. A result from this diagnostic
+control cannot qualify the receiver model or clear a failed baseline.
+
 ### Basis and limitations
 
 - Use the first four elapsed seconds of each of the three local recordings
@@ -160,17 +175,23 @@ windows and scoring limits.
   velocity displacement from the ECEF position difference. Rotate each velocity
   to ECEF at its own fix and the residual to NED at the earlier fix. Take
   per-axis RMS over 1,424 intervals with median spacing 0.200003 s.
-- These are short-window proxies. They include motion, quantization and timing
-  effects. The position residual shares a receiver with the velocity data.
-  It cannot identify long-term correlations or absolute accuracy. These data
-  informed model design and cannot serve as independent validation truth.
+- These are short-window proxies. The displacement residual includes velocity
+  error, motion, quantization and timing effects from the same receiver.
+  Assigning it entirely to position and choosing a single exponential decay
+  imposes long correlation times. For example, the North coefficient above
+  gives about 482 s to decay to `1/e`, longer than the synthetic flight.
+  The recording does not establish that time constant.
+- Before using these models for calibration, check residuals at several lags,
+  separate position and velocity errors using an independent reference and
+  evaluate on held-out recordings. Treat measurements used to select scales
+  as development inputs only.
 
 ### Sampling and decisions
 
 Use seeds 0–1535 for the paired `stress` and `correlated` campaigns and
-3072–4607 for `log-scaled`, allocated by motion, outage duration and trial
-index. Pilot seeds are disjoint. Evaluate each campaign separately and never
-replace a failure with a result from a different model.
+3072–4607 for the position correlation pair, allocated by motion, outage
+duration and trial index. Pilot seeds are disjoint from full runs. Regenerate
+each planned input digest and bias history before scoring. Reject a mismatch.
 
 Use 256 independent trials per scenario, 1,536 runs in total. For every
 scenario use delayed fusion times **30, 36, 41 and 55 s** from the scenario
@@ -219,6 +240,7 @@ the intervals. Nonlinearity, gating and resets can invalidate the model.
 | TC-TOOL-BENCHMARK-03 | Use known correlated covariance and an independently constructed error to distinguish joint and marginal NEES. Check quaternion sign, a displaced epoch, a frame change and singular covariance. | [Delayed snapshots](../../../tests/benchmark/ins.cpp), [group scores](../../../tests/benchmark/nees.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-04 | Check both interval endpoints and excursions against independent quantiles. Detect missing or duplicate trials and time pooling. Report all 144 comparisons. | [Collection and scoring](../../../tests/benchmark/README.md#monte-carlo-covariance-assessment), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-05 | Recover marginal and increment variances from independent impulses, including both outage lengths. Check paired inputs, disjoint streams and rejection of mixed models. | [Generator](../../../tests/benchmark/monte_carlo.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
+| TC-TOOL-BENCHMARK-06 | Match the complete startup prefix and every non-position channel across the correlation pair. Check the last ramp fix, first independent fix and return after an outage. Reject swapped input digests and altered bias histories even when seed and label match. | [Trial generation](../../../tests/benchmark/monte_carlo.py), [trial checks](../../../tests/benchmark/nees.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 
 ## Gaps and review
 

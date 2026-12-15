@@ -1,5 +1,6 @@
 """Negative controls for the independent benchmark evaluator."""
 
+import hashlib
 import json
 import sys
 import tempfile
@@ -12,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
 import baseline
 import nees
 import numpy as np
-from monte_carlo import TRIALS, noisy_inputs, plan, position_error
+from monte_carlo import TRIALS, noisy_inputs, plan, position_error, trial_input
 from score import attitude_errors, availability, check_peaks, corrections, statistics, valid_peaks
 from trajectory import AXES, GAPS, HZ, MOTIONS, ORIGIN, START_US, inputs, motion, ned_axes
 
@@ -167,13 +168,14 @@ class CalibrationTests(unittest.TestCase):
     def test_driver_success_without_output_stays_incomplete(SELF):
         with tempfile.TemporaryDirectory() as TEMP:
             SOURCE = Path(TEMP)
+            TAPE, BIAS = trial_input("straight", 0, 0, "stress")
             np.savez(
                 SOURCE / "straight-0-000.npz",
                 model="stress",
                 seed=0,
-                input_sha256="abc",
+                input_sha256=hashlib.sha256(TAPE).hexdigest(),
                 trace=np.frombuffer(b"time fusion geographic\n", dtype=np.uint8),
-                bias=np.zeros((1, 6)),
+                bias=BIAS,
                 exit_code=0,
             )
             RECORD = nees.trial((SOURCE, "stress", "straight", 0, 0, 0))
@@ -183,6 +185,28 @@ class CalibrationTests(unittest.TestCase):
                 nees.trial((SOURCE, "stress", "straight", 0, 0, 1))
             with SELF.assertRaisesRegex(ValueError, "sensor model"):
                 nees.trial((SOURCE, "correlated", "straight", 0, 0, 0))
+
+    def test_trial_identity_requires_the_planned_tape_and_bias_history(SELF):
+        # The two models use the same seeds and bias walks. A matching label
+        # and seed alone cannot distinguish their position inputs.
+        with tempfile.TemporaryDirectory() as TEMP:
+            SOURCE = Path(TEMP)
+            TAPE, BIAS = trial_input("straight", 0, 3072, "log-scaled")
+            OTHER, _ = trial_input("straight", 0, 3072, "independent-after-ramp")
+            CHANGED = BIAS.copy()
+            CHANGED[-1, 5] += 1e-6
+            for INPUT, HISTORY, WHY in ((OTHER, BIAS, "input tape"), (TAPE, CHANGED, "bias history")):
+                np.savez(
+                    SOURCE / "straight-0-000.npz",
+                    model="log-scaled",
+                    seed=3072,
+                    input_sha256=hashlib.sha256(INPUT).hexdigest(),
+                    trace=np.frombuffer(b"time fusion geographic\n", dtype=np.uint8),
+                    bias=HISTORY,
+                    exit_code=0,
+                )
+                with SELF.assertRaisesRegex(ValueError, WHY):
+                    nees.trial((SOURCE, "log-scaled", "straight", 0, 0, 3072))
 
     def test_unreferenced_state_preserves_only_defined_bias_scores(SELF):
         ROW = np.zeros((), dtype=nees.SNAPSHOT)
@@ -251,6 +275,28 @@ class CalibrationTests(unittest.TestCase):
             NOISE = A[:, COLS] - CLEAN[:, COLS]
             SELF.assertTrue((NOISE.std(axis=0) > 0).all())
             np.testing.assert_allclose(B[:, COLS] - CLEAN[:, COLS], NOISE * SCALE, rtol=0, atol=1e-14)
+
+    def test_position_control_preserves_startup_and_all_other_channels(SELF):
+        CONTROL = "independent-after-ramp"
+        for PILOT in (True, False):
+            SELF.assertEqual(plan(PILOT, CONTROL), plan(PILOT, "log-scaled"))
+
+        for NAME, GAP, _, SEED in plan(True, CONTROL):
+            BASE, BIAS = noisy_inputs(NAME, GAP, SEED, "log-scaled")
+            OTHER, AGAIN = noisy_inputs(NAME, GAP, SEED, CONTROL)
+            np.testing.assert_array_equal(BIAS, AGAIN)
+            CHANGED = (BASE != OTHER).any(axis=1)
+            LATE_FIX = (BASE[:, 0] > START_US + 26_000_000) & (BASE[:, 12] == 1)
+            np.testing.assert_array_equal(CHANGED, LATE_FIX)
+            np.testing.assert_array_equal(BASE[:, :13], OTHER[:, :13])
+            np.testing.assert_array_equal(BASE[:, 16:], OTHER[:, 16:])
+
+        # Last ramp fix, first independent fix, and a fix after an outage.
+        TIME = START_US + np.array([25_900_000, 26_000_000, 26_100_000, 36_200_000])
+        DRAWS = np.arange(12).reshape(4, 3) - 5.0
+        ERRORS = position_error(TIME, DRAWS, CONTROL)
+        np.testing.assert_array_equal(ERRORS[:2], position_error(TIME, DRAWS, "log-scaled")[:2])
+        np.testing.assert_array_equal(ERRORS[2:], DRAWS[2:] * [0.7, 0.7, 1.0])
 
     def test_full_covariance_and_selective_failure(SELF):
         ERROR = np.zeros(15)
@@ -350,8 +396,10 @@ class CalibrationTests(unittest.TestCase):
             np.testing.assert_allclose([LO, HI], VALUES, rtol=0, atol=1e-13)
             for BOUND in (LO, HI):
                 SELF.assertEqual(nees.compare([BOUND * D] * TRIALS, D)["status"], "inside")
-            for OUTSIDE in (LO - 1e-8, HI + 1e-8):
-                SELF.assertEqual(nees.compare([OUTSIDE * D] * TRIALS, D)["status"], "review")
+            for OUTSIDE, DIRECTION in ((LO - 1e-8, "low"), (HI + 1e-8, "high")):
+                RESULT = nees.compare([OUTSIDE * D] * TRIALS, D)
+                SELF.assertEqual(RESULT["status"], "review")
+                SELF.assertEqual(RESULT["direction"], DIRECTION)
             SELF.assertEqual(nees.compare([D] * (TRIALS - 1), D)["status"], "incomplete")
             SELF.assertEqual(nees.compare([D] * TRIALS + [D], D)["status"], "incomplete")
             SELF.assertEqual(nees.compare([D] * (TRIALS - 1) + ["missing"], D)["status"], "incomplete")
