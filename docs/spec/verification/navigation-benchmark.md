@@ -1,0 +1,228 @@
+# Synthetic INS benchmark acceptance
+
+**Status:** Draft
+
+**Scope:** Host regression of [R-INS-SESSION](../requirements/runtime/ins-session.md).
+The benchmark owns these limits under the
+[application acceptance boundary](../requirements/runtime/ins-capabilities.md#application-acceptance-boundary).
+They do not qualify flight modes, real sensors or
+[S-02](px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery).
+
+**Setup:** Use the [pinned 250 Hz host profile and input recipe](../../../tests/benchmark/README.md#portable-ins-regression).
+Cross straight travel and a level turn with 0, 5 and 10 s GNSS interruptions.
+Start each session normally. Give the estimator only sensor and context data.
+Freeze truth, required-service windows and scoring independently of the candidate.
+
+**Regression:** Repeat the six noiseless cases after changes to the estimator,
+profile or evaluator. Repeat the statistical campaign for a covariance calibration
+claim. Review changes to the evaluator, data model or baseline independently.
+Exact reproduction cannot override a failed acceptance check.
+
+## Current output and service
+
+Check all 9,751 current output epochs from 17 through 56 s inclusive, at 4 ms
+intervals. Keep withdrawal, reset and recovery samples. Evaluate service first.
+
+- Require tilt and heading throughout. Require horizontal and vertical position,
+  horizontal and vertical velocity, and global position through 31 s and from
+  51 s onward, or throughout if GNSS is uninterrupted. Retain the
+  [GNSS correction and recovery checks](../../../tests/benchmark/score.py).
+  Missing, duplicate, off-grid or non-finite output and any loss of required
+  service fail the case.
+- Report raw error through outages, horizontal and vertical errors, time
+  unavailable and longest gap per capability. Never substitute zero for an
+  unavailable estimate. A missing or unusable reference leaves the affected
+  comparison inconclusive and cannot erase an observed failure.
+- For each quantity separately, apply its 3D limit whenever both its horizontal
+  and vertical components are available. Retain directional errors during partial
+  service. Do not apply a 3D decision to an incomplete vector.
+
+For the **six noiseless cases only**, compare the unrounded Euclidean norm of
+estimate minus truth at each matching epoch. Use absolute limits with zero
+relative tolerance. Equality passes. One larger error fails the case regardless
+of RMSE, duration or agreement with a frozen trace.
+
+| Quantity | Comparison frame | Maximum error | Basis |
+|---|---|---|---|
+| Position | Fixed initial tangent frame | 0.048 m | Distance at 12 m/s in 4 ms |
+| Velocity | Local NED at the reference point | 0.0151 m/s | Speed-vector change over 4 ms at 12 m/s in a 90° turn over 5 s, rounded up |
+
+These are regression limits on the scale of one sample of motion. A timing
+error can produce a smaller residual, so the clock checks remain independent.
+
+## Delayed state and covariance
+
+At each selected **completed fusion epoch**, pair the delayed nominal state
+and full covariance with truth at the same time, reference point and frame.
+Check the session, frame and [clock identities](../requirements/runtime/diagnostics.md#time-binding)
+after all corrections and resets. The current predictor output has a different
+epoch. Pairing it with the delayed covariance, even by relabeling its time,
+invalidates the comparison.
+
+Form the [INS error](../requirements/core/state.md#ins-true-state-relationship)
+as truth minus nominal for additive states. For attitude use the principal
+rotation vector of the inverse nominal rotation composed with the true rotation,
+in body coordinates. Equivalent quaternion signs shall give the same error.
+
+Compute normalized estimation error squared (NEES) by solving `P x = e` and
+taking `eᵀ x`. Here `e` is the error being tested and `P` its covariance.
+
+- Test position, velocity, attitude, accelerometer bias and gyroscope bias
+  separately using their respective 3 × 3 principal covariance blocks.
+- Test the joint 15-dimensional error with the full 15 × 15 covariance.
+  Keep all cross-covariances. Summing the five marginal scores loses them.
+
+As a control, use unit variances and a single correlation of 0.5 between the
+first position and velocity axes. Set both corresponding errors to one standard
+deviation and all other errors to zero. Each affected marginal NEES is 1.
+The joint NEES is 4/3, since the error lies along the eigenvector with
+eigenvalue 1.5 in standardized coordinates.
+
+Retain all trials irrespective of published capability. Missing or mismatched
+truth, an undefined error coordinate, non-finite inputs or a covariance that
+cannot support a positive-definite solve leave the affected statistic
+inconclusive. Report the cause and any independent contract failure. Do not
+regularize, use a pseudoinverse or reduce the dimension to obtain a score.
+
+## Monte Carlo campaign
+
+Before execution, freeze the generator revision, random streams, seed list,
+initial-error model and sensor distributions. Specify units, correlations,
+per-sample variances and noise densities at their actual sample intervals.
+Vary IMU, magnetic and GNSS measurement noise, both IMU bias random walks and
+initial errors consistently with the profile. Retain true bias histories.
+Keep the same inputs for paired revision comparisons.
+
+### Sensor models
+
+The [development generator](../../../tests/benchmark/monte_carlo.py) uses
+one NumPy PCG64 stream per trial. Innovations are independent zero-mean Gaussian
+draws per axis. The following scales define the `stress` control.
+
+| Source | Per-axis standard deviation or variance density |
+|---|---|
+| Initial residual bias | Accelerometer 0.2 m/s², gyroscope 0.1 rad/s |
+| IMU rate samples | Specific force 1 m/s², angular rate 0.05 rad/s at 250 Hz |
+| Bias walk variance per second | Accelerometer 10⁻⁶ (m/s²)²/s, gyroscope 10⁻⁸ (rad/s)²/s |
+| Magnetic field | 5 µT at 50 Hz |
+| GNSS position | 0.7, 0.7, 1 m in the initial NED frame at 10 Hz |
+| GNSS velocity | 0.3, 0.3, 0.45 m/s in local NED at 10 Hz |
+
+These values exercise [startup priors](../profiles/staged-ins.md) and
+[deployment weights](../../../apps/px4/module/DeploymentProfile.hpp).
+The velocity model uses the configured noise floor and vertical multiplier.
+Each IMU increment integrates rate noise and the preceding bias over 4 ms.
+Bias walk variance scales with elapsed time. Initial alignment and navigation
+errors arise from the noisy observations during normal startup.
+
+The configured weights have no established physical noise interpretation.
+Independent position errors can trigger stationary drift rejection. Large
+residual biases can prevent startup. Retain all attempts, including those
+without output. Do not infer calibration from the subset that initialized.
+
+The `correlated` model changes only the initial residual standard deviations
+(0.023 m/s² and 0.00266 rad/s) and GNSS position correlation. Keep the same
+position standard deviations `s` as in the control. For each axis, set `r`
+to the RMS position increment over 0.2 s, respectively 0.02016, 0.02075 and
+0.03729 m for North, East and Down. Use a
+[first-order Gauss–Markov process](https://www.mitre.org/sites/default/files/pdf/10_3026.pdf#page=6).
+For elapsed seconds `dt` between delivered fixes and independent standard
+normal draws `z`, generate the position error `x` in metres.
+
+~~~text
+x[0] = s × z[0]
+a = (1 − r² / (2 s²)) ^ (dt / 0.2)
+x[k] = a × x[k−1] + s × sqrt(1 − a²) × z[k]
+~~~
+
+This preserves variance `s²` and gives increment variance `r²` at 0.2 s.
+Advance across a GNSS interruption using the full elapsed time, including the
+next fix interval. Neither restart the process nor supply the withheld fixes.
+
+The `log-scaled` model also changes magnetic noise to (0.230, 0.189, 0.456) µT
+in body axes and GNSS velocity noise to (0.0314, 0.0286, 0.0590) m/s in NED.
+All models retain the same estimator, observation metadata, gates, service
+windows and scoring limits.
+
+### Basis and limitations
+
+- Use the first four elapsed seconds of each of the three local recordings
+  `fengyuan_20210705.csv`, `nycu_engineer_building_fifth_20210707.csv` and
+  `nycu_running_track_20210709.csv`, with equal weight per recording.
+  Assume near rest. Use the RMS of the nine per-axis gyro means and the RMS
+  of the three mean acceleration magnitude residuals relative to 9.80665 m/s².
+  Applying the latter scale isotropically is a modeling assumption.
+- For magnetic noise, take the square root of the mean within-record population
+  variance per axis. For velocity, take the RMS per axis with consecutive
+  repeated velocity triples counted once and equal weighting across records.
+- For position increments use the [PX4 flight recording](../../guides/validation-data.md#px4-ulog).
+  For every adjacent pair of `vehicle_gps_position` fixes, subtract trapezoidal
+  velocity displacement from the ECEF position difference. Rotate each velocity
+  to ECEF at its own fix and the residual to NED at the earlier fix. Take
+  per-axis RMS over 1,424 intervals with median spacing 0.200003 s.
+- These are short-window proxies. They include motion, quantization and timing
+  effects. The position residual shares a receiver with the velocity data.
+  It cannot identify long-term correlations or absolute accuracy. These data
+  informed model design and cannot serve as independent validation truth.
+
+### Sampling and decisions
+
+Use seeds 0–1535 for the paired `stress` and `correlated` campaigns and
+3072–4607 for `log-scaled`, allocated by motion, outage duration and trial
+index. Pilot seeds are disjoint. Evaluate each campaign separately and never
+replace a failure with a result from a different model.
+
+Use 256 independent trials per scenario, 1,536 runs in total. For every
+scenario use delayed fusion times **30, 36, 41 and 55 s** from the scenario
+start. These sample pre-loss, both nominal outage ends and settled operation.
+The first fixes after the two outages arrive at 36.1 and 41.1 s.
+
+Each of the 144 comparisons covers one scenario, one epoch and one of the six
+error groups. Use one score per trial. Do not pool times, discard unsuccessful
+runs or replace failed seeds. Fewer than 256 usable scores leave that comparison
+incomplete. Keep failures visible even if other comparisons can be evaluated.
+
+Let `N = 256`, `d` be the group dimension, and `Q(k, p)` the lower-tail
+chi-square quantile with `k` degrees of freedom at probability `p`.
+For each comparison compute the mean NEES per dimension.
+
+~~~text
+A = sum(NEES over N trials) / (N d)
+q = 0.05 / (2 × 144)
+lower = Q(N d, q) / (N d)
+upper = Q(N d, 1 − q) / (N d)
+~~~
+
+| Group | Degrees of freedom | Approximate interval for A |
+|---|---:|---:|
+| Each 3D marginal | 768 | 0.82761–1.19286 |
+| Joint 15D state | 3,840 | 0.92040–1.08369 |
+
+Use full-precision limits, endpoints included. Any excursion requires **review**.
+An in-range score means no discrepancy was detected by this test.
+Under the [Gaussian NEES model](https://www.cis.upenn.edu/~kostas/mypub.dir/mariottini08ro.pdf#page=8),
+independent trials with centered errors whitened to standard normal by their
+reported covariances give an expected value of one. The
+[Bonferroni adjustment](https://itl.nist.gov/div898/handbook/prc/section4/prc473.htm)
+bounds the chance of any false alarm by 5% under that model, even with dependent
+epochs and groups. With 256 trials, a true covariance of 1.3 times the reported
+covariance in a single 3D group gives about 95% detection probability in that
+comparison under the Gaussian model. Check the assumptions before interpreting
+the intervals. Nonlinearity, gating and resets can invalidate the model.
+
+## Acceptance cases
+
+| Case ID | Check and oracle | Executable binding |
+|---|---|---|
+| TC-TOOL-BENCHMARK-01 | Compare the six traces with analytic motion. Reject a missing epoch, early withdrawal or horizontal recovery before the corresponding [GNSS correction or reset](../requirements/runtime/gnss/lifecycle.md). | [Service and scoring](../../../tests/benchmark/score.py), `assess` via [freeze or compare](../../../tests/benchmark/run.py) |
+| TC-TOOL-BENCHMARK-02 | Exercise equality and one valid sample above each bound. Withdraw one component during permitted loss and verify that drift stays visible and the other quantity remains independently checked. | [Peak checks](../../../tests/benchmark/score.py), [SyntheticTests](../../../tests/tools/test_benchmark.py) |
+| TC-TOOL-BENCHMARK-03 | Use known correlated covariance and an independently constructed error to distinguish joint and marginal NEES. Check quaternion sign, a displaced epoch, a frame change and singular covariance. | [Delayed snapshots](../../../tests/benchmark/ins.cpp), [group scores](../../../tests/benchmark/nees.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
+| TC-TOOL-BENCHMARK-04 | Check both interval endpoints and excursions against independent quantiles. Detect missing or duplicate trials and time pooling. Report all 144 comparisons. | [Collection and scoring](../../../tests/benchmark/README.md#monte-carlo-covariance-assessment), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
+| TC-TOOL-BENCHMARK-05 | Recover marginal and increment variances from independent impulses, including both outage lengths. Check paired inputs, disjoint streams and rejection of mixed models. | [Generator](../../../tests/benchmark/monte_carlo.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
+
+## Gaps and review
+
+Service and covariance qualification remain open under [T-12](../../roadmap.md#t-12)
+and [T-13](../../roadmap.md#t-13). Review the startup domain, temporal correlation
+of GNSS errors and applicability of the Gaussian assumptions before acceptance.
+Physical budgets and dataset admission remain with [T-11](../../roadmap.md#t-11).

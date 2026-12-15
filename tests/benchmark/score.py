@@ -1,0 +1,194 @@
+"""Compare current INS outputs with analytic truth at the same sample epochs."""
+
+import numpy as np
+from trajectory import (
+    AXES,
+    END_S,
+    HZ,
+    LOSS_S,
+    ORIGIN,
+    PERIOD_US,
+    SCORE_S,
+    START_US,
+    TO_ECEF,
+)
+
+CAPABILITIES = ("tilt", "heading", "hp", "vp", "hv", "vv", "global")
+PEAK_LIMITS = {"valid_position_m": 0.048, "valid_velocity_m_s": 0.0151}
+
+
+def require(CONDITION, MESSAGE):
+    if not CONDITION:
+        raise ValueError(MESSAGE)
+
+
+def check_peaks(CASES):
+    """Apply absolute bounds only to the six noiseless traces, before sealing or comparing."""
+    FAILURES = []
+    for NAME, RESULT in CASES.items():
+        for FIELD, LIMIT in PEAK_LIMITS.items():
+            SCORE = RESULT[FIELD]
+            if not 0 <= SCORE["peak"] <= LIMIT:
+                FAILURES.append(f"{NAME} {FIELD} at {SCORE['peak_us']} us: {SCORE['peak']} outside [0, {LIMIT}]")
+    require(not FAILURES, "\n".join(FAILURES))
+
+
+def attitude_errors(Q, REF):
+    require(np.all(np.abs(np.sum(Q * Q, axis=1) - 1.0) <= 1e-10), "Non-unit attitude")
+    W, X, Y, Z = (Q / np.linalg.norm(Q, axis=1)[:, None]).T
+    DOWN = np.column_stack((2 * (X * Z - W * Y), 2 * (Y * Z + W * X), 1 - 2 * (X * X + Y * Y)))
+    TILT = 2 * np.arcsin(np.minimum(1.0, np.linalg.norm(DOWN - REF[:, 2], axis=1) / 2))
+    YAW = np.arctan2(2 * (X * Y + W * Z), 1 - 2 * (Y * Y + Z * Z))
+    DY = YAW - np.arctan2(REF[:, 1, 0], REF[:, 0, 0])
+    return np.rad2deg(TILT), np.rad2deg(np.arctan2(np.sin(DY), np.cos(DY)))
+
+
+def errors(OUTPUT, TRUTH):
+    # Score positions in the fixed initial tangent frame, velocity and attitude
+    # in the local NED axes at the prescribed geographic point.
+    XYZ = np.column_stack(TO_ECEF.transform(OUTPUT["lon"], OUTPUT["lat"], OUTPUT["height"], errcheck=True))
+    POSITION = (XYZ - ORIGIN) @ AXES.T - TRUTH["position"]
+    VELOCITY = np.column_stack([OUTPUT[K] for K in ("vn", "ve", "vd")]) - TRUTH["velocity"]
+    Q = np.column_stack([OUTPUT[f"q{I}"] for I in range(4)])
+    TILT, YAW = attitude_errors(Q, TRUTH["rotation"])
+    RESULT = {"tilt_deg": TILT, "yaw_deg": YAW}
+    for NAME, V, UNIT in (("position", POSITION, "m"), ("velocity", VELOCITY, "m_s")):
+        RESULT[f"{NAME}_{UNIT}"] = np.linalg.norm(V, axis=1)
+        RESULT[f"{NAME}_horizontal_{UNIT}"] = np.linalg.norm(V[:, :2], axis=1)
+        RESULT[f"{NAME}_down_{UNIT}"] = V[:, 2]
+    return RESULT
+
+
+def statistics(TIME, ERROR):
+    ABS = np.abs(ERROR)
+    I = np.argmax(ABS)
+    return {
+        "rmse": float(np.sqrt(np.mean(ERROR**2))),
+        "p95": float(np.quantile(ABS, 0.95, method="inverted_cdf")),
+        "peak": float(ABS[I]),
+        "peak_us": int(TIME[I]),
+        "end": float(ERROR[-1]),
+    }
+
+
+def availability(TIME, FLAGS):
+    require(np.isin(FLAGS, (0, 1)).all(), "Invalid capability")
+    # A final sample has no following interval. Keep even an end-only loss visible.
+    CHANGES = np.diff(np.r_[False, FLAGS == 0, False].astype(int))
+    START = np.flatnonzero(CHANGES == 1)
+    STOP = np.flatnonzero(CHANGES == -1)
+    GAPS = np.r_[TIME, TIME[-1]][STOP] - TIME[START]
+    return {
+        "unavailable_us": int(GAPS.sum()),
+        "longest_gap_us": int(GAPS.max(initial=0)),
+        "first_loss_us": int(TIME[START[0]]) if START.size else None,
+        "restored_us": int(TIME[STOP[-1]]) if STOP.size and STOP[-1] < len(TIME) else None,
+    }
+
+
+def corrections(OUTPUT, FIXES, GROUP, RETURN):
+    TIME = OUTPUT["time"]
+    require(
+        not OUTPUT[f"{GROUP}_failed"].any() and not OUTPUT[f"{GROUP}_reset_failures"].any(),
+        "GNSS correction or reset failure",
+    )
+    EVENTS = {}
+    for NAME, EVENT in (("corrected", "correction"), ("resets", "reset"), ("rejected", "rejection")):
+        CHANGE = np.diff(OUTPUT[f"{GROUP}_{NAME}"], prepend=OUTPUT[f"{GROUP}_{NAME}"][0])
+        require(np.isin(CHANGE, (0, 1)).all(), f"Invalid {GROUP} {NAME} count")
+        ACTIVE = CHANGE > 0
+        SAMPLE = OUTPUT[f"{GROUP}_reset_sample" if NAME == "resets" else f"{GROUP}_sample"]
+        SAMPLES = SAMPLE[ACTIVE]
+        require(
+            np.isin(SAMPLES, FIXES).all()
+            and (np.diff(SAMPLES) > 0).all()
+            and (SAMPLES <= OUTPUT["fusion"][ACTIVE]).all(),
+            f"Unmatched {GROUP} {NAME}",
+        )
+        if NAME == "corrected":
+            require(
+                (SAMPLES < START_US + LOSS_S * 1_000_000).any() and (SAMPLES >= TIME[-1] - 5_000_000).any(),
+                f"Missing {GROUP} correction progress",
+            )
+        EVENTS[NAME] = int(ACTIVE.sum())
+        AFTER = np.flatnonzero(ACTIVE & (SAMPLE >= RETURN))
+        EVENTS[f"first_{EVENT}_us"] = int(TIME[AFTER[0]]) if AFTER.size else None
+        EVENTS[f"first_{EVENT}_sample_us"] = int(SAMPLE[AFTER[0]]) if AFTER.size else None
+    return EVENTS
+
+
+def check_service(OUTPUT, TIME, FIXES, GAP):
+    require(np.array_equal(OUTPUT["time"], TIME), "Output does not cover the scoring grid")
+    require(all(np.isfinite(OUTPUT[K]).all() for K in OUTPUT.dtype.names), "Non-finite navigation output")
+    require((OUTPUT["geographic"] == 1).all(), "Missing geographic mapping")
+    # The pinned SIH 250 Hz profile has a 53-interval lag on a jitter-free input.
+    require(np.array_equal(OUTPUT["fusion"], TIME - 212_000), "Invalid delayed fusion time")
+    require(not OUTPUT["rejected"].any(), "GNSS admission rejection")
+
+    # At t=0 the session is still uninitialized. Every subsequent delivered fix
+    # must reach admission. The delayed selector can still hold recent samples.
+    LOSS = START_US + LOSS_S * 1_000_000
+    PLAN = np.arange(START_US, TIME[-1] + 1, 100_000)
+    PLAN = PLAN[(PLAN <= LOSS) | (PLAN > LOSS + GAP * 1_000_000)]
+    require(np.array_equal(FIXES, PLAN), "Incorrect GNSS delivery schedule")
+    RETURN = FIXES[FIXES > LOSS][0]
+    for FIELD, CLOCK in (("accepted", TIME), ("selected", OUTPUT["fusion"])):
+        EXPECTED = np.searchsorted(FIXES[1:], CLOCK, side="right")
+        require(np.array_equal(OUTPUT[FIELD], EXPECTED), f"Unexpected GNSS {FIELD} sequence")
+    require(OUTPUT["magnetic"][-1] > OUTPUT["magnetic"][0], "No magnetic corrections")
+    SUPPORT = {K: availability(TIME, OUTPUT[K]) for K in CAPABILITIES}
+    for K in CAPABILITIES:
+        REQUIRED = (TIME <= LOSS) | (TIME >= TIME[-1] - 5_000_000)
+        if GAP == 0 or K in ("tilt", "heading"):
+            REQUIRED = np.ones_like(TIME, dtype=bool)
+        require(OUTPUT[K][REQUIRED].all(), f"Unavailable {K} in a required phase")
+    return SUPPORT, RETURN
+
+
+def assess(RAW, TRUTH, FIXES, GAP):
+    TIME = RAW["time"]
+    require(np.all(np.diff(TIME) == PERIOD_US), "Missing, duplicated or shifted output")
+    OUTPUT = RAW[TIME >= START_US + SCORE_S * 1_000_000]
+    REF = {K: V[SCORE_S * HZ :] for K, V in TRUTH.items()}
+    TIME = REF["time"]
+    SUPPORT, RETURN = check_service(OUTPUT, TIME, FIXES, GAP)
+    RESULT = {
+        "samples": len(TIME),
+        "availability": SUPPORT,
+        "first_fix_after_loss_us": int(RETURN),
+        "position": corrections(OUTPUT, FIXES, "p", RETURN),
+        "velocity": corrections(OUTPUT, FIXES, "v", RETURN),
+    }
+    if GAP:
+        for FLAG, GROUP in (("hp", "position"), ("hv", "velocity")):
+            LOSS = SUPPORT[FLAG]["first_loss_us"]
+            require(LOSS is not None, f"Missing {GROUP} withdrawal")
+            FIRST = min(
+                T for T in (RESULT[GROUP]["first_correction_us"], RESULT[GROUP]["first_reset_us"]) if T is not None
+            )
+            require(
+                LOSS < FIRST and not OUTPUT[FLAG][(TIME >= LOSS) & (TIME < FIRST)].any(),
+                f"Premature {GROUP} recovery",
+            )
+
+    ERRORS = errors(OUTPUT, REF)
+    # Fixed windows include the diagnostic trajectory while navigation is unavailable.
+    for PHASE, A, B in (
+        ("before", SCORE_S, LOSS_S),
+        ("interruption", LOSS_S, LOSS_S + 10),
+        ("recovery", LOSS_S + 10, END_S - 5),
+        ("settled", END_S - 5, END_S),
+    ):
+        MASK = (TIME >= START_US + A * 1_000_000) if A == SCORE_S else (TIME > START_US + A * 1_000_000)
+        MASK &= TIME <= START_US + B * 1_000_000
+        RESULT[PHASE] = {K: statistics(TIME[MASK], V[MASK]) for K, V in ERRORS.items()}
+    RESULT.update(valid_peaks(TIME, OUTPUT, ERRORS))
+    return RESULT
+
+
+def valid_peaks(TIME, OUTPUT, ERRORS):
+    RESULT = {}
+    for FLAGS, CHANNEL in ((("hp", "vp"), "position_m"), (("hv", "vv"), "velocity_m_s")):
+        VALID = (OUTPUT[FLAGS[0]] == 1) & (OUTPUT[FLAGS[1]] == 1)
+        RESULT[f"valid_{CHANNEL}"] = statistics(TIME[VALID], ERRORS[CHANNEL][VALID])
+    return RESULT

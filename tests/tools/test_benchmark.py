@@ -1,0 +1,372 @@
+"""Negative controls for the independent benchmark evaluator."""
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
+
+import baseline
+import nees
+import numpy as np
+from monte_carlo import TRIALS, noisy_inputs, plan, position_error
+from score import attitude_errors, availability, check_peaks, corrections, statistics, valid_peaks
+from trajectory import AXES, GAPS, HZ, MOTIONS, ORIGIN, START_US, inputs, motion, ned_axes
+
+
+class BaselineTests(unittest.TestCase):
+    def setUp(SELF):
+        TEMP = tempfile.TemporaryDirectory()
+        SELF.addCleanup(TEMP.cleanup)
+        SELF.root = Path(TEMP.name) / "baseline"
+        SELF.root.mkdir()
+        SELF.tool = Path(TEMP.name) / "score.py"
+        SELF.tool.write_text("original")
+        for NAME in ("inputs", "mask", "result"):
+            (SELF.root / NAME).write_text(NAME)
+        SELF.pin = baseline.seal(SELF.root, "profile", [SELF.tool])
+
+    def test_baseline_requires_unchanged_inputs_mask_output_and_evaluator(SELF):
+        baseline.verify(SELF.root, SELF.pin, "profile", [SELF.tool])
+        for FILE in (*SELF.root.iterdir(), SELF.tool):
+            with SELF.subTest(FILE=FILE.name):
+                SAVED = FILE.read_bytes()
+                FILE.write_bytes(b"changed")
+                with SELF.assertRaises(ValueError):
+                    baseline.verify(SELF.root, SELF.pin, "profile", [SELF.tool])
+                FILE.write_bytes(SAVED)
+        with SELF.assertRaises(ValueError):
+            baseline.verify(SELF.root, SELF.pin, "other", [SELF.tool])
+        (SELF.root / "unlisted").touch()
+        with SELF.assertRaises(ValueError):
+            baseline.verify(SELF.root, SELF.pin, "profile", [SELF.tool])
+
+    def test_replacing_the_manifest_cannot_redefine_the_external_pin(SELF):
+        with SELF.assertRaises(FileExistsError):
+            baseline.seal(SELF.root, "profile", [SELF.tool])
+        (SELF.root / "mask").write_text("easier")
+        (SELF.root / "manifest.json").unlink()
+        NEW = baseline.seal(SELF.root, "profile", [SELF.tool])
+        SELF.assertNotEqual(SELF.pin, NEW)
+        with SELF.assertRaisesRegex(ValueError, "external"):
+            baseline.verify(SELF.root, SELF.pin, "profile", [SELF.tool])
+
+    def test_flight_must_be_an_s02_record_with_local_log(SELF):
+        for ID, LOG in (("S-01", "flight.ulg"), ("S-02", "../flight.ulg")):
+            with SELF.subTest(ID=ID):
+                FLIGHT = {"scenario_id": ID, "scenario": "gnss-recovery", "ulogs": [LOG]}
+                (SELF.root / "flight.json").write_text(json.dumps(FLIGHT))
+                with SELF.assertRaises(ValueError):
+                    baseline.assess_s02(SELF.root, SELF.root / "output")
+
+
+class SyntheticTests(unittest.TestCase):
+    def test_limits_are_inclusive_and_one_bad_valid_epoch_fails(SELF):
+        CASE = {"valid_position_m": {"peak": 0.048, "peak_us": 4000},
+                "valid_velocity_m_s": {"peak": 0.0151, "peak_us": 8000}}
+        check_peaks({"turn-5": CASE})
+        for FIELD in CASE:
+            LIMIT = CASE[FIELD]["peak"]
+            CASE[FIELD]["peak"] = np.nextafter(LIMIT, np.inf)
+            with SELF.assertRaisesRegex(ValueError, "turn-5.*" + FIELD):
+                check_peaks({"turn-5": CASE})
+            CASE[FIELD]["peak"] = LIMIT
+
+    def test_partial_service_checks_position_and_velocity_independently(SELF):
+        TIME = np.arange(3) * 4000
+        FLAGS = {K: np.ones(3) for K in ("hp", "vp", "hv", "vv")}
+        FLAGS["vp"][1] = 0
+        FLAGS["hv"][2] = 0
+        ERRORS = {"position_m": np.array([0.0, 2.0, 0.01]), "velocity_m_s": np.array([0.0, 0.01, 3.0])}
+        RESULT = valid_peaks(TIME, FLAGS, ERRORS)
+        check_peaks({"straight-10": RESULT})
+        SELF.assertEqual(RESULT["valid_position_m"]["peak_us"], 8000)
+        SELF.assertEqual(RESULT["valid_velocity_m_s"]["peak_us"], 4000)
+        SELF.assertEqual(statistics(TIME, ERRORS["position_m"])["peak"], 2.0)
+        SELF.assertEqual(statistics(TIME, ERRORS["velocity_m_s"])["peak"], 3.0)
+        ERRORS["velocity_m_s"][1] = 0.02
+        with SELF.assertRaisesRegex(ValueError, "valid_velocity_m_s"):
+            check_peaks({"straight-10": valid_peaks(TIME, FLAGS, ERRORS)})
+
+    def test_quarter_circle_and_integrated_body_inputs(SELF):
+        TRUTH, IMU, FIX = motion("turn")
+        START, END = 31 * HZ, 36 * HZ
+        # A 12 m/s vehicle travels 60 m through a quarter circle.
+        RADIUS = 120.0 / np.pi
+        np.testing.assert_allclose(TRUTH["position"][START], [108.0, 0.0, 0.0])
+        np.testing.assert_allclose(TRUTH["position"][END], [108.0 + RADIUS, RADIUS, 0.0])
+        np.testing.assert_allclose(TRUTH["position"][-1], [108.0 + RADIUS, RADIUS + 240.0, 0.0])
+        np.testing.assert_allclose(IMU[START + 1 : END + 1, 7].sum(), np.pi / 2)
+        np.testing.assert_allclose(IMU[START + 1 : END + 1, 3].sum(), 6.0 * np.pi)
+        np.testing.assert_allclose(IMU[:, 2].sum(), 12.0)
+        np.testing.assert_allclose(FIX[0, :3], [25.0, 120.0, 0.0], atol=1e-8)
+        np.testing.assert_allclose(ned_axes(0.0, 0.0), [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
+
+    def test_only_gnss_changes_during_outage(SELF):
+        for NAME in MOTIONS:
+            _, IMU, FIX = motion(NAME)
+            CONTROL = inputs(IMU, FIX, 0)
+            for GAP in GAPS:
+                WITH_LOSS = inputs(IMU, FIX, GAP)
+                OMIT = (CONTROL[:, 12] == 1) & (WITH_LOSS[:, 12] == 0)
+                SELF.assertEqual(int(OMIT.sum()), GAP * 10)
+                np.testing.assert_array_equal(CONTROL[~OMIT], WITH_LOSS[~OMIT])
+                np.testing.assert_array_equal(CONTROL[:, :12], WITH_LOSS[:, :12])
+                SELF.assertFalse(WITH_LOSS[WITH_LOSS[:, 12] == 0, 13:].any())
+                if GAP:
+                    T = WITH_LOSS[OMIT, 0]
+                    SELF.assertEqual((T[0], T[-1]), (32_100_000, 32_000_000 + GAP * 1_000_000))
+
+    def test_quaternion_sign_and_independent_yaw_and_tilt(SELF):
+        Q = np.array([[1.0, 0.0, 0.0, 1.0], [-1.0, 0.0, 0.0, -1.0], [1.0, 1.0, 0.0, 0.0]]) / np.sqrt(2.0)
+        TILT, YAW = attitude_errors(Q, np.tile(np.eye(3), (3, 1, 1)))
+        np.testing.assert_allclose(TILT, [0.0, 0.0, 90.0])
+        np.testing.assert_allclose(YAW, [90.0, 90.0, 0.0])
+        with SELF.assertRaisesRegex(ValueError, "Non-unit"):
+            attitude_errors(Q * 2.0, None)
+
+    def test_peak_and_availability_keep_transition_epochs(SELF):
+        TIME = np.arange(21) * 4000
+        VALUES = np.zeros(21)
+        VALUES[10] = -10.0
+        REPORT = statistics(TIME, VALUES)
+        SELF.assertEqual((REPORT["p95"], REPORT["peak"], REPORT["peak_us"]), (0.0, 10.0, 40000))
+        SELF.assertAlmostEqual(REPORT["rmse"], 10.0 / np.sqrt(21.0))
+        FLAGS = np.ones(21)
+        FLAGS[[0, 1, 10, 20]] = 0.0
+        GAPS = availability(TIME, FLAGS)
+        SELF.assertEqual((GAPS["unavailable_us"], GAPS["longest_gap_us"]), (12000, 8000))
+        SELF.assertIsNone(GAPS["restored_us"])
+
+    def test_reset_cannot_refresh_correction_progress(SELF):
+        TIME = np.array([27, 28, 43, 44]) * 1_000_000
+        FIXES = TIME - 212000
+        OUTPUT = {
+            "time": TIME,
+            "fusion": FIXES,
+            "p_sample": FIXES,
+            "p_reset_sample": FIXES,
+            "p_failed": np.zeros(4),
+            "p_reset_failures": np.zeros(4),
+            "p_rejected": np.zeros(4),
+            "p_corrected": np.array([0, 1, 1, 2]),
+            "p_resets": np.array([0, 0, 1, 1]),
+        }
+        RESULT = corrections(OUTPUT, FIXES, "p", FIXES[2])
+        SELF.assertEqual(RESULT["first_reset_us"], TIME[2])
+        SELF.assertEqual(RESULT["first_correction_us"], TIME[3])
+        OUTPUT["p_corrected"][-1] = 1
+        with SELF.assertRaisesRegex(ValueError, "correction progress"):
+            corrections(OUTPUT, FIXES, "p", FIXES[2])
+
+
+class CalibrationTests(unittest.TestCase):
+    def test_driver_success_without_output_stays_incomplete(SELF):
+        with tempfile.TemporaryDirectory() as TEMP:
+            SOURCE = Path(TEMP)
+            np.savez(
+                SOURCE / "straight-0-000.npz",
+                model="stress",
+                seed=0,
+                input_sha256="abc",
+                trace=np.frombuffer(b"time fusion geographic\n", dtype=np.uint8),
+                bias=np.zeros((1, 6)),
+                exit_code=0,
+            )
+            RECORD = nees.trial((SOURCE, "stress", "straight", 0, 0, 0))
+            SELF.assertEqual(RECORD["failure"], "No INS output")
+            SELF.assertEqual(nees.summarize([RECORD])["30/joint"]["status"], "incomplete")
+            with SELF.assertRaisesRegex(ValueError, "Unexpected seed"):
+                nees.trial((SOURCE, "stress", "straight", 0, 0, 1))
+            with SELF.assertRaisesRegex(ValueError, "sensor model"):
+                nees.trial((SOURCE, "correlated", "straight", 0, 0, 0))
+
+    def test_unreferenced_state_preserves_only_defined_bias_scores(SELF):
+        ROW = np.zeros((), dtype=nees.SNAPSHOT)
+        ROW["bias"] = np.ones(6)
+        ERROR = nees.state_error(ROW, {}, np.zeros((1, 6)), 0)
+        RESULT = nees.group_scores(ERROR, np.eye(15))
+        for GROUP in ("velocity", "position", "attitude", "joint"):
+            SELF.assertIn("Undefined", RESULT[GROUP])
+        for GROUP in ("gyroscope_bias", "accelerometer_bias"):
+            SELF.assertEqual(RESULT[GROUP], 3)
+
+    def test_noise_replays_without_filling_withheld_measurements(SELF):
+        A, BIAS = noisy_inputs("turn", 5, 7)
+        B, AGAIN = noisy_inputs("turn", 5, 7)
+        C, _ = noisy_inputs("turn", 5, 8)
+        np.testing.assert_array_equal(A, B)
+        np.testing.assert_array_equal(BIAS, AGAIN)
+        SELF.assertFalse(np.array_equal(A[:, 2:8], C[:, 2:8]))
+        SELF.assertTrue(np.all(BIAS.std(axis=0) > 0))
+        SELF.assertFalse(A[A[:, 8] == 0, 9:12].any())
+        SELF.assertFalse(A[A[:, 12] == 0, 13:].any())
+        SELF.assertFalse(A[31 * HZ + 1:36 * HZ + 1, 12].any())
+
+    def test_correlated_profile_only_changes_initial_bias_and_position_noise(SELF):
+        STRESS, B = noisy_inputs("turn", 10, 13)
+        TAPE, C = noisy_inputs("turn", 10, 13, "correlated")
+        SCALE = np.repeat([0.023 / 0.2, 0.00266 / 0.1], 3)
+        np.testing.assert_allclose(C[0], B[0] * SCALE, rtol=1e-14)
+        np.testing.assert_allclose(C - C[0], B - B[0], atol=1e-15)
+        np.testing.assert_allclose((TAPE[:, 2:8] - STRESS[:, 2:8]) * HZ - (C[0] - B[0]), 0, atol=1e-14)
+        for SLICE in (slice(0, 2), slice(8, 13), slice(16, 19)):
+            np.testing.assert_array_equal(TAPE[:, SLICE], STRESS[:, SLICE])
+        SELF.assertFalse(TAPE[TAPE[:, 12] == 0, 13:].any())
+        SELF.assertFalse(np.array_equal(TAPE[:, 13:16], STRESS[:, 13:16]))
+
+    def test_gnss_lag_and_marginal_variance_across_outages(SELF):
+        # Independent unit impulses recover the weights of the old error and the new innovation.
+        STD = np.array([0.7, 0.7, 1.0])
+        STEP = np.array([0.02016, 0.02075, 0.03729])
+        for MS in (100, 200, 5100, 10100):
+            T = np.array([0, MS * 1000])
+            OLD, NEW = [position_error(T, np.repeat(V[:, None], 3, axis=1), "correlated") for V in np.eye(2)]
+            np.testing.assert_array_equal(OLD[0], STD)
+            np.testing.assert_allclose(OLD[1]**2 + NEW[1]**2, STD**2, rtol=1e-14)
+            if MS == 100:
+                DECAY = OLD[1] / STD
+            if MS == 200:
+                np.testing.assert_allclose(np.hypot(OLD[1] - OLD[0], NEW[1]), STEP, rtol=1e-12)
+            np.testing.assert_allclose(OLD[1] / STD, DECAY ** (MS // 100), rtol=1e-13)
+        with SELF.assertRaisesRegex(ValueError, "GNSS epochs"):
+            position_error(np.array([1, 1]), np.ones((2, 3)), "correlated")
+
+    def test_log_scales_only_change_magnetic_and_velocity_noise_for_a_fixed_seed(SELF):
+        # A common seed isolates the two changes here. Campaigns use separate seeds.
+        _, IMU, FIX = motion("straight")
+        CLEAN = inputs(IMU, FIX, 5)
+        A, BIAS = noisy_inputs("straight", 5, 3072, "correlated")
+        B, OTHER = noisy_inputs("straight", 5, 3072, "log-scaled")
+        np.testing.assert_array_equal(BIAS, OTHER)
+        np.testing.assert_array_equal(A[:, :9], B[:, :9])
+        np.testing.assert_array_equal(A[:, 12:16], B[:, 12:16])
+        for COLS, SCALE in (
+            (slice(9, 12), np.array([0.230, 0.189, 0.456]) / 5),
+            (slice(16, 19), np.array([0.0314, 0.0286, 0.0590]) / [0.3, 0.3, 0.45]),
+        ):
+            NOISE = A[:, COLS] - CLEAN[:, COLS]
+            SELF.assertTrue((NOISE.std(axis=0) > 0).all())
+            np.testing.assert_allclose(B[:, COLS] - CLEAN[:, COLS], NOISE * SCALE, rtol=0, atol=1e-14)
+
+    def test_full_covariance_and_selective_failure(SELF):
+        ERROR = np.zeros(15)
+        ERROR[[0, 3]] = 1
+        P = np.eye(15)
+        P[0, 3] = P[3, 0] = 0.5
+        RESULT = nees.group_scores(ERROR, P)
+        SELF.assertEqual(RESULT["position"], 1)
+        SELF.assertEqual(RESULT["velocity"], 1)
+        SELF.assertAlmostEqual(RESULT["joint"], 4 / 3)
+
+        P[0, 3] = P[3, 0] = 1
+        RESULT = nees.group_scores(ERROR, P)
+        SELF.assertIn("positive-definite", RESULT["joint"])
+        SELF.assertEqual(RESULT["velocity"], 1)
+        P[0, 3] = 0
+        SELF.assertIn("Invalid covariance", nees.group_scores(ERROR, P)["joint"])
+        ERROR[0] = np.nan
+        SELF.assertIn("Undefined", nees.group_scores(ERROR, P)["position"])
+
+    def test_right_error_and_working_origin(SELF):
+        TRUTH, _, _ = motion("turn")
+        INDEX = 36 * HZ
+        ROW = np.zeros((), dtype=nees.SNAPSHOT)
+        ROW["located"] = 1
+        ROW["axes"] = AXES
+        ROW["origin"] = ORIGIN + 2 * AXES[2]
+        ROW["p"] = TRUTH["position"][INDEX]
+        ROW["v"] = [0, 12, 0]
+        ROW["bias"] = np.arange(6)
+        BIAS = np.zeros((INDEX + 1, 6))
+        # True yaw is +90 degrees. Compose an extra +30 degree body roll.
+        C, S = np.cos(np.pi / 12), np.sin(np.pi / 12)
+        for SIGN in (-1, 1):
+            ROW["q"] = SIGN * np.array([C, S, S, C]) / np.sqrt(2)
+            ERROR = nees.state_error(ROW, TRUTH, BIAS, INDEX)
+            np.testing.assert_allclose(ERROR[:3], [0, 0, -2], atol=2e-9)
+            np.testing.assert_allclose(ERROR[3:9], [0, 0, 0, -np.pi / 6, 0, 0], atol=2e-14)
+            np.testing.assert_array_equal(ERROR[9:], -np.arange(6))
+
+        ROW["axes"] = np.eye(3)
+        with SELF.assertRaisesRegex(ValueError, "axes"):
+            nees.state_error(ROW, TRUTH, BIAS, INDEX)
+
+    def test_snapshot_identity_and_clock(SELF):
+        TRUTH, _, _ = motion("straight")
+        BIAS = np.zeros((len(TRUTH["time"]), 6))
+        ROWS = np.zeros(4, dtype=nees.SNAPSHOT)
+        TIME = START_US + np.array(nees.EPOCHS) * 1000000
+        ROWS["fusion"] = ROWS["completed"] = ROWS["covariance"] = TIME
+        ROWS["output"] = TIME + 212000
+        ROWS["session"] = ROWS["located"] = 1
+        ROWS["origin"], ROWS["axes"] = ORIGIN, AXES
+        ROWS["P"] = np.eye(15)
+        ROWS["q"][:, 0] = 1
+        OUTPUT = {"fusion": TIME, "time": TIME + 212000}
+
+        EXPECTED = nees.snapshots(ROWS, OUTPUT, TRUTH, BIAS)
+        SELF.assertEqual(list(EXPECTED), [30, 36, 41, 55])
+        SELF.assertEqual(EXPECTED[30]["velocity"], 144)
+        for FIELD in ("covariance", "completed", "session", "output"):
+            BAD = ROWS.copy()
+            BAD[FIELD][0] += 1
+            RESULT = nees.snapshots(BAD, OUTPUT, TRUTH, BIAS)
+            SELF.assertIsInstance(RESULT[30]["joint"], str)
+            SELF.assertEqual(RESULT[36], EXPECTED[36])
+
+        ROWS[1]["origin"] += AXES[2]
+        SELF.assertIn("Frame", nees.snapshots(ROWS, OUTPUT, TRUTH, BIAS)[36]["joint"])
+        ROWS[1:]["frame"] += 1
+        ROWS[1:]["origin"] = ROWS[1]["origin"]
+        SELF.assertIsInstance(nees.snapshots(ROWS, OUTPUT, TRUTH, BIAS)[36]["joint"], float)
+        ROWS[0]["fusion"] = TIME[1]
+        RESULT = nees.snapshots(ROWS, OUTPUT, TRUTH, BIAS)
+        for SECOND in (30, 36):
+            SELF.assertIn("Missing or duplicate", RESULT[SECOND]["joint"])
+
+    def test_fixed_plan_rejects_duplicate_or_missing_seeds(SELF):
+        JOBS = [list(JOB) for JOB in plan(False)]
+        SELF.assertEqual(plan(False, "stress"), plan(False, "correlated"))
+        SEEDS = [J[-1] for MODEL in ("stress", "log-scaled") for PILOT in (True, False) for J in plan(PILOT, MODEL)]
+        SELF.assertEqual(len(set(SEEDS)), 2 * (1536 + 6))
+        SELF.assertEqual({J[-1] for J in plan(False, "log-scaled")}, set(range(3072, 4608)))
+        with SELF.assertRaisesRegex(ValueError, "identities"):
+            nees.check_plan({"model": "log-scaled", "pilot": False, "trials": JOBS})
+        for BAD in (JOBS[:-1], JOBS[:-1] + JOBS[:1]):
+            with SELF.assertRaisesRegex(ValueError, "identities"):
+                nees.check_plan({"model": "stress", "pilot": False, "trials": BAD})
+        with SELF.assertRaisesRegex(ValueError, "sensor model"):
+            nees.check_plan({"model": "unknown", "pilot": False, "trials": JOBS})
+
+    def test_statistical_intervals_and_missing_runs(SELF):
+        # Independently checked with the finite Erlang survival sum for even degrees of freedom.
+        for D, VALUES in ((3, [0.827607818083711, 1.192863186230100]),
+                          (15, [0.920401719960859, 1.083693995057898])):
+            LO, HI = nees.interval(D)
+            np.testing.assert_allclose([LO, HI], VALUES, rtol=0, atol=1e-13)
+            for BOUND in (LO, HI):
+                SELF.assertEqual(nees.compare([BOUND * D] * TRIALS, D)["status"], "inside")
+            for OUTSIDE in (LO - 1e-8, HI + 1e-8):
+                SELF.assertEqual(nees.compare([OUTSIDE * D] * TRIALS, D)["status"], "review")
+            SELF.assertEqual(nees.compare([D] * (TRIALS - 1), D)["status"], "incomplete")
+            SELF.assertEqual(nees.compare([D] * TRIALS + [D], D)["status"], "incomplete")
+            SELF.assertEqual(nees.compare([D] * (TRIALS - 1) + ["missing"], D)["status"], "incomplete")
+
+    def test_no_time_pooling_or_filtering_by_service(SELF):
+        SCORES = {T: {G: (15 if G == "joint" else 3) for G in nees.GROUPS} for T in nees.EPOCHS}
+        ROW = {"service_error": "Unavailable heading", "scores": SCORES}
+        RESULT = nees.summarize([ROW] * 256)
+        SELF.assertEqual(len(RESULT) * 6, 144)
+        SELF.assertTrue(all(C["status"] == "inside" for C in RESULT.values()))
+        RESULT = nees.summarize([ROW] * 64)
+        SELF.assertTrue(all(C["status"] == "incomplete" for C in RESULT.values()))
+        RESULT = nees.summarize([ROW] * 255 + [{"failure": "No INS output"}])
+        SELF.assertEqual(RESULT["30/joint"]["missing"], {"No INS output": 1})
+
+
+if __name__ == "__main__":
+    unittest.main()

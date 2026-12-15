@@ -1,0 +1,140 @@
+# Reproducible navigation benchmarks
+
+Run the evaluator from an independently reviewed checkout. Keep its revision
+and the printed SHA-256 digest outside the candidate checkout. Review a change
+to the evaluator or baseline separately. Never refresh a pin to make a failing
+candidate pass. Local hashes identify content and do not authenticate the reviewer.
+
+## S-02 scorer regression
+
+Use the [PX4 SIH instructions](../system/px4/README.md#s-02-gnss-interruption-and-recovery)
+to produce a flight with correction snapshots. From the evaluator checkout,
+freeze one run in a new directory. Save the printed digest independently.
+
+```bash
+python3 tests/benchmark/baseline.py freeze "$RUN_DIR" "$BASELINE"
+python3 tests/benchmark/baseline.py check "$BASELINE" --sha256 "$REVIEWED_SHA256"
+```
+
+The frozen flight record fixes command times and status snapshots. The ULog
+contains the sensor, estimate and truth streams. The scorer fixes the time
+windows and limits. Checking verifies the entire inventory and reproduces the
+numerical report in a temporary directory without updating the original run.
+A different result, missing input or changed evaluator fails the check.
+A fresh closed-loop flight has different inputs and needs its own assessment.
+Rechecking an archived flight exercises the scorer only.
+
+## Portable INS regression
+
+The [250 Hz profile](../../docs/spec/profiles/px4-sih-250hz.md) provides the
+PX4 Matrix headers, timing and deployment configuration. This host test runs
+[InsSession](../../docs/spec/requirements/runtime/ins-session.md) directly with
+binary64, direct IMU and generated arithmetic. It exercises neither PX4 flight
+control nor a physical sensor. Use GCC 11 and a configured PX4 host tree from
+the [PX4 setup guide](../../apps/px4/README.md#setup-and-build).
+
+```bash
+python3 -m pip install -r tests/benchmark/requirements.txt
+python3 tests/tools/test_benchmark.py
+python3 tests/benchmark/run.py freeze "$INS_BASELINE" --px4 "$PX4_ROOT"
+```
+
+Review the six runs before retaining the last printed line as the baseline
+digest. To test a different checkout, run the following from the original
+evaluator. Use a new output directory for every attempt.
+
+```bash
+python3 tests/benchmark/run.py compare "$INS_BASELINE" \
+    --sha256 "$INS_SHA256" --px4 "$PX4_ROOT" \
+    --candidate "$CANDIDATE" --output "$RESULTS"
+```
+
+Only the candidate's included estimator headers may vary. The build record
+identifies the compiled headers, executable, compiler version, flags and
+numerical package versions. A changed profile, host header set or evaluator
+requires separate review. The digest check assumes a trusted evaluator and
+cooperative local processes. It does not sandbox candidate code.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Freeze completed or all six traces and scores reproduced exactly |
+| 1 | Invalid evidence, execution failure or scenario check failed |
+| 2 | Changed output needs review. Inspect candidate minus reference in `comparison.json`, then inspect both `scores.json` files and the raw traces |
+
+Exact reproduction detects change. A changed last bit does not by itself
+establish a performance regression. Freezing records a development reference
+and grants no new physical accuracy budget.
+
+Both commands enforce the [noiseless peak limits](../../docs/spec/verification/navigation-benchmark.md#current-output-and-service)
+before accepting a freeze or comparing traces. A violation leaves the raw
+traces and scores for inspection and exits with code 1.
+
+### Inputs and scoring
+
+- [Trajectory generation](trajectory.py) starts stationary at 25° N, 120° E,
+  zero ellipsoid height. It accelerates north from 18 to 26 s to 12 m/s.
+  The straight case continues north. The turn case follows a level 90° right
+  arc from 31 to 36 s and continues east. Time stamps in the files start at
+  1,000,000 µs. Scenario times are elapsed from that epoch.
+- Both paths use noiseless 250 Hz integrated IMU, 50 Hz magnetic field and
+  10 Hz GNSS with zero delivery delay. Omit 0, 50 or 100 fixes after the
+  common 31 s fix. First returns are at 31.1, 36.1 and 41.1 s respectively.
+  The [host driver](ins.cpp) receives only sensor and context records. It uses
+  normal startup, synthetic quality metadata, no pressure input and a constant
+  north/down field of 20/40 µT. The motion assumes constant gravity, a fixed
+  initial tangent frame, zero geoid separation and no Earth rotation.
+- [Scoring](score.py) checks every current output from 17 through 56 s,
+  the delayed fusion clock, GNSS admissions and selections, and unchanged
+  traces through the common fix. It checks [capability](../../docs/spec/requirements/runtime/ins-capabilities.md)
+  withdrawal and recovery separately from [corrections and resets](../../docs/spec/requirements/runtime/gnss/lifecycle.md)
+  using the session's [diagnostics](../../docs/spec/requirements/runtime/diagnostics.md).
+- Fixed comparison windows are [17, 31], (31, 41], (41, 51] and (51, 56] s
+  for every run. The interruption window also applies to uninterrupted controls.
+  Errors include withdrawn estimates for diagnostics. Separate valid-only 3D
+  metrics require both horizontal and vertical availability. Report time lost
+  and the longest gap independently.
+- Position uses PROJ to map the output back to the initial tangent frame.
+  Velocity, tilt and heading use instantaneous local NED. The scorecard retains
+  RMSE, nearest-rank absolute P95, peak and epoch, and signed endpoint where
+  applicable. The test does not establish real-world accuracy, covariance
+  calibration or AHRS coverage.
+
+## Monte Carlo covariance assessment
+
+Use the same host setup. Select a model and two new directories per campaign.
+Collection records the model and seeds before execution and prints a SHA-256
+digest of the completed bundle. Save that digest independently as `MC_SHA256`.
+Use the same evaluator revision to score it. A changed collector requires a
+separate bundle and review.
+
+| Model | Question |
+|---|---|
+| `stress` (default) | What happens when filter weights are used directly as independent sensor errors? |
+| `correlated` | With the same random draws, what changes when startup biases and GNSS position increments follow the recorded scales? |
+| `log-scaled` | On independent seeds, what happens when magnetic and velocity noise also use recorded scales? |
+
+```bash
+python3 tests/benchmark/monte_carlo.py "$MC_RUN" --model correlated --px4 "$PX4_ROOT" --jobs 8
+python3 tests/benchmark/nees.py "$MC_RUN" --sha256 "$MC_SHA256" --output "$MC_REPORT" --jobs 8
+```
+
+Each collection runs 1,536 sessions. Allow about 3 GiB for traces and bias histories.
+Use `--candidate` on the collector to select other estimator headers. For a
+smoke test, add `--pilot` to collect six separate seeds. A pilot always leaves
+the statistical comparisons incomplete.
+
+The [campaign design](../../docs/spec/verification/navigation-benchmark.md#monte-carlo-campaign)
+defines input distributions, delayed epochs, group scores and review limits.
+The model changes the synthetic observations only. Estimator settings, service
+windows and statistical thresholds stay fixed. Never pool or substitute results
+across models. Raw logs are unnecessary for running these synthetic fixtures.
+The driver records current outputs as usual. With `--snapshots`, lines beginning
+with `#` also record the delayed state, covariance and working frame at whole
+fusion seconds. Times in the files include the 1,000,000 µs starting offset.
+
+Inspect `report.json` for service failures and all 144 comparisons. The six
+scenario files retain per-seed results, including unavailable estimates.
+Collector success only establishes driver completion. Scoring exits with 1
+for execution, evidence or required-service failures or incomplete comparisons,
+2 for statistical excursions alone, and 0 when all criteria are met. A failed
+service check does not exclude otherwise usable delayed states from NEES.

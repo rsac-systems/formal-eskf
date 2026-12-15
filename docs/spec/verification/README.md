@@ -31,6 +31,7 @@ this index does not duplicate completion status.
 | Ground effect | [Runtime, adapter and physical acceptance](barometer-ground-effect-tests.md) |
 | Sensor inputs | [Input, history, reset and caller contracts](sensor-input-tests.md) |
 | Diagnostics | [Owner evidence, snapshots and publication](diagnostic-reporting-tests.md) |
+| Benchmark regression | [Synthetic INS acceptance and test plan](navigation-benchmark.md), [S-02 and INS commands](../../../tests/benchmark/README.md) |
 | Replay | [Session initialization and recorded-data callers](replay-session-tests.md) |
 
 Native tests, exact Lean proofs, scoped ESBMC checks and physical/target evidence
