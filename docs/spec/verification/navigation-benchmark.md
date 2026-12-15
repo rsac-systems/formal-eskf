@@ -241,10 +241,11 @@ the intervals. Nonlinearity, gating and resets can invalidate the model.
 | TC-TOOL-BENCHMARK-04 | Check both interval endpoints and excursions against independent quantiles. Detect missing or duplicate trials and time pooling. Report all 144 comparisons. | [Collection and scoring](../../../tests/benchmark/README.md#monte-carlo-covariance-assessment), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-05 | Recover marginal and increment variances from independent impulses, including both outage lengths. Check paired inputs, disjoint streams and rejection of mixed models. | [Generator](../../../tests/benchmark/monte_carlo.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-06 | Match the complete startup prefix and every non-position channel across the correlation pair. Check the last ramp fix, first independent fix and return after an outage. Reject swapped input digests and altered bias histories even when seed and label match. | [Trial generation](../../../tests/benchmark/monte_carlo.py), [trial checks](../../../tests/benchmark/nees.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
+| TC-TOOL-BENCHMARK-07 | Check parallel motion across the dateline using ECEF differences, known equatorial rates and opposite directions. Keep unavailable position out of valid error scores. | [Sensitivity cases](../../../tests/benchmark/README.md#geographic-and-model-sensitivity), [EnvelopeTests](../../../tests/tools/test_benchmark.py) |
 
 ## Gaps and review
 
 Service and covariance qualification remain open under [T-12](../../roadmap.md#t-12)
 and [T-13](../../roadmap.md#t-13). Review the startup domain, temporal correlation
 of GNSS errors and applicability of the Gaussian assumptions before acceptance.
-Physical budgets and dataset admission remain with [T-11](../../roadmap.md#t-11).
+See [physical dataset admission](dataset-admission.md) for the separate T-11 criteria.

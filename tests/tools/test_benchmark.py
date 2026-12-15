@@ -10,6 +10,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
 
+import admission
 import baseline
 import envelope
 import nees
@@ -18,6 +19,94 @@ import numpy as np
 from monte_carlo import TRIALS, noisy_inputs, plan, position_error, trial_input
 from score import attitude_errors, availability, check_peaks, corrections, outage, statistics, valid_peaks
 from trajectory import AXES, GAPS, HZ, MOTIONS, ORIGIN, START_US, inputs, motion, ned_axes
+
+
+class AdmissionTests(unittest.TestCase):
+    @staticmethod
+    def pin(NAME):
+        return hashlib.sha256(NAME.encode()).hexdigest()
+
+    def record(SELF, NAME="trial", SPLIT="validation"):
+        def evidence(KEYS):
+            return {K: SELF.pin(NAME + K) for K in KEYS}
+
+        return {
+            "id": NAME, "revision": "v1", "family": NAME, "split": SPLIT, "exposed": SPLIT != "validation",
+            "inputs": {"imu": [SELF.pin(NAME + "raw"), SELF.pin(NAME + "filtered")]},
+            "evidence": evidence(("rights", "profile", "calibration", "timing", "frames", "diversity")),
+            "claims": {
+                C: {"reference": [SELF.pin(NAME + "truth")],
+                    "evidence": evidence(("independence", "mask", "uncertainty", "criteria"))}
+                for C in ("tilt", "heading")
+            },
+        }
+
+    def test_frozen_metadata_cannot_be_silently_replaced(SELF):
+        DATA = json.dumps([SELF.record()]).encode()
+        PIN = hashlib.sha256(DATA).hexdigest()
+        SELF.assertFalse(admission.inventory(DATA)["pinned"])
+        SELF.assertEqual(admission.inventory(DATA, PIN),
+                         {"sha256": PIN, "pinned": True, "gaps_by_recording": {"trial": {}}})
+        with SELF.assertRaisesRegex(ValueError, "frozen digest"):
+            admission.inventory(DATA + b" ", PIN)
+        with SELF.assertRaisesRegex(ValueError, "Duplicate field"):
+            admission.inventory(b'[{"split":"validation","split":"development"}]')
+
+    def test_no_promotion_by_renaming_or_deriving_a_signal(SELF):
+        VISIBLE = SELF.record("flight", "development")
+        for KIND in ("sibling", "derived", "scoring", "truth_as_input"):
+            HIDDEN = SELF.record()
+            if KIND == "sibling":
+                HIDDEN["family"] = VISIBLE["family"]
+            elif KIND == "derived":
+                HIDDEN["inputs"]["imu"].append(VISIBLE["inputs"]["imu"][0])
+            elif KIND == "scoring":
+                HIDDEN["claims"]["tilt"]["reference"] = VISIBLE["inputs"]["imu"]
+            else:
+                HIDDEN["inputs"]["pose"] = VISIBLE["claims"]["heading"]["reference"]
+            with SELF.subTest(case=KIND), SELF.assertRaisesRegex(ValueError, "crosses splits"):
+                admission.inspect_manifest([VISIBLE, HIDDEN])
+        VISIBLE["split"] = "validation"
+        with SELF.assertRaisesRegex(ValueError, "Exposed validation"):
+            admission.inspect_manifest([VISIBLE])
+
+    def test_reference_and_evidence_gaps_have_distinct_scope(SELF):
+        R = SELF.record()
+        TILT, HEADING = R["claims"]["tilt"], R["claims"]["heading"]
+        HEADING["reference"].append(R["inputs"]["imu"][0])
+        HEADING["evidence"]["uncertainty"] = None
+        SELF.assertEqual(admission.inspect_manifest([R])["trial"],
+                         {"heading": ["uncertainty", "shared input/reference lineage"]})
+        R["evidence"]["timing"] = None
+        TILT["reference"] = None
+        SELF.assertEqual(admission.inspect_manifest([R])["trial"],
+                         {"tilt": ["timing", "reference"],
+                          "heading": ["timing", "uncertainty", "shared input/reference lineage"]})
+
+    def test_incomplete_declarations_are_invalid(SELF):
+        for KEY, VALUE in (("inputs", {}), ("inputs", {"imu": ["unknown"]}), ("claims", {}),
+                           ("evidence", {}), ("exposed", 0), ("family", " ")):
+            with SELF.subTest(key=KEY), SELF.assertRaises(ValueError):
+                admission.inspect_manifest([{**SELF.record(), KEY: VALUE}])
+        with SELF.assertRaisesRegex(ValueError, "Duplicate recording"):
+            admission.inspect_manifest([SELF.record(), SELF.record()])
+
+    def test_uncertainty_at_strict_and_inclusive_limits(SELF):
+        for ERROR, BOUND, INCLUSIVE, STRICT in (
+            (0.75, 0.25, "pass", "inconclusive"), (1.25, 0.25, "inconclusive", "fail"),
+            (1.0, 0, "pass", "fail"), (1.0, 2**-55, "inconclusive", "inconclusive"),
+            (1.5, 0.25, "fail", "fail"), (0.25, 0.5, "pass", "pass"),
+        ):
+            SELF.assertEqual(admission.peak_decision(ERROR, BOUND, 1, INCLUSIVE=True), INCLUSIVE)
+            SELF.assertEqual(admission.peak_decision(ERROR, BOUND, 1, INCLUSIVE=False), STRICT)
+        for INDEX in range(3):
+            ARGS = [1, 0, 1]
+            ARGS[INDEX] = None
+            SELF.assertEqual(admission.peak_decision(*ARGS, INCLUSIVE=True), "inconclusive")
+            for BAD in (-1, float("inf"), float("nan")):
+                ARGS[INDEX] = BAD
+                with SELF.assertRaises(ValueError):
+                    admission.peak_decision(*ARGS, INCLUSIVE=True)
 
 
 class ProducerTests(unittest.TestCase):

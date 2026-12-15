@@ -143,6 +143,38 @@ traces and scores for inspection and exits with code 1.
   applicable. The test does not establish real-world accuracy, covariance
   calibration or AHRS coverage.
 
+## Recording inventory
+
+Check the [physical benchmark plan](../../docs/spec/verification/dataset-admission.md)
+before opening recordings. The checker reads only a JSON array of metadata.
+Keep a cumulative inventory including previous assignments and derivatives.
+
+```bash
+python3 tests/benchmark/admission.py "$MANIFEST"
+python3 tests/benchmark/admission.py "$MANIFEST" --sha256 "$REVIEWED_SHA256"
+```
+
+Each entry contains these fields. Use lowercase SHA-256 for all fingerprints.
+
+| Field | Value |
+|---|---|
+| `id`, `revision`, `family` | Unique recording name, source version and shared experiment group |
+| `split`, `exposed` | `calibration`, `development`, `regression` or `validation`, and a boolean for prior developer exposure |
+| `inputs` | Signal name to nonempty list of channel hashes including raw ancestors. Include channels used at initialization. |
+| `evidence` | Evidence hashes for `rights`, `profile`, `calibration`, `timing`, `frames` and `diversity`. Record archive and member hashes and the provenance of frozen calibration parameters. |
+| `claims` | Each intended quantity maps to a `reference` channel lineage and an `evidence` object with `independence`, `mask`, `uncertainty` and `criteria` hashes. |
+
+Claim keys are `tilt`, `heading`, `horizontal_position`, `vertical_position`,
+`horizontal_velocity` and `vertical_velocity`. Use JSON `null` for unavailable
+references or evidence hashes. A shared reference and input ancestor blocks
+that quantity. Missing common evidence affects every claim on the recording.
+
+Exit 1 rejects invalid metadata, exposed validation data, cross-split overlap
+or a changed manifest. Exit 2 reports missing pins or unresolved claims.
+Exit 0 confirms only structural completeness under the supplied pin. The
+owner must check evidence files, historical assignments, omitted channels
+and access controls separately.
+
 ## Producer checks
 
 Run `python3 tests/benchmark/producer.py "$IMU_CSV" --hz 250` on one ordered
@@ -182,8 +214,8 @@ apply to an unspecified spectral density or to the separate
 Use a fresh output directory with the [same INS driver](#portable-ins-regression).
 Run `python3 tests/benchmark/envelope.py "$RESULTS" --px4 "$PX4_ROOT"`.
 The [route definitions](envelope.py) prescribe east or west travel at constant
-latitude and ellipsoidal height across the dateline. A 2.5 s ramp reaches 50
-or 100 m/s. Selected runs add a half-second 180 or 360 deg/s yaw pulse.
+latitude and ellipsoidal height across the dateline. A 2.5 s ramp reaches 50,
+95 or 100 m/s. Selected runs add a half-second 180 or 360 deg/s yaw pulse.
 These are kinematic stimuli. A declared endpoint at a profile limit does not
 ensure the estimated point or the delayed state stays inside it.
 
