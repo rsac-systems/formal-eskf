@@ -64,7 +64,8 @@ CXX=clang++-14 ./scripts/verify_profiles.py --build-type Release \
 ```
 
 Each selected backend runs the same partitions. The sequence covers all 16
-algorithm settings. Prediction and accumulation vary codegen and attitude,
+algorithm settings. The synthetic body-motion and compass-outage cases cross
+attitude prediction with magnetic tilt protection. Prediction and accumulation vary codegen and attitude,
 correction and injection vary codegen and reset, and magnetic updates also
 vary tilt protection. The default algorithm build adds session precision,
 250/400/500 Hz and the stationary/configuration cases. A separate ZUPT-off

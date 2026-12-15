@@ -41,6 +41,7 @@ Review scope changes against the case design before editing this table.
 | tests/core/test_magnetometer.cpp | magnetometer.eigen | backend | any | * | AHRS.binary32 AHRS.binary64 INS.binary32 INS.binary64 |
 | tests/core/test_magnetometer.cpp | magnetometer.eigen | backend | any | TC-E-OBS-bias-forwarding | INS.magnetometer.binary32 INS.magnetometer.binary64 |
 | tests/core/test_position.cpp | position.eigen | backend | any | * | INS.position.horizontal.binary32 INS.position.horizontal.binary64 INS.position.vertical.binary32 INS.position.vertical.binary64 |
+| tests/benchmark/test_attitude.cpp | attitude_regression.eigen | backend | any | * | AHRS.binary32 AHRS.binary64 INS.binary32 INS.binary64 |
 | tests/core/test_sequence.cpp | sequence.eigen | backend | any | * | AHRS.binary32 AHRS.binary64 INS.binary32 INS.binary64 |
 | tests/core/test_types.cpp | types.eigen | backend | any | * | INS+AHRS.binary32 INS+AHRS.binary64 |
 | tests/core/test_velocity.cpp | velocity.eigen | backend | any | * | INS.velocity.3d.binary32 INS.velocity.3d.binary64 INS.velocity.horizontal.binary32 INS.velocity.horizontal.binary64 |

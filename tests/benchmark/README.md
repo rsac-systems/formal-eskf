@@ -28,6 +28,34 @@ A different result, missing input or changed evaluator fails the check.
 A fresh closed-loop flight has different inputs and needs its own assessment.
 Rechecking an archived flight exercises the scorer only.
 
+## Core attitude regression
+
+Run the [two synthetic cases](test_attitude.cpp) through the native test runner
+for AHRS and INS, each with binary32 and binary64. No flight data are needed.
+
+```bash
+python3 scripts/verify_tests.py --case TC-SW-CORE-body-motion --case TC-SW-CORE-compass-outage
+```
+
+Both use 20 ms steps, fixed zero biases and the existing
+[rotating core fixture](../core/test_sequence.cpp) regression limits. Each checked
+rotation coefficient must differ by less than 0.01, with quaternion squared-norm
+error at most 32 scalar epsilons. Each INS position and velocity component must
+stay below 0.02 m and 0.02 m/s in magnitude. Check finite symmetric covariance.
+
+- **Body motion.** Rotate about successive body axes at 0.2 rad/s for one second
+  each, then undo them in reverse order. Evaluate the reference matrix directly
+  from the three elapsed angles. Check each prediction before supplying endpoint
+  observations and again after the two corrections.
+- **Compass outage.** The vehicle is stationary. During a one-second outage,
+  inject 0.2 rad/s of false yaw rate. Gravity alone must leave the expected yaw
+  drift visible. Reject a NaN field without changing state or covariance. The
+  first healthy field must reduce the absolute yaw quaternion component. After
+  one second of healthy corrections, check against the stationary orientation.
+
+These are finite synthetic core regressions. They leave the separate frozen
+six-case navigation baseline and its service and accuracy criteria unchanged.
+
 ## Portable INS regression
 
 The [250 Hz profile](../../docs/spec/profiles/px4-sih-250hz.md) provides the

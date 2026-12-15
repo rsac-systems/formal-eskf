@@ -17,6 +17,8 @@ def profiles():
     # at their defaults for each smaller family, including runtime-only ZUPT.
     for CODEGEN, QUAT, RESET, TILT in itertools.product((1, 0), (0, 1), (0, 1), (1, 0)):
         TARGETS = {"test_eskf_sequence": "tests/core/test_sequence.cpp"}
+        if CODEGEN and not RESET:
+            TARGETS["test_attitude_regression"] = "tests/benchmark/test_attitude.cpp"
         if not RESET and TILT:
             TARGETS.update(test_eskf_prediction="tests/unit/core/test_prediction.cpp",
                            test_eskf_covariance="tests/core/test_covariance.cpp",

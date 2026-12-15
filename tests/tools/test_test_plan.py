@@ -242,6 +242,7 @@ class TestPlan(unittest.TestCase):
         SELF.assertEqual(len(BUILDS), 17)
         for NAME, SWITCHES in (
             ("test_eskf_sequence", ("CODEGEN", "QUAT_APPROX", "RESET_APPROX", "MAG_TILT")),
+            ("test_attitude_regression", ("QUAT_APPROX", "MAG_TILT")),
             ("test_eskf_prediction", ("CODEGEN", "QUAT_APPROX")),
             ("test_eskf_covariance", ("CODEGEN", "QUAT_APPROX")),
             ("test_aggregate_prediction", ("CODEGEN", "QUAT_APPROX")),
