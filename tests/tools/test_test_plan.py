@@ -29,26 +29,108 @@ class RetainedRun(unittest.TestCase):
         SPEC = importlib.util.spec_from_file_location("run_evidence", REPO_DIR / "scripts/run_evidence.py")
         SELF.E = importlib.util.module_from_spec(SPEC)
         SPEC.loader.exec_module(SELF.E)
+        MODULES = patch.dict(sys.modules, {"verify_tests": RUNNER})
+        MODULES.start()
+        SELF.addCleanup(MODULES.stop)
         SELF.E.ROOT = SELF.ROOT
         SELF.SOURCE = SELF.ROOT / "source.hpp"
         SELF.SOURCE.write_text("original")
         SELF.E.source_files = lambda: [SELF.SOURCE]
         with patch.object(SELF.E.subprocess, "check_output", return_value="fixture"):
-            SELF.RUN = SELF.E.begin("fixture", ["verify_tests.py", "--ctest"])
+            SELF.RUN = SELF.E.begin("fixture", ["verify_tests.py"])
+        SELF.CONFIG = SELF.ROOT / "CMakeCache.txt"
+        SELF.BINARY = SELF.ROOT / "executable"
+        for FILE, FOLDER in ((SELF.CONFIG, "configuration"), (SELF.BINARY, "executables")):
+            FILE.write_text(FILE.name)
+            (SELF.RUN / FOLDER).mkdir()
+            (SELF.RUN / FOLDER / FILE.name).write_bytes(FILE.read_bytes())
+        SELF.E.write(SELF.RUN / "native.json", {str(F): SELF.E.digest(F) for F in (SELF.CONFIG, SELF.BINARY)})
         SELF.LOG = SELF.RUN / "case-0000.log"
         SELF.LOG.write_text(f"RUN {ID} binary64\nPASS {ID} binary64\n")
         SELF.E.write(SELF.RUN / "selection.json", {"cases": [["fixture", ID, "binary64"]], "ctest": False})
         SELF.RESULT = {"target": "fixture", "id": ID, "profile": "binary64", "passed": True, "exit_code": 0,
+                       "command": [str(SELF.BINARY), "--case", ID, "--profile", "binary64"],
                        "log": str(SELF.LOG), "log_sha256": SELF.E.digest(SELF.LOG)}
-        SELF.REPORT = {"results": [SELF.RESULT], "errors": [], "build_performed": True, "additional_ctest": None}
+        SELF.REPORT = {"results": [SELF.RESULT], "errors": [], "build_dir": str(SELF.ROOT),
+                       "build_performed": True, "additional_ctest": None}
         SELF.E.write(SELF.RUN / "report.json", SELF.REPORT)
-        for NAME in ("ctest.json", "build.json", "configure.log", "build.log"):
+        SELF.E.write(SELF.RUN / "ctest.json", {"tests": [
+            {"name": "fixture", "command": [str(SELF.BINARY)], "properties": []},
+            {"name": "extra", "command": ["other"], "properties": []},
+        ]})
+        for NAME in ("build.json", "configure.log", "build.log"):
             (SELF.RUN / NAME).write_text("fixture")
-        SELF.CONFIG = SELF.ROOT / "CMakeCache.txt"
-        SELF.BINARY = SELF.ROOT / "executable"
-        for FILE in (SELF.CONFIG, SELF.BINARY):
-            FILE.write_text(FILE.name)
-        SELF.E.write(SELF.RUN / "native.json", {str(F): SELF.E.digest(F) for F in (SELF.CONFIG, SELF.BINARY)})
+
+    def test_log_must_match_case_and_build_even_with_a_matching_digest(SELF):
+        LOG = SELF.LOG.read_text()
+        for WRONG in (LOG.replace("binary64", "binary32"), LOG.replace("PASS", "FAIL"),
+                      LOG + "ERROR: no assertions\n", "Backend: PX4 matrix\n" + LOG, LOG + LOG):
+            SELF.LOG.write_text(WRONG)
+            SELF.RESULT["log_sha256"] = SELF.E.digest(SELF.LOG)
+            (SELF.RUN / "report.json").write_text(json.dumps(SELF.REPORT))
+            with SELF.subTest(log=WRONG), SELF.assertRaisesRegex(ValueError, "native log"):
+                SELF.E.finish(SELF.RUN, 0)
+            SELF.assertFalse((SELF.RUN / "manifest.json").exists())
+
+    def test_script_target_uses_recorded_interpreter_and_script(SELF):
+        CTEST = SELF.RUN / "ctest.json"
+        INVENTORY = json.loads(CTEST.read_text())
+        PROGRAM = [sys.executable, str(SELF.SOURCE)]
+        INVENTORY["tests"][0]["command"] = PROGRAM
+        CTEST.write_text(json.dumps(INVENTORY))
+        SELF.RESULT["command"] = PROGRAM + SELF.RESULT["command"][1:]
+        (SELF.RUN / "report.json").write_text(json.dumps(SELF.REPORT))
+        INPUTS = SELF.RUN / "native.json"
+        FILES = json.loads(INPUTS.read_text())
+        with SELF.assertRaisesRegex(ValueError, "retained executable"):
+            SELF.E.finish(SELF.RUN, 0)
+        FILES.update({F: SELF.E.digest(Path(F)) for F in PROGRAM})
+        INPUTS.write_text(json.dumps(FILES))
+        SELF.E.finish(SELF.RUN, 0)
+
+    def test_retained_copies_and_command_must_match_the_configured_build(SELF):
+        for FILE in (SELF.RUN / "configuration" / SELF.CONFIG.name, SELF.RUN / "executables" / SELF.BINARY.name):
+            ORIGINAL = FILE.read_bytes()
+            FILE.write_bytes(b"other build")
+            with SELF.subTest(file=FILE.name), SELF.assertRaisesRegex(ValueError, "retained"):
+                SELF.E.finish(SELF.RUN, 0)
+            FILE.write_bytes(ORIGINAL)
+        SELF.RESULT["command"][-1] = "binary32"
+        (SELF.RUN / "report.json").write_text(json.dumps(SELF.REPORT))
+        with SELF.assertRaisesRegex(ValueError, "invalid native result"):
+            SELF.E.finish(SELF.RUN, 0)
+
+    def test_supplement_requires_every_remaining_target_and_its_passing_xml(SELF):
+        PLAN = SELF.RUN / "selection.json"
+        PLAN.write_text(json.dumps(dict(json.loads(PLAN.read_text()), ctest=True)))
+        LOG = SELF.RUN / "ctest.log"
+        LOG.write_text("completed")
+        XML = SELF.RUN / "ctest.xml"
+        EXTRA = {"exit_code": 0, "targets": ["extra"], "log": str(LOG)}
+        SELF.REPORT["additional_ctest"] = EXTRA
+        (SELF.RUN / "report.json").write_text(json.dumps(SELF.REPORT))
+        CASE = '<testcase name="extra" status="run"/>'
+        for BAD in ("", CASE + CASE, CASE.replace("extra", "other"), CASE.replace("run", "notrun"),
+                    CASE.replace("/>", "><failure/></testcase>")):
+            XML.write_text(f"<testsuite>{BAD}</testsuite>")
+            with SELF.subTest(xml=BAD), SELF.assertRaisesRegex(ValueError, "CTest"):
+                SELF.E.finish(SELF.RUN, 0)
+        XML.write_text(f"<testsuite>{CASE}</testsuite>")
+        EXTRA["targets"] = ["fixture"]
+        (SELF.RUN / "report.json").write_text(json.dumps(SELF.REPORT))
+        with SELF.assertRaisesRegex(ValueError, "supplemental"):
+            SELF.E.finish(SELF.RUN, 0)
+        EXTRA["targets"] = ["extra"]
+        (SELF.RUN / "report.json").write_text(json.dumps(SELF.REPORT))
+        SELF.E.finish(SELF.RUN, 0)
+        SELF.E.check(SELF.RUN, SELF.E.digest(SELF.RUN / "manifest.json"))
+
+    def test_matching_files_do_not_override_a_different_host_profile(SELF):
+        SELF.E.finish(SELF.RUN, 0)
+        HASH = SELF.E.digest(SELF.RUN / "manifest.json")
+        with patch.object(SELF.E.platform, "machine", return_value="other-architecture"):
+            with SELF.assertRaisesRegex(ValueError, "host profile"):
+                SELF.E.check(SELF.RUN, HASH)
 
     def test_reject_changed_inputs_and_logs(SELF):
         SELF.E.finish(SELF.RUN, 0)

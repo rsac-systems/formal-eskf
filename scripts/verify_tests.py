@@ -251,19 +251,23 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR, *, SCOPE=None):
     return TESTS, ERRORS, NOT_SELECTED
 
 
+def case_passed(OUTPUT, ID, PROFILE):
+    # A successful process without the selected case's assertion-bearing result
+    # is not a pass. The C++ runner independently rejects zero assertions.
+    SUFFIX = ID + " " + PROFILE
+    LINES = OUTPUT.splitlines()
+    MARKERS = [LINE for LINE in LINES if LINE.startswith(("RUN ", "PASS ", "FAIL "))]
+    return (MARKERS == ["RUN " + SUFFIX, "PASS " + SUFFIX] and
+            not any(LINE.startswith("ERROR:") for LINE in LINES))
+
+
 def execute_case(TEST, TIMEOUT, LOG_FILE):
     CODE, OUTPUT = run_command(TEST["command"], TEST["directory"], TIMEOUT, TEST["environment"])
     LOG_FILE.write_text(OUTPUT)
-    SUFFIX = TEST["id"] + " " + TEST["profile"]
-    LINES = OUTPUT.splitlines()
-    # A successful process without the selected case's assertion-bearing result
-    # is not a pass. The C++ runner independently rejects zero assertions.
-    MARKERS = [LINE for LINE in LINES if LINE.startswith(("RUN ", "PASS ", "FAIL "))]
-    PASSED = (CODE == 0 and MARKERS == ["RUN " + SUFFIX, "PASS " + SUFFIX] and
-              not any(LINE.startswith("ERROR:") for LINE in LINES))
+    PASSED = CODE == 0 and case_passed(OUTPUT, TEST["id"], TEST["profile"])
     RESULT = {"id": TEST["id"], "profile": TEST["profile"], "target": TEST["name"],
               "passed": PASSED, "exit_code": CODE, "log": str(LOG_FILE)}
-    if build_markers(LINES) != TEST.get("build", []):
+    if build_markers(OUTPUT.splitlines()) != TEST.get("build", []):
         RESULT["expected_build"] = TEST.get("build", [])
         RESULT["passed"] = False
     return RESULT

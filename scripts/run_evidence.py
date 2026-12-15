@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
 import subprocess
@@ -43,6 +44,12 @@ def write(FILE, DATA):
         STREAM.write("\n")
 
 
+def host_profile():
+    """Coarse runtime identity, without recording user or machine names."""
+    return {"os": sys.platform, "architecture": platform.machine(), "byte_order": sys.byteorder,
+            "libc": list(platform.libc_ver()), "python": sys.version}
+
+
 def begin(NAME, COMMAND, KIND="native"):
     START = time.monotonic_ns()
     RUN = directory(NAME)
@@ -57,7 +64,7 @@ def begin(NAME, COMMAND, KIND="native"):
             ARCHIVE.add(FILE, arcname=FILE.relative_to(ROOT), recursive=False)
     HEAD = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     write(RUN / "source.json", {"command": COMMAND, "files": HASHES, "head": HEAD,
-                                "kind": KIND, "start_monotonic_ns": START})
+                                "kind": KIND, "host": host_profile(), "start_monotonic_ns": START})
     return RUN
 
 
@@ -121,7 +128,10 @@ def bind_native(RUN, BUILD, INVENTORY):
 
 
 def check_inputs(RUN):
-    SOURCES = json.loads((RUN / "source.json").read_text())["files"]
+    SOURCE = json.loads((RUN / "source.json").read_text())
+    if SOURCE.get("host") != host_profile():
+        raise ValueError("missing or incompatible host profile")
+    SOURCES = SOURCE["files"]
     if not SOURCES or set(SOURCES) != set(map(str, source_files())):
         raise ValueError("source inventory changed")
     for NAME, HASH in SOURCES.items():
@@ -147,34 +157,75 @@ def outputs(RUN):
     return HASHES
 
 
+def check_native(RUN):
+    """Reconcile raw execution records with the pre-run inventory and build."""
+    import verify_tests as native
+
+    PLAN = json.loads((RUN / "selection.json").read_text())
+    REPORT = json.loads((RUN / "report.json").read_text())
+    RESULTS = REPORT["results"]
+    EXPECTED = [tuple(ITEM) for ITEM in PLAN["cases"]]
+    ACTUAL = [(R["target"], R["id"], R["profile"]) for R in RESULTS]
+    if (not EXPECTED or len(set(EXPECTED)) != len(EXPECTED) or ACTUAL != EXPECTED
+            or REPORT["errors"] or REPORT["build_performed"] is not True):
+        raise ValueError("incomplete or inconsistent native case inventory")
+    if len({R["log"] for R in RESULTS}) != len(RESULTS):
+        raise ValueError("duplicate native case log")
+
+    INPUTS = json.loads((RUN / "native.json").read_text())
+    BUILD = Path(REPORT["build_dir"])
+    CACHE = RUN / "configuration/CMakeCache.txt"
+    if digest(CACHE) != INPUTS.get(str(BUILD / CACHE.name)):
+        raise ValueError("retained cache differs from configured build")
+    SETTINGS = native.build_options(CACHE.read_text())
+    TESTS = json.loads((RUN / "ctest.json").read_text())["tests"]
+    TARGETS = {T["name"]: T for T in TESTS}
+    if len(TARGETS) != len(TESTS):
+        raise ValueError("duplicate CTest target")
+
+    BUILDS = {}
+    for NAME in {R["target"] for R in RESULTS}:
+        if NAME not in TARGETS:
+            raise ValueError(f"missing configured target: {NAME}")
+        TEST = TARGETS[NAME]
+        PROGRAM = Path(TEST["command"][0])
+        # Compiled targets have archived copies. A script-driven target
+        # uses its recorded host interpreter and the original command.
+        BINARY = RUN / "executables" / PROGRAM.relative_to(BUILD) if PROGRAM.is_relative_to(BUILD) else PROGRAM
+        if digest(BINARY) != INPUTS.get(str(PROGRAM)):
+            raise ValueError(f"retained executable differs from configured target: {NAME}")
+        PROPERTIES = {P["name"]: P["value"] for P in TEST["properties"]}
+        BUILDS[NAME] = native.expected_build(NAME, PROPERTIES.get("LABELS", []), SETTINGS)
+
+    for R in RESULTS:
+        NAME, ID, PROFILE = R["target"], R["id"], R["profile"]
+        COMMAND = TARGETS[NAME]["command"] + ["--case", ID, "--profile", PROFILE]
+        LOG = Path(R["log"])
+        if (R["passed"] is not True or R["exit_code"] != 0 or R["command"] != COMMAND
+                or LOG.parent != RUN or digest(LOG) != R["log_sha256"]):
+            raise ValueError(f"invalid native result: {ID}")
+        OUTPUT = LOG.read_text()
+        if (not native.case_passed(OUTPUT, ID, PROFILE)
+                or native.build_markers(OUTPUT.splitlines()) != BUILDS[NAME]):
+            raise ValueError(f"native log disagrees with selection or build: {ID}")
+
+    EXTRA = REPORT["additional_ctest"]
+    if PLAN["ctest"]:
+        REMAINING = sorted(TARGETS.keys() - BUILDS.keys())
+        if (not REMAINING or not EXTRA or EXTRA["exit_code"] != 0 or EXTRA["targets"] != REMAINING
+                or EXTRA["log"] != str(RUN / "ctest.log") or not (RUN / "ctest.log").is_file()):
+            raise ValueError("inconsistent supplemental CTest selection")
+        native.check_ctest_results(RUN / "ctest.xml", REMAINING)
+    elif EXTRA is not None:
+        raise ValueError("unexpected supplemental CTest result")
+
+
 def check_result(RUN, KIND):
     """Check completeness before sealing. Each runner owns its semantic verdict."""
     REQUIRED = {"source.tar", "source.json"}
     if KIND == "native":
         REQUIRED.update(("native.json", "selection.json", "report.json", "ctest.json", "build.json",
-                         "configure.log", "build.log"))
-        PLAN = json.loads((RUN / "selection.json").read_text())
-        REPORT = json.loads((RUN / "report.json").read_text())
-        RESULTS = REPORT["results"]
-        EXPECTED = [tuple(ITEM) for ITEM in PLAN["cases"]]
-        ACTUAL = [(R["target"], R["id"], R["profile"]) for R in RESULTS]
-        if (not EXPECTED or len(set(EXPECTED)) != len(EXPECTED) or ACTUAL != EXPECTED
-                or REPORT["errors"] or REPORT["build_performed"] is not True):
-            raise ValueError("incomplete or inconsistent native case inventory")
-        for R in RESULTS:
-            LOG = Path(R["log"])
-            if (R["passed"] is not True or R["exit_code"] != 0 or LOG.parent != RUN
-                    or digest(LOG) != R["log_sha256"]):
-                raise ValueError(f"invalid native result: {R['id']}")
-        if len({R["log"] for R in RESULTS}) != len(RESULTS):
-            raise ValueError("duplicate native case log")
-        EXTRA = REPORT["additional_ctest"]
-        if PLAN["ctest"]:
-            REQUIRED.update(("ctest.log", "ctest.xml"))
-            if not EXTRA or EXTRA["exit_code"] != 0 or not EXTRA["targets"]:
-                raise ValueError("missing successful supplemental CTest execution")
-        elif EXTRA is not None:
-            raise ValueError("unexpected supplemental CTest result")
+                         "configure.log", "build.log", "configuration/CMakeCache.txt"))
     elif KIND == "review":
         REQUIRED.update(("tools.json", "commands.log", "lean.log", "esbmc.log", "cppcheck.log",
                          "sanitizers.log", "expected-executions.tsv", "actual-executions.tsv",
@@ -190,6 +241,8 @@ def check_result(RUN, KIND):
     for NAME in sorted(REQUIRED):
         if not (RUN / NAME).is_file():
             raise ValueError(f"missing required artifact: {NAME}")
+    if KIND == "native":
+        check_native(RUN)
 
 
 def finish(RUN, STATUS):

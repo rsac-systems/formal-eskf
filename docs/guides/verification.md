@@ -152,16 +152,22 @@ python3 scripts/run_evidence.py check native-01 "$RECORDED_SHA256"
 Record the printed manifest digest separately in the review or release record.
 Keep the matching `output/evidence/<name>` directory. A digest reconstructed
 from an untrusted directory cannot authenticate it. The check compares the
-recorded sources, files and artifacts on the original host. A failed run or
-missing manifest cannot serve as a successful run. The manifest includes
+recorded sources, files and artifacts on the original host. It also compares the
+OS family, architecture, byte order, Python version and detected libc. Matching
+these fields does not identify a particular machine or qualify another host.
+A failed run or missing manifest cannot serve as a successful run. The manifest includes
 elapsed time in nanoseconds through runner completion. Retain older formats
 as historical records when required inputs or selections are missing.
 
 The native option requires a fresh Linux/Ninja build and captures CTest commands,
 profile and build files, test binaries, compiler dependency paths and hashes,
 resolved ELF dependencies and logs. A successful record requires exactly the
-planned case identities in order, a distinct matching log per result, and any
-requested supplemental CTest results. Ordinary `--no-build` runs keep their
+planned case identities in order. Sealing and rechecking compare each command
+with the CTest inventory and each distinct log with its case, profile and build
+markers. They also verify the CMake cache and retained binary copies against
+their input digests. Script targets use the recorded host interpreter.
+For `--ctest`, the JUnit results must contain every remaining target exactly
+once with a passing status. Ordinary `--no-build` runs keep their
 unchecked freshness status. The optional `--retain <name>` form of the agent
 runner keeps the verifier logs, selected entry point identities, audit command,
 inputs and outputs. A recorded CLI selection cannot identify an unpinned
