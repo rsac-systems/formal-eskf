@@ -26,8 +26,44 @@ using Vector = f::linalg::Vector<Linalg, 3>;
 
 bool same(double a, double b) { return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b); }
 
+void separation_ramp(Context & test, std::string_view profile)
+{
+    // Constant MSL, 10 Hz fixes. Prescribe the spatial gradient independently of the receiver.
+    constexpr double height_msl = 120;
+    constexpr double step_s = 0.1;
+    constexpr double tau_s = 10;
+    constexpr int steps = 600;
+    for (double const speed : {50., 100.})
+    {
+        for (double const slope : {-0.0001, 0., 0.0001})
+        {
+            Datum datum;
+            for (int i = 0; i <= steps; ++i)
+            {
+                double const ellipsoid = height_msl + 20 + slope * speed * step_s * i;
+                auto const time_us = 1'000'000U + 100'000U * static_cast<std::uint64_t>(i);
+                test.expect(datum.update(time_us, ellipsoid, height_msl) == Status::success, profile,
+                            "admitted height pair on a linear separation ramp");
+            }
+
+            // Closed-form filter lag plus motion since the last paired sample.
+            double const lag_m = speed * tau_s * (1 - std::pow(tau_s / (tau_s + step_s), steps));
+            for (double const held_m : {0., 1000.})
+            {
+                double const ellipsoid = height_msl + 20 + slope * (speed * step_s * steps + held_m);
+                double const expected = height_msl + slope * (lag_m + held_m);
+                double msl{};
+                test.expect(datum.to_msl(ellipsoid, msl) == Status::success && std::abs(msl - expected) < 1e-11,
+                            profile, "held datum adds signed distance error to the discrete filter lag");
+            }
+        }
+    }
+}
+
 void recurrence(Context & test, std::string_view profile)
 {
+    separation_ramp(test, profile);
+
     Datum datum;
     test.expect(!datum.initialized(), profile, "default datum is unavailable");
     test.expect(datum.update(1'000'000, 120, 100) == Status::success && datum.separation_m() == 20, profile,

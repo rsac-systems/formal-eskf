@@ -7,6 +7,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 
 #include <formal_eskf/runtime/frames/origin_rebase.hpp>
@@ -392,8 +393,80 @@ template <typename Scalar> void sequence(Context & test, std::string_view profil
                 "ordinary correction consumes the rebased state and P");
 }
 
+void repeated_origins(Context & test, std::string_view profile, int leg_km, int legs)
+{
+    using F = Fixture<double>;
+    f::runtime::NavigationFrame<F::backend_type> frame;
+    F const prior(test, profile);
+    auto state = prior.state;
+    auto P = prior.P;
+    test.expect(frame.initialize({0, 179.999, 0}) == Status::success, profile, "equatorial dateline origin");
+
+    // Prescribe successive 1 km arcs. Only the coordinates change, with no filter updates.
+    constexpr double radius_m = 6378137;
+    constexpr double angle = 1000 / radius_m;
+    double const east = radius_m * std::sin(angle);
+    double const down = 2 * radius_m * std::pow(std::sin(angle / 2), 2);
+    int offset_km = 0;
+    for (int i = 0; i < legs * leg_km; ++i)
+    {
+        int const direction = (i / leg_km) % 2 == 0 ? 1 : -1;
+        offset_km += direction;
+        state.p_n = F::vector_type::from_row_major({0, direction * east, down});
+        if (frame.prepare(state, P, prior.minimum_norm) != Status::success)
+        {
+            test.expect(false, profile, "valid intermediate frame");
+            return;
+        }
+        frame.commit(state, P);
+
+        // At the equator the total rotation is about North. Transport the fixture's
+        // rank-one factor directly from the first origin, independently of prior steps.
+        double const c = std::cos(offset_km * angle);
+        double const s = std::sin(offset_km * angle);
+        auto const A = F::matrix_type::from_row_major({1, 0, 0, 0, c, s, 0, -s, c});
+        auto const chord = F::vector_type::from_row_major({0, radius_m * s, radius_m * (1 - c)});
+        auto const & fixed = frame.to_reference();
+        test.expect(frame.generation() == static_cast<std::uint64_t>(i + 1) && la::max_abs(state.p_n) < 2e-7 &&
+                        la::max_abs(fixed.rotation * state.p_n + fixed.translation - chord) <= (i + 1) * 2e-7 &&
+                        near(fixed.rotation, la::transpose(A)),
+                    profile, "each committed origin retains the fixed map through longitude wrapping");
+
+        std::array<double, 15> u{};
+        for (std::size_t j = 0; j < u.size(); ++j)
+        {
+            u[j] = static_cast<double>(j + 1);
+        }
+        for (std::size_t j : {1U, 4U})
+        {
+            double const east_factor = u[j];
+            u[j] = c * east_factor + s * u[j + 1];
+            u[j + 1] = -s * east_factor + c * u[j + 1];
+        }
+
+        F::covariance_type expected;
+        for (std::size_t row = 0; row < u.size(); ++row)
+        {
+            for (std::size_t col = 0; col < u.size(); ++col)
+            {
+                expected(row, col) = (row == col ? 1. : 0.) + u[row] * u[col] / 256;
+            }
+        }
+
+        double const tolerance = (256 + 16 * (i + 1)) * std::numeric_limits<double>::epsilon();
+        test.expect(la::is_symmetric(P, 0.) && la::max_abs(P - expected) <= tolerance * la::max_abs(expected) &&
+                        la::max_abs(state.v_n - A * prior.state.v_n) <= tolerance * la::max_abs(prior.state.v_n) &&
+                        la::max_abs(f::so3::to_rotation_matrix(state.q_nb) -
+                                    A * f::so3::to_rotation_matrix(prior.state.q_nb)) <= tolerance,
+                    profile, "every frame preserves velocity, orientation and all correlated uncertainties");
+    }
+}
+
 void origin_transaction(Context & test, std::string_view profile)
 {
+    repeated_origins(test, profile, 10, 10);
+    repeated_origins(test, profile, 100, 5);
+
     using L = f::test::Backend<double>;
     using Frame = f::runtime::NavigationFrame<L>;
     Frame frame;

@@ -20,7 +20,7 @@ scalar/backend or caller contract changes.
 | TC-R-ORIGIN-REBASE-ROTATION | Reject nonrigid frame transforms | Same, rotation admission | Reflection, scaling, shear, zero matrix and adjacent 64-epsilon coefficient budget values. | Domain rejection without partial updates; boundary accepted. Detects silently repairing invalid matrices or rejecting half-turn chart changes. | Native: [test_origin_rebase.cpp](../../../../../tests/runtime/test_origin_rebase.cpp) |
 | TC-R-ORIGIN-REBASE-OVERFLOW | Preserve state and P on arithmetic overflow | Same, computed failure | Finite translation addition, rotated velocity and correlated rank-one covariance overflow. | Nonfinite-result status, full rollback for all aliases, including failure after nominal candidate construction. | Native: [test_origin_rebase.cpp](../../../../../tests/runtime/test_origin_rebase.cpp) |
 | TC-R-ORIGIN-REBASE-SEQUENCE | Compose rebasing with geodesy and core operations | Same, transformation/caller boundary | Rebase and inverse; actual binary64 origin transform converted to each core format; anisotropic process noise; prediction with rotated versus refreshed gravity, then correction. | Recover the estimate/P, commute existing covariance prediction with rebasing, match the specified Delta_g effects and retain usable core inputs. Detects missing noise transport and conflating a coordinate event with gravity-model invariance. | Native: [test_origin_rebase.cpp](../../../../../tests/runtime/test_origin_rebase.cpp) |
-| TC-R-ORIGIN-REBASE-TRANSACTION | Prepare an airborne origin without partial publication | R-ORIGIN-REBASE; R-PX4-ORIGIN-REBASE, preparation/commit | Uninitialized origin, one-time initialization, successful estimated-position migration, fixed output reconstruction, then bad P after geographic preparation. | Live frame/state/P remain unchanged until commit; ECEF/geodetic position and fixed-reference P are preserved; failure cancels publication and generation advancement. | Native: [test_origin_rebase.cpp](../../../../../tests/runtime/test_origin_rebase.cpp) |
+| TC-R-ORIGIN-REBASE-TRANSACTION | Prepare an airborne origin without partial publication | R-ORIGIN-REBASE; R-PX4-ORIGIN-REBASE, preparation/commit | Uninitialized origin, one-time initialization, successful estimated-position migration, fixed output reconstruction, then bad P after geographic preparation. Repeat across the dateline using 1 km equatorial arcs over 10 × 10 km and 5 × 100 km alternating legs. | Live frame/state/P remain unchanged until commit; ECEF/geodetic position and fixed-reference P are preserved; failure cancels publication and generation advancement. | Native: [test_origin_rebase.cpp](../../../../../tests/runtime/test_origin_rebase.cpp) |
 
 ## Oracles and boundaries
 
@@ -30,6 +30,15 @@ The covariance oracle performs the full congruence with independent long-double
 loops; the implementation updates only affected rows/columns. Half-turn and
 proper-rotation admission checks exercise the private quaternion reconstruction
 through the public operation. No separate test-only production API is exposed.
+
+The repeated binary64 transaction prescribes each next point without intervening
+prediction or correction. Check every committed frame against the total angle
+from the first origin, including the full rotation of the initial rank-one
+covariance factor. Allow 2e-7 m per geographic transition, accumulated linearly
+for fixed-map displacement. For velocity, attitude and covariance, add 16 epsilons
+per transition to the scaled fixture tolerance for the two small rotation
+products and normalization. These are regression budgets for this path only.
+Automatic triggers, datum expiry and physical drift require separate session checks.
 
 The real geographic bridge uses bounded finite fixtures before scalar conversion;
 it does not certify arbitrary caller casts. Geodesy's own construction cases are

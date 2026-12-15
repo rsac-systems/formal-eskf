@@ -143,6 +143,44 @@ traces and scores for inspection and exits with code 1.
   applicable. The test does not establish real-world accuracy, covariance
   calibration or AHRS coverage.
 
+## Geographic and model sensitivity
+
+Use a fresh output directory with the [same INS driver](#portable-ins-regression).
+Run `python3 tests/benchmark/envelope.py "$RESULTS" --px4 "$PX4_ROOT"`.
+The [route definitions](envelope.py) prescribe east or west travel at constant
+latitude and ellipsoidal height across the dateline. A 2.5 s ramp reaches 50
+or 100 m/s. Selected runs add a half-second 180 or 360 deg/s yaw pulse.
+These are kinematic stimuli. A declared endpoint at a profile limit does not
+ensure the estimated point or the delayed state stays inside it.
+
+All five input models include transport around the parallel and its inward
+acceleration. Compare constant gravity and zero Earth spin against isolated
+gravity, gyroscope spin, Coriolis and combined inputs. Gravity uses
+[normal gravity and the height expansion](https://ahrs.readthedocs.io/en/latest/geodesy/wgs84.html#normal-gravity-above-the-surface)
+with negative heights extrapolated for stress tests. The ideal gyro measures
+the sum of Earth and transport rates along the polar axis plus body rotation.
+For signed east speed `v`, polar-axis distance `rho` and spin `omega`, the
+inward acceleration in the combined specific force is `v²/rho + 2 omega v`.
+The synthetic geoid separation, sensor biases and sensor noise are zero.
+The estimator receives only observations and context. No compensation is added.
+
+Cross six routes and five models with the three GNSS schedules. Four more
+routes use the combined model to separate latitude, height and speed limits
+from an interior control. Compare service, ECEF distance, local velocity,
+attitude, estimated biases and working-frame changes in `scores.json`.
+Bias and frame samples use completed fusion seconds. Other quantities use
+current output. Count fallback epochs but exclude their axes from geographic
+comparisons. Keep raw and valid-only errors separate. A missing score means
+no comparable sample. Success checks execution, common prefixes, GNSS
+admission/selection and clock integrity. The noiseless regression limits do
+not apply to these different motions. Preserve the printed manifest digest.
+
+Use the [frame profile](../../docs/spec/profiles/px4-origin-rebasing.md)
+for fixed-map distortion, datum limits and out-of-domain behavior. The
+[repeated transaction test](../../docs/spec/verification/tests/runtime/origin-rebasing.md)
+isolates long-distance coordinate transport from filter drift. None of
+these checks establishes a geographic operating radius or a physical budget.
+
 ## Monte Carlo covariance assessment
 
 Use the same host setup. Select a model and two new directories per campaign.

@@ -11,11 +11,55 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
 
 import baseline
+import envelope
 import nees
 import numpy as np
 from monte_carlo import TRIALS, noisy_inputs, plan, position_error, trial_input
 from score import attitude_errors, availability, check_peaks, corrections, outage, statistics, valid_peaks
 from trajectory import AXES, GAPS, HZ, MOTIONS, ORIGIN, START_US, inputs, motion, ned_axes
+
+
+class EnvelopeTests(unittest.TestCase):
+    def test_equator_dateline_and_integrated_inputs(SELF):
+        IMU, FIX, _ = envelope.parallel("equator", "combined")
+        XYZ = np.column_stack(envelope.TO_ECEF.transform(FIX[:, 1], FIX[:, 0], FIX[:, 2]))
+        SELF.assertEqual(np.count_nonzero(np.diff(FIX[:, 1]) < -180), 1)
+        # At the equator east follows a circle of known radius. Finite differences
+        # in ECEF must remain continuous even where the longitude label wraps.
+        SPEED = np.linalg.norm(np.diff(XYZ[22 * HZ:], axis=0), axis=1) * HZ
+        np.testing.assert_allclose(SPEED, 50, rtol=0, atol=1e-5)
+        SELF.assertAlmostEqual(IMU[:, 3].sum(), 50)
+        SELF.assertAlmostEqual(IMU[0, 4] * HZ, -9.7803253359)
+        SELF.assertAlmostEqual(IMU[-1, 5] * HZ, 7.292115e-5 + 50 / 6378137)
+        SELF.assertAlmostEqual(envelope.gravity(50, 1000), 9.807617683, places=7)
+
+    def test_isolated_terms_and_opposite_directions(SELF):
+        for ROUTE in ("equator", "south", "spin", "south-stress"):
+            CONTROL, FIX, YAW = envelope.parallel(ROUTE, "transport")
+            DELTAS = {}
+            for MODEL in envelope.MODELS[1:]:
+                IMU, OTHER, ANGLE = envelope.parallel(ROUTE, MODEL)
+                np.testing.assert_array_equal(OTHER, FIX)
+                np.testing.assert_array_equal(ANGLE, YAW)
+                DELTAS[MODEL] = IMU - CONTROL
+            np.testing.assert_allclose(DELTAS["combined"], DELTAS["gyro"] + DELTAS["gravity"] + DELTAS["coriolis"],
+                                       rtol=0, atol=3e-17)
+            SELF.assertEqual(np.sign(DELTAS["coriolis"][25 * HZ, 4]), np.sign(FIX[-1, 4]))
+            SELF.assertAlmostEqual(np.linalg.norm(DELTAS["gyro"][25 * HZ, 5:8]) * HZ, 7.292115e-5, places=12)
+            SELF.assertAlmostEqual(np.rad2deg(YAW[-1]), envelope.ROUTES[ROUTE][-1] / 2)
+        with SELF.assertRaises(ValueError):
+            envelope.parallel("equator", "unknown")
+
+    def test_withdrawn_position_is_not_a_valid_error(SELF):
+        FIELDS = "time lon lat height vn ve vd q0 q1 q2 q3 hp vp hv vv tilt heading"
+        ROW = np.zeros(2, dtype=[(K, float) for K in FIELDS.split()])
+        ROW["time"] = START_US + np.array([41_000_000, 41_004_000])
+        ROW["q0"] = ROW["hp"] = 1
+        ROW["height"] = 12
+        RESULT = envelope.geographic_errors(ROW, np.zeros((2, 6)), np.zeros(2))
+        SELF.assertEqual(RESULT["position_41s_m"], 12)
+        SELF.assertFalse(RESULT["position_41s_valid"])
+        SELF.assertIsNone(RESULT["valid_position_m"])
 
 
 class BaselineTests(unittest.TestCase):
