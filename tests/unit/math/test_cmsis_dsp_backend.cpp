@@ -8,7 +8,6 @@
 
 #include <cmath>
 #include <cstddef>
-#include <iostream>
 #include <limits>
 #include <string_view>
 #include <type_traits>
@@ -17,6 +16,7 @@
 #include <formal_eskf/linalg/backend/cmsis_dsp.hpp>
 #include <formal_eskf/linalg/linalg.hpp>
 
+#include "test_backend.hpp"
 #include "test_cases.hpp"
 
 namespace
@@ -254,7 +254,7 @@ template <typename Scalar> void reductions(TestContext & test, std::string_view 
 int main(int argc, char ** argv)
 {
     using formal_eskf::test::Case;
-    std::cout << "Backend: CMSIS-DSP adapter host supplement; target SIMD qualification separate\n";
+    formal_eskf::test::configure_backend_test();
     Case const cases[]{
         {"TC-F-LINALG-CONSTRUCTION", "cmsis.guard.binary32", construction<float>},
         {"TC-F-LINALG-CONSTRUCTION", "cmsis.guard.binary64", construction<double>},

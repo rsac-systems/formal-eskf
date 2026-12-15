@@ -127,8 +127,9 @@ def profile_gaps(TESTS, PLAN, SETTINGS, TABLE, SOURCES=None):
         if MODE not in MODES or (SCOPE == "cmsis" and "cmsis_dsp" not in BACKENDS):
             continue
         TARGETS = [TARGET]
-        if SCOPE == "backend":
+        if SCOPE in ("backend", "cmsis"):
             BACKEND_SOURCES.add(SOURCE)
+        if SCOPE == "backend":
             TARGETS = [TARGET if B == "eigen" else TARGET.removesuffix(".eigen") + "." + B for B in BACKENDS]
         for NAME in TARGETS:
             BY_CASE = RULES.setdefault((SOURCE, "formal_eskf." + NAME), {})

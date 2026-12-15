@@ -107,8 +107,8 @@ Review scope changes against the case design before editing this table.
 | tests/unit/core/test_bias_reset.cpp | bias_reset.eigen | backend | any | * | binary32 binary64 |
 | tests/unit/core/test_prediction.cpp | prediction.eigen | backend | any | * | AHRS.binary32 AHRS.binary64 INS.binary32 INS.binary64 |
 | tests/unit/core/test_prediction.cpp | prediction.eigen | backend | any | TC-E-PRED-INS-frozen-acceleration | INS.binary32 INS.binary64 |
-| tests/unit/math/test_cmsis_dsp_backend.cpp | linalg.cmsis_dsp.storage | cmsis | any | * | cmsis.tail.binary32 cmsis.tail.binary64 |
-| tests/unit/math/test_cmsis_dsp_backend.cpp | linalg.cmsis_dsp.storage | cmsis | any | TC-F-LINALG-CONSTRUCTION | cmsis.guard.binary32 cmsis.guard.binary64 |
+| tests/unit/math/test_cmsis_dsp_backend.cpp | linalg.storage.cmsis_dsp | cmsis | any | * | cmsis.tail.binary32 cmsis.tail.binary64 |
+| tests/unit/math/test_cmsis_dsp_backend.cpp | linalg.storage.cmsis_dsp | cmsis | any | TC-F-LINALG-CONSTRUCTION | cmsis.guard.binary32 cmsis.guard.binary64 |
 | tests/unit/math/test_geodetic_ecef.cpp | geodetic_ecef.eigen | backend | any | * | binary64 |
 | tests/unit/math/test_geodetic_ecef.cpp | geodetic_ecef.eigen | backend | any | TC-F-GEO-ECEF-REFERENCE TC-F-GEO-ECEF-GRID | partial.binary64 |
 | tests/unit/math/test_linalg.cpp | linalg.eigen | backend | any | * | binary32 binary64 |

@@ -87,9 +87,11 @@ endfunction()
 if(FORMAL_ESKF_BUILD_CMSIS_DSP_BACKEND)
     add_executable(test_cmsis_dsp_backend unit/math/test_cmsis_dsp_backend.cpp)
     target_link_libraries(test_cmsis_dsp_backend PRIVATE formal_eskf::linalg_cmsis_dsp)
+    target_compile_definitions(test_cmsis_dsp_backend PRIVATE FORMAL_ESKF_TEST_CMSIS_DSP)
     formal_eskf_configure_test(test_cmsis_dsp_backend)
-    add_test(NAME formal_eskf.linalg.cmsis_dsp.storage COMMAND test_cmsis_dsp_backend)
-    set_tests_properties(formal_eskf.linalg.cmsis_dsp.storage PROPERTIES LABELS "unit;plan-source:tests/unit/math/test_cmsis_dsp_backend.cpp")
+    add_test(NAME formal_eskf.linalg.storage.cmsis_dsp COMMAND test_cmsis_dsp_backend)
+    set_tests_properties(formal_eskf.linalg.storage.cmsis_dsp PROPERTIES LABELS
+        "unit;plan-library:formal_eskf::linalg;plan-source:tests/unit/math/test_cmsis_dsp_backend.cpp")
 endif()
 
 formal_eskf_add_backend_test(test_linalg_eigen unit/math/test_linalg formal_eskf.linalg.eigen formal_eskf::linalg)

@@ -631,6 +631,24 @@ class TestPlan(unittest.TestCase):
                            (f"RUN {ID} binary64\nFAIL {ID} binary64", 0)):
             SELF.assertFalse(SELF.execute(TEXT, CODE)["passed"])
 
+    def test_cmsis_storage_requires_one_cmsis_build_even_with_other_backends(SELF):
+        (SELF.PLAN_DIR / "registrations.md").write_text(
+            f"| {SOURCE} | fixture.cmsis_dsp | cmsis | any | * | binary64 |\n")
+        (SELF.ROOT / "CMakeCache.txt").write_text(
+            "FORMAL_ESKF_BUILD_CMSIS_DSP_BACKEND:BOOL=ON\nFORMAL_ESKF_BUILD_EIGEN_BACKEND:BOOL=ON\n")
+        TARGET = SELF.CTEST["tests"][0]
+        TARGET["name"] += ".cmsis_dsp"
+        LABELS = TARGET["properties"][0]["value"]
+        LABELS.append("plan-library:formal_eskf::linalg")
+        CASE = f"{ID} binary64"
+        TESTS, ERRORS, _ = SELF.collect(f"Backend: CMSIS-DSP\n{CASE}")
+        SELF.assertFalse(ERRORS)
+        SELF.assertEqual([T["build"] for T in TESTS], [["Backend: CMSIS-DSP"]])
+        for WRONG in (CASE, f"Backend: PX4 matrix\n{CASE}"):
+            SELF.assertTrue(SELF.collect(WRONG)[1])
+        LABELS.pop()
+        SELF.assertTrue(SELF.collect(CASE)[1])
+
     def test_registry_and_case_require_the_selected_build(SELF):
         (SELF.PLAN_DIR / "registrations.md").write_text(
             f"| {SOURCE} | fixture.eigen | backend | any | * | binary64 |\n")
