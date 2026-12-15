@@ -1009,16 +1009,21 @@ No new rangefinder/terrain/external-vision feature is implied by the qualificati
 | Entry | Scope |
 |---|---|
 | [Package tests](../../../tests/integration/px4/test_package.py) and Kconfig controls | I-01 export, install and configuration. The optional build check inspects actual flags and linkage. |
-| [Entry checks](../../../tests/integration/px4/test_entrypoints.py) | Supply both binaries to check real selectors and results. Without them only the shell commands are checked. |
+| [Entry checks](../../../tests/integration/px4/test_entrypoints.py) | Use `--default-suite` to build the installed default package and reconcile execution. Without binaries or this option only shell and result-parser controls run. |
 | [Module registry](../../../tests/integration/px4/ModuleTest.cpp) | Deterministic uORB and consumer partitions. Keep controlled timers out of the scheduled executable. |
 | [Scheduling registry](../../../tests/integration/px4/SchedulingTest.cpp) | I-18 host work queue, synchronization and resource probes. |
 | [Backend suite](../../../tests/integration/px4/test_core.sh) | Core and runtime using PX4 Matrix, independent of the PX4 application. |
 | [System tests](../../../tests/system/px4/README.md) and [scorer controls](../../../tests/unit/tools/px4/test_sitl_tools.py) | Retain the flight inputs, logs and independent assessment separately from offline tool checks. |
 
-The standard CI jobs do not build an external PX4 tree. Retain a separate
-package and default module run before release. Repeat affected profiles and
-consumer scenarios when dependencies change. A bounded CI selection still
-needs measured cost and a pinned PX4 checkout.
+The [on-demand PX4 job](../../../.github/workflows/px4.yml) builds the pinned
+default SITL package separately from ordinary CI. It requires a representative
+module partition for each I-01 through I-17 family, the I-18 scheduler registry
+including load, and an exact match between the registered default selections and
+the CTest reports. Missing, skipped, duplicate, truncated or wrong-configuration
+results fail the check. Retain the package manifest, executable hashes, registries
+and XML together. A successful default run does not qualify the other profiles
+or exercise S-series flights. Repeat affected profiles and consumer scenarios
+when dependencies change.
 
 ### Completion record per family
 

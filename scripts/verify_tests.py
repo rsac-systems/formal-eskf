@@ -291,6 +291,7 @@ def check_ctest_results(FILE, TARGETS):
     for CASE in CASES:
         if CASE.get("status") != "run" or any(CHILD.tag in ("skipped", "failure", "error") for CHILD in CASE):
             raise ValueError(f"CTest did not pass: {CASE.get('name')}")
+    return {CASE.get("name"): CASE.findtext("system-out", "") for CASE in CASES}
 
 
 def run_remaining_tests(CTEST, TESTS, BUILD_DIR, TIMEOUT, LOG_DIR):

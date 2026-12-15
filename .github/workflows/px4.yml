@@ -1,0 +1,37 @@
+name: PX4 integration
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  default_suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CC: gcc-11
+      CXX: g++-11
+      CMAKE_GENERATOR: Ninja
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare pinned PX4 checkout and dependencies
+        run: |
+          ./scripts/install_ci_deps.sh px4
+          PX4_ROOT="$RUNNER_TEMP/PX4-Autopilot"
+          ./apps/px4/scripts/setup.sh "$PX4_ROOT"
+          python3 -m venv "$RUNNER_TEMP/px4-env"
+          "$RUNNER_TEMP/px4-env/bin/python3" -m pip install -r "$PX4_ROOT/Tools/setup/requirements.txt"
+          echo "$RUNNER_TEMP/px4-env/bin" >> "$GITHUB_PATH"
+          echo "PX4_ROOT=$PX4_ROOT" >> "$GITHUB_ENV"
+      - name: Build and verify the default PX4 package
+        run: python3 tests/integration/px4/test_entrypoints.py --default-suite "$PX4_ROOT"
+      - name: Save integration reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: px4-default
+          path: output/tests/px4-*/
+          retention-days: 14

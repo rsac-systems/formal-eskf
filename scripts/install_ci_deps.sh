@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage()
 {
-    printf 'Usage: %s {format | checks | cppcheck | cpp | asan | --help}\n' "${0##*/}"
+    printf 'Usage: %s {format | checks | cppcheck | cpp | px4 | asan | --help}\n' "${0##*/}"
     printf 'Install dependencies for one CI job on Ubuntu 24.04 using sudo apt-get.\n'
 }
 
@@ -21,6 +21,7 @@ install_dependencies()
             ;;
         cppcheck) PACKAGES=(cmake g++ libeigen3-dev make python3 curl) ;;
         cpp) PACKAGES+=(clang-14) ;;
+        px4) PACKAGES+=(ninja-build python3-venv python3-dev libxml2-utils rsync zip) ;;
         asan) ;;
         *)
             printf 'error: unknown dependency group: %s\n' "${GROUP}" >&2

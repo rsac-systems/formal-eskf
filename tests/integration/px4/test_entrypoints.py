@@ -1,16 +1,121 @@
 #!/usr/bin/env python3
-"""Check PX4 shell commands and, when supplied, the native module test entry point."""
+"""Check PX4 test entry points or run the installed default package on the host."""
 
 import argparse
+import hashlib
+import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 
 REPO_DIR = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_DIR / "scripts"))
+from verify_tests import check_ctest_results
+
 MODULE_BINARY = None
 SCHEDULER_BINARY = None
+
+
+# One independently required partition for each I-01..I-17 family. I-18 has
+# its own scheduler registry. Preserve the rest of the discovered selection too.
+DEFAULT_PARTITIONS = (
+    "configuration_restart", "lifecycle_commands", "input_decoding", "delayed_pipeline",
+    "staged_order.heading_first", "imu_reset.both", "profile_output", "gnss_controls",
+    "barometric_gnss_recovery", "magnetic_projection", "gravity_history", "ground_effect_disabled",
+    "output_covariance_blocks", "origin_transaction", "consumer_manual_heading",
+    "diagnostic_reset_events", "failure_input.seed.period",
+)
+
+
+def default_cases(BINARY, LOG):
+    LISTING = subprocess.check_output([BINARY, "--list"], text=True, timeout=30)
+    (LOG / (BINARY.name + ".list")).write_text(LISTING)
+    CASES = []
+    for LINE in LISTING.splitlines():
+        NAME, PROFILE, ALLOCATION = LINE.split()
+        if PROFILE != "direct-250" or ALLOCATION not in ("default", "explicit", "not-applicable"):
+            raise ValueError(f"unexpected default package allocation: {LINE}")
+        if ALLOCATION == "default":
+            CASES.append(NAME)
+    if not CASES or len(CASES) != len(set(CASES)):
+        raise ValueError(f"empty or duplicate selection for {BINARY}")
+    return CASES
+
+
+def check_module_output(OUTPUT, CASES, CONFIG):
+    EXPECTED = []
+    for NAME in CASES:
+        EXPECTED.extend((f"RUN {NAME} direct-250", f"[Pass] {NAME} (direct-250)"))
+    EXPECTED.append(f"PX4 cases: {len(CASES)} passed, 0 failed; configuration={CONFIG}")
+    # The real fixture logs expected dependency errors between assertion reports.
+    ACTUAL = [L for L in OUTPUT.splitlines() if L.startswith(("RUN ", "[Pass]", "[Fail]", "PX4 cases:"))]
+    if ACTUAL != EXPECTED:
+        raise ValueError("module execution differs from registry or packaged configuration")
+
+
+def check_scheduler_output(OUTPUT, NAME, CONFIG):
+    MARKERS = [L for L in OUTPUT.splitlines() if L.startswith(("RUN ", "[Pass]", "[Fail]"))]
+    START = f"RUN {NAME} direct-250 configuration={int(CONFIG, 16):x}"
+    FINISH = r"\[Pass\] " + re.escape(NAME) + r" \([1-9][0-9]* assertions\)"
+    if len(MARKERS) != 2 or MARKERS[0] != START or not re.fullmatch(FINISH, MARKERS[1]):
+        raise ValueError(f"missing or inconsistent scheduling result: {NAME}")
+
+
+def run_default_suite(ROOT):
+    BASE = REPO_DIR / "output/tests"
+    BASE.mkdir(parents=True, exist_ok=True)
+    LOG = Path(tempfile.mkdtemp(prefix="px4-", dir=BASE))
+    print(f"PX4 integration results: {LOG}", flush=True)
+    RECEIPT = (ROOT / "src/modules/formal_eskf/package-manifest.json").read_bytes()
+    (LOG / "package-manifest.json").write_bytes(RECEIPT)
+    CONFIG = json.loads(RECEIPT)["configuration_id"]
+    HASHES = {B.name: hashlib.sha256(B.read_bytes()).hexdigest() for B in (MODULE_BINARY, SCHEDULER_BINARY)}
+    (LOG / "binaries.json").write_text(json.dumps(HASHES, indent=2) + "\n")
+
+    MODULE = default_cases(MODULE_BINARY, LOG)
+    MISSING = {"PX4." + NAME for NAME in DEFAULT_PARTITIONS} - set(MODULE)
+    if MISSING:
+        raise ValueError(f"missing default integration partitions: {sorted(MISSING)}")
+    SCHEDULED = {"formal_eskf." + NAME.removeprefix("PX4."): NAME
+                 for NAME in default_cases(SCHEDULER_BINARY, LOG)}
+    if "formal_eskf.scheduler.load" not in SCHEDULED:
+        raise ValueError("the default deployment must exercise the scheduler load case")
+
+    # CTest truncates passed output at 1024 bytes by default. A truncated
+    # report still fails reconciliation, regardless of the process exit code.
+    REPORT = LOG / "ctest.xml"
+    subprocess.run(["ctest", "--test-dir", MODULE_BINARY.parent / "src/modules/formal_eskf",
+                    "--output-on-failure", "--no-tests=error", "--output-junit", REPORT,
+                    "--test-output-size-passed", "16777216", "--test-output-size-failed", "16777216"], check=True)
+    OUTPUTS = check_ctest_results(REPORT, ["formal_eskf.module", "formal_eskf.module.registry", *SCHEDULED])
+    if "Runner controls: PASS" not in OUTPUTS["formal_eskf.module.registry"].splitlines():
+        raise ValueError("missing module runner controls")
+    check_module_output(OUTPUTS["formal_eskf.module"], MODULE, CONFIG)
+    for TARGET, NAME in SCHEDULED.items():
+        check_scheduler_output(OUTPUTS[TARGET], NAME, CONFIG)
+    print(f"[Pass] {len(MODULE)} module and {len(SCHEDULED)} scheduling cases, configuration={CONFIG}")
+
+
+class ResultTests(unittest.TestCase):
+    def test_missing_duplicate_wrong_profile_and_stale_module_results(SELF):
+        LINES = ["RUN PX4.a direct-250", "[Pass] PX4.a (direct-250)",
+                 "PX4 cases: 1 passed, 0 failed; configuration=01"]
+        check_module_output("\n".join(LINES), ["PX4.a"], "01")
+        for WRONG in (LINES[:1], LINES[1:], LINES + LINES, [LINES[0], LINES[1].replace("250", "400"), LINES[2]],
+                      LINES[:2] + [LINES[2].replace("01", "02")]):
+            with SELF.assertRaises(ValueError):
+                check_module_output("\n".join(WRONG), ["PX4.a"], "01")
+
+    def test_scheduler_requires_matching_configuration_and_positive_assertions(SELF):
+        TEXT = "RUN PX4.scheduler.a direct-250 configuration=1\n[Pass] PX4.scheduler.a (2 assertions)"
+        check_scheduler_output(TEXT, "PX4.scheduler.a", "01")
+        for WRONG in (TEXT.replace("=1", "=2"), TEXT.replace("2 assertions", "0 assertions"),
+                      TEXT.replace("Pass", "Fail"), TEXT.replace(".a", ".b")):
+            with SELF.assertRaises(ValueError):
+                check_scheduler_output(WRONG, "PX4.scheduler.a", "01")
 
 
 class CommandTests(unittest.TestCase):
@@ -147,7 +252,26 @@ if __name__ == "__main__":
     PARSER = argparse.ArgumentParser(description=__doc__)
     PARSER.add_argument("--module-binary", type=Path, help="Built pinned-PX4 module fixture")
     PARSER.add_argument("--scheduler-binary", type=Path, help="Built real-work-queue PX4 fixture")
+    PARSER.add_argument("--default-suite", type=Path, metavar="PX4_ROOT",
+                        help="Build, run and reconcile both fixtures for an installed default SITL package")
     ARGS = PARSER.parse_args()
+    if ARGS.default_suite:
+        if ARGS.module_binary or ARGS.scheduler_binary:
+            PARSER.error("--default-suite selects its own binaries")
+        ROOT = ARGS.default_suite.resolve()
+        BUILD = ROOT / "build/px4_sitl_formal_eskf"
+        # Check the installed sources before executing any existing binary.
+        # Rebuild even when only a test changed and the configuration ID stayed the same.
+        subprocess.run([sys.executable, REPO_DIR / "apps/px4/scripts/install.py", "--px4", ROOT, "--check"],
+                       check=True)
+        subprocess.run([sys.executable, Path(__file__).with_name("test_package.py"), "--px4", ROOT,
+                        "--build-dir", BUILD], check=True)
+        ARGS.module_binary = BUILD / "formal_eskf_module_test"
+        ARGS.scheduler_binary = BUILD / "formal_eskf_scheduling_test"
     MODULE_BINARY = ARGS.module_binary.resolve() if ARGS.module_binary else None
     SCHEDULER_BINARY = ARGS.scheduler_binary.resolve() if ARGS.scheduler_binary else None
-    unittest.main(argv=[sys.argv[0]], verbosity=2)
+    RESULT = unittest.main(argv=[sys.argv[0]], verbosity=2, exit=False).result
+    if not RESULT.wasSuccessful():
+        sys.exit(1)
+    if ARGS.default_suite:
+        run_default_suite(ROOT)

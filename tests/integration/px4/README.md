@@ -18,19 +18,20 @@ Native unit and component/session tests in `tests/unit/` and `tests/runtime/` ar
 root CMake/CTest configuration without starting PX4. They are separate from the
 uORB fixture below and are not installed into the PX4 package.
 
-After installing the package, enable the host fixture on the pinned SITL target:
+After installing the default package, run the same checks as the
+[manual PX4 workflow](../../../.github/workflows/px4.yml):
 
 ```bash
-cmake -S "$PX4_ROOT" -B "$PX4_ROOT/build/px4_sitl_formal_eskf" \
-  -DCONFIG=px4_sitl_formal_eskf -DFORMAL_ESKF_MODULE_TESTS=ON
-cmake --build "$PX4_ROOT/build/px4_sitl_formal_eskf" \
-  --target formal_eskf_module_test formal_eskf_scheduling_test --parallel 2
-"$PX4_ROOT/build/px4_sitl_formal_eskf/formal_eskf_module_test"
-ctest --test-dir "$PX4_ROOT/build/px4_sitl_formal_eskf/src/modules/formal_eskf" \
-  --output-on-failure --no-tests=error
+CMAKE_GENERATOR=Ninja python3 tests/integration/px4/test_entrypoints.py --default-suite "$PX4_ROOT"
 ```
 
-The fixture executes production `Run()` with real PX4 messages and uORB, using
+This checks the installed package against the current sources, builds the flight
+binary and both host fixtures, and reconciles the executed cases with their
+registries. Keep the manifest, binary digests, case lists and CTest XML together
+under `output/tests/px4-*/`. Use the separate profile commands below for a
+nondefault package.
+
+The module fixture executes production `Run()` with real PX4 messages and uORB, using
 controlled time and timer dispatch. It checks startup settings, IMU admission,
 gap boundaries, sensor sequencing and changes, failure latching, resets,
 publication and diagnostic snapshots. The work-queue manager is not started;
@@ -273,19 +274,17 @@ those guards do not establish a flight-qualified operating radius.
 ```bash
 ./scripts/format_cpp.sh --check
 python3 tests/integration/px4/test_package.py --px4 "$PX4_ROOT"
-python3 tests/integration/px4/test_package.py --px4 "$PX4_ROOT" \
-  --build-dir "$PX4_ROOT/build/px4_sitl_formal_eskf"
 python3 tests/integration/px4/test_entrypoints.py
 ./tests/integration/px4/test_core.sh "$PX4_ROOT"
 ```
 
 Package checks exercise a clean pinned PX4 fixture, standalone export/install, repeat installation, update handling, conflict preservation, revision rejection and exclusion of editor scratch files. Core checks use the existing native suite with the PX4 matrix backend. Use the separate [SITL system tests](../../system/px4/README.md) after rebuilding to validate the complete control loop.
 
-The optional `--build-dir` also configures and builds the installed flight binary
-and module fixture. It inspects every actual module/test C++ compile command for
+Passing `--build-dir "$PX4_ROOT/build/px4_sitl_formal_eskf"` to the package check
+also builds the installed flight binary and both fixtures. It inspects every actual module/test C++ compile command for
 packaged algorithm modes and numerical/compiler constraints, verifies installed
 manifest hashes, and checks that the flight link excludes test objects. It does
-not install or change PX4 source files. Omission reports these two checks as
+not install or change PX4 source files. Omission reports build-dependent checks as
 skipped, not passed. The supported compiler remains the application's Linux GCC
 profile; this is not an alternate-toolchain or target-resource qualification.
 
