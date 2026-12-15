@@ -457,6 +457,37 @@ template <typename Linalg> void test_factor_overflow(TestContext & test, std::st
     expect_failure(test, profile, system, matrix_type::identity(), Status::non_finite_result);
 }
 
+template <typename B> void coupled_pivot(Context & test, std::string_view profile)
+{
+    using Scalar = typename B::value_type;
+    using Matrix = formal_eskf::linalg::Matrix<B, 2, 2>;
+
+    // S = [1, 1; 1, 1+d]. The second pivot before sqrt is (1+d)-1.
+    // Choose the smallest power of four that survives addition to 2.
+    // Both the factor and both manufactured solutions are then exact.
+    constexpr int exponent = 2 * ((std::numeric_limits<Scalar>::digits - 2) / 2);
+    Scalar const d = std::ldexp(Scalar{1}, -exponent);
+    auto const system = Matrix::from_row_major({1, 1, 1, 1 + d});
+    auto const left_rhs = Matrix::from_row_major({0, 2, -d, 2 + d});
+    auto const right_rhs = Matrix::from_row_major({0, -d, 2, 2 + d});
+    Matrix output;
+    test.expect(solve_spd(system, left_rhs, output) == Status::success &&
+                    exact(output, Matrix::from_row_major({1, 1, -1, 1})) &&
+                    exact(reference_product(system, output), left_rhs),
+                profile, "left solve retains the positive pivot after cancellation");
+
+    test.expect(right_solve_spd(right_rhs, system, output) == Status::success &&
+                    exact(output, Matrix::from_row_major({1, -1, 1, 1})) &&
+                    exact(reference_product(output, system), right_rhs),
+                profile, "right solve retains the positive pivot after cancellation");
+
+    long double const norm = 2.0L + d;
+    std::cout << "COUPLED kappa_inf=" << norm * norm / d << " represented_delta=" << std::hexfloat << system(1, 1) - 1
+              << std::defaultfloat << '\n';
+
+    expect_failure(test, profile, Matrix::from_row_major({1, 1, 1, 1}), left_rhs, Status::not_positive_definite);
+}
+
 template <typename B> void conditioning(Context & test, std::string_view profile)
 {
     using Scalar = typename B::value_type;
@@ -501,6 +532,8 @@ template <typename B> void conditioning(Context & test, std::string_view profile
                   << system(1, 1) << std::defaultfloat << " max_forward_error=" << forward
                   << " normalized_residual=" << residual / (system_norm * output_norm + rhs_norm) << '\n';
     }
+    coupled_pivot<B>(test, profile);
+
     // Retain distinct scale/precision regressions without upgrading their
     // historical envelope into the still-unresolved general conditioning bound.
     test_scaling<B>(test, profile);
