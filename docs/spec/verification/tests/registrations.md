@@ -20,7 +20,7 @@ Review scope changes against the case design before editing this table.
 | Source | Target | Scope | Mode | Case IDs | Required profiles |
 |---|---|---|---|---|---|
 | tests/common/test_compile_contracts.py | common.compile_contracts | host | any | * | host-eigen |
-| tests/common/test_compile_contracts.py | common.compile_contracts | host | any | TC-C-LAYER-BOUNDARY-DEPENDENCIES | host-portable |
+| tests/common/test_compile_contracts.py | common.compile_contracts | host | any | TC-C-LAYER-BOUNDARY-DEPENDENCIES TC-R-RING-BUFFER-01 | host-portable |
 | tests/common/test_contracts.cpp | common.contracts | backend | any | * | portable |
 | tests/common/test_contracts.cpp | common.contracts | backend | any | TC-C-NUMERICAL-PROFILE-MODES | binary32 binary64 |
 | tests/common/test_contracts.cpp | common.contracts | backend | any | TC-C-CPP-SUBSET-INDEPENDENCE | INS.binary32 INS.binary64 |

@@ -9,14 +9,6 @@ import subprocess
 import tempfile
 
 REPO_DIR = Path(__file__).resolve().parents[2]
-PORTABLE = "TC-C-LAYER-BOUNDARY-DEPENDENCIES"
-CASES = (
-    "TC-F-LINALG-SHAPES",
-    "TC-C-CPP-SUBSET-CONFIGURATION",
-    PORTABLE,
-    "TC-C-CPP-SUBSET-RESTRICTIONS",
-    "TC-F-GEO-ECEF-FORMAT",
-)
 PREAMBLE = """
 #include <formal_eskf/linalg/backend/eigen.hpp>
 #include <formal_eskf/linalg/linalg.hpp>
@@ -71,11 +63,21 @@ def shapes(ARGS, DIRECTORY):
         ("Matrix<3,3> m; m.set_block<1,1>(Matrix<2,2>{});", "Matrix<3,3> m; m.set_block<2,2>(Matrix<2,2>{});"),
         ("Matrix<3,1> m; (void)m.segment<1,2>();", "Matrix<3,1> m; (void)m.segment<2,2>();"),
         ("Matrix<3,1> m; m.set_segment<1>(Matrix<2,1>{});", "Matrix<3,1> m; m.set_segment<2>(Matrix<2,1>{});"),
-        ("formal_eskf::runtime::RingBuffer<Sample,1> b(1);", "formal_eskf::runtime::RingBuffer<Sample,0> b(1);"),
     )
     for VALID, INVALID in PAIRS:
         compile_source(ARGS, DIRECTORY, PREAMBLE + "int main(){" + VALID + "}")
         compile_source(ARGS, DIRECTORY, PREAMBLE + "int main(){" + INVALID + "}", EXPECT_SUCCESS=False)
+
+
+def ring_capacity(ARGS, DIRECTORY):
+    # Keep the positive companion identical except for the capacity.
+    for CAPACITY in (1, 0):
+        SOURCE = f"""
+#include <formal_eskf/runtime/history/ring_buffer.hpp>
+struct Sample {{ std::uint64_t time_us{{}}; }};
+formal_eskf::runtime::RingBuffer<Sample, {CAPACITY}> buffer(1);
+"""
+        compile_source(ARGS, DIRECTORY, SOURCE, EXPECT_SUCCESS=CAPACITY > 0)
 
 
 def configuration(ARGS, DIRECTORY):
@@ -158,6 +160,10 @@ formal_eskf::Status step(Types::nominal_state_type & state, Types::imu_sample_ty
                         Types::parameter_type const & parameters, double dt) {
     return formal_eskf::predict_nominal(state,imu,dt,parameters,state);
 }
+bool configure(formal_eskf::runtime::RingBuffer<Sample,8> & buffer, std::size_t length) {
+    buffer.reset();
+    return buffer.allocate(length);
+}
 bool history(formal_eskf::runtime::RingBuffer<Sample,8> & buffer, Sample const & sample, Sample & output) {
     buffer.push(sample); return buffer.pop_first_older_than(sample.time_us,&output);
 }
@@ -199,8 +205,14 @@ namespace geo = formal_eskf::geodesy;
                            DIAGNOSTIC=None if SCALAR == "double" else "Geodesy requires IEEE-754 binary64 double")
 
 
-def profile(CASE):
-    return "host-portable" if CASE == PORTABLE else "host-eigen"
+CASES = {
+    "TC-F-LINALG-SHAPES": ("host-eigen", shapes),
+    "TC-C-CPP-SUBSET-CONFIGURATION": ("host-eigen", configuration),
+    "TC-C-LAYER-BOUNDARY-DEPENDENCIES": ("host-portable", dependencies),
+    "TC-C-CPP-SUBSET-RESTRICTIONS": ("host-eigen", restrictions),
+    "TC-F-GEO-ECEF-FORMAT": ("host-eigen", geodesy_format),
+    "TC-R-RING-BUFFER-01": ("host-portable", ring_capacity),
+}
 
 
 def main():
@@ -214,26 +226,25 @@ def main():
     ARGS = PARSER.parse_args()
     if bool(ARGS.case) != bool(ARGS.profile) or (ARGS.list and ARGS.case):
         PARSER.error("select --case and --profile together, or use --list")
-    if ARGS.case and ARGS.profile != profile(ARGS.case):
+    if ARGS.case and ARGS.profile != CASES[ARGS.case][0]:
         PARSER.error("profile does not match selected case")
     if ARGS.list:
-        for CASE in CASES:
-            print(CASE, profile(CASE))
+        for CASE, (PROFILE, _) in CASES.items():
+            print(CASE, PROFILE)
         return 0
     if not ARGS.include_dir:
         ARGS.include_dir = ["/usr/include/eigen3"]
     OUTPUT_DIR = REPO_DIR / "output" / "test-compile-contracts"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     FAILED = 0
-    for CASE, CALLBACK in zip(CASES, (shapes, configuration, dependencies, restrictions, geodesy_format)):
+    for CASE, (PROFILE, CALLBACK) in CASES.items():
         if ARGS.case and CASE != ARGS.case:
             continue
-        PROFILE = profile(CASE)
         print(f"RUN {CASE} {PROFILE}", flush=True)
         try:
             with tempfile.TemporaryDirectory(prefix="check-", dir=OUTPUT_DIR) as TEMP:
                 OPTIONS = argparse.Namespace(**vars(ARGS))
-                if CASE == PORTABLE:
+                if PROFILE == "host-portable":
                     OPTIONS.include_dir = []
                 CALLBACK(OPTIONS, Path(TEMP))
         except (AssertionError, OSError, subprocess.SubprocessError) as ERROR:
