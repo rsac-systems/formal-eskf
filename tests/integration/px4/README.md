@@ -89,6 +89,16 @@ lookup/adoption-clock partitions. Test-only WMM wrappers observe real table call
 explicit fault/adoption cases may replace a result. They do not modify the flight
 binary or establish accuracy of the external magnetic model.
 
+For I-06 and I-16, install `test-accel-bias-off.config`, `test-gyro-bias-off.config`
+or `test-both-bias-off.config` and rebuild. Run these direct-250 partitions on
+each build. Other calibration cases require learning to be enabled.
+
+```bash
+"$MODULE_TEST" --case PX4.configured_profile --profile direct-250 &&
+"$MODULE_TEST" --case PX4.imu_noise.none --profile direct-250 &&
+"$MODULE_TEST" --case PX4.bias_confidence --profile direct-250
+```
+
 `test-gravity-off.config`, `test-zupt-off.config` and
 `test-gravity-zupt-off.config` select the I-11 direct-250 build exclusions.
 The gravity/stationary suite includes the pinned land detector's rest publication,

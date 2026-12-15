@@ -318,6 +318,9 @@ exercise the actual module ingress and delayed prediction:
   the prediction boundary. This verifies caller policy and wiring, not an
   independent derivation of the core equations. Bias increments also have a
   separate `density * dt` oracle (absolute tolerance 1e-14 in squared bias units).
+  In the three disabled-learning builds, pair `configured_profile` permission
+  checks with `imu_noise.none` for stored nonzero bias subtraction and process
+  noise, and with the I-16 sensor-bias publication checks.
 - `PX4.imu_noise_recovery` checks normal Run suppression/release/restoration;
   `PX4.imu_peaks_and_holds` checks separate IMU durations, decaying peaks,
   high-dynamics permissions, held-gap exclusion and prior/current health order.
@@ -679,7 +682,7 @@ Native bindings (`PX4.` prefix; direct-250):
 |---|---|
 | 16.1 | `diagnostic_events` follows actual GNSS position/velocity/height, barometer and magnetic evaluations into exchanged snapshots and signed reporting filters. Health-only velocity checks retain fresh evidence without claiming fusion. `diagnostic_reset_events` follows real source/calibration withdrawal and recovery; successful resets override measurement filtering. Explicit adapter-only event partitions additionally isolate clear/measurement/reset ordering without claiming another producer execution. `height_outliers.opposed/falling` distinguish raw rejected residuals from the bounded residual actually fused. Earlier source-failure cases retain their numerical producer checks. |
 | 16.2 | `diagnostic_mask_transitions`, `diagnostic_flags` and I-15's `consumer_reset_matrix` retain whole-mask comparison, no-IMU expiry, generic-fault mapping and modulo counter boundaries. Mask injection tests are mapping evidence, not sensor failure detectors. |
-| 16.3–16.4 | `bias_calibration_roundtrip` uses an explicit nonzero estimated-bias/positive covariance prior, then earns qualification through completed estimates before the actual VehicleIMU adopts, saves and publishes corrected IMU data with new calibration versions. `bias_monitor_transitions` exercises real clipping pause and delayed takeoff. `bias_confidence` checks binary32 variance-norm boundaries; `bias_stability` retains the independent consumer eligibility/strict-save tests. This does not establish physical bias convergence. |
+| 16.3–16.4 | `bias_calibration_roundtrip` uses an explicit nonzero estimated-bias/positive covariance prior, then earns qualification through completed estimates before the actual VehicleIMU adopts, saves and publishes corrected IMU data with new calibration versions. `bias_monitor_transitions` exercises real clipping pause and delayed takeoff. `bias_confidence` crosses binary32 variance-norm boundaries with qualified and unqualified records. Disabled learning or unhealthy output clears the affected validity and stability flags while the stored bias remains visible. `bias_stability` retains the independent consumer eligibility/strict-save tests. This does not establish physical bias convergence. |
 | 16.5 | `diagnostic_noninterference` compares two real owners given identical publications while only one faces exchange contention/errors and extra reads/publications; state, covariance and occupied output history must agree exactly. `diagnostic_logger_loss` runs the real pinned logger buffer/dropout implementation with a deliberately stalled disk writer and then resumes its disk thread. Slow uORB reading, logger overflow, module input loss and publication errors remain separate counts. Existing concurrency/shutdown tests retain their narrower controlled-clock scope. |
 
 The filter oracle uses the specified 0.5 s reporting constant and residual sign,

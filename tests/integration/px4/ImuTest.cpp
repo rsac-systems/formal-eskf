@@ -284,6 +284,10 @@ void imu_noise_prediction(unsigned clipping, bool prior_fault)
             }
         }
     }
+    // At rest with level axes these stored biases produce negative North
+    // acceleration and positive yaw rate regardless of learning permissions.
+    session.m_state.b_a(0) = .125;
+    session.m_state.b_g(2) = -.03125;
     auto expected_state = session.state();
     auto expected_P = session.covariance();
     auto const prior_P = expected_P;
@@ -291,12 +295,19 @@ void imu_noise_prediction(unsigned clipping, bool prior_fault)
                                           pending.sample.angular_interval_s(), expected_parameters, expected_state,
                                           expected_P)),
            "independent policy oracle calls the core with explicitly selected variances and intensities");
+    auto const prior = session.state();
     auto const fusion = session.fusion_time_us();
     test.step();
     expect(session.fault() && session.fusion_time_us() == fusion + 4000 &&
                session.output_predictor().fusion_time_us() == fusion && same_bits(session.covariance(), expected_P) &&
                same_bits(session.state().v_n, expected_state.v_n),
            "real Run chooses the declared clipping/fault noise before bias thresholds and core prediction");
+    auto const & state = session.state();
+    expect(same_bits(state.b_a, prior.b_a) && same_bits(state.b_g, prior.b_g) && state.v_n(0) < prior.v_n(0) &&
+               state.q_nb.q0() * state.q_nb.q3() > 0. &&
+               same_bits(state.q_nb.coefficients(), expected_state.q_nb.coefficients()),
+           "prediction keeps and subtracts stored accelerometer and gyro biases");
+
     for (unsigned axis = 0; axis < 3; ++axis)
     {
         double const accel_increment = axis == 0 ? ESKF_CFG_ACCEL_BIAS_DENSITY * .004 : 0.;

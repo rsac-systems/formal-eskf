@@ -5147,11 +5147,51 @@ public:
         }
     }
 
+    static void reset_bias_monitors(FormalEskf::session_type & session)
+    {
+        auto const source = session.imu_history().source();
+        session.m_accelerometer_stability.reset(source.accelerometer_id, source.accelerometer_calibration);
+        session.m_gyroscope_stability.reset(source.gyroscope_id, source.gyroscope_calibration);
+    }
+
+    static void qualify_bias_monitors(FormalEskf::session_type & session)
+    {
+        using Monitor = FormalEskf::session_type::bias_stability_type;
+        Monitor::Conditions c{true, true, true, false, false, false, {true, true, true}};
+        auto const variance = FormalEskf::vector3(.0001, .0001, .0001);
+        reset_bias_monitors(session);
+        auto const lag = session.imu_history().latest_time_us() - session.fusion_time_us();
+        for (auto time : {clock_us - 10'000'002, clock_us - 1})
+        {
+            expect(session.m_accelerometer_stability.update(time - lag - 1, time, {}, variance, .4, c) &&
+                       session.m_gyroscope_stability.update(time - lag - 1, time, {}, variance, .15, c),
+                   "explicit previously qualified monitor precondition for publication test");
+        }
+        expect(session.accelerometer_stability().stable && session.gyroscope_stability().stable,
+               "publication fixture begins with qualified records");
+    }
+
     static void bias_confidence()
     {
         InsSessionTest test;
         test.warmup();
+        // Exercise publication with qualified records even in a disabled build.
+        qualify_bias_monitors(test.m_filter.m_session);
+        check_bias_confidence(test, true);
+        reset_bias_monitors(test.m_filter.m_session);
+        check_bias_confidence(test, false);
+    }
+
+    static void check_bias_confidence(InsSessionTest & test, bool qualified)
+    {
         auto & f = test.m_filter;
+        constexpr bool accel_enabled = ESKF_CFG_ACCEL_BIAS_LEARNING;
+        constexpr bool gyro_enabled = ESKF_CFG_GYRO_BIAS_LEARNING;
+        expect(f.m_session.accelerometer_stability().stable == qualified &&
+                   f.m_session.gyroscope_stability().stable == qualified,
+               "independent stability precondition for bias validity boundaries");
+        f.m_session.m_state.b_a(0) = .125;
+        f.m_session.m_state.b_g(2) = -.03125;
 
         struct Case
         {
@@ -5172,21 +5212,24 @@ public:
             }
 
             auto const before = f.m_session.m_covariance;
-            bool const accel_stable = f.m_session.accelerometer_stability().stable;
-            bool const gyro_stable = f.m_session.gyroscope_stability().stable;
             f.m_session.m_bias_learning_result.bias_update = {{false, false, false}, {false, false, false}};
             f.publish_sensor_bias(clock_us, true);
             estimator_sensor_bias_s bias{};
-            orb_copy(ORB_ID(estimator_sensor_bias), test.m_outputs[6], &bias);
-            expect(
-                bias.accel_bias_valid == sample.valid && bias.gyro_bias_valid == sample.valid &&
-                    bias.accel_bias_stable == accel_stable && bias.gyro_bias_stable == gyro_stable &&
-                    !bias.mag_bias_valid && same_bits(before, f.m_session.m_covariance),
-                "bias covariance threshold is independent of temporary learning inhibition and calibration stability");
+            expect(orb_copy(ORB_ID(estimator_sensor_bias), test.m_outputs[6], &bias) == 0 &&
+                       bias.accel_device_id != 0 && bias.gyro_device_id != 0 && bias.accel_bias[0] == .125f &&
+                       bias.gyro_bias[2] == -.03125f,
+                   "stored bias estimates remain visible even when learning is disabled");
+            expect(bias.accel_bias_valid == (accel_enabled && sample.valid) &&
+                       bias.gyro_bias_valid == (gyro_enabled && sample.valid) &&
+                       bias.accel_bias_stable == (accel_enabled && qualified) &&
+                       bias.gyro_bias_stable == (gyro_enabled && qualified) && !bias.mag_bias_valid &&
+                       same_bits(before, f.m_session.m_covariance),
+                   "build permissions gate bias validity and stability independently of temporary inhibition");
 
             f.publish_sensor_bias(clock_us, false);
-            orb_copy(ORB_ID(estimator_sensor_bias), test.m_outputs[6], &bias);
-            expect(!bias.accel_bias_valid && !bias.gyro_bias_valid, "unhealthy output revokes both bias-valid flags");
+            expect(orb_copy(ORB_ID(estimator_sensor_bias), test.m_outputs[6], &bias) == 0 && !bias.accel_bias_valid &&
+                       !bias.gyro_bias_valid && !bias.accel_bias_stable && !bias.gyro_bias_stable,
+                   "unhealthy output revokes validity and stability for both sensors");
         }
     }
 
@@ -5236,25 +5279,8 @@ public:
         test.warmup();
         auto & module = test.m_filter;
         auto & session = module.m_session;
-        using Monitor = FormalEskf::session_type::bias_stability_type;
-        auto qualify = [&]()
-        {
-            Monitor::Conditions c{true, true, true, false, false, false, {true, true, true}};
-            auto const variance = FormalEskf::vector3(.0001, .0001, .0001);
-            auto const source = session.imu_history().source();
-            session.m_accelerometer_stability.reset(source.accelerometer_id, source.accelerometer_calibration);
-            session.m_gyroscope_stability.reset(source.gyroscope_id, source.gyroscope_calibration);
-            auto const lag = session.imu_history().latest_time_us() - session.fusion_time_us();
-            for (auto time : {clock_us - 10'000'002, clock_us - 1})
-            {
-                expect(session.m_accelerometer_stability.update(time - lag - 1, time, {}, variance, .4, c) &&
-                           session.m_gyroscope_stability.update(time - lag - 1, time, {}, variance, .15, c),
-                       "explicit previously qualified monitor precondition for publication test");
-            }
-            expect(session.accelerometer_stability().stable && session.gyroscope_stability().stable,
-                   "publication fixture begins with qualified records");
-        };
-        qualify();
+
+        qualify_bias_monitors(session);
         for (unsigned axis = 0; axis < 3; ++axis)
         {
             session.m_covariance(9 + axis, 9 + axis) = .04;
@@ -5362,7 +5388,7 @@ public:
                "actual calibration change clears retained consumer candidates");
 
         // Feed the actual new calibration counts back through production ingress once.
-        qualify();
+        qualify_bias_monitors(session);
         test.m_sample.accel_calibration_count = consumer._accel_calibration.calibration_count();
         test.m_sample.gyro_calibration_count = consumer._gyro_calibration.calibration_count();
         auto input = FormalEskf::decode_imu(test.m_sample);
