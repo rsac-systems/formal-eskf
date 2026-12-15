@@ -160,21 +160,89 @@ class RetainedRun(unittest.TestCase):
         with SELF.assertRaisesRegex(ValueError, "native.json"):
             SELF.E.finish(SELF.RUN, 0)
 
-    def test_review_must_retain_the_matching_executions_and_outcome(SELF):
+    def review_fixture(SELF, MISSING_LAYER=None):
+        MAP = SELF.ROOT / "formal/agent-review/traceability-map.json"
+        MAP.parent.mkdir(parents=True)
+        OUTSIDE = {"runtime": ["R-OTHER"]}
+        REFS = {L: [{"file": "fixture"}] for L in ("spec", "cpp", "lean", "esbmc")}
+        if MISSING_LAYER:
+            REFS[MISSING_LAYER] = []
+        SELF.E.write(MAP, {"requirements": [{"id": ID, "references": REFS}], "outside_review": OUTSIDE})
+        SELF.E.source_files = lambda: [SELF.SOURCE, MAP]
         with patch.object(SELF.E.subprocess, "check_output", return_value="fixture"):
             RUN = SELF.E.begin("review", ["run_agent_review.sh"], "review")
         SELF.E.write(RUN / "tools.json", {str(SELF.BINARY): SELF.E.digest(SELF.BINARY)})
-        for FILE in ("commands.log", "lean.log", "esbmc.log", "cppcheck.log", "sanitizers.log", "prompt.txt",
-                     "codex.log", "audit-schema.json", "audit.json", "expected-executions.tsv", "actual-executions.tsv"):
+        for FILE in ("commands.log", "lean.log", "cppcheck.log", "sanitizers.log", "prompt.txt",
+                     "codex.log", "audit-schema.json"):
             (RUN / FILE).write_text("fixture")
-        SELF.E.write(RUN / "review.json", {"overall": "incomplete"})
-        with SELF.assertRaises(ValueError):
-            SELF.E.finish(RUN, 0)
-        (RUN / "review.json").write_text(json.dumps({"overall": "pass"}))
+        ROWS = ["test.cpp\tfloat\tf", "test.cpp\tfloat\tg"]
+        PLANNER = SELF.ROOT / "scripts/verify_esbmc.sh"
+        PLANNER.parent.mkdir()
+        PLANNER.write_text('#!/bin/sh\n[ "$*" = "current --list" ] || exit 1\n' +
+                           "".join(f"echo 'PLAN\t{ROW}'\n" for ROW in reversed(ROWS)))
+        PLANNER.chmod(0o700)
+        for FILE in ("expected-executions.tsv", "actual-executions.tsv"):
+            (RUN / FILE).write_text("".join(ROW + "\n" for ROW in ROWS))
+        (RUN / "esbmc.log").write_text("".join(f"RESULT\t{ROW}\t0\n" for ROW in reversed(ROWS)))
+        AUDIT = {"summary": "fixture", "requirements": [{"id": ID, "classification": "PASS"}]}
+        SELF.E.write(RUN / "audit.json", AUDIT)
+        TOOLS = [{"tool": T, "status": "pass", "exit_code": 0} for T in ("lean", "esbmc", "cppcheck", "asan_ubsan")]
+        SCOPE = {"canonical": 2, "esbmc_selection": "current", "outside_review": OUTSIDE}
+        SELF.E.write(RUN / "review.json", dict(AUDIT, tool_results=TOOLS, scope=SCOPE, overall="pass"))
+        return RUN
+
+    def test_review_requires_the_original_successful_execution_records(SELF):
+        RUN = SELF.review_fixture()
+        LOG = RUN / "esbmc.log"
+        ORIGINAL = LOG.read_text()
+        for BAD in ("", ORIGINAL + "RESULT\n", ORIGINAL * 2, ORIGINAL.replace("float", "double"), ORIGINAL.replace("\t0", "\t7"),
+                    ORIGINAL.replace("\t0", ""), ORIGINAL.replace("\tg\t", "\tf\t")):
+            LOG.write_text(BAD)
+            with SELF.subTest(log=BAD), SELF.assertRaisesRegex(ValueError, "ESBMC"):
+                SELF.E.finish(RUN, 0)
+        LOG.write_text(ORIGINAL)
         (RUN / "actual-executions.tsv").write_text("different")
-        with SELF.assertRaises(ValueError):
+        with SELF.assertRaisesRegex(ValueError, "inventories"):
             SELF.E.finish(RUN, 0)
-        (RUN / "actual-executions.tsv").write_text("fixture")
+        for FILE in ("expected-executions.tsv", "actual-executions.tsv"):
+            (RUN / FILE).write_text("a\tb\tc\na\tb\tc\n")
+        with SELF.assertRaisesRegex(ValueError, "inventories"):
+            SELF.E.finish(RUN, 0)
+
+    def test_review_requires_a_unique_well_formed_plan(SELF):
+        RUN = SELF.review_fixture()
+        ROW = b"PLAN\ttest.cpp\tfloat\tf\n"
+        for PLAN in (b"", ROW * 2, ROW.replace(b"float", b""), ROW.replace(b"PLAN", b"RESULT")):
+            with SELF.subTest(plan=PLAN), patch.object(SELF.E.subprocess, "check_output", return_value=PLAN):
+                with SELF.assertRaisesRegex(ValueError, "ESBMC plan"):
+                    SELF.E.finish(RUN, 0)
+
+    def test_review_rejects_the_same_omission_in_both_inventories_and_the_log(SELF):
+        RUN = SELF.review_fixture()
+        for NAME in ("expected-executions.tsv", "actual-executions.tsv"):
+            (RUN / NAME).write_text("test.cpp\tfloat\tf\n")
+        (RUN / "esbmc.log").write_text("RESULT\ttest.cpp\tfloat\tf\t0\n")
+        with SELF.assertRaisesRegex(ValueError, "inventories"):
+            SELF.E.finish(RUN, 0)
+
+    def test_review_cannot_pass_with_a_missing_reference_layer(SELF):
+        RUN = SELF.review_fixture(MISSING_LAYER="lean")
+        with SELF.assertRaisesRegex(ValueError, "unmapped review layer"):
+            SELF.E.finish(RUN, 0)
+
+    def test_review_must_retain_the_matching_executions_and_outcome(SELF):
+        RUN = SELF.review_fixture()
+        REPORT = RUN / "review.json"
+        R = json.loads(REPORT.read_text())
+        TOOLS = R["tool_results"]
+        for BAD in (dict(R, overall="incomplete"), dict(R, requirements=[]), dict(R, scope={}),
+                    dict(R, requirements=[{"id": ID, "classification": "GAP"}]),
+                    dict(R, tool_results=TOOLS[:-1]), dict(R, summary="changed"),
+                    dict(R, tool_results=[dict(TOOLS[0], exit_code=1), *TOOLS[1:]])):
+            REPORT.write_text(json.dumps(BAD))
+            with SELF.subTest(report=BAD), SELF.assertRaises(ValueError):
+                SELF.E.finish(RUN, 0)
+        REPORT.write_text(json.dumps(R))
         SELF.E.finish(RUN, 0)
         RECORD = RUN / "manifest.json"
         SELF.assertGreaterEqual(json.loads(RECORD.read_text())["elapsed_ns"], 0)

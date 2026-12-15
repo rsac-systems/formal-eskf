@@ -170,9 +170,14 @@ For `--ctest`, the JUnit results must contain every remaining target exactly
 once with a passing status. Ordinary `--no-build` runs keep their
 unchecked freshness status. The optional `--retain <name>` form of the agent
 runner keeps the verifier logs, selected entry point identities, audit command,
-inputs and outputs. A recorded CLI selection cannot identify an unpinned
-remote model or its implementation. Install the selected tools first. Review access to these artifacts
-before sharing them.
+inputs and outputs. Sealing and rechecking regenerate the current ESBMC plan
+with `--list` and require both inventories and successful result lines to match.
+No solver runs during this comparison. The scope and IDs must match the map.
+Each reviewed ID needs references in all four layers. The findings must match
+the audit, and every tool and reviewed requirement must pass.
+These checks establish consistency only. A recorded CLI selection cannot
+identify an unpinned remote model or its implementation. Install the selected
+tools first. Review access to these artifacts before sharing them.
 
 The archive contains Git-tracked working files. Use a clean, isolated checkout.
 Record additional inputs such as untracked fixtures, external data, solver and

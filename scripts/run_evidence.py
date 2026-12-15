@@ -220,6 +220,59 @@ def check_native(RUN):
         raise ValueError("unexpected supplemental CTest result")
 
 
+def check_review_executions(RUN):
+    """Rebuild the expected selection without running the solver."""
+    # A shared omission in both TSVs and the log must not shrink the scope.
+    COMMAND = [ROOT / "scripts/verify_esbmc.sh", "current", "--list"]
+    PLAN = subprocess.check_output(COMMAND, cwd=ROOT).splitlines()
+    if not PLAN or len(set(PLAN)) != len(PLAN) or any(
+            not re.fullmatch(rb"PLAN\t[^\t]+\t[^\t]+\t[^\t]+", LINE) for LINE in PLAN):
+        raise ValueError("invalid ESBMC plan")
+    ROWS = sorted(LINE.removeprefix(b"PLAN\t") for LINE in PLAN)
+    EXPECTED = b"".join(ROW + b"\n" for ROW in ROWS)
+    for NAME in ("expected-executions.tsv", "actual-executions.tsv"):
+        if (RUN / NAME).read_bytes() != EXPECTED:
+            raise ValueError("inconsistent review inventories")
+
+    # The two TSVs omit exit codes. Recover those from the original records.
+    OBSERVED = []
+    with (RUN / "esbmc.log").open("rb") as LOG:
+        for LINE in LOG:
+            FIELDS = LINE.rstrip(b"\r\n").split(b"\t")
+            if FIELDS[0] != b"RESULT":
+                continue
+            if len(FIELDS) != 5 or FIELDS[-1] != b"0":
+                raise ValueError("failed or malformed ESBMC result")
+            OBSERVED.append(b"\t".join(FIELDS[1:4]))
+    if sorted(OBSERVED) != ROWS:
+        raise ValueError("ESBMC results differ from the retained execution inventory")
+
+
+def check_review(RUN):
+    """Reconcile retained results with the runner-owned scope and original audit."""
+    check_review_executions(RUN)
+    REVIEW = json.loads((RUN / "review.json").read_text())
+    AUDIT = json.loads((RUN / "audit.json").read_text())
+    MAP = json.loads((ROOT / "formal/agent-review/traceability-map.json").read_text())
+    OUTSIDE = MAP["outside_review"]
+    IDS = [R["id"] for R in MAP["requirements"]]
+    SCOPE = {"canonical": len(IDS) + sum(len(G) for G in OUTSIDE.values()),
+             "esbmc_selection": "current", "outside_review": OUTSIDE}
+    if not IDS or REVIEW.pop("scope") != SCOPE or [R["id"] for R in REVIEW["requirements"]] != IDS:
+        raise ValueError("review scope differs from the traceability map")
+    for ITEM in MAP["requirements"]:
+        if not all(ITEM["references"].get(LAYER) for LAYER in ("spec", "cpp", "lean", "esbmc")):
+            raise ValueError(f"unmapped review layer for {ITEM['id']}")
+    TOOLS = REVIEW.pop("tool_results")
+    if ([T["tool"] for T in TOOLS] != ["lean", "esbmc", "cppcheck", "asan_ubsan"]
+            or any(T["status"] != "pass" or T["exit_code"] != 0 for T in TOOLS)):
+        raise ValueError("missing or unsuccessful review tool")
+    if REVIEW.pop("overall") != "pass" or any(R["classification"] != "PASS" for R in REVIEW["requirements"]):
+        raise ValueError("review did not pass")
+    if REVIEW != AUDIT:
+        raise ValueError("review differs from the recorded audit")
+
+
 def check_result(RUN, KIND):
     """Check completeness before sealing. Each runner owns its semantic verdict."""
     REQUIRED = {"source.tar", "source.json"}
@@ -230,12 +283,6 @@ def check_result(RUN, KIND):
         REQUIRED.update(("tools.json", "commands.log", "lean.log", "esbmc.log", "cppcheck.log",
                          "sanitizers.log", "expected-executions.tsv", "actual-executions.tsv",
                          "prompt.txt", "codex.log", "audit-schema.json", "audit.json", "review.json"))
-        EXPECTED = (RUN / "expected-executions.tsv").read_bytes()
-        if not EXPECTED.strip() or (RUN / "actual-executions.tsv").read_bytes() != EXPECTED:
-            raise ValueError("inconsistent review inventories")
-        REVIEW = json.loads((RUN / "review.json").read_text())
-        if REVIEW["overall"] != "pass":
-            raise ValueError("review did not pass")
     else:
         raise ValueError("unknown retained run kind")
     for NAME in sorted(REQUIRED):
@@ -243,6 +290,8 @@ def check_result(RUN, KIND):
             raise ValueError(f"missing required artifact: {NAME}")
     if KIND == "native":
         check_native(RUN)
+    else:
+        check_review(RUN)
 
 
 def finish(RUN, STATUS):
