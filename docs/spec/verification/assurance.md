@@ -98,7 +98,7 @@ The [specification index](../README.md) locates canonical requirement definition
 
 Process noise, covariance prediction, injection/reset, correction/solve, sensor models and combined-step requirements are registered alongside quaternion and prediction requirements. Registration does not mean every entry has complete evidence: runtime and module claims must retain their missing formal layers as gaps. Inspect each mapped entry and its execution evidence before reporting completion.
 
-The map is not a complete estimator coverage denominator. Unmapped code must remain visible through the [function inventory and review queue](source-inventory.md); the mandatory function-by-function review baseline is still a design task. Keep registered-requirement coverage separate from whole-source and configuration coverage.
+The map is not a complete estimator coverage denominator. Unmapped code must remain visible through the [function inventory and review queue](source-inventory.md). Validate function reports separately against the portable header baseline. Keep registered-requirement coverage separate from whole-source and configuration coverage.
 
 ### Requirement accounting
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Offline checks of the function baseline, independent of solver execution."""
 
+import json
 import sys
+from itertools import product
 import tempfile
 import unittest
 from pathlib import Path
@@ -52,6 +54,54 @@ class ReviewTests(unittest.TestCase):
                 path.write_text("\t".join(review.COLUMNS) + "\n" + content)
                 with self.assertRaises(ValueError):
                     review.read_bindings(path, self.ids)
+
+    def test_layer_accounting(self):
+        references = {r["id"]: r["references"] for r in json.loads(review.TRACE.read_text())["requirements"]}
+        gaps = review.layer_gaps(references)
+        row = gaps[0]
+        references[row["requirement"]][row["layer"]] = [{"file": "now_bound"}]
+        with self.assertRaisesRegex(ValueError, "invalid or duplicate layer"):
+            review.layer_gaps(references)
+
+    def test_profile_floor(self):
+        keys = ("ESKF_QUAT_APPROX", "ESKF_RESET_APPROX", "ESKF_MAG_TILT", "ESKF_CODEGEN")
+        units = {bits: dict(file="tests/core/test_sequence.cpp", macros=dict(zip(keys, bits)))
+                 for bits in product("01", repeat=4)}
+        for flag in "01":
+            units[flag] = dict(file="tests/runtime/session/session.cpp", macros={"ESKF_ZUPT": flag})
+        review.check_profiles(units)
+        for omitted in units:
+            with self.assertRaisesRegex(ValueError, "combinations"):
+                review.check_profiles({k: v for k, v in units.items() if k != omitted})
+
+    def test_coverage_and_dispositions(self):
+        layers = {layer: [{"file": layer}] for layer in ("spec", "cpp", "lean", "esbmc")}
+        item = dict(file="header", requirements=["E-PRED"], profiles=["p"])
+        queue = dict(fingerprint="v", functions={"a": item, "b": item}, evidence={**layers, "header": "hash"},
+                     references={"E-PRED": layers})
+        row = dict(functions=["a", "b"], result="PASS", requirements=["E-PRED"], profiles=["p"],
+                   reason="Observed status and unchanged state", evidence=list(queue["evidence"]))
+
+        def validate(*rows, fingerprint="v"):
+            return review.validate_report(queue, dict(fingerprint=fingerprint, reviews=rows))
+
+        self.assertEqual(validate(row), 0)
+        for result, code in [("MISMATCH", 1), ("GAP", 2), ("NUMERICAL", 2)]:
+            self.assertEqual(validate(dict(row, result=result)), code)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            validate(row, fingerprint="old")
+        for change in (dict(functions=["a"]), dict(functions=["a", "a"]), dict(functions=["a", "unknown"]),
+                       dict(profiles=["q"]), dict(requirements=[]), dict(reason=" "), dict(result="SKIP"),
+                       dict(evidence=list(layers)), dict(evidence=["header"]), dict(evidence=["wrong"])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate(dict(row, **change))
+        layers["lean"] = []
+        for result in ("PASS", "NUMERICAL"):
+            with self.assertRaisesRegex(ValueError, "mapped layer"):
+                validate(dict(row, result=result))
+        self.assertEqual(validate(dict(row, result="GAP", evidence=["header"])), 2)
+        self.assertEqual(validate(dict(row, result="MISMATCH", functions=["a"]),
+                                  dict(row, result="GAP", functions=["b"])), 1)
 
 
 if __name__ == "__main__":

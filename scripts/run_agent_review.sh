@@ -39,6 +39,7 @@ START_SECONDS=0
 usage()
 {
     echo "usage: $0 [new-report.json | --retain NAME]"
+    echo "       $0 --functions --inventory FILE (--output QUEUE | --report REPORT)"
     echo "       --retain keeps the complete working directory in output/evidence/NAME"
     echo "       omit report.json to print a summary without saving the detailed JSON"
 }
@@ -644,6 +645,12 @@ print_review_summary()
 main()
 {
     local OVERALL_RESULT
+
+    if [[ "${1:-}" == --functions ]]; then
+        shift
+        python3 "${SCRIPT_DIR}/review_functions.py" "$@"
+        return $?
+    fi
 
     parse_arguments "$@"
     START_SECONDS=${SECONDS}

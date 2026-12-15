@@ -91,3 +91,29 @@ Missing mappings, incomplete evidence and unresolved inconsistencies enter the r
 The agent compares implementation behavior, specifications and proof assumptions, including conventions, input domains, equations and failure handling. Record findings using the `PASS`/`GAP`/`NUMERICAL`/`MISMATCH` classifications.
 
 The review must not weaken requirements, exclude missing evidence or modify production behavior merely to obtain a passing result.
+
+## Offline function report check
+
+Use `scripts/run_agent_review.sh --functions --inventory FILE --output QUEUE`
+to prepare a review. Include the core sequence translation unit in all 16
+algorithm combinations and session translation units with ZUPT on and off.
+This is the minimum profile set for the portable baseline. A profile is a
+translation unit with its compiler and flags. It does not attest to execution.
+
+Submit a JSON object with the queue's `fingerprint` and a `reviews` array.
+Each record names the short keys in `functions`, the exact ordered `profiles`
+and `requirements` from those entries, a `result`, a nonempty `reason` and
+an `evidence` array of distinct repository paths from the queue. Share a
+disposition only for identical obligations and profiles. Cite each source
+and, for PASS or NUMERICAL, at least one file per registered layer per ID.
+Missing coverage outside the registered map remains a gap.
+[Open layer obligations](../../../formal/agent-review/open-layers.tsv) distinguish
+required work from pending applicability decisions. Neither permits a pass.
+
+Replace `--output QUEUE` with `--report REPORT` to rebuild the expected set
+from local inputs and check each identity exactly once. Exit 1 indicates
+invalid input or mismatch, 2 indicates a complete set with open findings and
+0 indicates all reported PASS. This checks file identity and accounting.
+The reviewer must still inspect the cited symbols, tests, methods and profile
+assumptions. The separate requirement audit remains responsible for execution
+evidence and line citations. Neither audit substitutes for the other.

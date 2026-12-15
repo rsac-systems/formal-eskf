@@ -1,0 +1,31 @@
+requirement	layer	applicability	obligation
+E-PRED-AGGREGATE	esbmc	required	Aggregate transition and noise propagation on production input and failure paths.
+R-IMU-ACCUMULATION	esbmc	required	Ordered samples, partial intervals, accumulated duration and rollback.
+R-ZUPT	esbmc	required	Actual eligibility, cadence and update including denied cases, beyond caller stubs.
+R-SENSOR-INPUT	esbmc	required	Clock, frame, identity and unit validation at real admission sites.
+R-SENSOR-INPUT	lean	pending	Separate temporal invariants from input decoding and producer assumptions.
+R-NAV-RATE	esbmc	required	Rate selection, integer capacity bounds and startup rejection.
+R-NAV-RATE	lean	pending	Check reusable interval and storage bounds separately from measured timing.
+R-MAGNETOMETER-FUSION	lean	required	Connect magnetic observation equations to the admitted frame and update.
+R-MAGNETOMETER-LIFECYCLE	lean	pending	Identify temporal properties beyond source lifecycle and timer checks.
+R-REPLAY-BIAS	lean	pending	Distinguish replay permissions from mathematical bias updates.
+R-PX4-IMU-BIAS	lean	pending	Separate bias algebra from calibration and published flags.
+R-BIAS-LIMITS	lean	required	Establish component bounds and unchanged in-range values.
+R-VERTICAL-ACCELERATION	lean	pending	Separate evaluation of thresholds from physical sensor assumptions.
+R-GNSS-FUSION	lean	pending	Check recovery and group state transitions against existing models.
+R-GNSS-QUALITY	lean	pending	Separate quality-filter arithmetic from receiver metadata and admission.
+R-PX4-IMU-HISTORY	lean	pending	Check abstract history correspondence to adapter timing.
+R-PX4-STATUS	lean	pending	Separate capability predicates from actual consumer behavior.
+R-PX4-DELAYED-FUSION	lean	pending	Review temporal obligations for current and delayed epochs.
+R-REPLAY-GEODESY	lean	required	Bind replay frames and datum conversions to geodesy results.
+R-PX4-ORIGIN-REBASE	lean	required	Connect internal frame transport to fixed consumer coordinates.
+R-INS-DIAGNOSTICS	lean	pending	Review snapshot identity, event retention and counter semantics.
+R-INS-CAPABILITIES	lean	pending	Identify availability invariants beyond source predicates.
+R-INS-ATTACHMENT	lean	required	Relate first frame attachment to state and history transport.
+R-IMU-SOURCE	lean	pending	Check source transition against selected bias reset premises.
+R-REPLAY-SESSION	lean	pending	Review ordering assumptions separately from trajectory accuracy.
+R-INS-INITIAL-NAVIGATION	lean	required	Bind supplied position, velocity and attitude to the navigation prior.
+R-REPLAY-KITTI	lean	pending	Distinguish segmentation and metadata policy from coordinate conversion.
+R-NAV-PRECISION	lean	pending	Separate precision routing from the paused numerical error analysis.
+R-GNSS-CONTROL	lean	pending	Check enabled groups and reset permissions under configuration changes.
+R-BIAS-STABILITY	lean	pending	Review temporal accumulation, pause and reset separately from bias estimation.

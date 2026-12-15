@@ -3,6 +3,7 @@
 
 import argparse
 import csv
+from itertools import product
 import json
 import sys
 from pathlib import Path
@@ -77,6 +78,32 @@ def join(INVENTORY, BINDINGS, IDS):
     return FUNCTIONS, REVERSE
 
 
+def layer_gaps(REFERENCES, PATH=REVIEW / "open-layers.tsv"):
+    MISSING = {(ID, LAYER) for ID, LAYERS in REFERENCES.items()
+               for LAYER in ("spec", "cpp", "lean", "esbmc") if not LAYERS[LAYER]}
+    with PATH.open(encoding="utf-8", newline="") as FILE:
+        ROWS = list(csv.DictReader(FILE, delimiter="\t"))
+    for ROW in ROWS:
+        KEY = ROW["requirement"], ROW["layer"]
+        if (KEY not in MISSING or ROW["applicability"] not in ("required", "pending")
+                or not ROW["obligation"].strip()):
+            raise ValueError(f"invalid or duplicate layer disposition: {KEY}")
+        MISSING.remove(KEY)
+    if MISSING:
+        raise ValueError(f"missing layer disposition: {min(MISSING)}")
+    return ROWS
+
+
+def check_profiles(PROFILES):
+    CORE = ("ESKF_QUAT_APPROX", "ESKF_RESET_APPROX", "ESKF_MAG_TILT", "ESKF_CODEGEN")
+    SEEN = {tuple(U["macros"][K] for K in CORE) for U in PROFILES.values()
+            if U["file"] == "tests/core/test_sequence.cpp"}
+    ZUPT = {U["macros"]["ESKF_ZUPT"] for U in PROFILES.values()
+            if U["file"].startswith("tests/runtime/session/")}
+    if set(product("01", repeat=4)) - SEEN or {"0", "1"} - ZUPT:
+        raise ValueError("need all core algorithm combinations and both session ZUPT settings")
+
+
 def queue(PATH):
     INVENTORY = json.loads(PATH.read_text())
     ast.validate_snapshot(ROOT, INVENTORY)
@@ -87,19 +114,71 @@ def queue(PATH):
     FUNCTIONS, REVERSE = join(INVENTORY, BINDINGS, MAPPED | OUTSIDE)
     PROFILES = {U["id"]: {K: U[K] for K in ("file", "macros", "arguments", "compiler")}
                 for U in INVENTORY["translation_units"]}
-    RESULT = {"version": 1, "inventory": INVENTORY["fingerprint"], "profiles": PROFILES,
+    check_profiles(PROFILES)
+    REFERENCES = {R["id"]: R["references"] for R in json.loads(TRACE.read_text())["requirements"]}
+    FILES = {REF["file"] for LAYERS in REFERENCES.values() for REFS in LAYERS.values() for REF in REFS}
+    FILES.update(F["file"] for F in FUNCTIONS.values())
+    RESULT = {"version": 2, "open_layers": layer_gaps(REFERENCES),
+              "evidence": {P: ast.digest((ROOT / P).read_bytes()) for P in sorted(FILES)},
+              "references": REFERENCES, "inventory": INVENTORY["fingerprint"], "profiles": PROFILES,
               "functions": FUNCTIONS, "requirements": REVERSE, "outside_review": sorted(OUTSIDE),
               "traceability": ast.digest(TRACE.read_bytes())}
     RESULT["fingerprint"] = ast.digest(ast.canonical(RESULT))
     return RESULT
 
 
+def validate_report(QUEUE, REPORT):
+    if REPORT["fingerprint"] != QUEUE["fingerprint"]:
+        raise ValueError("stale function review")
+    REMAINING = dict(QUEUE["functions"])
+    STATUS = 0
+    for ROW in REPORT["reviews"]:
+        RESULT = ROW["result"]
+        if RESULT not in {"PASS", "NUMERICAL", "GAP", "MISMATCH"} or not ROW["reason"].strip():
+            raise ValueError("missing disposition or reason")
+        CITATIONS = ROW["evidence"]
+        if (not isinstance(CITATIONS, list) or len(set(CITATIONS)) != len(CITATIONS)
+                or set(CITATIONS) - QUEUE["evidence"].keys()):
+            raise ValueError("invalid review evidence")
+        if not isinstance(ROW["functions"], list) or not ROW["functions"]:
+            raise ValueError("empty function group")
+        for KEY in ROW["functions"]:
+            ITEM = REMAINING.pop(KEY, None)
+            if not ITEM:
+                raise ValueError(f"unknown or duplicate function: {KEY}")
+            if ROW["profiles"] != ITEM["profiles"] or ROW["requirements"] != ITEM["requirements"]:
+                raise ValueError(f"incorrect profiles or requirements for {KEY}")
+            if ITEM["file"] not in CITATIONS:
+                raise ValueError(f"missing source citation for {KEY}")
+            if RESULT in {"PASS", "NUMERICAL"}:
+                if not ITEM["requirements"]:
+                    raise ValueError(f"no reviewed obligation for {KEY}")
+                for ID in ITEM["requirements"]:
+                    LAYERS = QUEUE["references"].get(ID)
+                    if not LAYERS or any(not any(R["file"] in CITATIONS for R in LAYERS[L])
+                                         for L in ("cpp", "spec", "lean", "esbmc")):
+                        raise ValueError(f"missing mapped layer for {KEY} {ID}")
+        if RESULT == "MISMATCH":
+            STATUS = 1
+        elif RESULT != "PASS" and STATUS == 0:
+            STATUS = 2
+    if REMAINING:
+        raise ValueError(f"missing review for {len(REMAINING)} functions, first: {min(REMAINING)}")
+    return STATUS
+
+
 def main():
     PARSER = argparse.ArgumentParser(description=__doc__)
     PARSER.add_argument("--inventory", required=True, type=Path)
-    PARSER.add_argument("--output", required=True, type=Path)
+    ACTION = PARSER.add_mutually_exclusive_group(required=True)
+    ACTION.add_argument("--output", type=Path)
+    ACTION.add_argument("--report", type=Path)
     ARGS = PARSER.parse_args()
     RESULT = queue(ARGS.inventory)
+    if ARGS.report:
+        STATUS = validate_report(RESULT, json.loads(ARGS.report.read_text()))
+        print("Function review coverage complete. Result:", {0: "PASS", 1: "MISMATCH", 2: "INCOMPLETE"}[STATUS])
+        return STATUS
     check_outputs(ROOT, [ARGS.output], "ast")
     ast.write_output(ARGS.output, RESULT)
     print(f"Mapped {len(RESULT['functions'])} identities in {len(RESULT['profiles'])} translation units")
@@ -110,5 +189,5 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError, KeyError, TypeError) as ERROR:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as ERROR:
         sys.exit(f"error: {ERROR}")
