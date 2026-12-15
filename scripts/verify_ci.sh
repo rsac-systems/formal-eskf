@@ -29,6 +29,7 @@ check_scripts()
     ./tests/tools/test_esbmc.sh
     ./tests/tools/test_agent_review.sh
     python3 tests/tools/test_cpp_inventory.py
+    python3 tests/tools/test_review_functions.py
     python3 tests/tools/test_call_graph.py
 }
 

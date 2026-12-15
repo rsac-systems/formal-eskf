@@ -12,7 +12,29 @@ dependent candidates and unresolved calls remain distinguishable; snapshot
 comparison marks affected functions and known callers for recheck. This does not
 establish semantic redundancy, reviewed requirement mappings or proof coverage.
 
-A reviewed symbol-to-requirement baseline and mandatory per-function review completeness are still planned. The current [agent-review runner](../../../scripts/run_agent_review.sh) audits registered requirements; it does not enforce the complete AST pipeline below. Track that integration in [V-03](../../roadmap.md#v-03--ast-mapping-and-review-completeness), without treating this design as completed coverage.
+The [function map](../../../formal/agent-review/function-map.tsv) binds portable
+header declarations to their implementation responsibilities. The key is the
+first 20 hexadecimal digits of the call graph review ID (SHA-256 of the Clang
+function identity). The join rejects collisions. Header stems are relative to
+`include/formal_eskf`. The short name aids inspection. Overloads have distinct
+identities, including when they implement the same requirement. A definition
+takes precedence over an out-of-line declaration for the displayed location.
+
+Direct bindings implement an obligation. Supporting bindings contribute a step.
+Infrastructure bindings supply shared operations. For excluded or unclassified
+entries the last column must explain the reason instead of supplying IDs.
+Review the declaration and its callers before editing a row. A file match or call
+edge does not transfer responsibility. Never automatically assign new overloads.
+
+Run [review_functions.py](../../../scripts/review_functions.py) with
+`--inventory output/ast/inventory.json --output output/ast/queue.json` after
+combining the required compilation databases with the inventory tool. Use the
+pinned Clang major for comparisons. Include all headers, including the optional
+backend headers, in the input translation units. The local queue preserves
+the full IDs, observed compile profiles and both directions of the mapping.
+An empty reverse list can represent a platform contract, a shared rule or a
+missing binding. Inspect it before drawing a coverage conclusion. This baseline
+does not extend the separate agent audit to adapter or replay sources.
 
 ## Methodology
 
@@ -30,7 +52,7 @@ Track evidence against the supported estimator configurations, backends and nume
 
 ## Review pipeline
 
-The intended pipeline includes the implemented inventory and the planned mapping/completeness stages:
+Review stages and data flow
 
 ```text
 ┌────────────────────────────────────────────────────────────┐
