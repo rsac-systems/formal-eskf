@@ -2,6 +2,7 @@
 """Verify PX4 test entry points and run the installed host integration profile."""
 
 import argparse
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -103,18 +104,46 @@ def check_profile(NAME, HEADER):
         raise ValueError(f"{NAME or 'default'}: expected changes {EXPECTED}, got {CHANGED}")
 
 
+def design_cases():
+    DESIGN = REPO_DIR / "docs/spec/verification/px4-integration-tests.md"
+    UNITS = set(re.findall(r"^\| (\d{2}\.\d+) \|", DESIGN.read_text(), re.MULTILINE))
+    BINDINGS = {}
+    with Path(__file__).with_name("design-cases.tsv").open(newline="") as FILE:
+        for ROW in csv.DictReader(FILE, delimiter="\t"):
+            UNIT, SUITE, SELECTOR = ROW["unit"], ROW["suite"], ROW["selector"]
+            if UNIT not in UNITS or SUITE not in {"package", "scheduler", "default", *PROFILE_PARTITIONS}:
+                raise ValueError(f"invalid or duplicate PX4 design binding: {UNIT} {SUITE}")
+            if not SELECTOR or SELECTOR != SELECTOR.strip() or None in ROW:
+                raise ValueError(f"invalid PX4 selector for {UNIT}")
+            BINDINGS.setdefault(SUITE, {})[UNIT] = SELECTOR
+            UNITS.remove(UNIT)
+    if UNITS:
+        raise ValueError(f"unbound PX4 design units: {sorted(UNITS)}")
+    return BINDINGS
+
+
+def require_witnesses(SUITE, SELECTED):
+    MISSING = {UNIT: NAME for UNIT, NAME in design_cases().get(SUITE, {}).items() if NAME not in SELECTED}
+    if MISSING:
+        raise ValueError(f"{SUITE}: missing PX4 design witnesses: {MISSING}")
+
+
 def default_cases(BINARY, LOG, EXPECTED_PROFILE="direct-250"):
     LISTING = subprocess.check_output([BINARY, "--list"], text=True, timeout=30)
     (LOG / (BINARY.name + ".list")).write_text(LISTING)
     CASES = []
+    SEEN = set()
     for LINE in LISTING.splitlines():
         NAME, PROFILE, ALLOCATION = LINE.split()
         if PROFILE != EXPECTED_PROFILE or ALLOCATION not in ("default", "explicit", "not-applicable"):
             raise ValueError(f"unexpected package allocation: {LINE}")
+        if NAME in SEEN:
+            raise ValueError(f"duplicate allocation: {NAME}")
+        SEEN.add(NAME)
         if ALLOCATION == "default":
             CASES.append(NAME)
-    if not CASES or len(CASES) != len(set(CASES)):
-        raise ValueError(f"empty or duplicate selection for {BINARY}")
+    if not CASES:
+        raise ValueError(f"empty selection for {BINARY}")
     return CASES
 
 
@@ -166,6 +195,7 @@ def run_suite(ROOT, NAME):
 
     PROFILE = {"aggregate": "aggregate-250", "400hz": "direct-400", "500hz": "direct-500"}.get(NAME, "direct-250")
     MODULE = default_cases(MODULE_BINARY, LOG, PROFILE)
+    require_witnesses(NAME or "default", {C.removeprefix("PX4.") for C in MODULE})
     REQUIRED = PROFILE_PARTITIONS[NAME] if NAME else DEFAULT_PARTITIONS
     MISSING = {"PX4." + PART for PART in REQUIRED} - set(MODULE)
     if MISSING:
@@ -176,8 +206,7 @@ def run_suite(ROOT, NAME):
 
     SCHEDULED = {"formal_eskf." + NAME.removeprefix("PX4."): NAME
                  for NAME in default_cases(SCHEDULER_BINARY, LOG)}
-    if "formal_eskf.scheduler.load" not in SCHEDULED:
-        raise ValueError("the default deployment must exercise the scheduler load case")
+    require_witnesses("scheduler", {C.removeprefix("PX4.") for C in SCHEDULED.values()})
 
     # CTest truncates passed output at 1024 bytes by default. A truncated
     # report still fails reconciliation, regardless of the process exit code.
@@ -195,6 +224,14 @@ def run_suite(ROOT, NAME):
 
 
 class ResultTests(unittest.TestCase):
+    def test_design_witnesses_cannot_disappear_with_their_registration(SELF):
+        for SUITE, BINDINGS in design_cases().items():
+            CASES = set(BINDINGS.values())
+            require_witnesses(SUITE, CASES)
+            for CASE in CASES:
+                with SELF.subTest(suite=SUITE, case=CASE), SELF.assertRaisesRegex(ValueError, "missing PX4"):
+                    require_witnesses(SUITE, CASES - {CASE})
+
     def test_profile_rejects_swapped_or_extra_changes(SELF):
         DEFAULT = (REPO_DIR / "apps/px4/module/DeploymentConfig.hpp").read_text()
         GYRO_OFF = DEFAULT.replace("GYRO_BIAS_LEARNING 1", "GYRO_BIAS_LEARNING 0")
@@ -393,8 +430,12 @@ if __name__ == "__main__":
         subprocess.run([sys.executable, REPO_DIR / "apps/px4/scripts/install.py", "--px4", ROOT, "--check", *OPTIONS],
                        check=True)
         check_profile(NAME, (ROOT / "src/modules/formal_eskf/DeploymentConfig.hpp").read_text())
-        subprocess.run([sys.executable, Path(__file__).with_name("test_package.py"), "--px4", ROOT,
-                        "--build-dir", BUILD], check=True)
+        PACKAGE = subprocess.run([sys.executable, Path(__file__).with_name("test_package.py"), "--px4", ROOT,
+                                  "--build-dir", BUILD], text=True, stderr=subprocess.PIPE)
+        sys.stderr.write(PACKAGE.stderr)
+        PACKAGE.check_returncode()
+        PASSED = re.findall(r"^(test_\w+) .* \.\.\. ok$", PACKAGE.stderr, re.MULTILINE)
+        require_witnesses("package", PASSED)
         ARGS.module_binary = BUILD / "formal_eskf_module_test"
         ARGS.scheduler_binary = BUILD / "formal_eskf_scheduling_test"
     MODULE_BINARY = ARGS.module_binary.resolve() if ARGS.module_binary else None

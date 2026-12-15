@@ -31,6 +31,14 @@ registries. Keep the manifest, binary digests, case lists and CTest XML together
 under `output/tests/px4-*/`. Use the separate profile commands below for a
 nondefault package.
 
+The [design bindings](design-cases.tsv) name a minimum witness for each
+[numbered unit](../../../docs/spec/verification/px4-integration-tests.md).
+A suite must run its own witnesses. Use the default suite together with
+`aggregate`, `barometer-off` and `ground-effect` to exercise this set.
+The package and scheduler rows run in the default suite. Several units
+may share a selector. A witness checks one part of a unit. It cannot
+establish complete stimulus coverage or replace the other profile checks.
+
 The module fixture executes production `Run()` with real PX4 messages and uORB, using
 controlled time and timer dispatch. It checks startup settings, IMU admission,
 gap boundaries, sensor sequencing and changes, failure latching, resets,
