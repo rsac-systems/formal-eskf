@@ -7061,6 +7061,8 @@ public:
         std::array<double, count> migration_us{}, publication_us{};
         auto const translation = FormalEskf::vector3(600., 100., 0.);
         auto const length = f.m_session.m_output.entries();
+        auto const generation = f.m_session.m_navigation_frame.generation();
+        expect(length == 64U, "origin benchmark starts with all 64 retained output entries");
         for (std::size_t i = 0; i < count; ++i)
         {
             auto const shift = translation * (i % 2 == 0 ? 1. : -1.);
@@ -7074,6 +7076,9 @@ public:
             auto const end = std::chrono::steady_clock::now();
             expect(status == formal_eskf::Status::success && output.status == formal_eskf::Status::success,
                    "benchmark executes successful production transaction and publication conversion");
+            expect(f.m_session.m_navigation_frame.generation() == generation + i + 1U &&
+                       f.m_session.m_output.entries() == length,
+                   "each timed migration commits exactly once and preserves the full output history");
 
             migration_us[i] = std::chrono::duration<double, std::micro>(changed - start).count();
             publication_us[i] = std::chrono::duration<double, std::micro>(end - changed).count();

@@ -44,7 +44,8 @@ a diagnostic reader. Its timer dispatch remains controlled; actual scheduled and
 forced-timeout shutdown acceptance is separately allocated to I-18.
 
 `formal_eskf_module_test --origin-benchmark` measures the production origin
-transaction and publication conversion with the maximum retained history. Host
+transaction and publication conversion. Each of 512 iterations must advance the
+frame generation once and preserve all 64 retained output entries. Host
 wall-clock samples do not establish a flight-target execution deadline. See the
 [origin profile](../../../docs/spec/profiles/px4-origin-rebasing.md) for scope and
 reproduction dependencies.
@@ -91,7 +92,10 @@ CMAKE_GENERATOR=Ninja python3 tests/integration/px4/test_entrypoints.py --module
 
 Repeat for each affected file. Reinstall without `--config` and run
 `--default-suite` to return to the default build. The alternate checks retain
-the registry, binary digests, manifest and module logs. They exercise the
+the registry, binary digests, manifest and module logs. Before building, the
+runner compares the installed settings with the exact changes expected for the
+named profile relative to the checked-in defaults. This catches a mislabeled or
+unintentionally expanded fixture even when its package matches. The checks exercise the
 scheduler entry point but do not run the full scheduling suite.
 
 `dense`, `quat-approx`, `reset-approx` and `both-approx` exercise algorithm

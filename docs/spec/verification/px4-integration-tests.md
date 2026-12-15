@@ -1016,7 +1016,7 @@ No new rangefinder/terrain/external-vision feature is implied by the qualificati
 | Entry | Scope |
 |---|---|
 | [Package tests](../../../tests/integration/px4/test_package.py) and Kconfig controls | I-01 export, install and configuration. The optional build check inspects actual flags and linkage. |
-| [Entry checks](../../../tests/integration/px4/test_entrypoints.py) | Use `--default-suite` to build the installed default package and reconcile execution. Without binaries or this option only shell and result-parser controls run. |
+| [Entry checks](../../../tests/integration/px4/test_entrypoints.py) | Use `--default-suite` to build the installed default package and reconcile execution. For each `--module-profile`, check effective changes against its named settings before the build. Without binaries or an installed profile only shell, configuration and result-parser controls run. |
 | [Module registry](../../../tests/integration/px4/ModuleTest.cpp) | Deterministic uORB and consumer partitions. Keep controlled timers out of the scheduled executable. |
 | [Scheduling registry](../../../tests/integration/px4/SchedulingTest.cpp) | I-18 host work queue, synchronization and resource probes. |
 | [Backend suite](../../../tests/integration/px4/test_core.sh) | Core and runtime using PX4 Matrix, independent of the PX4 application. |

@@ -55,6 +55,54 @@ PROFILE_PARTITIONS = {
 }
 
 
+# Expected differences from the checked-in deployment defaults. A package
+# matching an accidentally edited fixture can still exercise the wrong mode.
+PROFILE_CHANGES = {
+    "dense": dict(CODEGEN="0"),
+    "quat-approx": dict(QUAT_APPROX="1"),
+    "reset-approx": dict(RESET_APPROX="1"),
+    "both-approx": dict(QUAT_APPROX="1", RESET_APPROX="1"),
+    "aggregate": dict(IMU_ACCUMULATION="1", AGG_ACCEL_VARIANCE="0.8", AGG_GYRO_VARIANCE="0.002"),
+    "400hz": dict(INPUT_250="0", INPUT_400="1", MODULE_BUDGET_BYTES="131072",
+                  ACCEL_VARIANCE="1.6", GYRO_VARIANCE="0.004"),
+    "500hz": dict(INPUT_250="0", INPUT_500="1", MODULE_BUDGET_BYTES="131072",
+                  ACCEL_VARIANCE="2.0", GYRO_VARIANCE="0.005"),
+    "gravity-off": dict(GRAVITY_AIDING="0"),
+    "zupt-off": dict(ZUPT="0"),
+    "gravity-zupt-off": dict(GRAVITY_AIDING="0", ZUPT="0"),
+    "barometer-off": dict(BAROMETER="0"),
+    "ground-no-baro": dict(GROUND_EFFECT="1", BAROMETER="0"),
+    "ground-effect": dict(GROUND_EFFECT="1"),
+    "ground-zero": dict(GROUND_EFFECT="1", GROUND_DEADZONE="0.0"),
+    "wmm-off": dict(WMM="0"),
+    "wmm-throttle": dict(WMM_INTERVAL_MS="5000"),
+    "magnetic-full": dict(MAG_TILT="0", MAG_REQUIRE_WMM="1", MAG_CHECK_INCLINATION="1"),
+    "accel-bias-off": dict(ACCEL_BIAS_LEARNING="0"),
+    "gyro-bias-off": dict(GYRO_BIAS_LEARNING="0"),
+    "both-bias-off": dict(ACCEL_BIAS_LEARNING="0", GYRO_BIAS_LEARNING="0"),
+}
+
+
+def settings(HEADER):
+    FIELDS = re.findall(r"^#define ESKF_CFG_(\w+) (\S+)$", HEADER, re.M)
+    if not FIELDS or len(FIELDS) != len(dict(FIELDS)):
+        raise ValueError("missing or duplicate deployment settings")
+    VALUES = dict(FIELDS)
+    VALUES.pop("CONFIGURATION_ID", None)  # Checked against the binary output separately.
+    return VALUES
+
+
+def check_profile(NAME, HEADER):
+    DEFAULTS = settings((REPO_DIR / "apps/px4/module/DeploymentConfig.hpp").read_text())
+    ACTUAL = settings(HEADER)
+    if ACTUAL.keys() != DEFAULTS.keys():
+        raise ValueError(f"deployment fields differ: {sorted(ACTUAL.keys() ^ DEFAULTS.keys())}")
+    CHANGED = {K: V for K, V in ACTUAL.items() if V != DEFAULTS[K]}
+    EXPECTED = PROFILE_CHANGES[NAME] if NAME else {}
+    if CHANGED != EXPECTED:
+        raise ValueError(f"{NAME or 'default'}: expected changes {EXPECTED}, got {CHANGED}")
+
+
 def default_cases(BINARY, LOG, EXPECTED_PROFILE="direct-250"):
     LISTING = subprocess.check_output([BINARY, "--list"], text=True, timeout=30)
     (LOG / (BINARY.name + ".list")).write_text(LISTING)
@@ -147,10 +195,22 @@ def run_suite(ROOT, NAME):
 
 
 class ResultTests(unittest.TestCase):
+    def test_profile_rejects_swapped_or_extra_changes(SELF):
+        DEFAULT = (REPO_DIR / "apps/px4/module/DeploymentConfig.hpp").read_text()
+        GYRO_OFF = DEFAULT.replace("GYRO_BIAS_LEARNING 1", "GYRO_BIAS_LEARNING 0")
+        check_profile("gyro-bias-off", GYRO_OFF)
+        for HEADER in (DEFAULT, GYRO_OFF.replace("ACCEL_BIAS_LEARNING 1", "ACCEL_BIAS_LEARNING 0"),
+                       GYRO_OFF.replace("GYRO_BIAS_LEARNING", "OTHER"), GYRO_OFF + GYRO_OFF):
+            with SELF.assertRaises(ValueError):
+                check_profile("gyro-bias-off", HEADER)
+        with SELF.assertRaises(ValueError):
+            check_profile("accel-bias-off", GYRO_OFF)
+
     def test_each_profile_has_an_execution_scope(SELF):
         CONFIGS = Path(__file__).parent / "configs"
         SELF.assertCountEqual([P.name for P in CONFIGS.glob("test-*.config")],
                               [f"test-{NAME}.config" for NAME in PROFILE_PARTITIONS])
+        SELF.assertEqual(PROFILE_CHANGES.keys(), PROFILE_PARTITIONS.keys())
         for NAME, CASES in PROFILE_PARTITIONS.items():
             SELF.assertTrue(CASES, NAME)
             SELF.assertEqual(CASES == BIAS_PARTITIONS, NAME.endswith("-bias-off"))
@@ -332,6 +392,7 @@ if __name__ == "__main__":
         # Rebuild even when only a test changed and the configuration ID stayed the same.
         subprocess.run([sys.executable, REPO_DIR / "apps/px4/scripts/install.py", "--px4", ROOT, "--check", *OPTIONS],
                        check=True)
+        check_profile(NAME, (ROOT / "src/modules/formal_eskf/DeploymentConfig.hpp").read_text())
         subprocess.run([sys.executable, Path(__file__).with_name("test_package.py"), "--px4", ROOT,
                         "--build-dir", BUILD], check=True)
         ARGS.module_binary = BUILD / "formal_eskf_module_test"
