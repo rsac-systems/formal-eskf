@@ -50,6 +50,32 @@ Compare against the target and CMake cache, including when reusing executables.
 This check covers one build and does not establish source freshness or coverage
 of other configurations.
 
+## Cross-build regression
+
+Run [verify_profiles.py](../../../../scripts/verify_profiles.py) from the repository
+root with CMake, Ninja and Eigen. The optional dependencies are a configured
+[PX4 checkout](../../../../apps/px4/README.md#setup-and-build) and a host CMSIS-DSP
+installation providing `lib/cmake/CMSISDSP/CMSISDSPConfig.cmake`.
+
+```bash
+CXX=g++-11 ./scripts/verify_profiles.py --build-type Debug
+CXX=clang++-14 ./scripts/verify_profiles.py --build-type Release \
+    --px4-root "$PX4_ROOT" --cmsis-prefix "$CMSIS_PREFIX"
+```
+
+Each selected backend runs the same partitions. The sequence covers all 16
+algorithm settings. Prediction and accumulation vary codegen and attitude,
+correction and injection vary codegen and reset, and magnetic updates also
+vary tilt protection. The default algorithm build adds session precision,
+250/400/500 Hz and the stationary/configuration cases. A separate ZUPT-off
+build repeats the latter cases. Unrelated switches retain their defaults.
+
+Each fresh build reconciles the selected sources with the registration table,
+checks the actual switches on discovery and execution, and writes per-case logs
+and a report under `output/tests/`. Build intermediates are temporary. An omitted
+backend has no result. These targeted checks supplement the full native suite.
+They do not establish numerical bounds, hardware support or release evidence.
+
 ## Fixtures and expected values
 
 Each family names its fixture recipe. Implementation shall materialize exact

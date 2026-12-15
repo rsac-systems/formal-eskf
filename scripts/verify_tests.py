@@ -106,7 +106,7 @@ def build_options(CACHE):
     return OPTIONS
 
 
-def profile_gaps(TESTS, PLAN, SETTINGS, TABLE):
+def profile_gaps(TESTS, PLAN, SETTINGS, TABLE, SOURCES=None):
     """Compare every configured target with the independent profile plan."""
     BACKENDS = [NAME for NAME in ("eigen", "px4_matrix", "cmsis_dsp")
                 if SETTINGS.get(f"FORMAL_ESKF_BUILD_{NAME.upper()}_BACKEND")]
@@ -118,6 +118,8 @@ def profile_gaps(TESTS, PLAN, SETTINGS, TABLE):
         if not LINE.startswith("| tests/"):
             continue
         SOURCE, TARGET, SCOPE, MODE, IDS, PROFILES = (V.strip() for V in LINE.split("|")[1:-1])
+        if SOURCES is not None and SOURCE not in SOURCES:
+            continue
         if not IDS or not PROFILES or len(PROFILES.split()) != len(set(PROFILES.split())):
             raise ValueError(f"invalid registration profiles: {LINE}")
         if MODE not in {"any", "exact", "approx", "release", "short"} or SCOPE not in {"host", "backend", "cmsis"}:
@@ -178,12 +180,21 @@ def build_markers(LINES):
     return sorted(LINE for LINE in LINES if LINE.startswith(("Backend: ", "ESKF_")))
 
 
-def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
+def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR, *, SCOPE=None):
     TESTS, ERRORS, NOT_SELECTED = [], [], []
     CACHE_FILE = BUILD_DIR / "CMakeCache.txt"
     SETTINGS = build_options(CACHE_FILE.read_text()) if CACHE_FILE.is_file() else {}
     EXECUTABLE_PLAN = {ID: CASE for ID, CASE in PLAN.items() if CASE["kind"] in ("Native", "Partial")}
     BOUND_SOURCES = {SOURCE for CASE in EXECUTABLE_PLAN.values() for SOURCE in CASE["sources"]}
+    if SCOPE is not None:
+        # Only the cross-build matrix selects whole sources. Normal --case
+        # filtering still reconciles the full plan before selecting executions.
+        if not SCOPE or SCOPE - BOUND_SOURCES:
+            raise ValueError(f"empty or unbound profile scope: {sorted(SCOPE - BOUND_SOURCES)}")
+        BOUND_SOURCES = SCOPE
+        EXECUTABLE_PLAN = {ID: CASE for ID, CASE in EXECUTABLE_PLAN.items()
+                           if SCOPE.intersection(CASE["sources"])}
+        PLAN = EXECUTABLE_PLAN
     CONFIGURED_SOURCES = set()
     for TEST in CTEST.get("tests", []):
         PROPERTIES = {ITEM["name"]: ITEM["value"] for ITEM in TEST.get("properties", [])}
@@ -236,7 +247,7 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR):
         elif CASE["kind"] not in ("Native", "Partial", "Analysis", "Delegated"):
             ERRORS.append(f"{ID}: unresolved binding: {CASE['binding']}")
     if not ERRORS and EXECUTABLE_PLAN:
-        ERRORS.extend(profile_gaps(TESTS, EXECUTABLE_PLAN, SETTINGS, PLAN_DIR / "registrations.md"))
+        ERRORS.extend(profile_gaps(TESTS, EXECUTABLE_PLAN, SETTINGS, PLAN_DIR / "registrations.md", SCOPE))
     return TESTS, ERRORS, NOT_SELECTED
 
 

@@ -4,6 +4,7 @@
 import contextlib
 import importlib.util
 import io
+import itertools
 import json
 from pathlib import Path
 import re
@@ -231,6 +232,52 @@ class TestPlan(unittest.TestCase):
             SELF.assertIn("binary32", ERRORS[0])
             SELF.assertIn("fixture.eigen", ERRORS[0])
         SELF.assertTrue(RUNNER.profile_gaps(TESTS + TESTS[:1], SELF.PLAN, SETTINGS, TABLE))
+
+    def test_matrix_selection_preserves_all_required_interactions(SELF):
+        with patch.dict(sys.modules, verify_tests=RUNNER):
+            SPEC = importlib.util.spec_from_file_location("verify_profiles", REPO_DIR / "scripts/verify_profiles.py")
+            MATRIX = importlib.util.module_from_spec(SPEC)
+            SPEC.loader.exec_module(MATRIX)
+        BUILDS = list(MATRIX.profiles())
+        SELF.assertEqual(len(BUILDS), 17)
+        for NAME, SWITCHES in (
+            ("test_eskf_sequence", ("CODEGEN", "QUAT_APPROX", "RESET_APPROX", "MAG_TILT")),
+            ("test_eskf_prediction", ("CODEGEN", "QUAT_APPROX")),
+            ("test_eskf_covariance", ("CODEGEN", "QUAT_APPROX")),
+            ("test_aggregate_prediction", ("CODEGEN", "QUAT_APPROX")),
+            ("test_ins_accumulation", ("CODEGEN", "QUAT_APPROX")),
+            ("test_eskf_correction", ("CODEGEN", "RESET_APPROX")),
+            ("test_eskf_injection", ("CODEGEN", "RESET_APPROX")),
+            ("test_eskf_magnetometer", ("CODEGEN", "RESET_APPROX", "MAG_TILT")),
+            ("test_magnetometer_fusion", ("CODEGEN", "RESET_APPROX", "MAG_TILT")),
+            ("test_navigation_configuration", ("ZUPT",)),
+            ("test_zero_velocity", ("ZUPT",)),
+            ("test_ins_zero_velocity", ("ZUPT",)),
+            ("test_ins_precision", ()),
+            *((f"test_navigation_rate_{RATE}", ()) for RATE in (250, 400, 500)),
+        ):
+            with SELF.subTest(target=NAME):
+                ACTUAL = [tuple(FLAGS["ESKF_" + KEY] for KEY in SWITCHES)
+                          for FLAGS, TARGETS in BUILDS if NAME in TARGETS]
+                SELF.assertCountEqual(ACTUAL, itertools.product((0, 1), repeat=len(SWITCHES)))
+
+    def test_scoped_registration_keeps_all_cases_of_each_selected_source(SELF):
+        SECOND = "tests/common/second.cpp"
+        SELF.PLAN[ID]["sources"].append(SECOND)
+        TABLE = SELF.PLAN_DIR / "registrations.md"
+        TABLE.write_text(TABLE.read_text() + f"| {SECOND} | second | host | any | * | binary64 |\n")
+        with patch.object(RUNNER, "run_command", return_value=(0, f"{ID} binary64\n")):
+            ARGS = (SELF.CTEST, SELF.PLAN, SELF.ROOT, 1, SELF.ROOT)
+            for INVALID in (set(), {"missing.cpp"}):
+                with SELF.assertRaises(ValueError):
+                    RUNNER.collect_tests(*ARGS, SCOPE=INVALID)
+            _, ERRORS, _ = RUNNER.collect_tests(*ARGS, SCOPE={SOURCE})
+            SELF.assertFalse(ERRORS)
+            _, ERRORS, _ = RUNNER.collect_tests(*ARGS)
+            SELF.assertTrue(any(SECOND in E for E in ERRORS))
+            SELF.PLAN["TC-MISSING"] = dict(SELF.PLAN[ID])
+            _, ERRORS, _ = RUNNER.collect_tests(*ARGS, SCOPE={SOURCE})
+            SELF.assertTrue(any("TC-MISSING" in E for E in ERRORS))
 
     def test_shared_id_cannot_hide_one_sources_missing_case(SELF):
         SECOND = "tests/common/second.cpp"
