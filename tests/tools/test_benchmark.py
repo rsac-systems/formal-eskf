@@ -13,10 +13,98 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
 import baseline
 import envelope
 import nees
+import producer
 import numpy as np
 from monte_carlo import TRIALS, noisy_inputs, plan, position_error, trial_input
 from score import attitude_errors, availability, check_peaks, corrections, outage, statistics, valid_peaks
 from trajectory import AXES, GAPS, HZ, MOTIONS, ORIGIN, START_US, inputs, motion, ned_axes
+
+
+class ProducerTests(unittest.TestCase):
+    @staticmethod
+    def endpoint(TIME, ANGLE=4000, VELOCITY=4000, LATENCY=0):
+        return dict(sample_us=TIME, arrival_us=TIME + LATENCY, angle_us=ANGLE, velocity_us=VELOCITY)
+
+    def test_endpoint_spacing_does_not_define_either_period(SELF):
+        FIRST = SELF.endpoint(100000)
+        for DT, ANGLE, VELOCITY, EXPECTED in (
+            (3799, 3800, 4000, "rejected"), (3800, 4000, 4200, "direct"), (3800, 4001, 3800, "rejected"),
+            (4000, 3800, 4201, "rejected"), (4200, 4000, 3800, "direct"), (4201, 4000, 4200, "held"),
+            (50000, 4200, 4000, "held"), (50001, 4200, 4000, "rejected"),
+        ):
+            REPORT = producer.imu_timing([FIRST, SELF.endpoint(100000 + DT, ANGLE, VELOCITY)], 250)
+            SELF.assertEqual(REPORT["intervals"][EXPECTED], 1)
+            SELF.assertEqual(REPORT["held_us"], DT - ANGLE if EXPECTED == "held" else 0)
+        for RATE, PERIOD in ((250, 4000), (400, 2500), (500, 2000)):
+            for AGE in (-1, 100000, 100001):
+                ROWS = [SELF.endpoint(1, PERIOD, PERIOD), SELF.endpoint(1 + PERIOD, PERIOD, PERIOD, AGE)]
+                REPORT = producer.imu_timing(ROWS, RATE)
+                SELF.assertEqual(REPORT["longest_direct_us"], PERIOD if AGE == 100000 else 0)
+
+    def test_admissible_holds_can_exceed_the_retained_lag(SELF):
+        for LAST, OUTSIDE in ((300000, 0), (300001, 1)):
+            TIMES = [4000 * I for I in range(52)] + [252000, LAST]
+            ROWS = [SELF.endpoint(T + 1) for T in TIMES]
+            REPORT = producer.imu_timing(ROWS, 250)
+            SELF.assertEqual(REPORT["intervals"]["held"], 2)
+            SELF.assertEqual(REPORT["windows"], 1)
+            SELF.assertEqual(REPORT["outside_lag"], OUTSIDE)
+
+    def test_unknowns_and_bad_rows_break_contiguous_evidence(SELF):
+        ROWS = [SELF.endpoint(1 + I * 4000) for I in range(7)]
+        del ROWS[2]["velocity_us"]
+        ROWS[5]["angle_us"] = 0
+        REPORT = producer.imu_timing(ROWS, 250)
+        SELF.assertEqual(REPORT["intervals"], dict(direct=2, held=0, incomplete=2, rejected=2))
+        SELF.assertEqual(REPORT["elapsed_us"], 24000)
+        SELF.assertEqual(REPORT["longest_direct_us"], 4000)
+        with SELF.assertRaisesRegex(ValueError, "Arrival"):
+            producer.imu_timing([SELF.endpoint(1, LATENCY=5000), SELF.endpoint(4001)], 250)
+        for LAST in (1, 1000.5, 2**64, 0, True):
+            with SELF.assertRaises(ValueError):
+                producer.imu_timing([SELF.endpoint(1), SELF.endpoint(LAST)], 250)
+
+    def test_csv_preserves_missing_periods(SELF):
+        with tempfile.TemporaryDirectory() as D:
+            FILE = Path(D) / "imu.csv"
+            FILE.write_text("sample_us,arrival_us\n1,2\n4001,4010\n")
+            REPORT = producer.screen(FILE, 250)
+            SELF.assertEqual(REPORT["incomplete_us"], 4000)
+            SELF.assertEqual(REPORT["missing"]["angle_us"], 2)
+            SELF.assertEqual(REPORT["sha256"], baseline.digest(FILE))
+            for CONTENT in ("arrival_us\n1\n", "sample_us,sample_us\n1,2\n", "sample_us\n1\n2,3\n"):
+                FILE.write_text(CONTENT)
+                with SELF.assertRaises(ValueError):
+                    producer.screen(FILE, 250)
+
+    def test_alignment_uses_frozen_center_not_receipt_age(SELF):
+        for AGE in (0, 99999):
+            RESULT = producer.observation_time(100000, 140000, 10000, 4001, 88000, 88000 + AGE)
+            SELF.assertEqual(RESULT, dict(delivery_us=40000, selection_age_us=AGE, alignment_us=AGE - 2000))
+        for ARRIVAL, SELECTED, FUSION in ((90000, 88000, 90000), (140000, 88001, 90000),
+                                         (140000, 88000, 87999), (140000, 88000, 188000)):
+            with SELF.assertRaises(ValueError):
+                producer.observation_time(100000, ARRIVAL, 10000, 4000, SELECTED, FUSION)
+        BOUND = producer.timing_uncertainty(-2000, 700, 300, 50, 20, 180)
+        SELF.assertAlmostEqual(BOUND["position_m"], 0.15)
+        SELF.assertAlmostEqual(BOUND["velocity_m_s"], 0.06)
+        SELF.assertAlmostEqual(BOUND["rotation_deg"], 0.54)
+        with SELF.assertRaises(ValueError):
+            producer.timing_uncertainty(0, -1, 0, 50, 20, 180)
+
+    def test_filtered_means_have_memory(SELF):
+        for COUNT in (8, 5, 4):
+            WHITE = producer.interval_noise(8, [1], COUNT, 2000)
+            SELF.assertAlmostEqual(WHITE["mean_variance"], 8 / COUNT)
+            SELF.assertAlmostEqual(WHITE["increment_variance"], 8 * COUNT / 2000**2)
+            SELF.assertEqual(WHITE["next_mean_covariance"], 0)
+        # Two disjoint pairs of means have coefficients (1,2,1)/4 and one shared raw sample.
+        FILTERED = producer.interval_noise(16, [0.5, 0.5], 2, 2000)
+        SELF.assertEqual(FILTERED["mean_variance"], 6)
+        SELF.assertEqual(FILTERED["next_mean_covariance"], 1)
+        for TAPS in ([], [2], [float("nan")]):
+            with SELF.assertRaises(ValueError):
+                producer.interval_noise(1, TAPS, 1, 2000)
 
 
 class EnvelopeTests(unittest.TestCase):

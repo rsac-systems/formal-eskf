@@ -143,6 +143,40 @@ traces and scores for inspection and exits with code 1.
   applicable. The test does not establish real-world accuracy, covariance
   calibration or AHRS coverage.
 
+## Producer checks
+
+Run `python3 tests/benchmark/producer.py "$IMU_CSV" --hz 250` on one ordered
+stream in the common monotonic clock. Use integer microseconds in the required
+`sample_us` column and, where available, `angle_us`, `velocity_us` and
+`arrival_us`. Keep a digest of the original and the clock transformation.
+Leave unknown periods and arrivals blank. Publication time cannot stand in
+for arrival. No field is inferred from nominal rate or endpoint spacing.
+
+The [screen](producer.py) reports direct, held, incomplete and rejected
+adjacent intervals under the [direct profiles](../../docs/spec/profiles/sensor-input.md).
+Each pair requires two usable endpoints. A known violation takes precedence
+over missing metadata. Count the held part only for a bounded gap. Check
+every full rolling span against 200–300 ms independently, even in incomplete
+records. Do not infer uninterrupted operation by summing valid intervals.
+This diagnostic never resamples, starts a session or approves a deployment.
+
+For selected observations, compare the stored selection with the raw time
+less residual delay and the frozen half-period. Report delivery age and
+selection age separately. Bound mismatch to physical time by adding absolute
+alignment, synchronization and residual-delay errors, without cancellation.
+Multiplying by speed, acceleration or angular-rate bounds gives only the
+timing contribution at the same point in compatible axes. Add independent
+reference and mounting uncertainty before any accuracy decision.
+
+For white raw samples with declared variance, convolve normalized producer
+FIR coefficients with the interval average. The squared coefficient norm
+scales mean variance. The overlapping dot product determines adjacent
+covariance. Multiplying mean variance by duration squared gives increment
+variance. Calculate each channel over its actual interval. A nonzero lag
+covariance needs a separate correlation analysis. This conversion does not
+apply to an unspecified spectral density or to the separate
+[bias driving noise](../../docs/spec/requirements/core/process-noise.md).
+
 ## Geographic and model sensitivity
 
 Use a fresh output directory with the [same INS driver](#portable-ins-regression).
