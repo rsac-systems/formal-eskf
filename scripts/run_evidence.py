@@ -178,10 +178,30 @@ def check_native(RUN):
     if digest(CACHE) != INPUTS.get(str(BUILD / CACHE.name)):
         raise ValueError("retained cache differs from configured build")
     SETTINGS = native.build_options(CACHE.read_text())
-    TESTS = json.loads((RUN / "ctest.json").read_text())["tests"]
+    INVENTORY = json.loads((RUN / "ctest.json").read_text())
+    TESTS = INVENTORY["tests"]
     TARGETS = {T["name"]: T for T in TESTS}
     if len(TARGETS) != len(TESTS):
         raise ValueError("duplicate CTest target")
+
+    # A result and its selection can agree while both omit an entire profile.
+    # Rebuild the selection independently from the archived listings and original request.
+    REQUEST = json.loads((RUN / "source.json").read_text())["command"]
+    try:
+        ARGS = native.argument_parser().parse_args(REQUEST[1:])
+    except SystemExit as ERROR:
+        raise ValueError("invalid retained test request") from ERROR
+    if ARGS.list or ARGS.no_build or (ARGS.case and ARGS.ctest):
+        raise ValueError("invalid retained test request")
+    DESIGN = native.read_plan(native.PLAN_DIR, native.REPO_DIR)
+    REGISTERED, ERRORS, OMITTED = native.collect_tests(
+        INVENTORY, DESIGN, RUN / "configuration", None, RUN, ARCHIVED=True)
+    WANTED = [(T["name"], T["id"], T["profile"]) for T in REGISTERED
+              if not ARGS.case or T["id"] in ARGS.case]
+    if (ERRORS or WANTED != EXPECTED or ARGS.ctest != PLAN["ctest"]
+            or set(ARGS.case) - {T[1] for T in WANTED}
+            or REPORT["plan"] != DESIGN or REPORT["not_selected_sources"] != OMITTED):
+        raise ValueError("retained selection differs from original request, design or registry")
 
     BUILDS = {}
     for NAME in {R["target"] for R in RESULTS}:

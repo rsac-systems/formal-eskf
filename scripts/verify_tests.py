@@ -181,7 +181,7 @@ def build_markers(LINES):
     return sorted(LINE for LINE in LINES if LINE.startswith(("Backend: ", "ESKF_")))
 
 
-def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR, *, SCOPE=None):
+def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR, *, SCOPE=None, ARCHIVED=False):
     TESTS, ERRORS, NOT_SELECTED = [], [], []
     CACHE_FILE = BUILD_DIR / "CMakeCache.txt"
     SETTINGS = build_options(CACHE_FILE.read_text()) if CACHE_FILE.is_file() else {}
@@ -213,8 +213,13 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR, *, SCOPE=None):
         for SETTING in PROPERTIES.get("ENVIRONMENT", []):
             KEY, VALUE = SETTING.split("=", 1)
             ENVIRONMENT[KEY] = VALUE
-        CODE, OUTPUT = run_command(TEST["command"] + ["--list"], DIRECTORY, TIMEOUT, ENVIRONMENT)
-        (LOG_DIR / f"{NAME}.list.log").write_text(OUTPUT)
+        LISTING = LOG_DIR / f"{NAME}.list.log"
+        if ARCHIVED:
+            # Reconcile the exact original discovery output without executing a retained command.
+            CODE, OUTPUT = 0, LISTING.read_text()
+        else:
+            CODE, OUTPUT = run_command(TEST["command"] + ["--list"], DIRECTORY, TIMEOUT, ENVIRONMENT)
+            LISTING.write_text(OUTPUT)
         try:
             if CODE:
                 raise ValueError(f"registry command exited {CODE}")
@@ -355,7 +360,7 @@ def case_label(TEST, PLAN):
     return f"{PLAN[TEST['id']]['name']} ({PROFILE})"
 
 
-def main():
+def argument_parser():
     PARSER = argparse.ArgumentParser(description=__doc__)
     PARSER.add_argument("--build-dir", type=Path, default=REPO_DIR / "build/tests")
     PARSER.add_argument("--no-build", action="store_true", help="use an already configured and built profile")
@@ -365,6 +370,11 @@ def main():
     PARSER.add_argument("--list", action="store_true", help="list reconciled case/profile registrations")
     PARSER.add_argument("--ctest", action="store_true", help="also run remaining CTest targets (replay, PX4 and tools)")
     PARSER.add_argument("--retain", metavar="NAME", help="retain a fresh Linux/Ninja run under output/evidence")
+    return PARSER
+
+
+def main():
+    PARSER = argument_parser()
     ARGS = PARSER.parse_args()
     if ARGS.jobs < 1 or not math.isfinite(ARGS.timeout) or ARGS.timeout <= 0:
         PARSER.error("jobs and timeout must be positive")

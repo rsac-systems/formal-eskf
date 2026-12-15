@@ -162,7 +162,9 @@ as historical records when required inputs or selections are missing.
 The native option requires a fresh Linux/Ninja build and captures CTest commands,
 profile and build files, test binaries, compiler dependency paths and hashes,
 resolved ELF dependencies and logs. A successful record requires exactly the
-planned case identities in order. Sealing and rechecking compare each command
+planned case identities in order. Sealing and rechecking rebuild that selection
+from the original case filters, test design, archived registry listings and
+configured profiles without rerunning the executables. They compare each command
 with the CTest inventory and each distinct log with its case, profile and build
 markers. They also verify the CMake cache and retained binary copies against
 their input digests. Script targets use the recorded host interpreter.

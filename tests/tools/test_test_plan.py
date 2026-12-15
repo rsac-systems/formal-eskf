@@ -38,6 +38,17 @@ class RetainedRun(unittest.TestCase):
         SELF.E.source_files = lambda: [SELF.SOURCE]
         with patch.object(SELF.E.subprocess, "check_output", return_value="fixture"):
             SELF.RUN = SELF.E.begin("fixture", ["verify_tests.py"])
+        SELF.PLAN = SELF.ROOT / "plan"
+        SELF.PLAN.mkdir()
+        (SELF.ROOT / SOURCE).parent.mkdir(parents=True)
+        (SELF.ROOT / SOURCE).touch()
+        (SELF.PLAN / "case.md").write_text(
+            f"| {ID} | Frame | C-FAILURE | Inputs | Oracle | Native: [source](../{SOURCE}) |\n")
+        (SELF.PLAN / "registrations.md").write_text(f"| {SOURCE} | fixture | host | any | * | binary64 |\n")
+        CONSTANTS = patch.multiple(RUNNER, PLAN_DIR=SELF.PLAN, REPO_DIR=SELF.ROOT)
+        CONSTANTS.start()
+        SELF.addCleanup(CONSTANTS.stop)
+        (SELF.RUN / "formal_eskf.fixture.list.log").write_text(f"{ID} binary64\n")
         SELF.CONFIG = SELF.ROOT / "CMakeCache.txt"
         SELF.BINARY = SELF.ROOT / "executable"
         for FILE, FOLDER in ((SELF.CONFIG, "configuration"), (SELF.BINARY, "executables")):
@@ -47,19 +58,46 @@ class RetainedRun(unittest.TestCase):
         SELF.E.write(SELF.RUN / "native.json", {str(F): SELF.E.digest(F) for F in (SELF.CONFIG, SELF.BINARY)})
         SELF.LOG = SELF.RUN / "case-0000.log"
         SELF.LOG.write_text(f"RUN {ID} binary64\nPASS {ID} binary64\n")
-        SELF.E.write(SELF.RUN / "selection.json", {"cases": [["fixture", ID, "binary64"]], "ctest": False})
-        SELF.RESULT = {"target": "fixture", "id": ID, "profile": "binary64", "passed": True, "exit_code": 0,
+        SELF.E.write(SELF.RUN / "selection.json", {"cases": [["formal_eskf.fixture", ID, "binary64"]], "ctest": False})
+        SELF.RESULT = {"target": "formal_eskf.fixture", "id": ID, "profile": "binary64", "passed": True, "exit_code": 0,
                        "command": [str(SELF.BINARY), "--case", ID, "--profile", "binary64"],
                        "log": str(SELF.LOG), "log_sha256": SELF.E.digest(SELF.LOG)}
         SELF.REPORT = {"results": [SELF.RESULT], "errors": [], "build_dir": str(SELF.ROOT),
+                       "plan": RUNNER.read_plan(SELF.PLAN, SELF.ROOT), "not_selected_sources": [],
                        "build_performed": True, "additional_ctest": None}
         SELF.E.write(SELF.RUN / "report.json", SELF.REPORT)
         SELF.E.write(SELF.RUN / "ctest.json", {"tests": [
-            {"name": "fixture", "command": [str(SELF.BINARY)], "properties": []},
+            {"name": "formal_eskf.fixture", "command": [str(SELF.BINARY)],
+             "properties": [{"name": "LABELS", "value": ["plan-source:" + SOURCE]}]},
             {"name": "extra", "command": ["other"], "properties": []},
         ]})
         for NAME in ("build.json", "configure.log", "build.log"):
             (SELF.RUN / NAME).write_text("fixture")
+
+    def test_consistent_truncation_is_not_a_full_selection(SELF):
+        (SELF.PLAN / "registrations.md").write_text(
+            f"| {SOURCE} | fixture | host | any | * | binary64 binary32 |\n")
+        LIST = SELF.RUN / "formal_eskf.fixture.list.log"
+        for TEXT in (f"{ID} binary64\n", f"{ID} binary64\n{ID} binary32\n"):
+            LIST.write_text(TEXT)
+            with SELF.assertRaisesRegex(ValueError, "retained selection"):
+                SELF.E.finish(SELF.RUN, 0)
+        LIST.unlink()
+        with SELF.assertRaises(FileNotFoundError):
+            SELF.E.finish(SELF.RUN, 0)
+
+    def test_original_filter_and_design_are_binding(SELF):
+        RECORD = SELF.RUN / "source.json"
+        DATA = json.loads(RECORD.read_text())
+        DATA["command"] += ["--case", "TC-OTHER"]
+        RECORD.write_text(json.dumps(DATA))
+        with SELF.assertRaisesRegex(ValueError, "retained selection"):
+            SELF.E.finish(SELF.RUN, 0)
+        DATA["command"][-1] = ID
+        RECORD.write_text(json.dumps(DATA))
+        (SELF.RUN / "report.json").write_text(json.dumps(dict(SELF.REPORT, plan={})))
+        with SELF.assertRaisesRegex(ValueError, "retained selection"):
+            SELF.E.finish(SELF.RUN, 0)
 
     def test_log_must_match_case_and_build_even_with_a_matching_digest(SELF):
         LOG = SELF.LOG.read_text()
@@ -101,6 +139,10 @@ class RetainedRun(unittest.TestCase):
             SELF.E.finish(SELF.RUN, 0)
 
     def test_supplement_requires_every_remaining_target_and_its_passing_xml(SELF):
+        SOURCE_RECORD = SELF.RUN / "source.json"
+        DATA = json.loads(SOURCE_RECORD.read_text())
+        DATA["command"].append("--ctest")
+        SOURCE_RECORD.write_text(json.dumps(DATA))
         PLAN = SELF.RUN / "selection.json"
         PLAN.write_text(json.dumps(dict(json.loads(PLAN.read_text()), ctest=True)))
         LOG = SELF.RUN / "ctest.log"
