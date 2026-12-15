@@ -297,7 +297,7 @@ void barometric_configuration(Context & test, std::string_view profile)
 
 void projection(Context & test, std::string_view profile)
 {
-    constexpr double radius = 6371000;
+    constexpr double radius = 6400000; // Deliberately different from the deployment radius.
     formal_eskf::runtime::SphericalProjection<Backend::scalar_math_type> map{radius};
     test.expect(!map.initialized(), profile, "explicit radius does not establish an origin");
     map.set_origin(0, 0, 123);
@@ -311,8 +311,14 @@ void projection(Context & test, std::string_view profile)
     map.project(0, -179.5, n, e);
     test.expect(n == 0 && std::abs(e - arc) <= 0.02f, profile, "dateline follows the short eastward arc");
     map.reset();
-    test.expect(!map.initialized() && map.time_us() == 0, profile,
-                "reset revokes origin while retaining configured radius");
+    test.expect(!map.initialized() && map.time_us() == 0, profile, "reset revokes the old origin");
+
+    map.set_origin(-30.5, 120.25, 125);
+    test.expect(map.initialized() && map.time_us() == 125 && std::abs(map.latitude_deg() + 30.5) <= 1e-12 &&
+                    std::abs(map.longitude_deg() - 120.25) <= 1e-12,
+                profile, "the new origin reports its coordinates in degrees and its own epoch");
+    map.project(-29.5, 120.25, n, e);
+    test.expect(std::abs(n - arc) <= 0.02f && e == 0, profile, "reset preserves the configured sphere radius");
 }
 } // namespace
 
