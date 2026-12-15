@@ -14,7 +14,7 @@ import baseline
 import nees
 import numpy as np
 from monte_carlo import TRIALS, noisy_inputs, plan, position_error, trial_input
-from score import attitude_errors, availability, check_peaks, corrections, statistics, valid_peaks
+from score import attitude_errors, availability, check_peaks, corrections, outage, statistics, valid_peaks
 from trajectory import AXES, GAPS, HZ, MOTIONS, ORIGIN, START_US, inputs, motion, ned_axes
 
 
@@ -142,6 +142,24 @@ class SyntheticTests(unittest.TestCase):
         SELF.assertEqual((GAPS["unavailable_us"], GAPS["longest_gap_us"]), (12000, 8000))
         SELF.assertIsNone(GAPS["restored_us"])
 
+    def test_outage_keeps_withdrawal_reentry_and_last_sample_distinct(SELF):
+        TIME = np.arange(8) * 4000 + 32_000_000
+        VALID = np.array([True, True, False, False, True, False, True, True])
+        ERROR = np.array([0.0, 2.0, 3.0, 0.0, 1.0, 0.0, 0.5, 0.0])
+        RESULT = outage(TIME, VALID, ERROR, TIME[3], 1.0)
+        SELF.assertEqual(RESULT["valid_over_limit_us"], 4000)
+        SELF.assertEqual(RESULT["first_limit_exceeded_us"], TIME[1])
+        SELF.assertEqual(RESULT["last_pre_return_error"], 3.0)
+        SELF.assertEqual(RESULT["first_valid_delay_us"], 4000)
+        SELF.assertEqual(RESULT["valid_within_limit_through_end_us"], TIME[6])
+        ERROR[-1] = 2.0
+        RESULT = outage(TIME, VALID, ERROR, TIME[3], 1.0)
+        SELF.assertEqual(RESULT["valid_over_limit_samples"], 2)
+        SELF.assertEqual(RESULT["valid_over_limit_us"], 4000)
+        SELF.assertIsNone(RESULT["valid_within_limit_through_end_us"])
+        VALID[3:] = False
+        SELF.assertIsNone(outage(TIME, VALID, ERROR, TIME[3], 1.0)["first_valid_delay_us"])
+
     def test_reset_cannot_refresh_correction_progress(SELF):
         TIME = np.array([27, 28, 43, 44]) * 1_000_000
         FIXES = TIME - 212000
@@ -159,6 +177,17 @@ class SyntheticTests(unittest.TestCase):
         RESULT = corrections(OUTPUT, FIXES, "p", FIXES[2])
         SELF.assertEqual(RESULT["first_reset_us"], TIME[2])
         SELF.assertEqual(RESULT["first_correction_us"], TIME[3])
+        for KEY, BAD in (
+            ("p_reset_sample", FIXES[[0, 1, 1, 3]]),
+            ("p_sample", FIXES[[0, 1, 2, 2]]),
+            ("p_rejected", np.array([0, 1, 1, 1])),
+            ("p_corrected", np.array([0.5, 1.5, 1.5, 2.5])),
+        ):
+            with SELF.subTest(key=KEY), SELF.assertRaises(ValueError):
+                corrections({**OUTPUT, KEY: BAD}, FIXES, "p", FIXES[2])
+        # A velocity reset and correction can share a fix. Preserve both.
+        BOTH = dict(OUTPUT, p_resets=np.array([0, 0, 0, 1]))
+        SELF.assertEqual(corrections(BOTH, FIXES, "p", FIXES[2])["first_reset_us"], TIME[3])
         OUTPUT["p_corrected"][-1] = 1
         with SELF.assertRaisesRegex(ValueError, "correction progress"):
             corrections(OUTPUT, FIXES, "p", FIXES[2])
@@ -316,6 +345,17 @@ class CalibrationTests(unittest.TestCase):
         SELF.assertIn("Invalid covariance", nees.group_scores(ERROR, P)["joint"])
         ERROR[0] = np.nan
         SELF.assertIn("Undefined", nees.group_scores(ERROR, P)["position"])
+
+    def test_joint_covariance_is_invariant_under_consistent_change_of_coordinates(SELF):
+        ERROR = np.arange(1, 16, dtype=float)
+        TRANSFORM = np.eye(15)
+        TRANSFORM[0, 4] = 2.0
+        TRANSFORM[4, 4] = 0.5
+        P = TRANSFORM @ TRANSFORM.T
+        EXPECTED = sum(i * i for i in range(1, 16))
+        SELF.assertAlmostEqual(nees.nees(TRANSFORM @ ERROR, P), EXPECTED)
+        SELF.assertNotAlmostEqual(nees.nees(ERROR, P), EXPECTED)
+        SELF.assertNotAlmostEqual(nees.nees(TRANSFORM @ ERROR, np.diag(P.diagonal())), EXPECTED)
 
     def test_right_error_and_working_origin(SELF):
         TRUTH, _, _ = motion("turn")

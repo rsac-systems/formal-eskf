@@ -14,6 +14,7 @@ from trajectory import (
 )
 
 CAPABILITIES = ("tilt", "heading", "hp", "vp", "hv", "vv", "global")
+VECTORS = (("hp", "vp", "position", "position_m"), ("hv", "vv", "velocity", "velocity_m_s"))
 PEAK_LIMITS = {"valid_position_m": 0.048, "valid_velocity_m_s": 0.0151}
 
 
@@ -60,6 +61,7 @@ def errors(OUTPUT, TRUTH):
 
 
 def statistics(TIME, ERROR):
+    require(len(TIME) > 0 and len(TIME) == len(ERROR) and np.isfinite(ERROR).all(), "Invalid error series")
     ABS = np.abs(ERROR)
     I = np.argmax(ABS)
     return {
@@ -93,8 +95,13 @@ def corrections(OUTPUT, FIXES, GROUP, RETURN):
         "GNSS correction or reset failure",
     )
     EVENTS = {}
+    CORRECTED = np.diff(OUTPUT[f"{GROUP}_corrected"]) > 0
+    REJECTED = np.diff(OUTPUT[f"{GROUP}_rejected"]) > 0
+    require(not (CORRECTED & REJECTED).any(), "Same GNSS group both corrected and rejected")
     for NAME, EVENT in (("corrected", "correction"), ("resets", "reset"), ("rejected", "rejection")):
-        CHANGE = np.diff(OUTPUT[f"{GROUP}_{NAME}"], prepend=OUTPUT[f"{GROUP}_{NAME}"][0])
+        COUNT = OUTPUT[f"{GROUP}_{NAME}"]
+        require(((COUNT >= 0) & (COUNT == np.floor(COUNT))).all(), f"Invalid {GROUP} {NAME} counter")
+        CHANGE = np.diff(COUNT, prepend=COUNT[0])
         require(np.isin(CHANGE, (0, 1)).all(), f"Invalid {GROUP} {NAME} count")
         ACTIVE = CHANGE > 0
         SAMPLE = OUTPUT[f"{GROUP}_reset_sample" if NAME == "resets" else f"{GROUP}_sample"]
@@ -102,7 +109,8 @@ def corrections(OUTPUT, FIXES, GROUP, RETURN):
         require(
             np.isin(SAMPLES, FIXES).all()
             and (np.diff(SAMPLES) > 0).all()
-            and (SAMPLES <= OUTPUT["fusion"][ACTIVE]).all(),
+            # This tape uses exact multiples of the 4 ms grid and zero GNSS delay.
+            and np.array_equal(SAMPLES, OUTPUT["fusion"][ACTIVE]),
             f"Unmatched {GROUP} {NAME}",
         )
         if NAME == "corrected":
@@ -135,7 +143,11 @@ def check_service(OUTPUT, TIME, FIXES, GAP):
     for FIELD, CLOCK in (("accepted", TIME), ("selected", OUTPUT["fusion"])):
         EXPECTED = np.searchsorted(FIXES[1:], CLOCK, side="right")
         require(np.array_equal(OUTPUT[FIELD], EXPECTED), f"Unexpected GNSS {FIELD} sequence")
-    require(OUTPUT["magnetic"][-1] > OUTPUT["magnetic"][0], "No magnetic corrections")
+    MAG = OUTPUT["magnetic"]
+    require(
+        ((MAG >= 0) & (MAG == np.floor(MAG))).all() and np.isin(np.diff(MAG), (0, 1)).all() and MAG[-1] > MAG[0],
+        "Invalid magnetic correction progress",
+    )
     SUPPORT = {K: availability(TIME, OUTPUT[K]) for K in CAPABILITIES}
     for K in CAPABILITIES:
         REQUIRED = (TIME <= LOSS) | (TIME >= TIME[-1] - 5_000_000)
@@ -183,12 +195,44 @@ def assess(RAW, TRUTH, FIXES, GAP):
         MASK &= TIME <= START_US + B * 1_000_000
         RESULT[PHASE] = {K: statistics(TIME[MASK], V[MASK]) for K, V in ERRORS.items()}
     RESULT.update(valid_peaks(TIME, OUTPUT, ERRORS))
+    RESULT["valid_components"] = {
+        FLAG: statistics(TIME[OUTPUT[FLAG] == 1], ERRORS[KEY][OUTPUT[FLAG] == 1])
+        for FLAG, KEY in (("tilt", "tilt_deg"), ("heading", "yaw_deg"),
+                          ("hp", "position_horizontal_m"), ("vp", "position_down_m"),
+                          ("hv", "velocity_horizontal_m_s"), ("vv", "velocity_down_m_s"))
+    }
+    if GAP:
+        for H, V, GROUP, KEY in VECTORS:
+            VALID = (OUTPUT[H] == 1) & (OUTPUT[V] == 1)
+            RESULT[GROUP]["outage"] = outage(TIME, VALID, ERRORS[KEY], RETURN, PEAK_LIMITS["valid_" + KEY])
     return RESULT
+
+
+def outage(TIME, VALID, ERROR, RETURN, LIMIT):
+    """Measure current-output service independently of delayed correction and reset events."""
+    LOSS = START_US + LOSS_S * 1_000_000
+    DURATIONS = np.diff(TIME, append=TIME[-1])
+    EXCEEDED = ERROR > LIMIT
+    UNAVAILABLE = np.flatnonzero(~VALID & (TIME > LOSS))
+    require(UNAVAILABLE.size > 0, "Missing withdrawal")
+    RECOVERED = np.flatnonzero(VALID & (TIME >= RETURN) & (TIME > TIME[UNAVAILABLE[0]]))
+    # Report the observed suffix only. This makes no additional dwell-time assumption.
+    BAD = np.flatnonzero((~VALID | EXCEEDED) & (TIME >= RETURN))
+    START = BAD[-1] + 1 if BAD.size else np.searchsorted(TIME, RETURN)
+    BREACH = np.flatnonzero(EXCEEDED & (TIME > LOSS) & (TIME < RETURN))
+    return {
+        "last_pre_return_error": float(ERROR[np.searchsorted(TIME, RETURN) - 1]),
+        "first_limit_exceeded_us": int(TIME[BREACH[0]]) if BREACH.size else None,
+        "valid_over_limit_us": int(DURATIONS[VALID & EXCEEDED].sum()),
+        "valid_over_limit_samples": int((VALID & EXCEEDED).sum()),
+        "first_valid_delay_us": int(TIME[RECOVERED[0]] - RETURN) if RECOVERED.size else None,
+        "valid_within_limit_through_end_us": int(TIME[START]) if START < len(TIME) else None,
+    }
 
 
 def valid_peaks(TIME, OUTPUT, ERRORS):
     RESULT = {}
-    for FLAGS, CHANNEL in ((("hp", "vp"), "position_m"), (("hv", "vv"), "velocity_m_s")):
-        VALID = (OUTPUT[FLAGS[0]] == 1) & (OUTPUT[FLAGS[1]] == 1)
+    for H, V, _, CHANNEL in VECTORS:
+        VALID = (OUTPUT[H] == 1) & (OUTPUT[V] == 1)
         RESULT[f"valid_{CHANNEL}"] = statistics(TIME[VALID], ERRORS[CHANNEL][VALID])
     return RESULT

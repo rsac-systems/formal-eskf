@@ -124,7 +124,19 @@ traces and scores for inspection and exits with code 1.
   for every run. The interruption window also applies to uninterrupted controls.
   Errors include withdrawn estimates for diagnostics. Separate valid-only 3D
   metrics require both horizontal and vertical availability. Report time lost
-  and the longest gap independently.
+  and the longest gap independently. Each of the six attitude, position
+  and velocity components also has its own valid-sample statistics. Equal
+  weighting uses the required uniform 4 ms grid.
+- On interrupted traces, report the error just before the first returned
+  fix, the first limit crossing during loss, and the delay to first valid
+  3D service after withdrawal measured from that fix. Report the start
+  epoch of uninterrupted valid, in-limit service through the final sample.
+  This observed suffix does not impose a recovery dwell time. Count valid
+  over-limit samples and their held duration across the whole scoring window.
+  A final-sample violation has zero duration and still fails the peak check.
+- On this aligned tape each counted correction, rejection or reset must
+  identify the fix at the fusion epoch. A reset and correction may share a
+  fix. The trace has no full pre-gate innovation covariance for NIS.
 - Position uses PROJ to map the output back to the initial tangent frame.
   Velocity, tilt and heading use instantaneous local NED. The scorecard retains
   RMSE, nearest-rank absolute P95, peak and epoch, and signed endpoint where
