@@ -119,6 +119,21 @@ void geometry(Context & test, std::string_view profile)
                                    C(0, 1) * (C(1, 0) * C(2, 2) - C(1, 2) * C(2, 0)) +
                                    C(0, 2) * (C(1, 0) * C(2, 1) - C(1, 1) * C(2, 0));
         test.expect(std::abs(determinant - 1.0) <= 3e-14, profile, "proper rotation, no reflection");
+        // At fixed latitude and longitude, changing height moves only along the ellipsoid normal.
+        for (double rise : {-0.125, 1000.0})
+        {
+            auto const ned = Vector::from_row_major({0.0, 0.0, -rise});
+            Vector ecef;
+            test.expect(frame.ned_to_ecef(ned, ecef) == Status::success, profile, "vertical displacement accepted");
+            long double error_squared = 0.0L;
+            for (std::size_t axis = 0U; axis < 3U; ++axis)
+            {
+                long double const error = ecef(axis) - (origin_e[axis] + rise * up[axis]);
+                error_squared += error * error;
+            }
+            test.expect(std::sqrt(error_squared) <= 1e-6L, profile, "negative Down follows the outward normal");
+        }
+
         for (Vector const & input :
              {Vector::from_row_major({6378137.0, 0.0, 0.0}),
               Vector::from_row_major({-3026977.303695336, 4926945.614071296, 2682405.021553170})})

@@ -485,7 +485,23 @@ template <typename B> void coupled_pivot(Context & test, std::string_view profil
     std::cout << "COUPLED kappa_inf=" << norm * norm / d << " represented_delta=" << std::hexfloat << system(1, 1) - 1
               << std::defaultfloat << '\n';
 
-    expect_failure(test, profile, Matrix::from_row_major({1, 1, 1, 1}), left_rhs, Status::not_positive_definite);
+    // Bracket the singular matrix by one representable step on each side.
+    // Solving for its first column avoids rounding the small pivot into the RHS.
+    Scalar const above = std::nextafter(Scalar{1}, Scalar{2});
+    Scalar const below = std::nextafter(Scalar{1}, Scalar{0});
+    auto const positive = Matrix::from_row_major({1, 1, 1, above});
+    auto const column = Matrix::from_row_major({1, 0, 1, 0});
+    auto const row = Matrix::from_row_major({1, 1, 0, 0});
+    auto const projector = Matrix::from_row_major({1, 0, 0, 0});
+    test.expect(solve_spd(positive, column, output) == Status::success && exact(output, projector), profile,
+                "smallest represented positive second pivot retains the first column solution");
+    test.expect(right_solve_spd(row, positive, output) == Status::success && exact(output, projector), profile,
+                "smallest represented positive second pivot retains the first row solution");
+    for (Scalar last : {Scalar{1}, below})
+    {
+        expect_failure(test, profile, Matrix::from_row_major({1, 1, 1, last}), column, Status::not_positive_definite,
+                       true);
+    }
 }
 
 template <typename B> void conditioning(Context & test, std::string_view profile)
