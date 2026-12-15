@@ -135,6 +135,46 @@ template <typename Linalg> void test_permissions(TestContext & test, std::string
     }
 }
 
+template <typename Linalg> void projection_equality(TestContext & test, std::string_view profile)
+{
+    using Scalar = typename Linalg::value_type;
+    using Policy = formal_eskf::runtime::ImuBiasInhibition<Linalg>;
+    using Quaternion = typename Policy::state_type::quaternion_type;
+    auto const limit = static_cast<Scalar>(0.966);
+    auto check = [&](std::size_t axis, Scalar target, Scalar w, Scalar x, Scalar y, Scalar z)
+    {
+        typename Policy::state_type state;
+        test.expect(Quaternion::from_coefficients(w, x, y, z, Scalar{0.125}, state.q_nb) == Status::success, profile,
+                    "construct a unit quaternion at the projection threshold");
+        // Verify the actual branch input after normalization and scalar rounding.
+        test.expect(formal_eskf::so3::to_rotation_matrix(state.q_nb)(2, axis) == target, profile,
+                    "signed Down projection hits the encoded threshold exactly");
+
+        Policy policy({Scalar{25}, Scalar{3}, Scalar{0.5}, true, true});
+        auto const result = policy.update(Scalar{0.5}, Scalar{0.5}, state, {}, {false, false, true, false, 0});
+        test.expect(result.status == Status::success && !result.bias_update.accelerometer[axis], profile,
+                    "equality does not enable accelerometer bias learning");
+    };
+
+    // With one horizontal coefficient zero, |R_zx| or |R_zy| is 2*w*h.
+    Scalar const w = Scalar{0.625};
+    Scalar const h = limit / (Scalar{2} * w);
+    Scalar const z = std::sqrt(Scalar{1} - (w * w + h * h));
+    for (Scalar sign : {Scalar{-1}, Scalar{1}})
+    {
+        check(0, sign * limit, w, 0, -sign * h, z);
+        check(1, sign * limit, w, sign * h, 0, z);
+    }
+
+    // R_zz = 1 - 2*x^2 for y = 0. Split the remaining norm between
+    // two coefficients so the equality survives binary32 and binary64.
+    Scalar const a = Scalar{0.03125};
+    Scalar const x = std::sqrt((Scalar{1} - limit) / Scalar{2});
+    Scalar const b = std::sqrt(Scalar{1} - (a * a + x * x));
+    check(2, limit, a, x, 0, b);
+    check(2, -limit, x, a, b, 0);
+}
+
 template <typename Linalg> void observability(TestContext & test, std::string_view profile)
 {
     test_permissions<Linalg>(test, profile);
@@ -177,9 +217,8 @@ template <typename Linalg> void observability(TestContext & test, std::string_vi
             }
         }
     }
-    // Exact abs(R_zi)==encoded 0.966 through a public unit quaternion has not been
-    // established by these fixtures. That endpoint remains the imu-policies ESBMC
-    // comparison obligation; this native family covers separated one-sided inputs.
+
+    projection_equality<Linalg>(test, profile);
 }
 
 template <typename Matrix> bool same_bits(Matrix const & a, Matrix const & b)
