@@ -75,10 +75,28 @@ results use green `[Pass]` and red `[Fail]`; redirected output contains no ANSI 
 `--check-runner` checks positive/negative runner controls, including duplicate and
 empty registries; those controls are tooling evidence, not estimator cases.
 
-The registry allocates common cases to direct 250/400/500 Hz and aggregate 250 Hz,
-plus reference-250 timing/configuration partitions and aggregate-specific cases.
-Use the configs in `configs/` with the application's installer, then rebuild the
-whole module/test target; changing a selector cannot change the compiled profile.
+### Alternate module profiles
+
+Choose `NAME` from the [test configuration files](configs/) by removing
+`test-` and `.config`. Use a dedicated pinned checkout. The installer changes
+that checkout. The test command verifies the installed configuration before
+rebuilding both fixtures and running the selected module cases.
+
+```bash
+NAME=wmm-throttle
+python3 apps/px4/scripts/install.py --px4 "$PX4_ROOT" \
+  --config "tests/integration/px4/configs/test-$NAME.config" &&
+CMAKE_GENERATOR=Ninja python3 tests/integration/px4/test_entrypoints.py --module-profile "$PX4_ROOT" "$NAME"
+```
+
+Repeat for each affected file. Reinstall without `--config` and run
+`--default-suite` to return to the default build. The alternate checks retain
+the registry, binary digests, manifest and module logs. They exercise the
+scheduler entry point but do not run the full scheduling suite.
+
+`dense`, `quat-approx`, `reset-approx` and `both-approx` exercise algorithm
+changes through the direct-250 module. The registry also allocates common
+cases to direct 400/500 Hz and aggregate 250 Hz.
 The [I-07 allocation and heading-reset consumer contract](../../../docs/spec/verification/px4-integration-tests.md#i-07--direct-rate-and-accumulated-imu-profiles)
 remain visible acceptance limits. `test-barometer-off.config` selects the I-09
 direct-250 source-exclusion suite, including IMU-only startup and genuine GNSS
@@ -90,15 +108,9 @@ lookup/adoption-clock partitions. Test-only WMM wrappers observe real table call
 explicit fault/adoption cases may replace a result. They do not modify the flight
 binary or establish accuracy of the external magnetic model.
 
-For I-06 and I-16, install `test-accel-bias-off.config`, `test-gyro-bias-off.config`
-or `test-both-bias-off.config` and rebuild. Run these direct-250 partitions on
-each build. Other calibration cases require learning to be enabled.
-
-```bash
-"$MODULE_TEST" --case PX4.configured_profile --profile direct-250 &&
-"$MODULE_TEST" --case PX4.imu_noise.none --profile direct-250 &&
-"$MODULE_TEST" --case PX4.bias_confidence --profile direct-250
-```
+The three `*-bias-off` profiles run only `configured_profile`, `imu_noise.none`
+and `bias_confidence` for I-06 and I-16. Other calibration cases require learning
+to be enabled. All other profiles execute their full default module selection.
 
 `test-gravity-off.config`, `test-zupt-off.config` and
 `test-gravity-zupt-off.config` select the I-11 direct-250 build exclusions.

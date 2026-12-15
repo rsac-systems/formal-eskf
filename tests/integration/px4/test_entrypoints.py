@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check PX4 test entry points or run the installed default package on the host."""
+"""Verify PX4 test entry points and run the installed host integration profile."""
 
 import argparse
 import hashlib
@@ -30,14 +30,39 @@ DEFAULT_PARTITIONS = (
 )
 
 
-def default_cases(BINARY, LOG):
+BIAS_PARTITIONS = ("configured_profile", "imu_noise.none", "bias_confidence")
+PROFILE_PARTITIONS = {
+    "dense": DEFAULT_PARTITIONS,
+    "quat-approx": DEFAULT_PARTITIONS,
+    "reset-approx": DEFAULT_PARTITIONS,
+    "both-approx": DEFAULT_PARTITIONS,
+    "aggregate": ("accumulated_profile", "profile_aggregate_motion", "profile_partial.rebase"),
+    "400hz": ("direct_rate_profile", "profile_output"),
+    "500hz": ("direct_rate_profile", "profile_output"),
+    "gravity-off": ("gravity_startup.enabled", "zero_velocity"),
+    "zupt-off": ("gravity_history", "zero_velocity"),
+    "gravity-zupt-off": ("gravity_startup.disabled", "zero_velocity"),
+    "barometer-off": ("barometer_disabled", "ground_effect_disabled"),
+    "ground-no-baro": ("barometer_disabled", "ground_effect_disabled"),
+    "ground-effect": ("ground_effect_in_run", "ground_effect_producer.with_gnss"),
+    "ground-zero": ("ground_effect_residual.negative", "ground_effect_limited"),
+    "wmm-off": ("service_failure_composition", "magnetic_missing_model"),
+    "wmm-throttle": ("service_failure_composition", "magnetic_adoption.geographic"),
+    "magnetic-full": ("service_failure_composition", "magnetic_projection"),
+    "accel-bias-off": BIAS_PARTITIONS,
+    "gyro-bias-off": BIAS_PARTITIONS,
+    "both-bias-off": BIAS_PARTITIONS,
+}
+
+
+def default_cases(BINARY, LOG, EXPECTED_PROFILE="direct-250"):
     LISTING = subprocess.check_output([BINARY, "--list"], text=True, timeout=30)
     (LOG / (BINARY.name + ".list")).write_text(LISTING)
     CASES = []
     for LINE in LISTING.splitlines():
         NAME, PROFILE, ALLOCATION = LINE.split()
-        if PROFILE != "direct-250" or ALLOCATION not in ("default", "explicit", "not-applicable"):
-            raise ValueError(f"unexpected default package allocation: {LINE}")
+        if PROFILE != EXPECTED_PROFILE or ALLOCATION not in ("default", "explicit", "not-applicable"):
+            raise ValueError(f"unexpected package allocation: {LINE}")
         if ALLOCATION == "default":
             CASES.append(NAME)
     if not CASES or len(CASES) != len(set(CASES)):
@@ -45,10 +70,10 @@ def default_cases(BINARY, LOG):
     return CASES
 
 
-def check_module_output(OUTPUT, CASES, CONFIG):
+def check_module_output(OUTPUT, CASES, CONFIG, PROFILE="direct-250"):
     EXPECTED = []
     for NAME in CASES:
-        EXPECTED.extend((f"RUN {NAME} direct-250", f"[Pass] {NAME} (direct-250)"))
+        EXPECTED.extend((f"RUN {NAME} {PROFILE}", f"[Pass] {NAME} ({PROFILE})"))
     EXPECTED.append(f"PX4 cases: {len(CASES)} passed, 0 failed; configuration={CONFIG}")
     # The real fixture logs expected dependency errors between assertion reports.
     ACTUAL = [L for L in OUTPUT.splitlines() if L.startswith(("RUN ", "[Pass]", "[Fail]", "PX4 cases:"))]
@@ -64,7 +89,23 @@ def check_scheduler_output(OUTPUT, NAME, CONFIG):
         raise ValueError(f"missing or inconsistent scheduling result: {NAME}")
 
 
-def run_default_suite(ROOT):
+def run_module_profile(NAME, MODULE, PROFILE, CONFIG, LOG):
+    # Disabled learning deliberately exercises only the named bias cases.
+    TARGETED = NAME.endswith("-bias-off")
+    GROUPS = [["PX4." + PART] for PART in BIAS_PARTITIONS] if TARGETED else [MODULE]
+    for GROUP in GROUPS:
+        COMMAND = [MODULE_BINARY]
+        if TARGETED:
+            COMMAND.extend(["--case", GROUP[0], "--profile", PROFILE])
+        FILE = LOG / ((GROUP[0] if TARGETED else "module") + ".log")
+        with FILE.open("w") as STREAM:
+            subprocess.run(COMMAND, stdout=STREAM, stderr=subprocess.STDOUT, check=True, timeout=900)
+        check_module_output(FILE.read_text(), GROUP, CONFIG, PROFILE)
+    COUNT = sum(map(len, GROUPS))
+    print(f"[Pass] {NAME}: {COUNT} {'selected ' if TARGETED else ''}module cases, configuration={CONFIG}")
+
+
+def run_suite(ROOT, NAME):
     BASE = REPO_DIR / "output/tests"
     BASE.mkdir(parents=True, exist_ok=True)
     LOG = Path(tempfile.mkdtemp(prefix="px4-", dir=BASE))
@@ -75,10 +116,16 @@ def run_default_suite(ROOT):
     HASHES = {B.name: hashlib.sha256(B.read_bytes()).hexdigest() for B in (MODULE_BINARY, SCHEDULER_BINARY)}
     (LOG / "binaries.json").write_text(json.dumps(HASHES, indent=2) + "\n")
 
-    MODULE = default_cases(MODULE_BINARY, LOG)
-    MISSING = {"PX4." + NAME for NAME in DEFAULT_PARTITIONS} - set(MODULE)
+    PROFILE = {"aggregate": "aggregate-250", "400hz": "direct-400", "500hz": "direct-500"}.get(NAME, "direct-250")
+    MODULE = default_cases(MODULE_BINARY, LOG, PROFILE)
+    REQUIRED = PROFILE_PARTITIONS[NAME] if NAME else DEFAULT_PARTITIONS
+    MISSING = {"PX4." + PART for PART in REQUIRED} - set(MODULE)
     if MISSING:
-        raise ValueError(f"missing default integration partitions: {sorted(MISSING)}")
+        raise ValueError(f"missing integration partitions: {sorted(MISSING)}")
+    if NAME:
+        run_module_profile(NAME, MODULE, PROFILE, CONFIG, LOG)
+        return
+
     SCHEDULED = {"formal_eskf." + NAME.removeprefix("PX4."): NAME
                  for NAME in default_cases(SCHEDULER_BINARY, LOG)}
     if "formal_eskf.scheduler.load" not in SCHEDULED:
@@ -100,6 +147,18 @@ def run_default_suite(ROOT):
 
 
 class ResultTests(unittest.TestCase):
+    def test_each_profile_has_an_execution_scope(SELF):
+        CONFIGS = Path(__file__).parent / "configs"
+        SELF.assertCountEqual([P.name for P in CONFIGS.glob("test-*.config")],
+                              [f"test-{NAME}.config" for NAME in PROFILE_PARTITIONS])
+        for NAME, CASES in PROFILE_PARTITIONS.items():
+            SELF.assertTrue(CASES, NAME)
+            SELF.assertEqual(CASES == BIAS_PARTITIONS, NAME.endswith("-bias-off"))
+        TEXT = "RUN PX4.a direct-400\n[Pass] PX4.a (direct-400)\nPX4 cases: 1 passed, 0 failed; configuration=01"
+        check_module_output(TEXT, ["PX4.a"], "01", "direct-400")
+        with SELF.assertRaises(ValueError):
+            check_module_output(TEXT, ["PX4.a"], "01", "aggregate-250")
+
     def test_missing_duplicate_wrong_profile_and_stale_module_results(SELF):
         LINES = ["RUN PX4.a direct-250", "[Pass] PX4.a (direct-250)",
                  "PX4 cases: 1 passed, 0 failed; configuration=01"]
@@ -252,17 +311,26 @@ if __name__ == "__main__":
     PARSER = argparse.ArgumentParser(description=__doc__)
     PARSER.add_argument("--module-binary", type=Path, help="Built pinned-PX4 module fixture")
     PARSER.add_argument("--scheduler-binary", type=Path, help="Built real-work-queue PX4 fixture")
-    PARSER.add_argument("--default-suite", type=Path, metavar="PX4_ROOT",
-                        help="Build, run and reconcile both fixtures for an installed default SITL package")
+    SUITE = PARSER.add_mutually_exclusive_group()
+    SUITE.add_argument("--default-suite", type=Path, metavar="PX4_ROOT",
+                       help="Build, run and reconcile both fixtures for an installed default SITL package")
+    SUITE.add_argument("--module-profile", nargs=2, metavar=("PX4_ROOT", "NAME"),
+                       help="Check the installed test-NAME.config package and its module cases")
     ARGS = PARSER.parse_args()
-    if ARGS.default_suite:
+    NAME = ARGS.module_profile[1] if ARGS.module_profile else None
+    if ARGS.default_suite or ARGS.module_profile:
         if ARGS.module_binary or ARGS.scheduler_binary:
-            PARSER.error("--default-suite selects its own binaries")
-        ROOT = ARGS.default_suite.resolve()
+            PARSER.error("installed package checks select their own binaries")
+        ROOT = (ARGS.default_suite or Path(ARGS.module_profile[0])).resolve()
+        OPTIONS = []
+        if NAME is not None:
+            if NAME not in PROFILE_PARTITIONS:
+                PARSER.error("unknown profile, choose from " + ", ".join(PROFILE_PARTITIONS))
+            OPTIONS = ["--config", Path(__file__).parent / "configs" / f"test-{NAME}.config"]
         BUILD = ROOT / "build/px4_sitl_formal_eskf"
         # Check the installed sources before executing any existing binary.
         # Rebuild even when only a test changed and the configuration ID stayed the same.
-        subprocess.run([sys.executable, REPO_DIR / "apps/px4/scripts/install.py", "--px4", ROOT, "--check"],
+        subprocess.run([sys.executable, REPO_DIR / "apps/px4/scripts/install.py", "--px4", ROOT, "--check", *OPTIONS],
                        check=True)
         subprocess.run([sys.executable, Path(__file__).with_name("test_package.py"), "--px4", ROOT,
                         "--build-dir", BUILD], check=True)
@@ -273,5 +341,5 @@ if __name__ == "__main__":
     RESULT = unittest.main(argv=[sys.argv[0]], verbosity=2, exit=False).result
     if not RESULT.wasSuccessful():
         sys.exit(1)
-    if ARGS.default_suite:
-        run_default_suite(ROOT)
+    if ARGS.default_suite or ARGS.module_profile:
+        run_suite(ROOT, NAME)

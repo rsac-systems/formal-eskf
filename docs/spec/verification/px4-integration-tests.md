@@ -807,6 +807,13 @@ absent; the resulting not-applicable result must explain that exclusion.
 | Direct 400 and 500 Hz | Full applicable common families with profile-derived timing/capacity, not only `--rate-profile`; experimental deployment label retained |
 | 250 Hz input with aggregate mode | Applicable common families plus I-07.2/3; explicit effective noise, distinct raw/aggregate endpoints and longer-lag budget |
 
+The [alternate module runner](../../../tests/integration/px4/README.md#alternate-module-profiles)
+checks each named host configuration against the installed package. Each profile
+requires its designated partitions and a matching selection, input mode, rate
+and configuration ID at execution. Disabled-learning builds only claim the
+three targeted I-06/I-16 partitions. Alternate module results do not substitute
+for scheduled, system or physical acceptance.
+
 Do not take the full Cartesian product. Cover each changed branch and explicitly
 required interactions: gravity x ZUPT, barometer x ground effect, WMM x heading
 selection, GNSS mask x source loss, rate/accumulation x history/source/reset, and
