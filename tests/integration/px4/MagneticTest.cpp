@@ -291,6 +291,8 @@ void service_failure_composition()
     auto const skipped = filter.m_diagnostics_skipped;
     auto const generation_loss = filter.m_generation_loss;
     auto const model_revision = session.m_magnetic_model.model_revision();
+    auto const last_lookup = session.m_magnetic_model.last_lookup_time();
+    auto const lookups = model_calls.strength;
     unsigned busy = 0;
     model_calls.unavailable = true;
     dependency_failures.publication = ORB_ID(vehicle_odometry);
@@ -316,8 +318,17 @@ void service_failure_composition()
     }
     dependency_failures.publication = nullptr;
     model_calls.unavailable = false;
+
+    // This fixture supplies one magnetic sample every three 4 ms ticks.
+    // A failed attempt consumes the interval. Equality is not yet eligible.
+    constexpr std::uint64_t sample_us = 12000;
+    constexpr auto interval_us = std::uint64_t{ESKF_CFG_WMM_INTERVAL_MS} * 1000;
+    constexpr auto attempt_period_us = (interval_us / sample_us + 1) * sample_us;
+    auto const attempts = ESKF_CFG_WMM ? (session.fusion_time_us() - last_lookup) / attempt_period_us : 0;
+    expect(model_calls.strength == lookups + attempts &&
+               session.statistics().mag_model_unavailable == missing + attempts,
+           "every scheduled provider attempt reports exactly one unavailable model");
     expect(session.statistics().predictions == predictions + 3000 &&
-               session.statistics().mag_model_unavailable == missing + unsigned(ESKF_CFG_WMM) &&
                session.m_magnetic_model.model_revision() == model_revision &&
                filter.m_publication_failures > published && filter.m_diagnostics_skipped == skipped + busy &&
                filter.m_generation_loss == generation_loss && session.statistics().rejections > rejected &&
