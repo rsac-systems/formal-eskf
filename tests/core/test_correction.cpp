@@ -21,6 +21,7 @@
 #include <formal_eskf/eskf/correction.hpp>
 #include <formal_eskf/eskf/types.hpp>
 #include <formal_eskf/eskf/covariance_prediction.hpp>
+#include "quaternion_boundary.hpp"
 #include "test_backend.hpp"
 
 #include "test_support.hpp"
@@ -316,13 +317,14 @@ void check_failure(TestContext & test, std::string_view profile, Fixture const &
 }
 
 template <typename Fixture>
-void check_late_stages(TestContext & test, std::string_view profile, Fixture const & fixture, Status expected_injection)
+void check_late_stages(TestContext & test, std::string_view profile, Fixture const & fixture, Status expected_injection,
+                       typename Fixture::value_type minimum_norm = Fixture::minimum_norm)
 {
     typename Fixture::gain_type gain;
     typename Fixture::correction_type delta;
     typename Fixture::covariance_type joseph;
-    Status status = formal_eskf::detail::compute_correction_gain(fixture.P, fixture.r, fixture.H, fixture.V,
-                                                                 Fixture::minimum_norm, gain);
+    Status status =
+        formal_eskf::detail::compute_correction_gain(fixture.P, fixture.r, fixture.H, fixture.V, minimum_norm, gain);
     if (status == Status::success)
     {
         status =
@@ -339,7 +341,7 @@ void check_late_stages(TestContext & test, std::string_view profile, Fixture con
     typename Fixture::types::error_state_type error;
     formal_eskf::detail::unpack_correction(delta, error);
     auto state = fixture.state;
-    status = formal_eskf::inject_nominal(fixture.state, error, Fixture::minimum_norm, state);
+    status = formal_eskf::inject_nominal(fixture.state, error, minimum_norm, state);
     test.expect(status == expected_injection, profile, "late failure occurs at the specified injection/reset stage");
 
     if (status == Status::success)
@@ -1084,6 +1086,14 @@ template <typename Linalg, typename Configuration> void test_transaction(TestCon
 
     check_failure(test, profile, bad, fixture.minimum_norm, Status::not_positive_definite,
                   "transaction propagates first solve failure without publishing nominal or covariance");
+
+    bad = fixture;
+    bad.r = {};
+    formal_eskf::test::rounded_unit_norm(test, profile, bad.state.q_nb);
+    check_late_stages(test, profile, bad, Status::invalid_quaternion_norm, value_type{1});
+    check_failure(test, profile, bad, value_type{1}, Status::invalid_quaternion_norm,
+                  "late normalization failure preserves both outputs even with a nontrivial Joseph update");
+
     // Retry uses an unchanged prior after failure. The successful oracle has
     // exact dyadic C/S/Cholesky and zero attitude increment.
     fixture.P = fixture_type::covariance_type::identity();

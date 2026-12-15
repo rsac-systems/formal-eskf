@@ -14,6 +14,7 @@
 #include <type_traits>
 
 #include <formal_eskf/eskf/prediction.hpp>
+#include "quaternion_boundary.hpp"
 #include "test_backend.hpp"
 
 #include "test_support.hpp"
@@ -472,6 +473,16 @@ void test_arithmetic_failures(TestContext & test, std::string_view profile)
     using value_type = typename Linalg::value_type;
     value_type const maximum = std::numeric_limits<value_type>::max();
     NominalPredictionFixture<Linalg, Configuration> fixture;
+    auto boundary = fixture;
+    boundary.parameters.minimum_quaternion_norm =
+        formal_eskf::test::rounded_unit_norm(test, profile, boundary.state.q_nb);
+    auto output = boundary.state;
+    test.expect(predict_nominal(boundary.state, boundary.imu, value_type{0.5}, boundary.parameters, output) ==
+                    Status::success,
+                profile, "prediction accepts equality at the candidate norm threshold");
+    boundary.parameters.minimum_quaternion_norm = value_type{1};
+    expect_prediction_failure(test, profile, boundary, value_type{0.5}, Status::invalid_quaternion_norm);
+
     auto overflow = fixture;
     overflow.parameters.dt_max = value_type{2};
     overflow.imu.angular_rate_b(0U) = maximum;

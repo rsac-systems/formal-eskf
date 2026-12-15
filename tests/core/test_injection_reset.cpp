@@ -18,6 +18,7 @@
 // Exercise the standalone header, without relying on the ESKF master header.
 #include <formal_eskf/eskf/injection.hpp>
 #include <formal_eskf/eskf/types.hpp>
+#include "quaternion_boundary.hpp"
 #include "test_backend.hpp"
 
 #include "test_support.hpp"
@@ -480,6 +481,11 @@ void test_injection_failures(TestContext & test, std::string_view profile)
     {
         expect_failed_injection(test, profile, fixture, minimum_norm, Status::domain_error);
     }
+
+    auto boundary = fixture;
+    boundary.error.delta_theta_b = {};
+    formal_eskf::test::rounded_unit_norm(test, profile, boundary.state.q_nb);
+    expect_failed_injection(test, profile, boundary, value_type{1}, Status::invalid_quaternion_norm);
 
     expect_failed_injection(test, profile, fixture, nan, Status::non_finite_input);
     expect_failed_injection(test, profile, fixture, infinity, Status::non_finite_input);

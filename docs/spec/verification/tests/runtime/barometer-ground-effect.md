@@ -46,5 +46,6 @@ Native cases establish the declared sequences and numerical priors, not arbitrar
 input invariants, target WCET or physical pressure-disturbance rejection. Existing
 geographic-height, source lifecycle and rollback tests remain dependencies. New
 event/compact-context proof obligations remain V-01; proof runners are excluded
-from this implementation round. The PX4 build also checks the fixed whole-module
-64 KiB reservation, independently from the 60 KiB host stack execution witness.
+from this implementation round. The [250 Hz host build](../../../profiles/px4-sih-250hz.md#memory-accounting)
+checks the 72 KiB module and 64 KiB history-owner limits separately from the
+60 KiB work-queue stack reservation.

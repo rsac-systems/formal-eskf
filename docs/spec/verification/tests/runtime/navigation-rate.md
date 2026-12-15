@@ -113,8 +113,9 @@ claim is introduced by this test design.
   scheduling are controlled; it is not board timing or a scheduler test.
 - Host adapter fixtures are `tests/integration/px4/configs/test-400hz.config` and
   `test-500hz.config`. Their explicit 128 KiB object limit and synthetic noise
-  are test inputs, not flight reference configurations. Default-object admission
-  remains 64 KiB. `sizeof` includes resident histories/staging, not call stack or
+  are test inputs, not flight reference configurations. The [250 Hz memory policy](../../../profiles/px4-sih-250hz.md#memory-accounting)
+  limits the complete module to 72 KiB and retained history owners to 64 KiB.
+  `sizeof` includes resident histories/staging, not call stack or
   OS allocations. No target result is fabricated for TC-R-NAV-RATE-04.
 
 Regress the default full PX4 fixture separately. Record actual tested backends,
