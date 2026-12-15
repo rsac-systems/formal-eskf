@@ -14,6 +14,10 @@ boundaries before launching a checker, especially the
 
 ## Running checks
 
+The script checks in `./scripts/verify_ci.sh scripts` include the
+[benchmark tool tests](../../tests/benchmark/README.md). Use
+`./scripts/install_ci_deps.sh checks` on Ubuntu 24.04 for their dependencies.
+
 From the repository root, choose checks affected by the change:
 
 ```bash

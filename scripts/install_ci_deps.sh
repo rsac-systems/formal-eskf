@@ -15,7 +15,10 @@ install_dependencies()
 
     case "${GROUP}" in
         format) PACKAGES=(clang-format-14) ;;
-        checks) PACKAGES=(shellcheck python3-jsonschema jq ripgrep clang-18 python3-clang-18) ;;
+        checks)
+            PACKAGES=(shellcheck python3-jsonschema jq ripgrep clang-18 python3-clang-18
+                      python3-numpy python3-pyproj python3-scipy)
+            ;;
         cppcheck) PACKAGES=(cmake g++ libeigen3-dev make python3 curl) ;;
         cpp) PACKAGES+=(clang-14) ;;
         asan) ;;

@@ -5,6 +5,10 @@ and the printed SHA-256 digest outside the candidate checkout. Review a change
 to the evaluator or baseline separately. Never refresh a pin to make a failing
 candidate pass. Local hashes identify content and do not authenticate the reviewer.
 
+The CI script checks run the [offline tool tests](../tools/test_benchmark.py)
+with Ubuntu's NumPy, SciPy and pyproj packages. Full campaigns run separately
+with the [pinned Python dependencies](requirements.txt).
+
 ## S-02 scorer regression
 
 Use the [PX4 SIH instructions](../system/px4/README.md#s-02-gnss-interruption-and-recovery)

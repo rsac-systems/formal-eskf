@@ -51,6 +51,7 @@ done
 FAIL_STEP='' "${RUNNER}" all > "${FIXTURE}/result"
 [[ "$(grep -c 'Pass' "${FIXTURE}/result")" == 6 ]]
 grep -q -- 'format --check' "${TRACE}"
+grep -qx 'python tests/tools/test_benchmark.py' "${TRACE}"
 grep -q -- '-DCMAKE_CXX_FLAGS=-Werror' "${TRACE}"
 grep -q -- '-DESKF_ZUPT=ON' "${TRACE}"
 grep -q -- '--no-build --ctest' "${TRACE}"
