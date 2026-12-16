@@ -184,6 +184,29 @@ These are host dependency repairs, not an embedded scheduler qualification or
 an upstream submission. [I-18 tests](../../tests/integration/px4/README.md#real-scheduling-and-dependency-checks)
 cover the actual dependency path and its sanitizer boundary.
 
+## NuttX port prerequisites
+
+The [module selector](module/Kconfig) supports POSIX only. For
+[T-50](../../docs/roadmap.md#t-50), keep the following checks separate.
+
+- Build both adapter translation units and link the selected flight image
+  with its actual C++ provider. Check C++20 headers, the monotonic timeout
+  clock, non-throwing allocation and destruction, and target log formats.
+  A session-only build misses these dependencies. Exercise allocation and
+  work-queue attachment failures before exposing callbacks.
+- Verify [owner lifetime](../../docs/spec/requirements/integration/px4/lifecycle.md)
+  against the selected timer driver. On the pinned FMUv6X, the
+  [STM32 timer interrupt](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/platforms/nuttx/src/px4/stm/stm32_common/hrt/hrt.c#L615)
+  still accesses the timer after the callback returns. Rely on interrupt
+  serialization only after checking single-core execution, interrupt masking
+  and direct dispatch. Recheck cancellation, input unregistration and late
+  work removal on every port. A threaded dispatcher needs its own join.
+- Check flash with the retained entry point, command and parameter tables,
+  ROMFS and all co-resident modules. Account separately for startup heap,
+  queue stack, topic storage and interrupts. A diagnostic link cannot
+  establish flight-image fit or timing. Exercise the admitted image on
+  hardware before claiming support.
+
 ## Heading-reset consumer
 
 The pinned controller patch initializes manual yaw as unlocked and transforms
