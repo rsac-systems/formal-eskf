@@ -195,6 +195,11 @@ public:
     {
         Fixture f;
         warm(f, t);
+        // Identical warmup, same pressure-altitude dip, only the request differs.
+        f.input.barometer.altitude_m -= 2.;
+        Fixture control;
+        warm(control, t);
+        control.input.barometer.altitude_m = f.input.barometer.altitude_m;
         request(f);
         auto const input = f.imu.time_us;
         t.expect(!f.session.ground_effect().active, "delay", "arrival cannot activate");
@@ -202,6 +207,20 @@ public:
         t.expect(f.session.ground_effect().active && f.session.ground_effect().last_detection_us >= input - 2001 &&
                      f.session.ground_effect().last_detection_us <= input + 4000,
                  "delay", "adopt at delayed endpoint");
+        t.expect(f.run(1) && control.run(54), "delay", "select the first disturbed height on both paths");
+        auto const protected_view = f.session.diagnostics(f.imu.time_us);
+        auto const normal_view = control.session.diagnostics(control.imu.time_us);
+        auto const index = static_cast<std::size_t>(Session::Group::barometer);
+        auto const & applied = protected_view.groups[index];
+        auto const & normal = normal_view.groups[index];
+        t.expect(applied.epoch.raw_time_us == input + 4000 && applied.epoch.raw_time_us == normal.epoch.raw_time_us &&
+                     applied.outcome == runtime::FusionDiagnostic::Outcome::corrected &&
+                     normal.outcome == runtime::FusionDiagnostic::Outcome::corrected,
+                 "selection", "both runs fuse the same barometer sample");
+        t.expect(applied.innovation[0] > 0. && applied.innovation[0] == normal.innovation[0] &&
+                     applied.fusion_innovation[0] == 0. && normal.fusion_innovation[0] == normal.innovation[0] &&
+                     std::abs(f.session.state().p_n(2)) < 1e-5 && control.session.state().p_n(2) > 1e-5,
+                 "stationary dip", "only the active request suppresses the false downward correction");
         auto const saved = f.session.ground_effect().evaluation_time_us;
         (void)f.session.diagnostics(input + 30000000);
         t.expect(f.session.ground_effect().evaluation_time_us == saved && !f.session.output_healthy(input + 30000000),
