@@ -22,6 +22,7 @@
 #include "test_backend.hpp"
 #include "test_cases.hpp"
 #include "correction_reference.hpp"
+#include "magnetic_boundary.hpp"
 
 namespace
 {
@@ -127,23 +128,25 @@ template <typename Linalg, typename Configuration> struct Fixture
         }
     }
 
-    auto fuse(state_type & output, covariance_type & output_P) const
+    Vector<Linalg> const * health_reference() const
     {
-        Vector<Linalg> const * reference_pointer = nullptr;
         switch (health_role)
         {
         case Health::absent:
-            break;
+            return nullptr;
         case Health::observation:
-            reference_pointer = &reference;
-            break;
+            return &reference;
         case Health::separate:
-            reference_pointer = &health;
-            break;
+            return &health;
         case Health::sample:
-            reference_pointer = &sample;
-            break;
+            return &sample;
         }
+        return nullptr;
+    }
+
+    auto fuse(state_type & output, covariance_type & output_P) const
+    {
+        auto const * reference_pointer = health_reference();
 
         if constexpr (is_ins)
         {
@@ -218,15 +221,33 @@ template <typename Linalg> auto non_finite_quaternion(TestContext & test, std::s
     return q;
 }
 
-template <typename F>
-void failure(TestContext & test, std::string_view profile, F const & fixture, FusionDecision decision, Status status,
-             bool field_valid, bool field_accepted, bool gate_valid)
+template <typename Linalg, typename Configuration>
+void failure(TestContext & test, std::string_view profile, Fixture<Linalg, Configuration> const & fixture,
+             FusionDecision decision, Status status, bool field_valid, bool field_accepted, bool gate_valid)
 {
+    using F = Fixture<Linalg, Configuration>;
     using Scalar = typename F::value_type;
+    auto const field =
+        check_magnetic_field(fixture.state.q_nb, fixture.sample, fixture.reference, fixture.health_reference(),
+                             fixture.parameters, fixture.heading_observable, fixture.checks);
+
+    formal_eskf::runtime::MeasurementCheck<Linalg, 3U> gate;
+    if (gate_valid)
+    {
+        auto const r = fixture.sample - formal_eskf::so3::inverse_rotate(fixture.state.q_nb, fixture.reference);
+        auto const H = formal_eskf::magnetometer_jacobian(fixture.state, fixture.reference);
+        gate = formal_eskf::runtime::check_measurement(fixture.state, fixture.P, r, H, fixture.V, fixture.minimum_norm,
+                                                       fixture.sigma);
+        test.expect(gate.status == Status::success && gate.diagnostics_valid &&
+                        gate.rejected == (decision == FusionDecision::rejected),
+                    profile, "standalone innovation check reaches the expected gate decision");
+    }
+
     for (unsigned aliases = 0; aliases < 4; ++aliases)
     {
         auto current = fixture;
         typename F::state_type output;
+        output.q_nb = -output.q_nb;
         auto output_P = F::covariance_type::identity() * Scalar{-2};
         output_P(0, 1) = std::numeric_limits<Scalar>::quiet_NaN();
         output_P(1, 0) = -Scalar{0};
@@ -244,15 +265,19 @@ void failure(TestContext & test, std::string_view profile, F const & fixture, Fu
                         same_bits(current.health, fixture.health),
                     profile, "exact stage outcome preserves all output aliases and borrowed numerical inputs");
 
-        if (!gate_valid)
+        if (field_valid)
         {
-            test.expect(result.fusion.innovation(0) == Scalar{0} && result.fusion.innovation(1) == Scalar{0} &&
-                            result.fusion.innovation(2) == Scalar{0} &&
-                            result.fusion.innovation_variance(0) == Scalar{0} &&
-                            result.fusion.innovation_variance(1) == Scalar{0} &&
-                            result.fusion.innovation_variance(2) == Scalar{0},
-                        profile, "unreached gate publishes fresh invalid zero diagnostics");
+            test.expect(result.field.strength == field.strength &&
+                            result.field.reference_strength == field.reference_strength &&
+                            result.field.inclination_error == field.inclination_error &&
+                            result.field.heading_error == field.heading_error,
+                        profile, "magnetic failure retains the field diagnostics");
         }
+
+        test.expect(same_bits(result.fusion.innovation, gate.innovation) &&
+                        same_bits(result.fusion.innovation_variance, gate.innovation_variance) &&
+                        same_bits(result.fusion.test_ratio, gate.test_ratio),
+                    profile, "magnetic failure keeps the original gate diagnostics or fresh zero placeholders");
     }
 }
 
@@ -434,6 +459,24 @@ template <typename Linalg, typename Configuration> void failures(TestContext & t
     for (auto role : {Health::absent, Health::observation, Health::separate, Health::sample})
     {
         fixture.health_role = role;
+        using Failure = formal_eskf::test::MagneticFailure;
+        for (auto stage : {Failure::joseph, Failure::injection, Failure::reset})
+        {
+            formal_eskf::test::MagneticBoundary<Linalg, F::size> const input(stage);
+            auto late = fixture;
+            late.P = input.P;
+            late.V = input.V;
+            late.sample = input.sample;
+            late.reference = input.reference;
+            // Isolate the transaction from optional field checks. Keep the
+            // positive horizontal threshold and innovation gate active.
+            late.checks = {false, false, false};
+            late.heading_observable = false;
+            late.parameters.minimum_horizontal_field = late.reference(0);
+            late.sigma = Scalar{8};
+            failure(test, profile, late, FusionDecision::failed, Status::non_finite_result, true, true, true);
+        }
+
         auto bad = fixture;
         bad.V(0, 0) = std::numeric_limits<Scalar>::quiet_NaN();
         failure(test, profile, bad, FusionDecision::failed, Status::non_finite_input, true, true, false);
@@ -476,7 +519,6 @@ template <typename Linalg, typename Configuration> void failures(TestContext & t
     }
 
     auto bad = fixture;
-    bad.health_role = Health::absent;
     bad.checks = {false, false, false};
     Scalar const tiny =
         std::ldexp(Scalar{1}, (std::numeric_limits<Scalar>::min_exponent - std::numeric_limits<Scalar>::digits) / 2);
@@ -504,9 +546,12 @@ template <typename Linalg, typename Configuration> void failures(TestContext & t
     bad.sample = Vector<Linalg>::from_row_major({Scalar{32} / scale, Scalar{0}, Scalar{0}});
     bad.reference = Vector<Linalg>::from_row_major({reference_scale, Scalar{0}, Scalar{0}});
     bad.heading_observable = false;
-    failure(test, profile, bad, FusionDecision::failed, Status::non_finite_result, true, true, false);
-    // The finite malformed witness is outside the unit-prior success premise;
-    // it verifies that inverse-observation overflow cannot publish a partial update.
+    // This guard fixture is outside the unit-prior success premise.
+    for (auto role : {Health::absent, Health::observation, Health::separate, Health::sample})
+    {
+        bad.health_role = role;
+        failure(test, profile, bad, FusionDecision::failed, Status::non_finite_result, true, true, false);
+    }
 }
 
 template <typename Linalg, typename Configuration> void health_roles(TestContext & test, std::string_view profile)

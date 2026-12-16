@@ -23,6 +23,7 @@
 #include "test_support.hpp"
 #include "test_cases.hpp"
 #include "correction_reference.hpp"
+#include "magnetic_boundary.hpp"
 
 namespace
 {
@@ -365,6 +366,70 @@ void expect_magnetic_failure(TestContext & test, std::string_view profile, Fixtu
 }
 
 template <typename Linalg, typename Configuration>
+void test_late_magnetic_failure(TestContext & test, std::string_view profile, formal_eskf::test::MagneticFailure stage)
+{
+    using Fixture = MagnetometerFixture<Linalg, Configuration>;
+    using T = typename Fixture::value_type;
+    using Failure = formal_eskf::test::MagneticFailure;
+    formal_eskf::test::MagneticBoundary<Linalg, Fixture::size> const input(stage);
+    Fixture fixture;
+    fixture.P = input.P;
+    fixture.V = input.V;
+    fixture.m_n = input.reference;
+    fixture.m_b = input.sample;
+
+    // Check the failing stage independently of the public rollback assertion.
+    constexpr auto model = Fixture::size == 3U ? formal_eskf::detail::CorrectionModel::arbitrary_h
+                                               : formal_eskf::detail::CorrectionModel::body_vector;
+    auto const H = formal_eskf::magnetometer_jacobian(fixture.state, fixture.m_n);
+    auto const r = fixture.m_b - fixture.m_n;
+    formal_eskf::linalg::Matrix<Linalg, Fixture::size, 3U> gain;
+    test.expect(formal_eskf::detail::compute_correction_gain<Linalg, Fixture::size, 3U, model>(
+                    fixture.P, r, H, fixture.V, Fixture::minimum_norm, gain) == Status::success,
+                profile, "magnetic boundary has a finite solved gain");
+#if ESKF_MAG_TILT
+    // The attitude is identity, so only the third attitude row survives.
+    for (std::size_t column = 0U; column < 3U; ++column)
+    {
+        gain(Fixture::attitude_offset, column) = T{0};
+        gain(Fixture::attitude_offset + 1U, column) = T{0};
+    }
+#endif
+
+    formal_eskf::linalg::Vector<Linalg, Fixture::size> delta;
+    typename Fixture::covariance_type corrected;
+    auto const status = formal_eskf::detail::apply_correction_gain<Linalg, Fixture::size, 3U, model>(
+        fixture.P, r, H, fixture.V, gain, delta, corrected);
+    if (stage == Failure::joseph)
+    {
+        test.expect(gain(Fixture::attitude_offset + 2U, 2U) < -T{3} && status == Status::non_finite_result, profile,
+                    "finite gain with zero residual overflows the Joseph product");
+    }
+    else
+    {
+        test.expect(status == Status::success, profile, "Joseph update succeeds before magnetic injection");
+        typename Fixture::error_type error;
+        formal_eskf::detail::unpack_correction(delta, error);
+        auto candidate = fixture.state;
+        auto const injected = formal_eskf::inject_nominal(fixture.state, error, Fixture::minimum_norm, candidate);
+        if (stage == Failure::injection)
+        {
+            test.expect(injected == Status::non_finite_result, profile, "magnetic rotation norm overflows");
+        }
+        else
+        {
+            typename Fixture::covariance_type result;
+            test.expect(injected == Status::success && !same_state(candidate, fixture.state) &&
+                            formal_eskf::reset_covariance(error, corrected, result) == Status::non_finite_result,
+                        profile, "reset fails after magnetic injection changes the attitude");
+        }
+    }
+
+    expect_magnetic_failure(test, profile, fixture, Fixture::minimum_norm, Status::non_finite_result,
+                            "late magnetic failure preserves the prior and both outputs");
+}
+
+template <typename Linalg, typename Configuration>
 void test_failure_selection(TestContext & test, std::string_view profile)
 {
     using value_type = typename Linalg::value_type;
@@ -390,6 +455,12 @@ void test_failure_selection(TestContext & test, std::string_view profile)
     bad.P(Fixture::attitude_offset + 2U, Fixture::attitude_offset + 1U) = value_type{4};
     // Invalid prior violates the PSD precondition and makes S indefinite.
     fail(bad, Fixture::minimum_norm, Status::not_positive_definite, "failed innovation Cholesky propagates");
+    using Failure = formal_eskf::test::MagneticFailure;
+    for (auto stage : {Failure::joseph, Failure::injection, Failure::reset})
+    {
+        test_late_magnetic_failure<Linalg, Configuration>(test, profile, stage);
+    }
+
     fail(fixture, value_type{0}, Status::domain_error, "invalid quaternion norm bound rolls back");
     fail(fixture, value_type{2}, Status::domain_error, "excessive quaternion norm bound rolls back");
     fail(fixture, std::numeric_limits<value_type>::quiet_NaN(), Status::non_finite_input,
