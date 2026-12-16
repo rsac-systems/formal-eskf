@@ -17,6 +17,10 @@ def profiles():
     # at their defaults for each smaller family, including runtime-only ZUPT.
     for CODEGEN, QUAT, RESET, TILT in itertools.product((1, 0), (0, 1), (0, 1), (1, 0)):
         TARGETS = {"test_eskf_sequence": "tests/core/test_sequence.cpp"}
+        # Dispatch checks cover prediction (codegen x attitude) and magnetic
+        # correction (codegen x reset x tilt). Keep the unused switches at default.
+        if not QUAT or (not RESET and TILT):
+            TARGETS["test_codegen"] = "tests/core/test_codegen.cpp"
         if CODEGEN and not RESET:
             TARGETS["test_attitude_regression"] = "tests/benchmark/test_attitude.cpp"
         if not RESET and TILT:

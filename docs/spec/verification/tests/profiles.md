@@ -64,7 +64,11 @@ CXX=clang++-14 ./scripts/verify_profiles.py --build-type Release \
 ```
 
 Each selected backend runs the same partitions. The sequence covers all 16
-algorithm settings. The synthetic body-motion and compass-outage cases cross
+algorithm settings. Run the [dispatch witnesses](../../../../tests/core/test_codegen.cpp)
+for every codegen × attitude pair at default reset and tilt, and every
+codegen × reset × tilt combination at default attitude prediction. These
+ten builds check the actual product paths and independent values, including
+the AHRS controls. The synthetic body-motion and compass-outage cases cross
 attitude prediction with magnetic tilt protection. Prediction and accumulation vary codegen and attitude,
 correction and injection vary codegen and reset, and magnetic updates also
 vary tilt protection. The default algorithm build adds session precision,
