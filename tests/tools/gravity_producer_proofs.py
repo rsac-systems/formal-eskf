@@ -37,6 +37,11 @@ MUTATIONS = [
      '    m_filtered_specific_force_b = candidate;',
      '    m_filtered_specific_force_b = specific_force_b;',
      'R-ACCELEROMETER-MAGNITUDE: seed or fixed-alpha filter'),
+    ('magnitude-overflow-publication', 4,
+     '    auto const squared_norm = linalg::squared_norm(candidate);',
+     '    if (!linalg::all_finite(candidate)) { m_filtered_specific_force_b = candidate; }\n'
+     '    auto const squared_norm = linalg::squared_norm(candidate);',
+     'R-ACCELEROMETER-MAGNITUDE: failure preserves all history'),
     ('clipping-third-axis', 4,
      'conditions.clipped[0U] || conditions.clipped[1U] || conditions.clipped[2U]',
      'conditions.clipped[0U] || conditions.clipped[1U]',
@@ -58,7 +63,9 @@ def main():
         for COMPILER in ('g++-11', 'clang++-18'):
             for OPTIMIZATION in ('-O0', '-O2'):
                 for SESSION in (0, 1):
-                    for INDEX, DEFINES in enumerate(CASES):
+                    # Session checks use binary64. The portable magnitude guard supports both formats.
+                    PROFILES = CASES if SESSION else [*CASES, [*CASES[4], '-DFORMAL_ESKF_PROOF_BINARY64=0']]
+                    for INDEX, DEFINES in enumerate(PROFILES):
                         NAME = f'{COMPILER}-{OPTIMIZATION[1:]}-session{SESSION}-{INDEX}'
                         CODE, TEXT = run(WORK, NAME, [f'-DFORMAL_ESKF_PROOF_SESSION={SESSION}', *DEFINES],
                                          COMPILER, OPTIMIZATION)

@@ -171,6 +171,24 @@ int main()
             }
         }
     }
+    // A normal seed this large fails the norm check. Inject finite history
+    // here so the filter subtraction itself overflows on the selected axis.
+    for (unsigned axis = 0; axis < 3; ++axis)
+    {
+        auto const limit = std::numeric_limits<Scalar>::max();
+        for (auto prior : {limit, -limit})
+        {
+            accel_proof::Magnitude history;
+            history.m_initialized = true;
+            history.m_filtered_specific_force_b(axis) = prior;
+            Vector sample{};
+            sample(axis) = -prior;
+            __ESBMC_assert(!std::isfinite(sample(axis) - prior), "Expected component overflow");
+            verify_accelerometer_magnitude(history, sample);
+            ++cases;
+        }
+    }
+
     for (unsigned flags = 0; flags < 256; ++flags)
     {
         Conditions conditions;
