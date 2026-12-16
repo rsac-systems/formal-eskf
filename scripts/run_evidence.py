@@ -46,7 +46,9 @@ def write(FILE, DATA):
 
 def host_profile():
     """Coarse runtime identity, without recording user or machine names."""
-    return {"os": sys.platform, "architecture": platform.machine(), "byte_order": sys.byteorder,
+    KEYS = ("LD_LIBRARY_PATH", "LD_PRELOAD", "LD_AUDIT", "LIBRARY_PATH", "CPATH", "CPLUS_INCLUDE_PATH")
+    SEARCH = {K: hashlib.sha256(os.environb[K.encode()]).hexdigest() for K in KEYS if K in os.environ}
+    return {"dependency_search": SEARCH, "os": sys.platform, "architecture": platform.machine(), "byte_order": sys.byteorder,
             "libc": list(platform.libc_ver()), "python": sys.version}
 
 
@@ -55,6 +57,7 @@ def begin(NAME, COMMAND, KIND="native"):
     RUN = directory(NAME)
     RUN.mkdir(parents=True, mode=0o700)
     print(f"Retained run: {RUN}", file=sys.stderr)
+    write(RUN / "tools.json", selected_tools(KIND))
     FILES = source_files()
     if any(FILE.is_symlink() or not FILE.is_file() for FILE in FILES):
         raise ValueError("incomplete or linked source snapshot")
@@ -68,20 +71,30 @@ def begin(NAME, COMMAND, KIND="native"):
     return RUN
 
 
-def bind_review(RUN):
-    """Record the selected host entry points. Bootstrap tools before a retained review."""
-    ELAN = Path(os.getenv("FORMAL_ESKF_ELAN_HOME", ROOT / "tools/elan"))
+def selected_tools(KIND):
+    """Bind each role to the executable the runner would select on this host."""
+    COMMANDS = {"python": sys.executable}
+    if KIND == "native":
+        COMMANDS.update({NAME: NAME for NAME in ("cmake", "ctest", "ninja", "ldd")})
+    elif KIND == "review":
+        ELAN = Path(os.getenv("FORMAL_ESKF_ELAN_HOME") or ROOT / "tools/elan")
+        for NAME, VARIABLE, LOCAL in (
+                ("esbmc", "FORMAL_ESKF_ESBMC", ROOT / "tools/esbmc-8.4.0/bin/esbmc"),
+                ("cppcheck", "FORMAL_ESKF_CPPCHECK", ROOT / "tools/cppcheck-2.21.0/source/cppcheck"),
+                ("lake", None, ELAN / "bin/lake"), ("codex", "FORMAL_ESKF_CODEX", None)):
+            SELECTED = os.getenv(VARIABLE) if VARIABLE else None
+            COMMANDS[NAME] = SELECTED or (str(LOCAL) if LOCAL and os.access(LOCAL, os.X_OK) else NAME)
+    else:
+        raise ValueError(f"unknown run kind: {KIND}")
+
     TOOLS = {}
-    for NAME, VARIABLE, LOCAL in (
-            ("esbmc", "FORMAL_ESKF_ESBMC", ROOT / "tools/esbmc-8.4.0/bin/esbmc"),
-            ("cppcheck", "FORMAL_ESKF_CPPCHECK", ROOT / "tools/cppcheck-2.21.0/source/cppcheck"),
-            ("lake", None, ELAN / "bin/lake"), ("codex", "FORMAL_ESKF_CODEX", None)):
-        SELECTED = os.getenv(VARIABLE) if VARIABLE else None
-        PATH = shutil.which(SELECTED or (str(LOCAL) if LOCAL and os.access(LOCAL, os.X_OK) else NAME))
-        if not PATH:
-            raise ValueError(f"missing review tool: {NAME}")
-        TOOLS[str(Path(PATH).absolute())] = digest(Path(PATH))
-    write(RUN / "tools.json", TOOLS)
+    for NAME, COMMAND in COMMANDS.items():
+        FOUND = shutil.which(COMMAND)
+        if not FOUND:
+            raise ValueError(f"missing {KIND} tool: {NAME}")
+        FILE = Path(FOUND).absolute()
+        TOOLS[NAME] = {"path": str(FILE), "resolved": str(FILE.resolve(strict=True)), "sha256": digest(FILE)}
+    return TOOLS
 
 
 def bind_native(RUN, BUILD, INVENTORY):
@@ -137,14 +150,15 @@ def check_inputs(RUN):
     for NAME, HASH in SOURCES.items():
         if Path(NAME).is_symlink() or digest(Path(NAME)) != HASH:
             raise ValueError(f"source changed: {NAME}")
-    for RECORD in ("native.json", "tools.json"):
-        if (RUN / RECORD).exists():
-            INPUTS = json.loads((RUN / RECORD).read_text())
-            if not INPUTS:
-                raise ValueError(f"empty input binding: {RECORD}")
-            for NAME, HASH in INPUTS.items():
-                if digest(Path(NAME)) != HASH:
-                    raise ValueError(f"input changed: {NAME}")
+    if json.loads((RUN / "tools.json").read_text()) != selected_tools(SOURCE["kind"]):
+        raise ValueError("selected tool identity changed")
+    if SOURCE["kind"] == "native" and (RUN / "native.json").exists():
+        INPUTS = json.loads((RUN / "native.json").read_text())
+        if not INPUTS:
+            raise ValueError("empty input binding: native.json")
+        for NAME, HASH in INPUTS.items():
+            if digest(Path(NAME)) != HASH:
+                raise ValueError(f"input changed: {NAME}")
 
 
 def outputs(RUN):
@@ -295,12 +309,12 @@ def check_review(RUN):
 
 def check_result(RUN, KIND):
     """Check completeness before sealing. Each runner owns its semantic verdict."""
-    REQUIRED = {"source.tar", "source.json"}
+    REQUIRED = {"source.tar", "source.json", "tools.json"}
     if KIND == "native":
         REQUIRED.update(("native.json", "selection.json", "report.json", "ctest.json", "build.json",
                          "configure.log", "build.log", "configuration/CMakeCache.txt"))
     elif KIND == "review":
-        REQUIRED.update(("tools.json", "commands.log", "lean.log", "esbmc.log", "cppcheck.log",
+        REQUIRED.update(("commands.log", "lean.log", "esbmc.log", "cppcheck.log",
                          "sanitizers.log", "expected-executions.tsv", "actual-executions.tsv",
                          "prompt.txt", "codex.log", "audit-schema.json", "audit.json", "review.json"))
     else:
@@ -347,7 +361,6 @@ if __name__ == "__main__":
     try:
         if ARGS.operation == "begin":
             RUN = begin(ARGS.name, ARGS.values, "review")
-            bind_review(RUN)
             print(RUN)
         elif ARGS.operation == "finish":
             finish(directory(ARGS.name), int(ARGS.values[0]))

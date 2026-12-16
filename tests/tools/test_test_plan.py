@@ -6,6 +6,7 @@ import importlib.util
 import io
 import itertools
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -33,6 +34,17 @@ class RetainedRun(unittest.TestCase):
         MODULES.start()
         SELF.addCleanup(MODULES.stop)
         SELF.E.ROOT = SELF.ROOT
+        # Exercise tool selection independently of installed verifiers or build tools.
+        BIN = SELF.ROOT / "bin"
+        BIN.mkdir()
+        for PROGRAM in ("cmake", "ctest", "ninja", "ldd", "esbmc", "cppcheck", "lake", "codex"):
+            TOOL = BIN / PROGRAM
+            TOOL.write_text("#!/bin/sh\nexit 1\n")
+            TOOL.chmod(0o700)
+        ENV = patch.dict(os.environ, PATH=str(BIN) + os.pathsep + os.environ["PATH"],
+                         FORMAL_ESKF_ELAN_HOME="", FORMAL_ESKF_ESBMC="", FORMAL_ESKF_CPPCHECK="", FORMAL_ESKF_CODEX="")
+        ENV.start()
+        SELF.addCleanup(ENV.stop)
         SELF.SOURCE = SELF.ROOT / "source.hpp"
         SELF.SOURCE.write_text("original")
         SELF.E.source_files = lambda: [SELF.SOURCE]
@@ -167,6 +179,12 @@ class RetainedRun(unittest.TestCase):
         SELF.E.finish(SELF.RUN, 0)
         SELF.E.check(SELF.RUN, SELF.E.digest(SELF.RUN / "manifest.json"))
 
+    def test_review_tool_roles_must_match_even_if_both_files_still_exist(SELF):
+        RUN = SELF.review_fixture()
+        with patch.dict(os.environ, FORMAL_ESKF_ESBMC=str(SELF.ROOT / "bin/cppcheck")):
+            with SELF.assertRaisesRegex(ValueError, "selected tool identity"):
+                SELF.E.finish(RUN, 0)
+
     def test_matching_files_do_not_override_a_different_host_profile(SELF):
         SELF.E.finish(SELF.RUN, 0)
         HASH = SELF.E.digest(SELF.RUN / "manifest.json")
@@ -213,7 +231,6 @@ class RetainedRun(unittest.TestCase):
         SELF.E.source_files = lambda: [SELF.SOURCE, MAP]
         with patch.object(SELF.E.subprocess, "check_output", return_value="fixture"):
             RUN = SELF.E.begin("review", ["run_agent_review.sh"], "review")
-        SELF.E.write(RUN / "tools.json", {str(SELF.BINARY): SELF.E.digest(SELF.BINARY)})
         for FILE in ("commands.log", "lean.log", "cppcheck.log", "sanitizers.log", "prompt.txt",
                      "codex.log", "audit-schema.json"):
             (RUN / FILE).write_text("fixture")
@@ -289,8 +306,8 @@ class RetainedRun(unittest.TestCase):
         RECORD = RUN / "manifest.json"
         SELF.assertGreaterEqual(json.loads(RECORD.read_text())["elapsed_ns"], 0)
         SELF.E.check(RUN, SELF.E.digest(RECORD))
-        SELF.BINARY.write_text("changed")
-        with SELF.assertRaisesRegex(ValueError, "input changed"):
+        (SELF.ROOT / "bin/esbmc").write_text("changed")
+        with SELF.assertRaisesRegex(ValueError, "selected tool identity"):
             SELF.E.check(RUN, SELF.E.digest(RECORD))
 
     def test_collision_and_failure_do_not_replace_artifacts(SELF):

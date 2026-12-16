@@ -155,6 +155,12 @@ from an untrusted directory cannot authenticate it. The check compares the
 recorded sources, files and artifacts on the original host. It also compares the
 OS family, architecture, byte order, Python version and detected libc. Matching
 these fields does not identify a particular machine or qualify another host.
+At start, sealing and recheck, compare each selected tool by role, invocation
+path, resolved path and SHA-256. This covers Python and the native build,
+test and dependency commands or the review entry points. The native build
+also binds the compiler chosen by CMake. Compare fingerprints of the Linux
+loader overrides and C/C++ include and library search overrides. These checks
+cannot identify every transitive tool, plugin, solver or dynamic load.
 A failed run or missing manifest cannot serve as a successful run. The manifest includes
 elapsed time in nanoseconds through runner completion. Retain older formats
 as historical records when required inputs or selections are missing.
