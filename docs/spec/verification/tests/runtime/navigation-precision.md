@@ -58,6 +58,13 @@ and tests. Double retains 1e-10. Neither value qualifies arbitrary trajectories.
 The stationary and covariance bounds above are frozen synthetic test criteria;
 they are not obtained by fitting a failed test or reducing the configured P.
 
+The moving partition of case 03 starts with 32 s at rest, then rotates about
+Down at 2 rad/s for 4 s with a rotating body field. At every 4 ms sample,
+compare the current attitude to the analytic angle and the delayed attitude
+to the angle 212 ms earlier, including the stationary prefix. The sign-invariant
+angular limit is 0.004 rad, half a sample of motion. A one-sample shift exceeds
+this fixture limit. Require magnetic corrections during motion.
+
 ## Remaining acceptance
 
 The rows remain Partial because these finite host sequences do not qualify the

@@ -2,6 +2,7 @@
 #include <type_traits>
 
 #include "session_fixture.hpp"
+#include "turntable.hpp"
 
 namespace precision_test
 {
@@ -186,8 +187,49 @@ template <typename Scalar> void settings(Context & test, std::string_view profil
     test.expect(!budget.configured, profile, "invalid geographic allowance prevents session startup");
 }
 
+template <typename Scalar> void turntable(Context & test, std::string_view profile)
+{
+    using Runtime = Session<Scalar>;
+    ins_test::Fixture<Runtime> fixture{parameters<Scalar>()};
+    auto const & s = fixture.session;
+    if (!fixture.configured || !fixture.run(8000) || !s.heading_aligned())
+    {
+        test.expect(false, profile, "heading alignment before rotation");
+        return;
+    }
+
+    auto const start = fixture.imu.time_us;
+    auto const corrections = s.magnetic_state().corrections;
+    fixture.at_rest = false;
+    fixture.imu.delta_angle_b(2) = Scalar(0.008);
+    for (unsigned i = 1; i <= 1000; ++i)
+    {
+        double const angle = 0.008 * i;
+        fixture.input.magnetic.field_gauss(0) = Scalar(0.2 * std::cos(angle));
+        fixture.input.magnetic.field_gauss(1) = Scalar(-0.2 * std::sin(angle));
+        if (!fixture.tick())
+        {
+            test.expect(false, profile, "continuous aided turntable run");
+            return;
+        }
+
+        auto const body = s.body_output();
+        auto const now = start + 4000 * i;
+        auto const delayed = now - 212000;
+        test.expect(body.epoch.sample_time_us == now && s.fusion_time_us() == delayed, profile,
+                    "current and delayed clocks retain the direct profile lag");
+        double const fusion_angle = delayed > start ? 2.0e-6 * double(delayed - start) : 0;
+        test.expect(body.geographic_available && ins_test::rotation_error(body.q_nb, angle) <= 0.004 &&
+                        ins_test::rotation_error(s.state().q_nb, fusion_angle) <= 0.004,
+                    profile, "both attitudes follow their own physical time through a full revolution");
+    }
+    test.expect(s.magnetic_state().corrections > corrections, profile, "rotation includes magnetic corrections");
+}
+
 template <typename Scalar> void session(Context & test, std::string_view profile)
 {
+    turntable<Scalar>(test, profile);
+
     using Runtime = Session<Scalar>;
     using Minimal = rt::InsSession<f::test::Backend<Scalar>, precision_test::MinimalLayout>;
     ins_test::Fixture<Minimal> minimal{parameters<Scalar, precision_test::MinimalLayout>()};
