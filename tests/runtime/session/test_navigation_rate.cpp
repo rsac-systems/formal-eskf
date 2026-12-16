@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "test_backend.hpp"
 #include "test_cases.hpp"
+#include "turntable.hpp"
 #include "DeploymentProfile.hpp"
 #include <formal_eskf/runtime/session/ins_session.hpp>
 #include <formal_eskf/eskf/process_noise.hpp>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <numbers>
@@ -139,6 +141,47 @@ void timing(Context & t, std::string_view p)
     t.expect(!run->session.imu_history().can_push(bad, bad.time_us), p, "outside envelope is rejected, not clamped");
 }
 
+void turntable(Run & run, Context & t, std::string_view p)
+{
+    constexpr double omega = 0.2;
+    constexpr unsigned block = rate / 10;
+    auto const & session = run.session;
+    auto const initial = session.output_predictor().current().q_nb;
+    std::array<std::uint64_t, 2 * rate + 1> time{};
+    time[0] = run.input.time_us;
+
+    // One nominal second, then alternate 95 ms and 105 ms blocks. A
+    // sample-count clock would be 5 ms ahead at the end of each short block.
+    for (unsigned i = 1; i <= 2 * rate; ++i)
+    {
+        auto interval = period;
+        if (i > rate)
+        {
+            interval = (i - 1) / block % 2 == 0 ? period * 95 / 100 : period * 105 / 100;
+        }
+        time[i] = time[i - 1] + interval;
+        double const angle = omega * double(time[i] - time[0]) * 1e-6;
+        if (!run.tick(interval, angle, omega))
+        {
+            t.expect(false, p, "continuous rotation through admitted jitter");
+            return;
+        }
+
+        auto const & current = session.output_predictor().current();
+        if (i >= length - 1)
+        {
+            t.expect(current.time_us == time[i] && session.fusion_time_us() == time[i - (length - 1)], p,
+                     "current and delayed outputs retain actual input times");
+        }
+        if (i >= rate)
+        {
+            double const limit = i == rate ? 1e-4 : omega * period * 0.5e-6;
+            t.expect(ins_test::rotation_error(initial.inverse() * current.q_nb, angle) < limit, p,
+                     "yaw follows elapsed physical time including feedback");
+        }
+    }
+}
+
 void physical_time(Context & t, std::string_view p)
 {
     auto const dt = double(period) * 1e-6;
@@ -199,15 +242,8 @@ void physical_time(Context & t, std::string_view p)
              "stationary sequence acquires tilt and attaches navigation after qualification");
     t.expect(run->session.gnss_state().quality_result.qualified, p,
              "real ten-second GNSS qualification completes at each direct rate");
-    auto const q0 = run->session.output_predictor().current().q_nb;
-    for (unsigned i = 1; i <= rate; ++i)
-    {
-        t.expect(run->tick(period, .2 * i * dt, .2), p, "analytic constant-yaw motion");
-    }
-    auto const q1 = run->session.output_predictor().current().q_nb;
-    auto const difference = q0.inverse() * q1;
-    t.expect(std::abs(2 * std::atan2(difference.q3(), difference.q0()) - .2) < 1e-4, p,
-             "one-second physical yaw reference, including actual prediction and feedback");
+
+    turntable(*run, t, p);
 }
 
 void noise(Context & t, std::string_view p)

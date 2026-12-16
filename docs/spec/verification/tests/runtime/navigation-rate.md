@@ -99,6 +99,13 @@ claim is introduced by this test design.
   fixture, not a general nonlinear convergence guarantee. Full transient response
   qualification remains open. After qualification,
   one second of 0.2 rad/s yaw uses a 1e-4 rad endpoint bound, including feedback.
+  The next second alternates 95 ms and 105 ms blocks of equal sample count
+  at the same yaw rate. Check rotation at each input against elapsed time,
+  within half a nominal sample of motion (0.0004, 0.00025 and 0.0002 rad
+  at 250, 400 and 500 Hz). Compare the current and delayed clocks exactly
+  with recorded input times once the history contains only turn samples.
+  Checking only the two-second endpoint would hide the 5 ms timing error
+  from counting samples at the nominal rate.
 - The noise fixture declares independent ideal white-noise boxcar averages with
   two-sided PSDs 0.004 m^2/s^3 and 0.00001 rad^2/s. It verifies actual E-NOISE
   discretization and 4096 independent one-second acceleration integrations.
