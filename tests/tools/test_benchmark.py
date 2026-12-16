@@ -319,6 +319,13 @@ class ServiceTests(unittest.TestCase):
         SELF.assertEqual((R["first_common"]["peak"], R["second_common"]["peak"]), (1., 3.))
         SELF.assertEqual((R["first_common"]["valid_us"], R["neither_us"]), (2, 1))
 
+        SELF.assertEqual((R["first_only"]["valid_us"], R["second_only"]["valid_us"]), (3, 4))
+        SELF.assertEqual((R["first_only"]["rmse"], R["second_only"]["rmse"]), (9., 6.))
+        SELF.assertEqual(R["first_only"]["valid_samples"], 2)  # The last sample has zero duration.
+        SAME = service.paired(TIME, A, A, 4)
+        SELF.assertEqual(SAME["first_only"]["valid_samples"], 0)
+        SELF.assertIsNone(SAME["second_only"]["rmse"])
+
         for CLOCK in (TIME[:-1], TIME + 1):
             with SELF.assertRaises(ValueError):
                 service.paired(TIME, A, (CLOCK, *B[1:]), 4)

@@ -354,6 +354,9 @@ For matched-input studies, first verify the delivered sensor tapes, units,
 configuration and truth alignment independently. Pass the expected publication
 timeline and two tuples of sample times, usable flags and errors to
 `service.paired`. Report each estimator's own score alongside both scores
-during common service. A different delayed fusion schedule needs its own
+during common service. The `first_only` and `second_only` scores show how
+accurate each estimate was while its peer was unavailable. Together with
+common service and `neither_us`, these durations partition the entire grid.
+A different delayed fusion schedule needs its own
 truth comparison. Never relabel delayed samples as current output or treat
 two closed-loop flights as identical sensor inputs.

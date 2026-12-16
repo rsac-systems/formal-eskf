@@ -66,8 +66,9 @@ def paired(TIME, FIRST, SECOND, MAX_STEP_US):
     # Keep each side's own score above. A common-only result can hide a
     # large error while the other estimator has withdrawn the service.
     RESULT["neither_us"] = int(DT[(FIRST[1] == 0) & (SECOND[1] == 0)].sum())
-    RESULT["first_common"] = accuracy(TIME, BOTH, FIRST[2], MAX_STEP_US)
-    RESULT["second_common"] = accuracy(TIME, BOTH, SECOND[2], MAX_STEP_US)
+    for NAME, (_, VALID, ERROR) in (("first", FIRST), ("second", SECOND)):
+        RESULT[NAME + "_common"] = accuracy(TIME, BOTH, ERROR, MAX_STEP_US)
+        RESULT[NAME + "_only"] = accuracy(TIME, (VALID == 1) & ~BOTH, ERROR, MAX_STEP_US)
     return RESULT
 
 
