@@ -103,8 +103,10 @@ Repeat for each affected file. Reinstall without `--config` and run
 the registry, binary digests, manifest and module logs. Before building, the
 runner compares the installed settings with the exact changes expected for the
 named profile relative to the checked-in defaults. This catches a mislabeled or
-unintentionally expanded fixture even when its package matches. The checks exercise the
-scheduler entry point but do not run the full scheduling suite.
+unintentionally expanded fixture even when its package matches. Alternate runs also
+retain the scheduler registry and the resource and callback logs, checking each
+case against the selected rate, mode and package ID. The full scheduling suite
+remains a default-build check.
 
 `dense`, `quat-approx`, `reset-approx` and `both-approx` exercise algorithm
 changes through the direct-250 module. The registry also allocates common

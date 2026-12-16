@@ -123,7 +123,11 @@ def design_cases():
 
 
 def require_witnesses(SUITE, SELECTED):
-    MISSING = {UNIT: NAME for UNIT, NAME in design_cases().get(SUITE, {}).items() if NAME not in SELECTED}
+    DESIGN = design_cases()
+    REQUIRED = dict(DESIGN.get(SUITE, {}))
+    if PROFILE_PARTITIONS.get(SUITE) == DEFAULT_PARTITIONS:
+        REQUIRED.update(DESIGN["default"])
+    MISSING = {UNIT: NAME for UNIT, NAME in REQUIRED.items() if NAME not in SELECTED}
     if MISSING:
         raise ValueError(f"{SUITE}: missing PX4 design witnesses: {MISSING}")
 
@@ -158,9 +162,9 @@ def check_module_output(OUTPUT, CASES, CONFIG, PROFILE="direct-250"):
         raise ValueError("module execution differs from registry or packaged configuration")
 
 
-def check_scheduler_output(OUTPUT, NAME, CONFIG):
+def check_scheduler_output(OUTPUT, NAME, CONFIG, PROFILE="direct-250"):
     MARKERS = [L for L in OUTPUT.splitlines() if L.startswith(("RUN ", "[Pass]", "[Fail]"))]
-    START = f"RUN {NAME} direct-250 configuration={int(CONFIG, 16):x}"
+    START = f"RUN {NAME} {PROFILE} configuration={int(CONFIG, 16):x}"
     FINISH = r"\[Pass\] " + re.escape(NAME) + r" \([1-9][0-9]* assertions\)"
     if len(MARKERS) != 2 or MARKERS[0] != START or not re.fullmatch(FINISH, MARKERS[1]):
         raise ValueError(f"missing or inconsistent scheduling result: {NAME}")
@@ -170,6 +174,7 @@ def run_module_profile(NAME, MODULE, PROFILE, CONFIG, LOG):
     # Disabled learning deliberately exercises only the named bias cases.
     TARGETED = NAME.endswith("-bias-off")
     GROUPS = [["PX4." + PART] for PART in BIAS_PARTITIONS] if TARGETED else [MODULE]
+    require_witnesses(NAME, {C.removeprefix("PX4.") for GROUP in GROUPS for C in GROUP})
     for GROUP in GROUPS:
         COMMAND = [MODULE_BINARY]
         if TARGETED:
@@ -195,17 +200,26 @@ def run_suite(ROOT, NAME):
 
     PROFILE = {"aggregate": "aggregate-250", "400hz": "direct-400", "500hz": "direct-500"}.get(NAME, "direct-250")
     MODULE = default_cases(MODULE_BINARY, LOG, PROFILE)
-    require_witnesses(NAME or "default", {C.removeprefix("PX4.") for C in MODULE})
     REQUIRED = PROFILE_PARTITIONS[NAME] if NAME else DEFAULT_PARTITIONS
     MISSING = {"PX4." + PART for PART in REQUIRED} - set(MODULE)
     if MISSING:
         raise ValueError(f"missing integration partitions: {sorted(MISSING)}")
+    SCHEDULER = default_cases(SCHEDULER_BINARY, LOG, PROFILE)
     if NAME:
+        for CASE in ("PX4.scheduler.resources", "PX4.scheduler.callbacks"):
+            if CASE not in SCHEDULER:
+                raise ValueError(f"missing scheduling partition: {CASE}")
+            FILE = LOG / (CASE + ".log")
+            with FILE.open("w") as STREAM:
+                subprocess.run([SCHEDULER_BINARY, "--case", CASE], stdout=STREAM,
+                               stderr=subprocess.STDOUT, check=True, timeout=90)
+            check_scheduler_output(FILE.read_text(), CASE, CONFIG, PROFILE)
         run_module_profile(NAME, MODULE, PROFILE, CONFIG, LOG)
         return
 
+    require_witnesses("default", {C.removeprefix("PX4.") for C in MODULE})
     SCHEDULED = {"formal_eskf." + NAME.removeprefix("PX4."): NAME
-                 for NAME in default_cases(SCHEDULER_BINARY, LOG)}
+                 for NAME in SCHEDULER}
     require_witnesses("scheduler", {C.removeprefix("PX4.") for C in SCHEDULED.values()})
 
     # CTest truncates passed output at 1024 bytes by default. A truncated
@@ -231,6 +245,13 @@ class ResultTests(unittest.TestCase):
             for CASE in CASES:
                 with SELF.subTest(suite=SUITE, case=CASE), SELF.assertRaisesRegex(ValueError, "missing PX4"):
                     require_witnesses(SUITE, CASES - {CASE})
+
+    def test_algorithm_variants_retain_default_witnesses_beyond_partitions(SELF):
+        CASES = set(design_cases()["default"].values()) | set(DEFAULT_PARTITIONS)
+        for NAME in ("dense", "quat-approx", "reset-approx", "both-approx"):
+            require_witnesses(NAME, CASES)
+            with SELF.subTest(profile=NAME), SELF.assertRaisesRegex(ValueError, "missing PX4"):
+                require_witnesses(NAME, CASES - {"configuration_boundaries"})
 
     def test_profile_rejects_swapped_or_extra_changes(SELF):
         DEFAULT = (REPO_DIR / "apps/px4/module/DeploymentConfig.hpp").read_text()
@@ -268,7 +289,9 @@ class ResultTests(unittest.TestCase):
     def test_scheduler_requires_matching_configuration_and_positive_assertions(SELF):
         TEXT = "RUN PX4.scheduler.a direct-250 configuration=1\n[Pass] PX4.scheduler.a (2 assertions)"
         check_scheduler_output(TEXT, "PX4.scheduler.a", "01")
-        for WRONG in (TEXT.replace("=1", "=2"), TEXT.replace("2 assertions", "0 assertions"),
+        AGGREGATE = TEXT.replace("direct-250", "aggregate-250")
+        check_scheduler_output(AGGREGATE, "PX4.scheduler.a", "01", "aggregate-250")
+        for WRONG in (AGGREGATE, TEXT.replace("=1", "=2"), TEXT.replace("2 assertions", "0 assertions"),
                       TEXT.replace("Pass", "Fail"), TEXT.replace(".a", ".b")):
             with SELF.assertRaises(ValueError):
                 check_scheduler_output(WRONG, "PX4.scheduler.a", "01")
