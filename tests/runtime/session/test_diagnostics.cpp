@@ -224,6 +224,37 @@ public:
                      e.evaluation_time_us >= e.selection_time_us && d.output_time_us > d.covariance_time_us &&
                      d.completed_fusion_us == d.covariance_time_us,
                  p, "original, frozen centered, prior and current clocks retain distinct meanings");
+
+        // One rejected sample with transport lag. At 4 ms cadence a raw
+        // sample 21 ms old is centered at -23 ms and evaluated at -20 ms.
+        f.send_gnss = false;
+        t.expect(f.run(80), p, "drain earlier GNSS samples");
+        auto const arrival = f.imu.time_us;
+        auto sample = f.input.gnss;
+        sample.stamp.time_us = arrival - 21000;
+        sample.velocity_n(0) = 100;
+        auto const before = group(snapshot(f), Group::gnss_velocity).counts;
+        f.session.receive_gnss(sample, arrival);
+        t.expect(f.run(47) && group(snapshot(f), Group::gnss_velocity).counts.evaluations == before.evaluations, p,
+                 "the delayed filter has not reached the centered sample");
+        t.expect(f.tick(), p, "reach the first eligible fusion epoch");
+        auto const evaluated = snapshot(f);
+        auto const & report = group(evaluated, Group::gnss_velocity);
+        auto const & stamp = report.epoch;
+        t.expect(report.gate_valid && report.outcome == Outcome::rejected &&
+                     report.counts.rejected == before.rejected + 1 && report.counts.corrected == before.corrected &&
+                     stamp.raw_time_us == sample.stamp.time_us && stamp.arrival_time_us == arrival &&
+                     stamp.selection_time_us == arrival - 23000 && stamp.evaluation_time_us == arrival - 20000 &&
+                     evaluated.covariance_time_us == stamp.evaluation_time_us &&
+                     evaluated.output_time_us == arrival + 192000,
+                 p, "rejection belongs to the evaluated sample, independently of delivery and current output");
+        t.expect(f.tick(), p, "advance without another GNSS observation");
+        auto const next = snapshot(f);
+        auto const & held = group(next, Group::gnss_velocity);
+        t.expect(held.epoch.evaluation_time_us == stamp.evaluation_time_us &&
+                     held.counts.evaluations == before.evaluations + 1 &&
+                     next.covariance_time_us > stamp.evaluation_time_us,
+                 p, "a fresh IMU output must not relabel or count the rejection twice");
     }
 
     static void no_imu(Context & t, std::string_view p)
