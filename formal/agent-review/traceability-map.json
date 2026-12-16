@@ -12103,6 +12103,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/sensor-input.md",
             "symbol": "# Sensor Input Timing Tests"
+          },
+          {
+            "file": "docs/spec/verification/proofs/imu-increments.md",
+            "symbol": "## Input boundaries"
           }
         ],
         "lean": [
@@ -12171,9 +12175,58 @@
           {
             "file": "include/formal_eskf/runtime/session/ins_session_diagnostics.hpp",
             "symbol": "InsSession<Linalg, Layout>::gravity_epoch("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/imu_input.hpp",
+            "symbol": "bool valid_imu_input("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/imu_input.hpp",
+            "symbol": "ImuHistoryFault imu_input_fault("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/imu_input.hpp",
+            "symbol": "ImuInterval<Linalg> imu_interval("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/observation_history.hpp",
+            "symbol": "::admit("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/observation_history.hpp",
+            "symbol": "::push_gnss("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/observation_history.hpp",
+            "symbol": "::push_magnetic("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/observation_history.hpp",
+            "symbol": "::push_barometer("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/sensor_input.cpp",
+            "symbol": "void verify_sensor_input("
+          },
+          {
+            "file": "formal/cpp/esbmc/sensor_interval.cpp",
+            "symbol": "void verify_sensor_interval("
+          },
+          {
+            "file": "formal/cpp/esbmc/sensor_input.cpp",
+            "symbol": "void verify_sensor_aggregate("
+          },
+          {
+            "file": "formal/cpp/esbmc/sensor_observation.cpp",
+            "symbol": "void verify_sensor_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/frame_helpers.cpp",
+            "symbol": "void verify_frame_observation("
+          }
+        ]
       }
     },
     {
@@ -12874,6 +12927,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/imu-accumulation.md",
             "symbol": "## Core cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/imu-increments.md",
+            "symbol": "## Integrated prediction"
           }
         ],
         "lean": [
@@ -12926,9 +12983,34 @@
           {
             "file": "tests/core/test_aggregate_prediction.cpp",
             "symbol": "int main("
+          },
+          {
+            "file": "include/formal_eskf/eskf/aggregate_prediction.hpp",
+            "symbol": "Status aggregate_increment("
+          },
+          {
+            "file": "include/formal_eskf/eskf/aggregate_prediction.hpp",
+            "symbol": "Status aggregate_nominal("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/aggregate_nominal.cpp",
+            "symbol": "void verify_aggregate_nominal("
+          },
+          {
+            "file": "formal/cpp/esbmc/aggregate_covariance.cpp",
+            "symbol": "void verify_aggregate_covariance("
+          },
+          {
+            "file": "formal/cpp/esbmc/reset.cpp",
+            "symbol": "void verify_reset_finite("
+          },
+          {
+            "file": "formal/cpp/esbmc/reset.cpp",
+            "symbol": "void verify_reset_finish("
+          }
+        ]
       }
     },
     {
@@ -12947,6 +13029,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/imu-accumulation.md",
             "symbol": "## Runtime cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/imu-increments.md",
+            "symbol": "## Accumulation"
           }
         ],
         "lean": [
@@ -13031,9 +13117,50 @@
           {
             "file": "tests/integration/px4/ModuleTest.cpp",
             "symbol": "static void accumulated_profile()"
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/imu/accumulator.hpp",
+            "symbol": "::accumulate("
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/imu/accumulator.hpp",
+            "symbol": "::schedule()"
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/imu_schedule.cpp",
+            "symbol": "void verify_imu_schedule("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_schedule.cpp",
+            "symbol": "void verify_imu_accumulator_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_segment.cpp",
+            "symbol": "void verify_imu_segment("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_accumulation.cpp",
+            "symbol": "void verify_imu_accumulation("
+          },
+          {
+            "file": "formal/cpp/esbmc/sensor_input.cpp",
+            "symbol": "void verify_sensor_aggregate("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_library.cpp",
+            "symbol": "void verify_height_min("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_inhibition.cpp",
+            "symbol": "void verify_imu_max_model("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_library.cpp",
+            "symbol": "void verify_height_timing_library("
+          }
+        ]
       }
     },
     {

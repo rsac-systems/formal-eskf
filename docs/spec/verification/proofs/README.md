@@ -14,6 +14,7 @@ source/model/harness references, and identified execution reports own results.
 | [INS diagnostics](ins-diagnostics.md) | Epochs, event accounting, snapshots and innovation consumption |
 | [Height aiding](height-aiding.md) | Pressure/datum helpers and owner composition |
 | [IMU history](imu-history.md) | Admission, storage and prediction inputs |
+| [Integrated IMU](imu-increments.md) | Input boundaries, accumulation and joint INS prediction |
 | [Bias stability](bias-stability.md) | Monitor transitions, source handoff and once-only session evaluation |
 | [Output predictor](output-predictor.md) | Seed, prediction, feedback and resets |
 | [Observation history](observation-history.md) | Delayed data/context admission, selection and retirement |

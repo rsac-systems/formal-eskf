@@ -1139,10 +1139,27 @@ check_property_results()
 
 check_plan()
 {
-    local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
+    local PLAN SHARD SOURCE SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" all --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 10077 '^PLAN'
+    check_count 10103 '^PLAN'
+    check_count 2 'aggregate-prediction-.*[[:space:]]verify_aggregate_nominal$'
+    check_count 4 'aggregate-prediction-.*[[:space:]]verify_aggregate_covariance$'
+    diff -u <(awk -F '\t' '$3 ~ /^aggregate-prediction-/' <<<"${PLAN}") <("${RUNNER}" aggregate-prediction --list)
+    check_count 2 'imu-accumulation-.*[[:space:]]verify_imu_schedule$'
+    check_count 2 'imu-accumulation-.*[[:space:]]verify_imu_accumulator_seed$'
+    check_count 2 'imu-accumulation-.*[[:space:]]verify_imu_segment$'
+    check_count 2 'imu-accumulation-.*[[:space:]]verify_imu_accumulation$'
+    diff -u <(awk -F '\t' '$3 ~ /^imu-accumulation-/' <<<"${PLAN}") <("${RUNNER}" imu-accumulation --list)
+    check_count 2 'sensor-input-.*[[:space:]]verify_sensor_input$'
+    check_count 2 'sensor-input-.*[[:space:]]verify_sensor_interval$'
+    check_count 2 'sensor-input-.*[[:space:]]verify_sensor_aggregate$'
+    for BINARY64 in 32 64; do
+        for SOURCE in 0 1 2; do
+            check_count 1 "sensor-input-binary${BINARY64}-source${SOURCE}[[:space:]]verify_sensor_observation$"
+        done
+    done
+    diff -u <(awk -F '\t' '$3 ~ /^sensor-input-/' <<<"${PLAN}") <("${RUNNER}" sensor-input --list)
     check_count 1 'zero-velocity-binary32[[:space:]]verify_zero_velocity$'
     check_count 1 'zero-velocity-binary64[[:space:]]verify_zero_velocity$'
     diff -u <(awk -F '\t' '$3 ~ /^zero-velocity-/' <<<"${PLAN}") <("${RUNNER}" zero-velocity --list)
@@ -1413,8 +1430,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 679 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10077 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 689 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10103 ]] || fail 'duplicate planned profile'
     # Every ledger entry has exactly one disposition. Guard the current scope
     # independently of the registration branches in the runner.
     diff -u <(awk -F '\t' '$3 !~ /^(module-flow-|delayed-observations-|height-owner-invariants-binary(32|64)-(selection|transaction)$)/' <<<"${PLAN}") \
@@ -4906,6 +4923,51 @@ check_linalg_contract_guards()
     printf 'ESBMC linalg guards: pass (%d incompatible producer summaries rejected)\n' "${COUNT}"
 )
 
+check_integrated_imu()
+(
+    local WORK SOURCE_FILE PROFILE BINARY64 SEGMENT SOURCE
+    WORK="$(mktemp -d "${TMPDIR:-/tmp}/formal-eskf-integrated-imu.XXXXXX")"
+    trap 'rm -r -- "${WORK}"' EXIT
+    witness()
+    {
+        local FILE="$1"
+        shift
+        "${CXX:-g++}" -std=c++20 -Wall -Wextra -Werror -ffp-contract=off -I "${REPO_DIR}/include" \
+            -D ESKF_CODEGEN=0 "$@" "${REPO_DIR}/tests/esbmc/${FILE}_checks.cpp" -o "${WORK}/check"
+        "${WORK}/check"
+    }
+
+    verify()
+    {
+        [[ "$2" == --proof-unwind && "$4" == --proof-timeout ]] ||
+            fail "unexpected integrated prediction arguments for $1"
+        local NOMINAL=0
+        if [[ "$1" == verify_aggregate_nominal ]]; then
+            [[ "$3" == 12 && "$5" == 180s ]] || fail "unexpected nominal bound"
+            NOMINAL=1
+        else
+            [[ "$1" == verify_aggregate_covariance && "$3" == 226 && "$5" == 300s ]] || fail "unexpected joint bound"
+        fi
+        shift 5
+        if (( ! NOMINAL )); then
+            [[ "${*:1:4}" == "--64 --fp2bv --tuple-node-flattener --bitwuzla" ]] || fail "unexpected joint encoding"
+            shift 4
+        fi
+        witness aggregate_prediction -D "FORMAL_ESKF_TEST_NOMINAL=${NOMINAL}" "$@"
+    }
+
+    run_aggregate_prediction_suite
+    for BINARY64 in 0 1; do
+        for SOURCE in 0 1 2; do
+            witness sensor_observation -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_OBSERVATION_SOURCE=${SOURCE}"
+        done
+        for SEGMENT in 0 1; do
+            witness imu_window -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_TEST_SEGMENT=${SEGMENT}"
+        done
+    done
+    printf 'ESBMC integrated IMU native controls: pass\n'
+)
+
 check_zero_velocity_regressions()
 (
     local TEST_WORK_DIR
@@ -5770,6 +5832,11 @@ case "${1:-}" in
         check_initialization_regressions
         exit 0
         ;;
+    --integrated-imu)
+        (($# == 1)) || fail '--integrated-imu takes no other arguments'
+        check_integrated_imu
+        exit 0
+        ;;
     --zero-velocity)
         (($# == 1)) || fail '--zero-velocity takes no other arguments'
         check_zero_velocity_regressions
@@ -5995,7 +6062,7 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-height-process|--session-navigation|--session-numerical|--session-height-update|--session-noise|--session-aiding|--session-height|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability|--zero-velocity]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-height-process|--session-navigation|--session-numerical|--session-height-update|--session-noise|--session-aiding|--session-height|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability|--zero-velocity|--integrated-imu]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
@@ -6122,7 +6189,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (10077 profiles; 679 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (10103 profiles; 689 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions
@@ -6153,4 +6220,5 @@ if ((RUN_SOLVER)); then
     check_observation_contract_guards
     check_observation_regressions
     check_zero_velocity_regressions
+    check_integrated_imu
 fi

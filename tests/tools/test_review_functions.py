@@ -57,11 +57,27 @@ class ReviewTests(unittest.TestCase):
 
     def test_layer_accounting(self):
         references = {r["id"]: r["references"] for r in json.loads(review.TRACE.read_text())["requirements"]}
-        gaps = review.layer_gaps(references)
-        row = gaps[0]
-        references[row["requirement"]][row["layer"]] = [{"file": "now_bound"}]
-        with self.assertRaisesRegex(ValueError, "invalid or duplicate layer"):
-            review.layer_gaps(references)
+        expected = {(key, layer) for key, layers in references.items()
+                    for layer in ("spec", "cpp", "lean", "esbmc") if not layers[layer]}
+        rows = review.layer_gaps(references)
+        self.assertEqual({(row["requirement"], row["layer"]) for row in rows}, expected)
+
+    def test_layer_disposition_expires_when_evidence_is_bound(self):
+        layers = {key: [{"file": key}] for key in ("spec", "cpp", "lean", "esbmc")}
+        references = {"E-PRED": layers}
+        header = "requirement\tlayer\tapplicability\tobligation\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "layers.tsv"
+            path.write_text(header)
+            self.assertEqual(review.layer_gaps(references, path), [])
+            layers["esbmc"] = []
+            with self.assertRaisesRegex(ValueError, "missing layer"):
+                review.layer_gaps(references, path)
+            path.write_text(header + "E-PRED\tesbmc\trequired\tCheck the failure frame\n")
+            self.assertEqual(len(review.layer_gaps(references, path)), 1)
+            layers["esbmc"] = [{"file": "now_bound"}]
+            with self.assertRaisesRegex(ValueError, "invalid or duplicate layer"):
+                review.layer_gaps(references, path)
 
     def test_profile_floor(self):
         keys = ("ESKF_QUAT_APPROX", "ESKF_RESET_APPROX", "ESKF_MAG_TILT", "ESKF_CODEGEN")
