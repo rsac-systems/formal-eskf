@@ -24,12 +24,45 @@ using formal_eskf::test::Context;
 
 // R-TILT-ALIGNMENT owns these cases; retain their established test IDs.
 // Running these tests does not approve the Draft requirement.
+template <typename Scalar> void correlated_tilt(Context & test, std::string_view profile)
+{
+    using Backend = formal_eskf::test::Backend<Scalar>;
+    using Matrix = formal_eskf::linalg::Matrix<Backend, 3, 3>;
+    using Quaternion = formal_eskf::so3::UnitQuaternion<Backend>;
+
+    // P = u u^T / 1024 for u = (2, -1, 3). Project away Down using
+    // ||u||^2 - (Down dot u)^2 rather than forming a matrix sandwich.
+    auto const P = Matrix::from_row_major({4, -2, 6, -2, 1, -3, 6, -3, 9}) / Scalar{1024};
+    constexpr auto epsilon = std::numeric_limits<Scalar>::epsilon();
+    for (Scalar direction : {Scalar{1}, Scalar{-1}})
+    {
+        Quaternion q;
+        Scalar const component = 2 * direction;
+        test.expect(Quaternion::from_coefficients(Scalar{1}, component, component, Scalar{0}, Scalar{0.5}, q) ==
+                            Status::success &&
+                        std::abs(3.L * q.q0() - 1) <= 4 * epsilon &&
+                        std::abs(3.L * q.q1() - component) <= 4 * epsilon &&
+                        std::abs(3.L * q.q2() - component) <= 4 * epsilon && q.q3() == Scalar{0},
+                    profile, "checked rational attitude for correlated projection");
+
+        // Down = (-4s, 4s, -7) / 9. The two directions straddle the tilt limit.
+        formal_eskf::runtime::TiltAlignment<Backend> alignment;
+        long double const expected = direction > 0 ? 5.L / 9 : 13.L;
+        test.expect(alignment.update(q, P) == Status::success &&
+                        std::abs(1024.L * alignment.variance() - expected) <= 8192 * epsilon &&
+                        alignment.aligned() == (direction > 0),
+                    profile, "all three cross terms contribute to the variance and latch decision");
+    }
+}
+
 template <typename Scalar> void geometry(Context & test, std::string_view profile)
 {
     using Backend = formal_eskf::test::Backend<Scalar>;
     using Alignment = formal_eskf::runtime::TiltAlignment<Backend>;
     using Matrix = formal_eskf::linalg::Matrix<Backend, 3, 3>;
     using Quaternion = formal_eskf::so3::UnitQuaternion<Backend>;
+    correlated_tilt<Scalar>(test, profile);
+
     Alignment alignment;
     test.expect(!alignment.aligned() && alignment.variance() == Scalar{0}, profile,
                 "default zero diagnostic does not establish alignment");

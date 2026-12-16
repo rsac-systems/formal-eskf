@@ -94,6 +94,20 @@ identity; their requirement owner is now explicit below. This does not expand
 the stateless gravity predicate or count these tests twice. The requirement
 remains Draft; native execution does not approve it.
 
+For TC-R-ACCELEROMETER-CONDITIONS-03 also project the rank-one covariance
+u uᵀ / 1024 rad² with u = (2, −1, 3) and q = (1, 2s, 2s, 0) / 3, s = ±1.
+Subtract the squared projection on Down = (−4s, 4s, −7) / 9 from 14 and
+divide by 1024. The two variances, 5/9216 and 13/1024 rad², give opposite
+latch decisions from fresh histories.
+
+For this fixture only, use absolute error 8192 ε / 1024 rad² and zero relative
+tolerance, where ε is binary32 or binary64 spacing at one. Check each stored
+coefficient to 4 ε / 3 first. Each rotation entry then differs by less than
+32 ε (four quadratic terms with magnitudes below one). Each projected diagonal
+has absolute input weight at most (2 + 1 + 3)² = 36 before scaling. Two rotation
+factors and two three-term reductions cost less than 100 ε per unit of weight,
+leaving margin for adding the two diagonals and evaluating the reference.
+
 | Case ID | Name | Requirement / clause | Conditions, inputs and action | Expected result and independent oracle | Executable test |
 |---|---|---|---|---|---|
 | TC-R-ACCELEROMETER-CONDITIONS-03 | Tilt alignment: initialization and covariance projection | R-TILT-ALIGNMENT, initialization, observations and projection | Construct; query aligned/variance; update identity and tilted unit q with anisotropic PSD P and nonzero cross terms; re-read accessors. | Initial false latch/zero diagnostic; variance is N/E diagonal sum of independent `R P R^T`; queries pure. Protects against body-frame diagonal sum and unintended alignment merely from default zero variance. | Partial: [test_tilt_alignment.cpp](../../../../../tests/unit/runtime/test_tilt_alignment.cpp); exact and independently enclosed fixtures; general rotation/product error budget remains open |

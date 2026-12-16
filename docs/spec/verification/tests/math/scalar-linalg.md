@@ -17,6 +17,15 @@ rectangular nonsymmetric products, not square identity matrices alone.
 **Regression:** Scalar, linalg, adapter, compiler or dependency changes; select
 downstream SO(3), core and runtime numerical consumers as applicable.
 
+For TC-F-LINALG-NORMALIZE also use (1, −2, 3) scaled by 2^k for k = −40, 0, 40.
+The squared norm is exactly 14 times the squared scale in both formats. For
+each signed integer coefficient a and dimensionless output x require matching
+sign and |14x² − a²| ≤ 12 ε a² with no absolute allowance. Here ε is the scalar
+spacing at one. With normal intermediates the rounded root and division each
+contribute at most ε relative error. Squaring the quotient and evaluating the
+residual in at least scalar precision costs fewer than 12 ε including higher
+orders. This fixture bound does not cover underflow or arbitrary input norms.
+
 ## Cases
 
 | Case ID | Name | Requirement / clause | Conditions, inputs and action | Expected result and oracle | Executable test |

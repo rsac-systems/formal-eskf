@@ -506,6 +506,26 @@ template <typename B> void normalization(Context & test, std::string_view profil
             test.expect(alias || same(value, input), profile, "disjoint normalization input remains unchanged");
         }
     }
+    // The norm squared is exactly 14 times scale squared. Test signed components
+    // against integer residuals, without another norm or square root as oracle.
+    for (int exponent : {-40, 0, 40})
+    {
+        Scalar const scale = std::ldexp(Scalar{1}, exponent);
+        Vector value = Vector::from_row_major({scale, -2 * scale, 3 * scale});
+        test.expect(la::normalize(value, scale, value) == Status::success, profile,
+                    "scaled in-place normalization succeeds");
+
+        constexpr std::array<int, 3> coefficients{1, -2, 3};
+        for (std::size_t axis = 0; axis < coefficients.size(); ++axis)
+        {
+            long double const x = value(axis);
+            long double const k = coefficients[axis];
+            test.expect(k * x > 0 &&
+                            std::abs(14 * x * x - k * k) <= 12 * std::numeric_limits<Scalar>::epsilon() * k * k,
+                        profile, "signed normalized coefficient satisfies the squared rational identity");
+        }
+    }
+
     auto fail = [&](Vector const & source, Scalar minimum, Status expected)
     {
         for (bool alias : {false, true})
