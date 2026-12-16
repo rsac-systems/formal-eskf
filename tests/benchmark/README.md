@@ -315,3 +315,11 @@ segment per capability. It weights RMSE and absolute-error p95 by usable
 duration and retains instantaneous peaks. No usable duration gives null
 duration-based statistics. Supply an error limit only for a profile with
 a defined bound. Service coverage alone establishes no physical accuracy.
+
+For matched-input studies, first verify the delivered sensor tapes, units,
+configuration and truth alignment independently. Pass the expected publication
+timeline and two tuples of sample times, usable flags and errors to
+`service.paired`. Report each estimator's own score alongside both scores
+during common service. A different delayed fusion schedule needs its own
+truth comparison. Never relabel delayed samples as current output or treat
+two closed-loop flights as identical sensor inputs.

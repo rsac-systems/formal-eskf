@@ -53,6 +53,24 @@ def accuracy(TIME, VALID, ERROR, MAX_STEP_US, LIMIT=None):
     return RESULT
 
 
+def paired(TIME, FIRST, SECOND, MAX_STEP_US):
+    """Compare one capability against common truth on a declared output grid."""
+    DT = durations(TIME, MAX_STEP_US)
+    RESULT = {}
+    BOTH = np.ones(len(TIME), dtype=bool)
+    for NAME, (CLOCK, VALID, ERROR) in (("first", FIRST), ("second", SECOND)):
+        require(np.array_equal(CLOCK, TIME), "Missing or misaligned comparison epoch")
+        RESULT[NAME] = accuracy(TIME, VALID, ERROR, MAX_STEP_US)
+        BOTH &= VALID == 1
+
+    # Keep each side's own score above. A common-only result can hide a
+    # large error while the other estimator has withdrawn the service.
+    RESULT["neither_us"] = int(DT[(FIRST[1] == 0) & (SECOND[1] == 0)].sum())
+    RESULT["first_common"] = accuracy(TIME, BOTH, FIRST[2], MAX_STEP_US)
+    RESULT["second_common"] = accuracy(TIME, BOTH, SECOND[2], MAX_STEP_US)
+    return RESULT
+
+
 def replay(STREAM, MAX_STEP_US):
     """Separate status coverage from intervals between independent sessions."""
     READER = csv.DictReader(STREAM)

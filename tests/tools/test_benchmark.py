@@ -306,6 +306,21 @@ class ServiceTests(unittest.TestCase):
         with SELF.assertRaises(ValueError):
             service.accuracy(TIME, VALID, ERROR, 95)
 
+    def test_matched_grid_keeps_errors_outside_common_service(SELF):
+        TIME = np.array([0, 2, 5, 9, 10])
+        A = (TIME, np.array([1, 1, 0, 0, 1]), np.array([1., 9., np.nan, np.nan, 2.]))
+        B = (TIME, np.array([1, 0, 1, 0, 0]), np.array([3., np.nan, 6., np.nan, np.nan]))
+        R = service.paired(TIME, A, B, 4)
+        SELF.assertEqual((R["first"]["peak"], R["second"]["peak"]), (9., 6.))
+        SELF.assertEqual((R["first_common"]["peak"], R["second_common"]["peak"]), (1., 3.))
+        SELF.assertEqual((R["first_common"]["valid_us"], R["neither_us"]), (2, 1))
+
+        for CLOCK in (TIME[:-1], TIME + 1):
+            with SELF.assertRaises(ValueError):
+                service.paired(TIME, A, (CLOCK, *B[1:]), 4)
+        with SELF.assertRaises(ValueError):
+            service.paired(TIME, (TIME[1:], A[1][1:], A[2][1:]), (TIME[1:], B[1][1:], B[2][1:]), 4)
+
     def test_replay_excludes_gaps_and_preserves_withdrawal(SELF):
         HEADER = "timestamp_us,segment," + ",".join(service.CHANNELS) + "\n"
         ROWS = "1,2,1,0,0,0,0,0,0\n5,2,0,0,0,0,0,0,0\n105,3,1,0,0,0,0,0,0\n"
