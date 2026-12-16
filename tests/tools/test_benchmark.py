@@ -15,6 +15,7 @@ import admission
 import baseline
 import envelope
 import nees
+import nis
 import producer
 import service
 import turns
@@ -666,6 +667,57 @@ class SyntheticTests(unittest.TestCase):
             corrections(OUTPUT, FIXES, "p", FIXES[2])
 
 
+class InnovationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(CLS):
+        CLS.TAPE = np.zeros((nis.END_S * HZ + 1, 19))
+        CLS.TAPE[:, 0] = START_US + np.arange(len(CLS.TAPE)) * 4000
+        CLS.TAPE[1, [8, 12]] = 1
+        # Two observations are rejected. Only the first position axis crosses its gate.
+        CLS.TRACE = "\n".join([
+            "gate-trace-v1",
+            "gate position 1 1 201 1 1004000 1004000 2 rejected 1 12 4 1.44 -2 1 0.16",
+            "gate velocity 1 1 201 1 1004000 1004000 1 corrected 1 0 1 0 5 1 1 -3 9 0.04",
+            "gate height 1 1 201 1 1004000 1004000 3 corrected 1 -4 4 0.16",
+            "gate magnetic 1 1 301 1 1004000 1004000 4 rejected 1 6 1 4 0 1 0 3 1 1",
+            *(f"tick {T} {T-212000} {T} {T-212000} {T-212000} 1 1 1 0 1 0 1 1 0 0 1 1 0 0 1 0 1 0"
+              for T in range(1216000, 57000001, 4000)),
+        ])
+
+    def test_marginals_include_both_rejections_and_gate_equality(SELF):
+        EVENTS = nis.score(SELF.TAPE, SELF.TRACE)
+        SELF.assertEqual([(E["group"], E["outcome"], E["nis"]) for E in EVENTS], [
+            ("velocity", "corrected", [0, 25, 1]), ("position", "rejected", [36, 4]),
+            ("height", "corrected", [4]), ("magnetic", "rejected", [36, 0, 9]),
+        ])
+
+    def test_zero_residual_does_not_excuse_unsafe_variance(SELF):
+        with SELF.assertRaisesRegex(ValueError, "variance"):
+            nis.marginal(0, sys.float_info.min / 2, 0, 5)
+
+    def test_incomplete_or_inconsistent_evidence_cannot_score(SELF):
+        for BEFORE, AFTER in [
+            ("position 1 1", "position 1 2"), ("1004000 1216000", "1004000 1200000"),
+            ("gate-trace-v1", "unknown"), ("201 1", "201 2"), ("301 1", "201 1"),
+            ("1004000 1004000", "1000000 1004000"), ("1004000 1004000", "1008000 1008000"),
+            ("2 rejected", "1 rejected"), ("2 rejected", "2 corrected"), ("2 rejected 1", "2 failed 0"),
+            ("12 4", "2 4"), ("12 4", "12 0"), ("12 4", "inf 4"), ("1.44", "nan"),
+            ("-2 1 0.16", ""), ("tick 1216000", "tick 1216001"), ("1 0 1 0", "1 0 0 0"),
+        ]:
+            with SELF.subTest(BEFORE=BEFORE, AFTER=AFTER), SELF.assertRaises(ValueError):
+                nis.score(SELF.TAPE, SELF.TRACE.replace(BEFORE, AFTER, 1))
+
+    def test_missing_or_duplicate_records_cannot_hide_rejection(SELF):
+        LINES = SELF.TRACE.splitlines()
+        for RECORDS in (LINES[:1], LINES[:1] + LINES[2:], LINES[:2] + LINES[1:], LINES[:-1]):
+            with SELF.assertRaises(ValueError):
+                nis.score(SELF.TAPE, "\n".join(RECORDS))
+        TAPE = SELF.TAPE.copy()
+        TAPE[1, 12] = 0
+        with SELF.assertRaisesRegex(ValueError, "sensor sample"):
+            nis.score(TAPE, SELF.TRACE)
+
+
 class CalibrationTests(unittest.TestCase):
     def test_driver_success_without_output_stays_incomplete(SELF):
         with tempfile.TemporaryDirectory() as TEMP:
@@ -818,6 +870,20 @@ class CalibrationTests(unittest.TestCase):
         SELF.assertIn("Invalid covariance", nees.group_scores(ERROR, P)["joint"])
         ERROR[0] = np.nan
         SELF.assertIn("Undefined", nees.group_scores(ERROR, P)["position"])
+
+    def test_each_error_block_uses_its_own_three_coordinates(SELF):
+        ERROR = np.repeat(np.arange(1., 6.), 3)
+        SCORES = nees.group_scores(ERROR, np.eye(15))
+        SELF.assertEqual(SCORES, {"position": 3, "velocity": 12, "attitude": 27, "accelerometer_bias": 48,
+                                  "gyroscope_bias": 75, "joint": 165})
+        with SELF.assertRaisesRegex(ValueError, "Incomplete"):
+            nees.group_scores(ERROR[:-1], np.eye(14))
+        with SELF.assertRaisesRegex(ValueError, "dimensions"):
+            nees.nees(np.zeros(0), np.zeros((0, 0)))
+
+    def test_final_record_without_trailing_newline_is_still_an_output(SELF):
+        OUTPUT, _ = nees.read_trace(b"time fusion\n1216000 1004000")
+        SELF.assertEqual(OUTPUT["fusion"].tolist(), [1004000])
 
     def test_joint_covariance_is_invariant_under_consistent_change_of_coordinates(SELF):
         ERROR = np.arange(1, 16, dtype=float)

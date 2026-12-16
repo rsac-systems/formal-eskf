@@ -113,8 +113,37 @@ enum class Trace
 {
     navigation,
     snapshots,
+    innovations,
     gravity
 };
+
+// The counters are independent of event selection. A skipped or duplicated
+// diagnostic must be detectable even if it was a rejected measurement.
+void report_gate(char const * name, formal_eskf::runtime::FusionDiagnostic const & group, std::uint64_t fusion)
+{
+    auto const & epoch = group.epoch;
+    if (epoch.evaluation_time_us != fusion || fusion == 0)
+    {
+        return;
+    }
+
+    using Outcome = formal_eskf::runtime::FusionDiagnostic::Outcome;
+    auto const outcome = group.outcome == Outcome::corrected  ? "corrected"
+                         : group.outcome == Outcome::rejected ? "rejected"
+                         : group.outcome == Outcome::checked  ? "checked"
+                                                              : "failed";
+    std::cout << "gate " << name << ' ' << epoch.session_id << ' ' << epoch.frame_epoch << ' ' << epoch.device_id << ' '
+              << epoch.source_generation << ' ' << epoch.raw_time_us << ' ' << fusion << ' ' << epoch.order << ' '
+              << outcome << ' ' << group.gate_valid;
+    if (group.gate_valid)
+    {
+        for (std::size_t i = 0; i < group.dimension; ++i)
+        {
+            std::cout << ' ' << group.innovation[i] << ' ' << group.variance[i] << ' ' << group.test_ratio[i];
+        }
+    }
+    std::cout << '\n';
+}
 
 void report(Session const & session, Session::BodyOutput const & body, std::uint64_t now, Trace trace)
 {
@@ -129,6 +158,26 @@ void report(Session const & session, Session::BodyOutput const & body, std::uint
     auto const & input = d.inputs[0];
 
     auto const fusion = session.fusion_time_us();
+    if (trace == Trace::innovations)
+    {
+        auto const & height = d.groups[static_cast<std::size_t>(Session::Group::gnss_height)];
+        report_gate("position", position, fusion);
+        report_gate("velocity", velocity, fusion);
+        report_gate("height", height, fusion);
+        report_gate("magnetic", magnetic, fusion);
+
+        std::cout << "tick " << now << ' ' << fusion << ' ' << d.output_time_us << ' ' << d.completed_fusion_us << ' '
+                  << d.covariance_time_us << ' ' << d.session_id << ' ' << d.frame_epoch;
+        for (auto const * group : {&position, &velocity, &height, &magnetic})
+        {
+            auto const & counts = group->counts;
+            std::cout << ' ' << counts.evaluations << ' ' << counts.corrected << ' ' << counts.rejected << ' '
+                      << counts.failed;
+        }
+        std::cout << '\n';
+        return;
+    }
+
     bool const reset = position.last_reset_us == fusion || velocity.last_reset_us == fusion;
     if ((trace == Trace::snapshots && fusion % 1000000U == 0) || (trace == Trace::gravity && reset))
     {
@@ -227,6 +276,10 @@ int main(int argc, char ** argv)
     {
         trace = Trace::snapshots;
     }
+    else if (argc == 2 && std::string_view(argv[1]) == "--innovations")
+    {
+        trace = Trace::innovations;
+    }
     else if (argc == next + 1 && std::string_view(argv[next]) == "--gravity-diagnostics")
     {
         trace = Trace::gravity;
@@ -248,14 +301,22 @@ int main(int argc, char ** argv)
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
     std::cout << std::setprecision(std::numeric_limits<double>::max_digits10);
-    std::cout << "time fusion geographic lat lon height vn ve vd q0 q1 q2 q3 tilt heading hp vp hv vv global "
-                 "accepted rejected selected magnetic p_corrected p_rejected p_resets p_failed p_sample p_reset_sample "
-                 "p_reset_failures v_corrected v_rejected v_resets v_failed v_sample v_reset_sample v_reset_failures";
-    if (trace == Trace::gravity)
+    if (trace == Trace::innovations)
     {
-        std::cout << " gravity_enabled gravity_corrected";
+        std::cout << "gate-trace-v1\n";
     }
-    std::cout << '\n';
+    else
+    {
+        std::cout
+            << "time fusion geographic lat lon height vn ve vd q0 q1 q2 q3 tilt heading hp vp hv vv global "
+               "accepted rejected selected magnetic p_corrected p_rejected p_resets p_failed p_sample p_reset_sample "
+               "p_reset_failures v_corrected v_rejected v_resets v_failed v_sample v_reset_sample v_reset_failures";
+        if (trace == Trace::gravity)
+        {
+            std::cout << " gravity_enabled gravity_corrected";
+        }
+        std::cout << '\n';
+    }
 
     Sample sample{};
     std::uint64_t previous{};

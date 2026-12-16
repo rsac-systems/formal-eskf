@@ -37,7 +37,7 @@ def read_trace(DATA):
     HEADER = DATA.partition(b"\n")[0].decode().split()
     require(HEADER[:2] == ["time", "fusion"], "Missing trace header")
     DTYPE = np.dtype([(FIELD, "f8") for FIELD in HEADER])
-    if DATA.count(b"\n") == 1:
+    if not DATA.partition(b"\n")[2].strip():
         return np.empty(0, dtype=DTYPE), np.empty(0, dtype=SNAPSHOT)
 
     OUTPUT = np.loadtxt(io.BytesIO(DATA), skiprows=1, dtype=DTYPE, ndmin=1)
@@ -85,6 +85,7 @@ def state_error(ROW, TRUTH, BIAS, INDEX):
 
 
 def nees(ERROR, P):
+    require(ERROR.ndim == 1 and ERROR.size > 0 and P.shape == (ERROR.size, ERROR.size), "Invalid NEES dimensions")
     require(np.isfinite(ERROR).all(), "Undefined state error")
     require(np.isfinite(P).all() and np.array_equal(P, P.T), "Invalid covariance")
     try:
@@ -97,6 +98,7 @@ def nees(ERROR, P):
 
 
 def group_scores(ERROR, P):
+    require(ERROR.shape == (15,) and P.shape == (15, 15), "Incomplete INS state or covariance")
     SCORES = {}
     for I, GROUP in enumerate(GROUPS):
         BLOCK = slice(None) if GROUP == "joint" else slice(3 * I, 3 * I + 3)

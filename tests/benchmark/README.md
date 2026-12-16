@@ -143,6 +143,21 @@ traces and scores for inspection and exits with code 1.
   applicable. The test does not establish real-world accuracy, covariance
   calibration or AHRS coverage.
 
+### Pre-gate innovations
+
+Use a 56-second direct-input tape from the six scenarios and a new output directory.
+
+```bash
+python3 tests/benchmark/nis.py "$INS_BASELINE/straight-0.txt" "$NIS_OUTPUT" --px4 "$PX4_ROOT"
+```
+
+The [scorer](nis.py) retains the build identity, input digest and raw trace.
+Each scored evaluation includes the outcome and one normalized innovation
+squared (NIS) per axis. Rejections remain in the sample. Missing output,
+invalid gates or inconsistent counters prevent a score. A successful run
+establishes trace consistency only. Use the original evaluator revision
+for previously sealed collections, since adding a driver mode changes its hash.
+
 ## Recovery during sustained turns
 
 Use the [same host setup](#portable-ins-regression) for the separate

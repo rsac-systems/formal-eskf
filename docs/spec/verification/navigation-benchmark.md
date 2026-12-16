@@ -133,6 +133,22 @@ cannot support a positive-definite solve leave the affected statistic
 inconclusive. Report the cause and any independent contract failure. Do not
 regularize, use a pseudoinverse or reduce the dimension to obtain a score.
 
+## Pre-gate innovations
+
+For the [direct 250 Hz driver](../../../tests/benchmark/README.md#pre-gate-innovations),
+use the innovation before limiting or rejection and the corresponding diagonal
+of the innovation covariance. For each axis compute `NIS_i = r_i² / S_ii`.
+Retain the evaluation order and the outcome, including rejected measurements.
+Record horizontal GNSS position, NED velocity, GNSS height and body magnetic
+field separately. Check the reported ratio against the profile gate (5 for
+GNSS and 3 for the magnetic field) and reconcile cumulative counts at each
+tick. Match the sensor, source generation and delayed assessment epoch.
+On the aligned tape the raw and fusion times coincide.
+
+The driver exposes no off-diagonal innovation covariance. Correlated axes
+cannot be combined into a joint statistic by summing their marginal scores.
+A valid trace alone establishes neither independence nor calibration.
+
 ## Monte Carlo campaign
 
 Before execution, freeze the generator revision, random streams, seed list,
@@ -300,6 +316,7 @@ Resolve older results by document and revision before reuse.
 | TC-TOOL-BENCHMARK-09-SERVICE | Use the declared output grid and independent truth for each capability. Retain errors outside common service, account for loss on both sides, and reject shifts or omissions even if both traces omit the same epoch. | [Paired metrics](../../../tests/benchmark/service.py), [ServiceTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-11 | Check signed turn increments, arc displacements and injected sensor faults. Compare service and recovery across the paired runs. | [SyntheticTests](../../../tests/tools/test_benchmark.py), [turn experiment](../../../tests/benchmark/turns.py) |
 | TC-TOOL-BENCHMARK-12 | Falsify global validity, retained GNSS epochs and support at expiry. Reject early recovery and corrections during a magnetic fault. | [SyntheticTests](../../../tests/tools/test_benchmark.py), [clock and service checks](../../../tests/benchmark/score.py), [heading checks](../../../tests/benchmark/turns.py) |
+| TC-TOOL-BENCHMARK-14 | Preserve rejected observations and gate equality. For a residual of 12 and variance of 4 expect 36, even after rejection. Reject missing, stale, duplicated, malformed or miscounted records. | [Marginal NIS](../../../tests/benchmark/nis.py), [InnovationTests](../../../tests/tools/test_benchmark.py) |
 
 ## Gaps and review
 
