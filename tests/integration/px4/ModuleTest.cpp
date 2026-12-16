@@ -4702,11 +4702,36 @@ public:
         expect(session.height_aiding().session(FormalEskf::height_type::Source::barometer).active ==
                    test.m_send_barometer,
                "barometric lifecycle activity distinguishes missing barometer from GNSS-supported altitude");
+
+        if (source == MissingSource::gnss_and_magnetic)
+        {
+            uORB::Subscription local_sub{ORB_ID(vehicle_local_position)};
+            vehicle_local_position_s local{};
+            auto const stationary = session.diagnostics(clock_us).zero_velocity.successes;
+            test.m_send_magnetic = true;
+            advance(profile_ticks(12000));
+
+            auto const compass = session.capabilities(clock_us);
+            expect(compass.attitude.available && compass.heading.available && compass.vertical_position.available &&
+                       !compass.horizontal_position.available && !compass.horizontal_velocity.available &&
+                       !compass.global_position.available,
+                   "compass recovery restores heading and leaves unsupported navigation unavailable");
+            expect(compass.horizontal_position.aiding_time_us == lost.horizontal_position.aiding_time_us &&
+                       compass.horizontal_velocity.aiding_time_us == lost.horizontal_velocity.aiding_time_us,
+                   "stationary corrections cannot refresh real GNSS clocks");
+            expect((session.diagnostics(clock_us).zero_velocity.successes > stationary) == bool(ESKF_ZUPT),
+                   "stationary correction activity matches the selected build during GNSS loss");
+            expect(local_sub.update(&local) && local.timestamp_sample > lost.output_time_us &&
+                       local.heading_good_for_control && local.z_valid && !local.xy_valid && !local.v_xy_valid,
+                   "a fresh local output reports heading and height without horizontal navigation");
+        }
+
         test.m_send_gps = test.m_send_magnetic = test.m_send_barometer = true;
         advance(profile_ticks(60000));
         auto const recovered = session.capabilities(clock_us);
         expect(!session.fault() && session.m_seed_time_us == seed && recovered.attitude.available &&
                    recovered.heading.available && recovered.horizontal_position.available &&
+                   recovered.horizontal_velocity.available && recovered.global_position.available &&
                    recovered.vertical_position.available,
                "real source requalification and correction restore navigation in the original session");
         clock_us += 100000;
