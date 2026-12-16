@@ -1,103 +1,92 @@
-# TLA+ evaluation and pilot proposal
+# PX4 lifecycle model
 
-[T-75](../roadmap.md#t-75) owns this proposal. Recording the evaluation does not
-start model implementation or approve a new verification claim. No TLA+ model,
-checker execution or resource measurement exists for this proposal yet.
+[T-75](../roadmap.md#t-75) retains the [TLA+ model](../../formal/tla/PX4Lifecycle.tla)
+as an optional host check for changes to shutdown ordering. It examines
+interleavings around the [module](../../apps/px4/module/FormalEskf.cpp)
+and its [POSIX dependency patch](../../apps/px4/patches/px4-v1.16.2.patch).
+The [I-18 tests](../spec/verification/px4-integration-tests.md#i-18--actual-scheduling-concurrency-and-bounded-dependency-use)
+exercise the actual implementation. No machine-checked refinement connects
+these two kinds of evidence.
 
-## Recommendation and scope
+## Scope and correspondence
 
-Evaluate TLA+ with TLC for a small event-ordering and lifecycle model. Keep the
-existing [assurance boundaries](../spec/verification/assurance.md): Lean covers
-its mathematical/state models, ESBMC checks scoped production-source properties,
-and native/sanitizer/SITL tests exercise actual implementations and dependencies.
-TLA+ would add explicit exploration of protocol state transitions and event
-interleavings under stated assumptions.
+Use [PX4-LIFE](../spec/requirements/integration/px4/lifecycle.md),
+[PX4-OWN](../spec/requirements/integration/px4/ownership.md) and the
+[pinned PX4 tree](https://github.com/PX4/PX4-Autopilot/tree/54f0455ffcd755534539a7cf33a09a20bf71d29d)
+with the project patch. One address hosts at most two successful lifetimes.
+Two CLI callers can independently request stop. The model has one serialized
+worker, one status reader, one input publisher and one timer dispatcher.
+There is no generation wrap. The singleton queue and its mutual exclusion
+are assumptions. Numeric payloads, failed startup before callback exposure,
+C++ memory ordering, library internals and target scheduling remain outside.
 
-| Priority | Candidate | Intended properties |
+| State and actions | Implementation boundary |
+|---|---|
+| `generation`, `live`, `Start` | ModuleBase start and `task_spawn` publish a successful owner and increment its generation under the module mutex. Collapse initialization into installation with a pending first wake. |
+| `stopping`, `waiter`, `Request`, `Poll`, `Abort` | `stop_command` binds a caller to the current lifetime, sets the exit flag and explicitly schedules work under the mutex. Unlock between polls. Positive slot values identify the target, zero allows a new command, −1 records failure. A missing owner and repeated busy polls need no additional state. |
+| `reader`, `Read`, `ReleaseReader` | ModuleBase status retains the lifetime lock through [snapshot copy and printing](../../apps/px4/module/FormalEskfOutput.cpp). The writer can run while output formatting stalls. Snapshot contents and the shorter copy lock are abstracted. |
+| `subscribed`, `notifying`, `EnterInput`, `Notify`, `Unregister` | DeviceNode serializes publication and removal on its callback list. An unthrottled IMU callback schedules work. Unregister cannot overtake an active publication. |
+| `pending`, `worker`, `Dequeue`, `FinishRun` | IntrusiveQueue coalesces repeated insertion. The sole WorkQueue thread pops before `Run`. A normal exit-flag sample and backup arm are grouped. A later stop can overlap the remaining work and enqueue another invocation. |
+| `armed`, `dispatch`, `Fire`, `Callout`, `ReturnDispatch` | ScheduledWorkItem schedules a one-shot timer. A deadline may be rearmed during dispatch. The trampoline queues work. HRT can still read the timer entry after the trampoline returns. |
+| `Join`, `JoinFailure`, `Clear` | `ScheduleClearAndWait` joins the complete dispatch and cancels the armed timer before removing pending work. No lifetime lock is held while joining. Failure returns from Run with ownership retained. |
+| `Destroy` | ModuleBase deletes under the lifetime lock. A second stop can queue work after the explicit clear. Final WorkItem deinitialization removes it. The worker does not dereference the item after Run returns. |
+
+## Claims and adverse checks
+
+[Safety](../../formal/tla/safety.cfg) requires a typed state, no retained access
+after deletion, no replacement of a live owner, orderly retirement, immutable
+waiter targets and ownership preservation on a failed command. No fairness is
+assumed. `Abort` abstracts an administrative error or OS deadline independently
+of simulation time. It does not check the five-second bound.
+
+[Progress](../../formal/tla/progress.cfg) checks eventual retirement after a
+request. It assumes successful cancellation and weak fairness for the queued
+worker, active callbacks, reader release and explicit clear. Unregister, join
+and destruction require strong fairness because repeated activity can make
+their lock opportunities intermittent. There is no assumption of another sensor
+sample, timer firing or CLI retry. A permanently blocked operation is outside
+this progress claim.
+
+Each control changes a single assumption or modeled action. Require a trace
+for the named failure. A parse error, tool failure or timeout cannot satisfy it.
+
+| Control | Discriminating sequence | Related [scheduled test](../../tests/integration/px4/SchedulingTest.cpp) |
 |---|---|---|
-| Pilot | PX4 stop, callbacks, diagnostic readers and restart | No premature destruction; one owner; retained ownership on stop timeout; old waiters cannot affect a replacement lifetime |
-| Consider after pilot | Selected-source changes and delayed fusion | No old-source contamination, duplicate consumption or incorrect pending/expiry transitions |
-| Consider after pilot | Reset/rebase and publication | Consistent frame/reset epochs and consumer ordering; no duplicate reset application |
+| `deleteOnTimeout` | Timeout deletes during an active Run. `NoDangling` fails. | `forced_stop` holds Run across timeout. |
+| `skipTail` | Cancellation returns between callout return and final HRT access. `NoDangling` fails. | `timer_stop` holds the callout. The subsequent tail is a model and source check. |
+| `skipReader` | Destruction overtakes a reader. `NoDangling` fails. | `lifecycle` holds a slow status formatter. |
+| `skipFinalClear` | The second caller queues work between clear and destruction. Omitting final removal violates `NoDangling`. | Source ordering only. Concurrent stops do not force this exact window. |
+| `reuseWaiter` | A paused waiter resumes after restart and attaches to the replacement. `WaiterBound` fails. | `restart_overlap` checks that the replacement remains running. |
+| `lostWake` | Stop omits its wake. A normal Run returns without a queued successor. `Cleanup` can fail. | The forced-stop fixture also exercises a paused simulation clock. |
+| `joinFailure` | Permit synchronization failure in the progress configuration. Without a retry, `Cleanup` can fail while the owner remains allocated. | A contract limitation. The fixture does not inject a failed mutex acquisition. |
 
-Do not translate the ESKF numerical core, quaternion algebra, matrix arithmetic,
-IEEE error analysis or codegen equivalence into a second verification stack.
-The pilot introduces no estimator behavior, runtime dependency or C++ framework.
-SPDX adoption is independent and is not a prerequisite.
+## Execution and reuse
 
-## Pilot contract
+On a Linux host with a delegated systemd user manager, cgroup v2, Java 11
+and GNU time, qualify the [resource limits](../guides/verification.md) first.
+Use the pinned [TLC 1.8.0 release asset](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0).
+The [runner](../../scripts/verify_tla.sh) verifies its SHA-256. No Java dependency
+is added to the estimator or default build.
 
-Derive properties from [PX4-OWN](../spec/requirements/integration/px4/ownership.md)
-and [PX4-LIFE](../spec/requirements/integration/px4/lifecycle.md), using the pinned
-[module architecture](../spec/architecture/px4-module.md) and actual implementation
-boundaries. Existing [scheduled integration cases](../spec/verification/px4-integration-tests.md#i-18--actual-scheduling-concurrency-and-bounded-dependency-use)
-are implementation evidence and known regression inputs, not independent discovery.
+```bash
+mkdir -p output
+curl -fsSL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o output/tla2tools.jar
+./scripts/verify_tla.sh output/tla2tools.jar
+```
 
-Represent the estimator writer, timer/input notification, CLI stop/start and
-diagnostic reader activities. Preserve queued versus active callbacks, timer-entry
-access after callout return, instance identity, reader ownership and relevant lock
-ordering. A complete Run or shutdown is not assumed to be one atomic action.
-Define actions at justified critical-section or synchronization boundaries.
+Each case runs separately with a 6 GiB aggregate cap, no swap, a 180 s
+wall limit, one worker and no symmetry reduction or state constraints.
+Require complete exploration with an empty queue on both positive models.
+Negative runs may stop at the first counterexample. Review the actual event
+order before interpreting the trace. Retain the printed directory, host and
+source identities, limits, traces and logs with the applicable evidence.
 
-Check these safety properties even when an operation remains blocked:
-
-- No operation accesses an owner or retained timer entry after its destruction.
-- At most one estimator owner/writer exists; a stopping owner excludes replacement.
-- Administrative timeout retains the owner and reports failure without destruction.
-- A stop waiter remains bound to its requested lifetime, independent of reusable
-  allocation addresses.
-- Pending notifications and active readers cannot bypass shutdown ownership.
-
-Check eventual cleanup only under explicit assumptions that in-flight work and
-readers finish and cleanup receives execution opportunities. A permanently blocked
-owner may remain retained and require external intervention under the existing
-contract. Do not assume eventual termination as a way to prove it.
-
-Keep OS administrative time separate from paused simulation time. Eventual
-progress does not establish a five-second hardware deadline, scheduler latency or
-WCET. An explicit clock model supports only its declared timing assumptions.
-
-## Model fidelity and acceptance
-
-1. Record the properties, environmental assumptions, atomic boundaries and finite
-   domains before checking the model. Abstract numerical payloads through their
-   existing contracts; retain protocol-relevant failure outcomes.
-2. Map each action and state field to actual source/synchronization and contract
-   owners. Review omitted behavior and whether an abstraction removes a failure.
-3. Require complete exploration of each declared TLC model. Small-instance success
-   does not prove arbitrary queue capacities, actor counts or counter widths.
-   Document identity/counter abstractions and any excluded wraparound behavior.
-4. Use negative controls for known defects: deletion on timeout, cancellation
-   without joining active timer access, and stale waiters targeting a replacement.
-   Require counterexample traces; do not change intended properties to accept them.
-5. Review counterexamples for implementation feasibility. Connect realizable event
-   sequences to native regressions; label abstraction-only traces explicitly.
-   Keep existing scheduled and sanitizer cases rather than duplicating them.
-6. Record model/configuration/tool/source identities, assumptions, states explored,
-   elapsed time, peak memory and any truncation. Timeout/OOM/incomplete exploration
-   remains incomplete evidence. Review benefit and maintenance cost before expansion.
-
-TLC verifies the specified model. A reviewed source mapping and matching tests
-support correspondence but do not constitute machine-checked C++ refinement.
-C++ memory ordering, actual synchronization, dependencies and target scheduling
-retain separate acceptance obligations. Changes to ownership, locking, callback
-order or commit/publication boundaries require model-impact review.
-
-## Tool and resource choices
-
-Start with TLA+ and TLC; additional provers/backends need a demonstrated use case.
-Use small protocol models and justified finite domains, not full covariance
-values or production-length sensor histories. Specify an enforced aggregate
-memory/time budget under the [verification guide](../guides/verification.md)
-before execution and measure the pilot. Do not assume lower cost than ESBMC.
-
-Review fairness assumptions separately from safety invariants. Do not use
-symmetry reduction for TLC liveness checks, or state constraints that silently
-remove the behavior under investigation. Model checking, random simulation and
-bounded exploration must retain distinct result labels.
-
-Retain the model, configuration, properties and source correspondence as a compact
-review unit. Store execution artifacts under the existing evidence-retention
-policy. Tool installation and model maintenance remain host verification work.
+The pilot justified retaining this narrow model. It distinguishes final timer
+access and late requeue windows that the scheduled fixtures cannot force.
+Recheck correspondence when mutex scope, callbacks, cancellation, generation
+identity or queue ownership changes. Keep model checking separate from Lean,
+ESBMC and hardware timing. Extending the model to estimator arithmetic,
+source changes or publication protocols is outside this pilot.
 
 ## References
 
