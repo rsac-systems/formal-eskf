@@ -31,7 +31,7 @@ parse_arguments()
     local SELECTED=0
     while (($#)); do
         case "$1" in
-            current|all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-height-update|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy)
+            current|all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-height-update|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy|zero-velocity)
                 ((SELECTED == 0)) || fail "select only one suite"
                 SUITE="$1"
                 SELECTED=1
@@ -46,7 +46,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [current|all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-height-update|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy] [--list|--preflight] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [current|all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-height-update|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|geodesy|zero-velocity] [--list|--preflight] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to current. all --list includes historical and pending rows. --preflight checks inputs and tool models only.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -73,6 +73,7 @@ parse_arguments()
                 printf 'height-datum selects actual binary64 timestamp/filter updates, conversions, reset and complete owner/output frames; geographic validity and datum accuracy remain caller obligations.\n'
                 printf 'power selects actual positive-base power wrapper status, full IEEE results, aliases and StandardMath forwarding; libm accuracy is outside the claim.\n'
                 printf 'scalar selects IEEE primitives, observed StandardMath dispatch and checked wrappers/aliases, plus reused wrapper/root dependencies. Pure libm summaries do not prove target library accuracy.\n'
+                printf 'zero-velocity checks stationary eligibility, source continuity, cadence and the in-place velocity call.\n'
                 printf 'observations selects eight sensor models/Jacobians and checked wrappers with ESKF_MAG_TILT=0 and all state/covariance aliases. all also runs the matching E-STEP-CORRECT/E-CORRECT/F-SOLVE dependencies; physical model validity and magnetic tilt protection are not claimed.\n'
                 printf 'innovation selects the actual componentwise gate for binary32/64, sizes 1/2/3 and all five vector alias partitions. No arithmetic summaries or restricted input ranges.\n'
                 printf 'bias selects actual row constraints, controlled INS correction transactions and M0 sensor forwarding, with all six permissions symbolic. M1 magnetic projection is a separate obligation.\n'
@@ -3208,6 +3209,20 @@ run_scalar_suite()
     done
 }
 
+run_zero_velocity_suite()
+{
+    local BINARY64
+    SOURCE_FILE="${PROOF_DIR}/zero_velocity.cpp"
+    for BINARY64 in 0 1; do
+        PROFILE="zero-velocity-binary$((32 + 32 * BINARY64))"
+        # Match the three-axis INS velocity producer, with both outputs in place.
+        verify verify_zero_velocity --proof-unwind 226 --proof-timeout 180s \
+            -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_STATE_SIZE=15 \
+            -D FORMAL_ESKF_PROOF_MEASUREMENT_SIZE=3 -D FORMAL_ESKF_PROOF_SIZE=3 \
+            -D FORMAL_ESKF_PROOF_OBSERVATION=3 -D ESKF_MAG_TILT=0
+    done
+}
+
 run_geodesy_suite()
 {
     local FUNCTION_NAME ALIAS REVERSE REGION MEMORY_LIMIT
@@ -4486,6 +4501,12 @@ main()
             check_frame_support
             check_initialization_support
         fi
+        if [[ "${SUITE}" == zero-velocity ]]; then
+            check_reference_support
+            check_frame_support
+            check_array_copy_support
+            check_comparison_support
+        fi
         if [[ "${SUITE}" == geodesy || "${SUITE}" == bias-reset || "${SUITE}" == power || "${SUITE}" == height-datum || "${SUITE}" == barometric-altitude || "${SUITE}" == frame-helpers || "${SUITE}" == origin-rebase ]]; then
             check_reference_support
             check_initialization_support
@@ -4752,6 +4773,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == geodesy ]]; then
         run_geodesy_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == zero-velocity ]]; then
+        run_zero_velocity_suite
     fi
     ((PLANNED_CHECKS >= SHARD_INDEX)) || fail "no checks selected for this shard"
     if ((FAILED_CHECKS != 0)); then

@@ -1142,7 +1142,10 @@ check_plan()
     local PLAN SHARD SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" all --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 10075 '^PLAN'
+    check_count 10077 '^PLAN'
+    check_count 1 'zero-velocity-binary32[[:space:]]verify_zero_velocity$'
+    check_count 1 'zero-velocity-binary64[[:space:]]verify_zero_velocity$'
+    diff -u <(awk -F '\t' '$3 ~ /^zero-velocity-/' <<<"${PLAN}") <("${RUNNER}" zero-velocity --list)
     check_count 10 '[[:space:]]session-height-binary64-(dispatch|geometry|geographic-reset[01]-stage[0-3])[[:space:]]'
     check_count 4 '[[:space:]]session-height-process-binary64-geo[01]-source[01][[:space:]]'
     check_count 23 '[[:space:]]session-height-process-binary64-'
@@ -1410,8 +1413,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 678 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10075 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 679 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10077 ]] || fail 'duplicate planned profile'
     # Every ledger entry has exactly one disposition. Guard the current scope
     # independently of the registration branches in the runner.
     diff -u <(awk -F '\t' '$3 !~ /^(module-flow-|delayed-observations-|height-owner-invariants-binary(32|64)-(selection|transaction)$)/' <<<"${PLAN}") \
@@ -4903,6 +4906,24 @@ check_linalg_contract_guards()
     printf 'ESBMC linalg guards: pass (%d incompatible producer summaries rejected)\n' "${COUNT}"
 )
 
+check_zero_velocity_regressions()
+(
+    local TEST_WORK_DIR
+    TEST_WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/formal-eskf-zero-velocity.XXXXXX")"
+    trap 'rm -r -- "${TEST_WORK_DIR}"' EXIT
+    verify()
+    {
+        [[ "$1" == verify_zero_velocity && "$2" == --proof-unwind && "$3" == 226 &&
+           "$4" == --proof-timeout && "$5" == 180s ]] || fail 'unexpected zero-velocity proof profile'
+        shift 5
+        "${CXX:-g++}" -std=c++20 -Wall -Wextra -Werror -I "${REPO_DIR}/include" \
+            -D ESKF_CODEGEN=0 "$@" "${REPO_DIR}/tests/esbmc/zero_velocity_checks.cpp" -o "${TEST_WORK_DIR}/witness"
+        "${TEST_WORK_DIR}/witness"
+    }
+    run_zero_velocity_suite
+    printf 'ESBMC zero-velocity native controls: pass\n'
+)
+
 check_observation_regressions()
 (
     local TEST_WORK_DIR PROFILE COUNT=0
@@ -5749,6 +5770,11 @@ case "${1:-}" in
         check_initialization_regressions
         exit 0
         ;;
+    --zero-velocity)
+        (($# == 1)) || fail '--zero-velocity takes no other arguments'
+        check_zero_velocity_regressions
+        exit 0
+        ;;
     --bias-stability)
         (($# == 1)) || fail '--bias-stability takes no other arguments'
         python3 "${TEST_DIR}/session_bias_stability_proofs.py"
@@ -5969,12 +5995,13 @@ case "${1:-}" in
         exit 0
         ;;
     --help|-h)
-        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-height-process|--session-navigation|--session-numerical|--session-height-update|--session-noise|--session-aiding|--session-height|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability]\n' "${0##*/}"
+        printf 'Usage: %s [--solver|--references|--temporaries|--comparisons|--array-copies|--frames|--initialization|--lambdas|--output-prediction|--output-feedback|--session-output-prediction|--session-output-feedback|--output-reset|--codegen|--height-process|--startup|--session-seed|--solve-producers|--correction-producers|--session-height-process|--session-navigation|--session-numerical|--session-height-update|--session-noise|--session-aiding|--session-height|--session-admission|--session-startup|--session-control|--session-construction|--session-reporting|--session-selection|--session-prediction|--session-handoff|--session-feedback|--session-coordinate|--session-origin|--session-origin-frames|--session-frames|--session-geography|--output-rebase|--magnetic-producers|--gravity-producers|--aiding-producers|--imu-history|--bias-stability|--zero-velocity]\n' "${0##*/}"
         printf 'Check the profile inventory; --solver also runs a real ESBMC negative regression.\n'
         printf '%s\n' '--temporaries qualifies decayed pointer temporaries with native, positive and negative controls.'
         printf '%s\n' '--array-copies qualifies trivial record-array copy/move/return and fail-closed unsupported construction.'
         printf '%s\n' '--comparisons qualifies defaulted member equality with native, positive and negative controls.'
         printf '%s\n' '--frames runs only IEEE representation and bit-cast tool qualification cases.'
+        printf '%s\n' '--zero-velocity exercises native witnesses for the stationary update proof.'
         printf '%s\n' '--bias-stability checks monitor, session and library native/mutation controls, not ESBMC.'
         printf '%s\n' '--session-reporting checks diagnostic native witnesses and semantic mutations; it does not run ESBMC.'
         printf '%s\n' '--imu-history checks current history native witnesses and semantic mutations, not ESBMC.'
@@ -6095,7 +6122,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (10075 profiles; 678 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (10077 profiles; 679 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions
@@ -6125,4 +6152,5 @@ if ((RUN_SOLVER)); then
     check_scalar_contract_guards
     check_observation_contract_guards
     check_observation_regressions
+    check_zero_velocity_regressions
 fi

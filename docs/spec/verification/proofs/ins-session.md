@@ -523,6 +523,30 @@ transactions. T-45 accepts the combined graph only after matching actual produce
 and caller results exist. This local protocol proof cannot discharge those
 producers or justify cyclic success assumptions.
 
+## Stationary velocity update
+
+The [R-ZUPT](../../requirements/runtime/zero-velocity.md) check runs
+`ZeroVelocityUpdate::update` in both scalar formats. The only clock premise is
+that the last success is no later than the last admitted sample. Both start
+at zero. Every transition preserves this relation. A rest interruption clears
+the previous-rest qualification even if the next timestamp is rejected.
+
+The `zero-velocity` selector checks ordering, both source identities and
+calibration versions, consecutive rest, the tilt and vertical-aid decision,
+strict cadence, and zero or one correction attempt. It checks the zero vector,
+both diagonal variance choices, zero cross terms, the minimum norm and each bias
+permission. Only success advances the success clock and publishes a posterior.
+The check includes the stored sample, status, counters and skip/failure frames.
+
+The in-place velocity contract allows arbitrary successful state and covariance
+and preserves both on failure. Use `observations` model 3 Jacobian and alias 3,
+plus `bias` observation 3 alias 3 for unrestricted permissions. These producers
+delegate numerical correction to the existing core contract. The binary64
+`session-control` completion profiles separately check enabled and disabled
+dispatch, source/context forwarding, ordering and the response to a failed
+operation. These checks do not establish physical rest, tune the observation
+variance or prove numerical accuracy of a deployed backend.
+
 ## Acceptance and remaining scope
 
 `./scripts/verify_esbmc.sh session-control` runs the scoped symbolic profiles.

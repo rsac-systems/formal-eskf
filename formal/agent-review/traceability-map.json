@@ -13238,7 +13238,7 @@
     },
     {
       "id": "R-ZUPT",
-      "title": "Selectable stationary zero-velocity correction and session/PX4 binding; software tests, physical/target and new proofs pending",
+      "title": "Stationary velocity eligibility, cadence, correction delegation and session ordering; physical and target qualification pending",
       "references": {
         "spec": [
           {
@@ -13248,6 +13248,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/zero-velocity.md",
             "symbol": "## Cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Stationary velocity update"
           }
         ],
         "lean": [
@@ -13264,9 +13268,30 @@
           {
             "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
             "symbol": "bool InsSession<Linalg, Layout>::complete_fusion("
+          },
+          {
+            "file": "include/formal_eskf/eskf/velocity.hpp",
+            "symbol": "Status correct_velocity("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/zero_velocity.cpp",
+            "symbol": "void verify_zero_velocity("
+          },
+          {
+            "file": "formal/cpp/esbmc/observations.cpp",
+            "symbol": "void verify_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_models.cpp",
+            "symbol": "void verify_observation_jacobian("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/fusion_protocol.cpp",
+            "symbol": "void verify_session_completion_protocol("
+          }
+        ]
       }
     },
     {

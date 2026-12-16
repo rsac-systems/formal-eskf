@@ -1,5 +1,4 @@
 requirement	layer	applicability	obligation
 E-PRED-AGGREGATE	esbmc	required	Aggregate transition and noise propagation on production input and failure paths.
 R-IMU-ACCUMULATION	esbmc	required	Ordered samples, partial intervals, accumulated duration and rollback.
-R-ZUPT	esbmc	required	Actual eligibility, cadence and update including denied cases, beyond caller stubs.
 R-SENSOR-INPUT	esbmc	required	Clock, frame, identity and unit validation at real admission sites.
