@@ -80,6 +80,32 @@ These dispositions retain the scoped clipping resolution in
 [FMEA-A01](../fmea/actions.md#fmea-a01). They grant no additional mitigation
 credit and do not refresh historical assessment fingerprints.
 
+### Reuse of verification evidence
+
+The informed comparison from `be82868` to `2057aaf` includes known test
+outcomes. Requirements, architecture, production code and configuration
+trees are unchanged. Retain the scenario identities and detailed assessments
+at their original scope. Apply these restrictions to new evidence.
+
+- **Gravity and recovery.** A turn can pass the force magnitude check while
+  lateral acceleration changes the inferred tilt. Even a correct delayed
+  position reset can leave a current output error. For [FHA-A03](../fha/actions.md#fha-a03)
+  use the [turn comparison](../../../tests/benchmark/turns.py) with separate
+  reset and publication epochs. Preserve intervals where only one estimator
+  offers service. Older common-epoch scores cannot cover those intervals.
+- **Partial service.** Check compass return while GNSS is still absent
+  [at the consumer](../../../tests/integration/px4/ModuleTest.cpp). Simultaneous
+  recovery cannot isolate false horizontal validity under
+  [FHA-A02](../fha/actions.md#fha-a02). A stationary update is no independent fix.
+- **Calibration.** [S-02](../../../tests/system/px4/README.md) needs the bias
+  stream matched by source and epoch. Status alone cannot establish delivery.
+  Trace candidate retention and persistence separately under
+  [FHA-A07](../fha/actions.md#fha-a07) and [FMEA-A08](../fmea/actions.md#fmea-a08).
+- **Shared evidence.** A stronger evaluator, host scheduling probe or
+  isolated arithmetic proof does not qualify prior recordings, hardware
+  deadlines or independence of inputs. Keep [FTA-A04](../fta/actions.md#fta-a04)
+  open when test, model and implementation inherit a shared assumption.
+
 ## Detailed FHA reconciliation
 
 The [functional assessment](../fha/README.md) preserves the preceding informed
