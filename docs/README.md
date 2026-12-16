@@ -13,7 +13,7 @@ reads its declared scope in bounded groups.
 | Understand ownership and data flow | [Architecture overview](spec/architecture/overview.md) |
 | Find required behavior and its design | [Specification index](spec/README.md) |
 | Design or run verification | [Verification index](spec/verification/README.md) |
-| Review hazards and failure scenarios | [Safety inventory](analysis/scenarios/README.md), [detailed-analysis templates](analysis/safety-templates.md) |
+| Review hazards and failure scenarios | [Safety inventory](analysis/scenarios/README.md), [shared controls](analysis/mitigations.md), [detailed-analysis templates](analysis/safety-templates.md) |
 | Find remaining work | [Roadmap](roadmap.md) |
 
 ## Contributing

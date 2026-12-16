@@ -1,0 +1,296 @@
+# Shared controls and residual exposure
+
+**Status:** Draft. The layer named in each entry owns the software response.
+The linked action owners qualify its use. No residual risk has been accepted.
+
+This [informed assessment](safety-input-policy.md) covers existing actions at
+`98522994ee2290751a521ea2c5d69f30df3fdca3`. Prior cases, implementation and
+results were visible. Read the original [FHA](fha/README.md) consequences,
+[FMEA](fmea/README.md) findings and [FTA](fta/README.md) predicates at their
+recorded baselines. This review is not independent discovery. It changes no
+severity assignments or requirements.
+
+Each MC entry identifies an implemented response within its stated scope,
+a check that can challenge it and the remaining exposure. Test references locate
+assertions, not a release verdict. Numbers such as 08.4 identify
+[PX4 test bindings](../../tests/integration/px4/design-cases.tsv) on the pinned
+host integration. The [sensor challenges](#shared-sensor-inputs) describe
+observed dependencies. An individual check covers only its stated conditions.
+
+## Arithmetic and time
+
+### MC-01 · Checked correction
+
+**Core** · [F-SOLVE](../spec/requirements/math/linalg/spd-solve.md)
+and [E-CORRECT](../spec/requirements/core/correction.md) prevent a failed
+solve from committing a correction. Challenge
+[FMEA-C006-02](fmea/cases/fmea-c006-02.md)
+with adjacent pivot cases and aliased destinations. Check unchanged outputs on
+failure separately from error on a finite success
+([solver cases](../../tests/unit/math/test_spd_solve.cpp), [TC-R-INS-DIAGNOSTICS-12](../../tests/runtime/session/test_diagnostics.cpp)).
+A rejected solve can withdraw service. A successful one does not bound
+conditioning or guarantee a physically meaningful covariance.
+[FMEA-A02](fmea/actions.md#fmea-a02) and [FHA-A06](fha/actions.md#fha-a06)
+need caller-specific numerical and uncertainty budgets.
+
+### MC-02 · Interval admission
+
+**Runtime** · [R-IMU-ACCUMULATION](../spec/requirements/runtime/imu/accumulation.md)
+and [E-PRED-AGGREGATE](../spec/requirements/core/aggregate-prediction.md)
+separate raw samples from completed prediction intervals. For
+[FMEA-C027-01](fmea/cases/fmea-c027-01.md), compare unequal periods, a partial
+interval and an interruption against an external endpoint ledger
+([accumulation cases](../../tests/runtime/session/test_accumulation.cpp), 07.2–07.4).
+No extra main prediction should appear on a partial input. Agreement on time
+does not validate high-dynamic motion or noise scaling.
+[FMEA-A04](fmea/actions.md#fmea-a04) needs rate-specific physical evidence.
+
+### MC-03 · Delayed selection
+
+**Runtime** ·
+[R-OBSERVATION-HISTORY](../spec/requirements/runtime/history/observation-history.md)
+keeps source generations and knowledge times distinct. For
+[FMEA-C026-01](fmea/cases/fmea-c026-01.md) and
+[FMEA-C026-02](fmea/cases/fmea-c026-02.md), replace one source during backlog
+and cross the eligibility boundary. Check retirement, unrelated pending inputs
+and absence of future context against the supplied timeline
+([history cases](../../tests/runtime/history/test_observation_history.cpp), 04.1–04.7).
+Correct ordering can still select the wrong physical epoch if the clock is
+biased. [FMEA-A05](fmea/actions.md#fmea-a05) needs a synchronization budget.
+
+### MC-04 · Fault containment
+
+**Session** · [R-INS-SESSION](../spec/requirements/runtime/ins-session.md)
+and [PX4-LIFE](../spec/requirements/integration/px4/lifecycle.md) distinguish
+an individual failed operation from the entire callback.
+Inject a later failure after a completed operation in
+[FMEA-C028-02](fmea/cases/fmea-c028-02.md). Check retained commits, truthful
+failure status, suppression of subsequent successful progress and restart
+(17.2–17.4, 15.5). An already delivered attitude cannot be recalled.
+[FMEA-A06](fmea/actions.md#fmea-a06) and [FHA-A04](fha/actions.md#fha-a04)
+need the receiver's stale-data response and deadline.
+
+## Sensor decisions
+
+### MC-05 · Gravity admission
+
+**Session** · The [gravity caller](../../include/formal_eskf/runtime/session/ins_session_attitude.hpp)
+tracks known clipped axes separately from report availability under
+[R-SENSOR-INPUT](../spec/requirements/runtime/sensor-input.md).
+Mix a missing report and a clipped one in either order. Check that the session
+vetoes the observation and preserves incomplete metadata ([FMEA-C043-01](fmea/cases/fmea-c043-01.md),
+[TC-R-SENSOR-INPUT-21 through 23](../../tests/runtime/session/test_input_metadata.cpp)).
+[FMEA-A01](fmea/actions.md#fmea-a01) resolves this software contract only.
+Under [R-ACCELEROMETER-CONDITIONS](../spec/requirements/runtime/gravity/conditions.md),
+rest can bypass the magnitude band. Sustained force can still mislead the filter.
+See [FHA-A03](fha/actions.md#fha-a03).
+
+### MC-06 · Accelerometer bias permissions
+
+**Session** ·
+[R-INS-CONTINUITY](../spec/requirements/runtime/ins-continuity.md) restricts
+learning by supported direction outside rest. Remove horizontal aid while
+retaining height and vary attitude. Check which gain rows are inhibited and
+that inhibition does not erase the estimate
+([FMEA-C039-01](fmea/cases/fmea-c039-01.md),
+[TC-R-INS-CONTINUITY-05](../../tests/runtime/session/test_continuity.cpp)).
+A false rest report removes that extra restriction even with ZUPT disabled.
+Clearing the report does not restore the previous estimate.
+[FMEA-A09](fmea/actions.md#fmea-a09) owns the common input challenge.
+
+### MC-07 · Stationary update
+
+**Session** · [R-ZUPT](../spec/requirements/runtime/zero-velocity.md)
+requires consecutive eligible delayed cycles and a strict success interval.
+Active vertical velocity aiding together with aligned tilt blocks the update.
+Challenge [FMEA-C044-01](fmea/cases/fmea-c044-01.md) with a gap, stale land
+context and moving support. Check the delayed success clock and recovery
+([stationary cases](../spec/verification/tests/runtime/zero-velocity.md), 11.4).
+A fresh false assertion can still satisfy every condition. The rest producer's
+release delay and the correction's residual effect remain under
+[FHA-A03](fha/actions.md#fha-a03).
+
+### MC-08 · GNSS admission and recovery
+
+**Runtime** · [R-GNSS-QUALITY](../spec/requirements/runtime/gnss/quality.md),
+[E-INNOV](../spec/requirements/core/innovation.md) and
+[R-GNSS-FUSION](../spec/requirements/runtime/gnss/lifecycle.md) distinguish
+current quality, innovation rejection and successful group progress.
+For [FMEA-C045-01](fmea/cases/fmea-c045-01.md) and
+[FMEA-C046-01](fmea/cases/fmea-c046-01.md), compare a poor fix, a step and
+coherent drift. Inspect the selected sample and each group's correction,
+rejection and reset separately (08.1–08.6). Qualification can remain latched
+after a bad fix. Repeated rejection can lead to a reset to a displaced
+observation. [FMEA-A09](fmea/actions.md#fmea-a09) needs independent truth.
+
+### MC-09 · Magnetic rejection
+
+**Runtime** · [R-MAGNETIC-FIELD](../spec/requirements/runtime/magnetic/field.md) and
+[R-MAGNETOMETER-LIFECYCLE](../spec/requirements/runtime/magnetic/lifecycle.md)
+can withhold correction while the source remains active. In
+[FMEA-C056-01](fmea/cases/fmea-c056-01.md), compare a field-strength violation
+with rotation at unchanged strength. Check correction progress, heading
+availability and subsequent recovery separately (10.2–10.6, 05.5).
+Attitude used to assess the field is itself estimated. A plausible wrong
+heading and an unnecessary loss of heading both remain under
+[FHA-A03](fha/actions.md#fha-a03).
+
+### MC-10 · Height reference and pressure response
+
+**Runtime** ·
+[R-HEIGHT-AIDING](../spec/requirements/runtime/height-aiding.md) coordinates
+warmup, bias and reference changes. The optional
+[R-BARO-GROUND-EFFECT](../spec/requirements/runtime/barometer-ground-effect.md)
+can alter the applied innovation after the raw gate. For
+[FMEA-C053-01](fmea/cases/fmea-c053-01.md) and
+[FMEA-C054-01](fmea/cases/fmea-c054-01.md), compare refused, expired and
+mistimed requests, source changes and delayed reference return (09.1–09.5,
+12.1–12.4). Check covariance even at zero applied residual. A response helpful
+in hover can increase descent error. [FMEA-A10](fmea/actions.md#fmea-a10)
+needs the installed pressure and flight envelope.
+
+## Publication and ownership
+
+### MC-11 · Capability separation
+
+**Session** · [R-INS-CAPABILITIES](../spec/requirements/runtime/ins-capabilities.md)
+distinguishes observation support from a bounded state or small covariance.
+Challenge [FMEA-C035-01](fmea/cases/fmea-c035-01.md) with tilt-only startup,
+loss of heading and partial recovery. Inspect each service separately
+([staged cases](../../tests/runtime/session/test_staged.cpp), 05.2–05.5, 15.1).
+The [PX4 binding](../../apps/px4/module/FormalEskfOutput.cpp) sets both local
+vertical flags from height **or** vertical velocity. Neither wire flag alone
+establishes independent speed support. [FMEA-A07](fmea/actions.md#fmea-a07)
+and [FHA-A02](fha/actions.md#fha-a02) need a mode-specific consumer decision.
+
+### MC-12 · Frame and reset continuity
+
+**Output owner** · [R-NAV-OUTPUT](../spec/requirements/runtime/navigation-output.md) and
+[PX4-OUT](../spec/requirements/integration/px4/publication.md) separate
+internal origin motion from observable resets. For
+[FMEA-C030-01](fmea/cases/fmea-c030-01.md) and
+[FMEA-C062-01](fmea/cases/fmea-c062-01.md), compare the physical point,
+counter and composed delta against an external event ledger, including
+failed preparation, wrap and missed delivery (14.1–14.6, 15.3–15.4).
+A second genuine change can require a second count. An experimental direct
+250 Hz binary32 session using PX4 Matrix produced an extra attitude count
+on a velocity reset despite unchanged attitude coefficients. Preserve the
+true frame change that followed.
+[FMEA-A03](fmea/actions.md#fmea-a03), [FMEA-A11](fmea/actions.md#fmea-a11)
+and [FHA-A05](fha/actions.md#fha-a05) require review of the affected profile,
+consumer compensation and datum. Local zero is not ground contact.
+
+### MC-13 · Diagnostic provenance
+
+**Session and adapter** ·
+[R-INS-DIAGNOSTICS](../spec/requirements/runtime/diagnostics.md) distinguishes
+selection, rejection and successful progress. Follow a late outlier into the
+next prediction and a repeated read. Check the original epoch and counters
+([FMEA-C060-01](fmea/cases/fmea-c060-01.md),
+[diagnostic cases](../../tests/runtime/session/test_diagnostics.cpp), 16.1–16.2).
+The current output and delayed covariance do not share a physical epoch.
+A report alone cannot prevent a receiver from acting on stale data.
+[FHA-A07](fha/actions.md#fha-a07) and [FMEA-A11](fmea/actions.md#fmea-a11)
+need receiver behavior, including partial topic delivery.
+
+### MC-14 · Source and stability
+
+**IMU and calibration owners** · [R-IMU-SOURCE](../spec/requirements/runtime/imu/source-change.md) and
+[R-BIAS-STABILITY](../spec/requirements/runtime/imu/bias-stability.md)
+separate estimate retention, learning and stability. Check the affected
+sensor on replacement and takeoff, then inspect what the receiving calibration
+service already holds ([FMEA-C037-01](fmea/cases/fmea-c037-01.md),
+[FMEA-C040-01](fmea/cases/fmea-c040-01.md), 06.1–06.4, 16.3–16.4).
+A stable wrong bias can pass. Clearing qualification need not recall a
+candidate already retained by a consumer. [FMEA-A08](fmea/actions.md#fmea-a08)
+needs device-specific evidence through persistence and restart.
+
+### MC-15 · Lifecycle and response
+
+**PX4 adapter** · [PX4-LIFE](../spec/requirements/integration/px4/lifecycle.md) governs stop
+and ownership. Challenge [FMEA-C064-01](fmea/cases/fmea-c064-01.md) with a
+pending callback, forced stop and overlapping restart (18.1–18.5). Check
+that no reader or callback retains access after destruction. A timer sharing
+the blocked queue may itself be late. [PX4-RT](../spec/requirements/integration/px4/real-time.md)
+and [FMEA-A12](fmea/actions.md#fmea-a12) still need an independent time
+observer, target loads, high-water marks and stale-service response.
+
+### MC-16 · Effective profile
+
+**Configuration owner** · [R-NAV-CONFIG](../spec/requirements/runtime/navigation-configuration.md)
+and [PX4-CONFIG](../spec/requirements/integration/px4/configuration.md)
+bind selections to the built module. Compare incompatible translation units,
+reinstallation and invalid startup settings to the actual active profile
+([FMEA-C066-02](fmea/cases/fmea-c066-02.md), 01.1–01.5).
+An internally consistent but inappropriate sensor rate can still pass.
+[FMEA-A13](fmea/actions.md#fmea-a13) requires the deployed binary, effective
+settings and matching operating evidence.
+
+### MC-17 · Evidence identity
+
+**Verification owner** · The
+[retention procedure](../guides/verification.md) supports
+[PX4-VERIFY](../spec/requirements/integration/px4/acceptance.md) and
+[C-NUMERICAL-ACCEPTANCE](../spec/requirements/common/numerical-acceptance.md).
+Challenge [FMEA-C072-01](fmea/cases/fmea-c072-01.md) with an altered artifact,
+stale selection or incomplete result. Refuse reuse when identity or coverage
+does not match. Correct hashes cannot detect a shared equation error or turn
+a fused reference into independent truth.
+[FMEA-A14](fmea/actions.md#fmea-a14) needs property and oracle review before
+any release decision.
+
+## Shared sensor inputs
+
+These dependencies were observed with synthetic inputs to the direct 250 Hz
+binary64 session using PX4 Matrix and generated products. Their significance
+depends on the mission and actual receiver. Preserve the following contrasts
+when qualifying the sensors.
+
+- **False rest.** The pinned [PX4 land detector](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/land_detector/LandDetector.cpp#L149-L179)
+  reports rest only when it also reports landed. During motion without GNSS,
+  compare a false landing alone with the same landing plus false rest.
+  With ZUPT enabled, the latter changed velocity while it was unavailable.
+  Error remained visible after recovery. With ZUPT disabled, the extra rest
+  signal still changed velocity through [bias permissions](#mc-06--accelerometer-bias-permissions)
+  in straight motion and also through [gravity admission](#mc-05--gravity-admission)
+  in a turn. These are injected inputs at the session boundary. They do not
+  show that the detector itself will generate the fault.
+  In [FTA-C003](fta/cases/fta-c003.md), distinguish the enabled update
+  (`NAV-REST`) from these effects of other corrections (`NAV-PROP`).
+  Disabling ZUPT removes only the former path.
+- **Shared GNSS error.** Compare a poor fix, a sudden offset and a gradual
+  displacement with consistent velocity. The poor fix prevented current use
+  despite retained qualification. The step caused innovation rejections and a
+  subsequent reset. The gradual error passed both checks while position remained
+  available, with either a physical receiver ID or a logical stream. Position
+  and velocity from that receiver cannot independently validate one another.
+  Establishing `NAV-GNSS` requires an error limit. Establishing the top event
+  also requires actual use of the affected component.
+- **Rotated field.** Doubling field strength blocked the affected observations.
+  Rotating the horizontal component at unchanged strength and inclination
+  allowed corrections to continue while the available heading diverged from
+  truth. For `HEAD-FIELD` in [FTA-C002](fta/cases/fta-c002.md), compare against
+  a heading reference independent of the field under test.
+- **Lateral acceleration.** During a GNSS interruption, a level trajectory
+  with horizontal acceleration produced a larger tilt error with gravity
+  correction enabled than with it disabled. Tilt stayed available. For
+  `ATT-GRAV` in [FTA-C001](fta/cases/fta-c001.md), check attitude against
+  independent motion truth. A plausible force magnitude alone cannot
+  establish alignment with gravity.
+
+## Decisions outside the controls
+
+- **Deployment.** [FHA-A01](fha/actions.md#fha-a01) and
+  [FTA-A01](fta/actions.md#fta-a01) need the receiving function, phase, service
+  demand, error or outage limit and permitted response time. Distinguish
+  preflight refusal from airborne withdrawal. Keep severity Unassessed.
+- **Propagation.** [FTA-A02](fta/actions.md#fta-a02) and
+  [FTA-A03](fta/actions.md#fta-a03) require both contained and escaped cases.
+  Match the actual observation, event or time interval through the consumer.
+  A producer trace alone cannot demonstrate use, persistent calibration,
+  a missed deadline or vehicle harm.
+- **Dependence.** [FHA-A08](fha/actions.md#fha-a08) and
+  [FTA-A04](fta/actions.md#fta-a04) retain shared rest, IMU, receiver, frame,
+  clock, queue and verification inputs. A second flag derived from the same
+  source is not an independent fallback. Independent monitoring and response
+  remain uncredited pending a system allocation.
