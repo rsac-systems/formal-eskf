@@ -13703,7 +13703,7 @@
     },
     {
       "id": "R-NAV-RATE",
-      "title": "Experimental direct-rate profiles and software acceptance; physical/target qualification and proofs pending",
+      "title": "Direct-input rate selection, integer history bounds and startup preflights; physical and target qualification pending",
       "references": {
         "spec": [
           {
@@ -13713,6 +13713,10 @@
           {
             "file": "docs/spec/verification/tests/runtime/navigation-rate.md",
             "symbol": "## Cases"
+          },
+          {
+            "file": "docs/spec/verification/proofs/ins-session.md",
+            "symbol": "## Direct-rate admission"
           }
         ],
         "lean": [
@@ -13755,7 +13759,36 @@
             "symbol": "void noise("
           }
         ],
-        "esbmc": []
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/timing_formulas.cpp",
+            "symbol": "void verify_session_timing_formulas("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_timing.cpp",
+            "symbol": "void verify_session_observation_timing("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_configuration.cpp",
+            "symbol": "void verify_session_timing_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
+            "symbol": "void verify_session_imu_preflight("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
+            "symbol": "void verify_session_observation_preflight("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
+            "symbol": "void verify_session_output_preflight("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
+            "symbol": "void verify_session_height_preflight("
+          }
+        ]
       }
     }
   ]

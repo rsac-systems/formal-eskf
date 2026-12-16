@@ -17,12 +17,18 @@ namespace imu_proof
 {
 using Backend = contract_proof::Linalg;
 using Scalar = contract_proof::Scalar;
-using Imu = formal_eskf::runtime::ImuHistory<Backend, 64>;
+// Only timing admission is checked with the larger direct-input histories.
+// Storage and history proofs retain their original 64-slot bound.
+#if defined(FORMAL_ESKF_PROOF_DIRECT_TIMING)
+constexpr std::size_t capacity = ESKF_CFG_INPUT_400 ? 86 : (ESKF_CFG_INPUT_500 ? 107 : 64);
+#else
+constexpr std::size_t capacity = 64;
+#endif
+using Imu = formal_eskf::runtime::ImuHistory<Backend, capacity>;
 using Input = Imu::input_type;
 using Interval = Imu::interval_type;
-using Ring = formal_eskf::runtime::RingBuffer<Interval, 64>;
+using Ring = formal_eskf::runtime::RingBuffer<Interval, capacity>;
 using Configuration = formal_eskf::runtime::TimingConfiguration;
-constexpr std::size_t capacity = 64;
 static_assert(formal_eskf::px4::profile::history::imu_capacity == capacity);
 extern unsigned char nondet_index();
 

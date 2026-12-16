@@ -3,4 +3,3 @@ E-PRED-AGGREGATE	esbmc	required	Aggregate transition and noise propagation on pr
 R-IMU-ACCUMULATION	esbmc	required	Ordered samples, partial intervals, accumulated duration and rollback.
 R-ZUPT	esbmc	required	Actual eligibility, cadence and update including denied cases, beyond caller stubs.
 R-SENSOR-INPUT	esbmc	required	Clock, frame, identity and unit validation at real admission sites.
-R-NAV-RATE	esbmc	required	Rate selection, integer capacity bounds and startup rejection.

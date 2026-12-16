@@ -87,10 +87,16 @@ using Context = Observations::Context;
 using Record = Observations::ContextRecord;
 using Operation = formal_eskf::runtime::InsOperation;
 static_assert(std::is_same_v<Scalar, double>);
-static_assert(Layout::imu_capacity == 64 && Layout::imu_accumulation_capacity == 0 && Layout::gnss_capacity == 16 &&
-                  Layout::magnetic_capacity == 64 && Layout::context_capacity == 128 &&
-                  Layout::barometer_capacity == 128 && Layout::gravity_interval_us == 10000,
-              "Session proofs bind the reviewed direct-input deployment layout");
+static_assert(Layout::imu_capacity == imu_proof::capacity && Layout::imu_accumulation_capacity == 0 &&
+              Layout::gnss_capacity == 16 && Layout::magnetic_capacity == 64 && Layout::barometer_capacity == 128 &&
+              Layout::gravity_interval_us == 10000);
+#if defined(FORMAL_ESKF_PROOF_DIRECT_TIMING)
+static_assert((ESKF_CFG_INPUT_250 && profile::input_period_us == 4000 && Layout::context_capacity == 128) ||
+              (ESKF_CFG_INPUT_400 && profile::input_period_us == 2500 && Layout::context_capacity == 191) ||
+              (ESKF_CFG_INPUT_500 && profile::input_period_us == 2000 && Layout::context_capacity == 238));
+#else
+static_assert(ESKF_CFG_INPUT_250 && Layout::context_capacity == 128);
+#endif
 static_assert(ESKF_CODEGEN == 1 && ESKF_QUAT_APPROX == 0 && ESKF_RESET_APPROX == 0 && ESKF_MAG_TILT == 1);
 
 inline bool same_source(formal_eskf::runtime::ImuSource const & a, formal_eskf::runtime::ImuSource const & b)

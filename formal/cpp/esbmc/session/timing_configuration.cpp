@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+#define FORMAL_ESKF_PROOF_DIRECT_TIMING
 #include "timing_contract.hpp"
 
 void check_session_timing_configuration(session_proof::Session & input_owner, session_timing_proof::Timing timing,

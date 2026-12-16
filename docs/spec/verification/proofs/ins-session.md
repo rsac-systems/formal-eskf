@@ -131,6 +131,36 @@ The independent helper formula boundary below does not establish complete partic
 configuration/history effects. The selector includes all four producer
 queries; a coordinator result without those matching results is incomplete.
 
+## Direct-rate admission
+
+[R-NAV-RATE](../../requirements/runtime/navigation-rate.md) reuses the
+arbitrary-capacity arithmetic proof below. Check the following deployment
+fixtures separately. The expected IMU length includes the predecessor.
+The IMU and context columns give the actual backing capacities.
+
+| Input rate | Period (µs) | Required IMU length | IMU | Context |
+|---|---:|---:|---:|---:|
+| 250 Hz | 4000 | 54 | 64 | 128 |
+| 400 Hz | 2500 | 86 | 86 | 191 |
+| 500 Hz | 2000 | 107 | 107 | 238 |
+
+Use a clean copy for each profile. Install the exact `DeploymentConfig.hpp`
+from the [PX4 package](../../../../apps/px4/scripts/install.py) for the default,
+[400 Hz](../../../../tests/integration/px4/configs/test-400hz.config) or
+[500 Hz](../../../../tests/integration/px4/configs/test-500hz.config) fixture
+in its module source directory. Match the configuration ID to the requested
+fixture independently. In the `session-control` inventory select
+`observation-timing`, `timing-configuration` and the IMU, observation, output
+and height preflights. Preserve the exact selection and package identity.
+
+Only these six entries opt into the additional layouts. They check the
+selected period and capacities at translation, observation admission for
+symbolic timings, rejection and commit order in the coordinator, and that an
+accepted preflight permits the corresponding real configuration. The
+[rate tests](../tests/runtime/navigation-rate.md) independently bind the
+requested rate and exercise equal and one-short capacities. Full history
+frames, filter performance, noise and board limits retain their own scopes.
+
 ## Independent timing arithmetic
 
 The actual `valid_imu_timing` and `configure_timing` helpers are checked with

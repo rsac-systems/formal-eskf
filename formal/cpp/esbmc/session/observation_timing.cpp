@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+#define FORMAL_ESKF_PROOF_DIRECT_TIMING
 #include "support.hpp"
 #include "timing_oracle.hpp"
 
