@@ -403,6 +403,31 @@ map is not rigid NED and does not establish ellipsoid distortion, float-output
 accuracy or a current-time covariance. The published covariance remains its
 specified delayed-state proxy.
 
+## Navigation and runtime invariants
+
+[NavigationFrames.lean](../../../../formal/lean/FormalESKF/NavigationFrames.lean)
+takes the supplied attitude, velocity and independent NED prior variances at
+one epoch. It proves the initial covariance blocks and PSD, transports a valid
+estimate to the first navigation frame and accounts for an existing MSL height.
+The magnetic residual and right-error Jacobian are invariant when the admitted
+field and nominal attitude rotate together.
+
+[RuntimeTiming.lean](../../../../formal/lean/FormalESKF/RuntimeTiming.lean)
+models the magnetic sample count, clipping counter, bias learning time, GNSS
+progress and optional checks, output freshness and diagnostic attempt counts.
+The counts use arithmetic modulo 2^64. Elapsed times assume ordered clocks.
+A fresh output alone cannot establish a capability. Eligibility decisions,
+event producers and real consumers still need implementation evidence.
+
+[RuntimeBounds.lean](../../../../formal/lean/FormalESKF/RuntimeBounds.lean)
+bounds the two stationary GNSS filters with their distinct clipping sites.
+The difference bound assumes each conversion already meets its absolute budget.
+
+Shared references in the [map](../../../../formal/agent-review/traceability-map.json)
+cover only the cited mathematics. For example, a replay can reuse an exact
+frame identity while still requiring checks on its units, selected source and
+epoch. Neither a theorem reference nor a nonempty layer closes that review.
+
 ## Optional aggregate prediction and accumulation
 
 [AggregatePrediction.lean](../../../../formal/lean/FormalESKF/AggregatePrediction.lean)

@@ -4217,7 +4217,32 @@
             "symbol": "## Session observation and fusion producers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/NavigationFrames.lean",
+            "symbol": "theorem magnetic_observation_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem ahrsMagnetometerJacobian_hasFDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem insMagnetometerJacobian_hasFDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/MagneticGain.lean",
+            "symbol": "theorem projectedAttitudeGain_action"
+          },
+          {
+            "file": "formal/lean/FormalESKF/MagneticGain.lean",
+            "symbol": "theorem normalized_magnetic_injection_preserves_tilt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ConstrainedGain.lean",
+            "symbol": "theorem correctInsConstrained_invariants"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/sensors/magnetic/magnetometer.hpp",
@@ -4298,7 +4323,16 @@
             "symbol": "# PX4 and replay temporal callers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "def magneticSamples"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem magneticSamples_saturated"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/sensors/magnetic/magnetometer_lifecycle.hpp",
@@ -5219,7 +5253,32 @@
             "symbol": "# PX4 and replay temporal callers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem inhibitIntensity_threshold"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem inhibitBiasNoise_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem limitBias_components"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ConstrainedGain.lean",
+            "symbol": "theorem constrainGain_disabled_delta"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ConstrainedGain.lean",
+            "symbol": "theorem correctInsConstrained_accelerometer"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ConstrainedGain.lean",
+            "symbol": "theorem correctInsConstrained_gyroscope"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/sensors/imu/imu.hpp",
@@ -5320,7 +5379,32 @@
             "symbol": "## Bias-stability target"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem inhibitIntensity_threshold"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem inhibitBiasNoise_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem limitBias_components"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ConstrainedGain.lean",
+            "symbol": "theorem constrainGain_disabled_delta"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ConstrainedGain.lean",
+            "symbol": "theorem correctInsConstrained_accelerometer"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ConstrainedGain.lean",
+            "symbol": "theorem correctInsConstrained_gyroscope"
+          }
+        ],
         "cpp": [
           {
             "file": "apps/px4/module/FormalEskf.cpp",
@@ -5699,7 +5783,20 @@
             "symbol": "# R-REPLAY-BIAS: Replay bias-learning binding"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "def clippingCount"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem clippingCount_range"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem clippingCount_at_limit"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/sensors/imu/vertical_acceleration_health.hpp",
@@ -6104,7 +6201,16 @@
             "symbol": "# R-PX4-GNSS-QUALITY: PX4 GNSS integration"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "def gnssExpired"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem gnssExpired_all"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/sensors/gnss/gnss_lifecycle.hpp",
@@ -6837,7 +6943,24 @@
             "symbol": "# PX4 and replay temporal callers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/RuntimeBounds.lean",
+            "symbol": "def clipDrift"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeBounds.lean",
+            "symbol": "theorem clipDrift_bounds"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeBounds.lean",
+            "symbol": "theorem stationary_filters_bounds"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem gnssReject_mask"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/sensors/gnss/gnss_quality.hpp",
@@ -6938,7 +7061,36 @@
             "symbol": "# PX4 and replay temporal callers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_eq_shifted_div"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_minimal"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem endpoints_fit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem duration_fits_uint64"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem chain_append"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem chain_drop"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem full_push_preserves_pending"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/history/timing.hpp",
@@ -8089,7 +8241,20 @@
             "symbol": "# PX4 and replay temporal callers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem freshOutput_window"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem freshOutput_no_revival"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem Attempts.accounted"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_session_frames.hpp",
@@ -8700,7 +8865,44 @@
             "symbol": "## IMU source sequence cases"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem begin_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem next_query_not_future"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem selection_after_begin"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem effective_time"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem ordered_selection"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem context_known_age"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem predict_epochs"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem correct_epochs"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem feedback_positive_lag"
+          }
+        ],
         "cpp": [
           {
             "file": "apps/px4/module/FormalEskf.cpp",
@@ -9363,7 +9565,36 @@
             "symbol": "# PX4 and replay temporal callers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Geodesy.lean",
+            "symbol": "theorem origin_zero"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Geodesy.lean",
+            "symbol": "theorem from_to_ned"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Geodesy.lean",
+            "symbol": "theorem to_from_ned"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Geodesy.lean",
+            "symbol": "theorem normal_is_up"
+          },
+          {
+            "file": "formal/lean/FormalESKF/MagneticFrame.lean",
+            "symbol": "theorem magneticFrameChange_compose"
+          },
+          {
+            "file": "formal/lean/FormalESKF/MagneticFrame.lean",
+            "symbol": "theorem magneticFrameChange_normSquared"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightSeparation_conversions"
+          }
+        ],
         "cpp": [
           {
             "file": "examples/replay/io.cpp",
@@ -10018,7 +10249,44 @@
             "symbol": "# PX4 and replay temporal callers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_ecef_position"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsCovariance_posSemidef_iff"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem fixed_consumer_position"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem affine_tracking_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem relative_attitude_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem pi_vector_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem commit_map"
+          },
+          {
+            "file": "formal/lean/FormalESKF/FrameObservations.lean",
+            "symbol": "theorem frameVelocity_rebase"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem transportHeightOffset_preserves_residual"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_session_frames.hpp",
@@ -11005,7 +11273,16 @@
             "symbol": "## Checked operations"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "def Attempts.record"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem Attempts.accounted"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_diagnostics.hpp",
@@ -11360,7 +11637,20 @@
             "symbol": "# INS feedback, resets and capabilities"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "def freshOutput"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem freshOutput_window"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem freshOutput_no_revival"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_capabilities.hpp",
@@ -11631,7 +11921,44 @@
             "symbol": "# INS coordinated origin transactions"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/NavigationFrames.lean",
+            "symbol": "def attachNavigation"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NavigationFrames.lean",
+            "symbol": "theorem attachNavigation_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NavigationFrames.lean",
+            "symbol": "theorem attachNavigation_at_state"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NavigationFrames.lean",
+            "symbol": "theorem attachNavigation_displacement"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NavigationFrames.lean",
+            "symbol": "theorem attachNavigation_height"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_biases"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OriginRebase.lean",
+            "symbol": "theorem rebaseInsState_inject"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem affine_tracking_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputFrames.lean",
+            "symbol": "theorem commit_map"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_session_frames.hpp",
@@ -11778,7 +12105,36 @@
             "symbol": "# Sensor Input Timing Tests"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem effective_time"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem timeline_arrival"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem timeline_new_raw"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem generation_no_wrap"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem timeline_admitted"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem ordered_selection"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem context_known_age"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_session_configuration.hpp",
@@ -11846,7 +12202,32 @@
             "symbol": "# Bias stability qualification"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiasState_fields"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiasCovariance_untouched"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiasCovariance_decoupled"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiases_none"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiases_idempotent"
+          },
+          {
+            "file": "formal/lean/FormalESKF/BiasReset.lean",
+            "symbol": "theorem resetBiases_invariants"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
@@ -12151,7 +12532,44 @@
             "symbol": "# PX4 and replay temporal callers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem timeline_seed"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem timeline_imu_advance"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem timeline_arrival"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem timeline_new_raw"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem effective_time"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem ordered_selection"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem seed_epochs"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem predict_epochs"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem correct_epochs"
+          }
+        ],
         "cpp": [
           {
             "file": "examples/replay/session.cpp",
@@ -12232,7 +12650,28 @@
             "symbol": "# R-INS-INITIAL-NAVIGATION:"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/NavigationFrames.lean",
+            "symbol": "def navigationPrior"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NavigationFrames.lean",
+            "symbol": "theorem navigationPrior_blocks"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NavigationFrames.lean",
+            "symbol": "theorem navigationPrior_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightSeparation_conversions"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Geodesy.lean",
+            "symbol": "theorem origin_zero"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_session.hpp",
@@ -12285,7 +12724,36 @@
             "symbol": "# PX4 and replay temporal callers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/NavigationFrames.lean",
+            "symbol": "theorem navigationPrior_blocks"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NavigationFrames.lean",
+            "symbol": "theorem navigationPrior_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Geodesy.lean",
+            "symbol": "theorem origin_zero"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Geodesy.lean",
+            "symbol": "theorem normal_is_up"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "def heightSeparation"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightSeparation_conversions"
+          },
+          {
+            "file": "formal/lean/FormalESKF/MagneticFrame.lean",
+            "symbol": "theorem magneticFrameChange_compose"
+          }
+        ],
         "cpp": [
           {
             "file": "examples/replay/session.cpp",
@@ -12330,7 +12798,12 @@
             "symbol": "# INS geographic frames and datum producers"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/RuntimeBounds.lean",
+            "symbol": "theorem converted_difference_bound"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/frames/precision.hpp",
@@ -12585,7 +13058,20 @@
             "symbol": "## Settings history frames"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "def gnssReject"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem gnssReject_mask"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem gnssReject_monotone"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/session/ins_session_configuration.hpp",
@@ -12670,7 +13156,24 @@
             "symbol": "# Bias stability qualification"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "def eligibleDuration"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem eligibleDuration_exact"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem eligibleDuration_pause"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeTiming.lean",
+            "symbol": "theorem eligibleDuration_stable"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/sensors/imu/bias_stability.hpp",
@@ -13212,7 +13715,32 @@
             "symbol": "## Cases"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_covers"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_minimal"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem endpoints_fit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem duration_fits_uint64"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem observationCount_rounding"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem reserved_slots_fit"
+          }
+        ],
         "cpp": [
           {
             "file": "apps/px4/module/DeploymentProfile.hpp",
