@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "session_fixture.hpp"
+#include <algorithm>
 #include <numbers>
 
 namespace formal_eskf::testing
@@ -12,8 +13,81 @@ class InsSessionTest
     using Context = test::Context;
 
 public:
+    static void equatorial_travel(Context & t, std::string_view p)
+    {
+        Fixture f;
+        auto & gps = f.input.gnss;
+        gps.latitude_deg = 0;
+        gps.longitude_deg = 179.99;
+        if (!f.run(8000) || !f.session.body_output().geographic_available)
+        {
+            t.expect(false, p, "equatorial attachment before travel");
+            return;
+        }
+
+        auto const & s = f.session;
+        auto const initial = s.body_output();
+        auto const resets = s.resets().odometry_count;
+        auto epoch = initial.epoch.frame_epoch;
+        unsigned changes = 0;
+        f.at_rest = false;
+
+        // East along the equator at constant ellipsoid height. The local
+        // axes turn about North. The centre of curvature lies along Down.
+        constexpr double dt = 0.004;
+        double const radius = 6378137 + gps.altitude_ellipsoid_m;
+        for (unsigned i = 1; i <= 12500; ++i)
+        {
+            double const time = i * dt;
+            double const speed = std::min(10 * time, 50.);
+            double const acceleration = i <= 1250 ? 10 : 0;
+            double const distance = time <= 5 ? 5 * time * time : 50 * (time - 2.5);
+            double const angle = distance / radius;
+            double const midpoint = speed - acceleration * dt / 2;
+            gps.longitude_deg = std::remainder(179.99 + angle * 180 / std::numbers::pi, 360.);
+            gps.velocity_n(1) = speed;
+            f.imu.delta_angle_b(0) = midpoint * dt / radius;
+            f.imu.delta_velocity_b(1) = acceleration * dt;
+            f.imu.delta_velocity_b(2) = (midpoint * midpoint / radius - ins_test_profile::gravity) * dt;
+
+            if (!f.tick())
+            {
+                t.expect(false, p, "continuous motion through rebase");
+                return;
+            }
+
+            auto const body = s.body_output();
+            auto const variance = s.navigation_variances();
+            auto const & current = body.epoch;
+            auto const & delayed = variance.epoch;
+            t.expect(current.sample_time_us == f.imu.time_us && delayed.sample_time_us == f.imu.time_us - 212000 &&
+                         delayed.frame_epoch == current.frame_epoch &&
+                         current.reference_time_us == initial.epoch.reference_time_us &&
+                         delayed.reference_time_us == current.reference_time_us,
+                     p, "fixed reference with independent current and delayed sample epochs");
+            t.expect(body.geographic_available && body.msl_available &&
+                         s.capabilities(f.imu.time_us).global_position.available &&
+                         std::abs(body.position_n(1) - 6371000 * angle) <= 0.1 &&
+                         std::abs(body.velocity_n(1) - speed) <= 0.04 && s.resets().odometry_count == resets,
+                     p, "continuous consumer position and velocity across working frames and the dateline");
+
+            if (current.frame_epoch != epoch)
+            {
+                ++changes;
+                t.expect(current.frame_epoch == epoch + 1 && linalg::max_abs(s.state().p_n) < 1e-6 &&
+                             std::abs(s.output_predictor().current().p_n(1) - 50 * 0.212) <= 0.1,
+                         p, "delayed origin moved, predictor retains the distance flown during the lag");
+                epoch = current.frame_epoch;
+            }
+        }
+        t.expect(changes == 2 && s.body_output().geographic.longitude_deg < 0, p,
+                 "two automatic kilometer rebases and one dateline crossing");
+    }
+
     static void identity(Context & t, std::string_view p)
     {
+        equatorial_travel(t, p);
+
         auto parameters = ins_test_profile::parameters<Session>();
         parameters.session_id = 71;
         Fixture f{parameters};

@@ -37,6 +37,17 @@ PX4 consumer fixtures run through their existing integration targets.
 | TC-R-NAV-OUTPUT-03 | Delayed uncertainty provenance | R-NAV-OUTPUT 2; R-PX4-FRAME-OUTPUT | Correlated delayed P with distinct current attitude/position; mounting offset; frame rotation/rebase; unavailable fields; delayed/current time skew | Independently rotate full delayed 3x3 blocks with matching delayed state, then extract specified variances. Check body-local odometry orientation and navigation-frame heading/tilt proxies. Portable output identifies covariance epoch/point/limits; PX4 retains existing wire fields. No current/full-body covariance, invented zero uncertainty or datum-error claim. | Partial: [session](../../../../../tests/runtime/session/test_navigation_output.cpp); actual PX4 [module](../../../../../tests/integration/px4/ModuleTest.cpp) and replay fixtures below. |
 | TC-R-NAV-OUTPUT-04 | Partial service and real consumers | R-NAV-OUTPUT 4, 5; PX4-OUT | Tilt-only, heading, relative height, reference before alignment, first attachment, source loss/recovery at existing timeout boundaries, history/numerical fault and restart; publication failure; actual Commander/controller inputs | Independent capability/phase table and owner contracts. Supported attitude/height continue; no premature global publication or false North/MSL. Absent-origin metadata follows PX4. Vertical compatibility flags do not promote portable/global capability. Real consumers enforce mode/freshness/reset rules. Earlier valid publications retain their epochs; stale values do not acquire false new progress. Restart cannot claim uninterrupted motion. Failed delivery is observable; reads/publication cause no duplicate fusion/reset. | Partial: [session](../../../../../tests/runtime/session/test_navigation_output.cpp); actual PX4 [module](../../../../../tests/integration/px4/ModuleTest.cpp) and replay fixtures below. |
 
+The moving partition of TC-R-NAV-OUTPUT-01 starts on the equator at
+179.99° E and 535 m ellipsoid height. Accelerate east at 10 m/s² for 5 s,
+then coast at 50 m/s for 45 s. Divide analytic distance by the equatorial
+radius plus height for angular travel. Multiply by the fixed projection
+radius for public East. Check each current output to half a cruise sample
+(0.1 m) and one acceleration sample (0.04 m/s). Keep the original reference,
+cross the dateline and require two automatic 1 km rebases without odometry
+resets. The delayed local position returns to zero within 1 µm, while current
+local East retains the 10.6 m travelled over the 212 ms lag. These are fixture
+resolution checks, separate from global geodesy and flight acceptance.
+
 ## Oracle and evidence limits
 
 Event counts, admission partitions and integer epoch comparisons are exact within
