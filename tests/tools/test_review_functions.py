@@ -87,18 +87,32 @@ class ReviewTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "combinations"):
                 review.check_profiles({**units, key: dict(units[key], **change)})
 
+    def test_rejects_ambiguous_dispositions(self):
+        with self.assertRaisesRegex(ValueError, "duplicate function report field"):
+            json.loads('{"reviews":[{"result":"GAP","result":"PASS"}]}', object_pairs_hook=review.unique_fields)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "layers.tsv"
+            path.write_text("requirement\tlayer\tapplicability\tobligation\tobligation\n")
+            with self.assertRaisesRegex(ValueError, "columns"):
+                review.layer_gaps({}, path)
+
     def test_coverage_and_dispositions(self):
         layers = {layer: [{"file": layer}] for layer in ("spec", "cpp", "lean", "esbmc")}
         item = dict(file="header", requirements=["E-PRED"], profiles=["p"])
-        queue = dict(fingerprint="v", functions={"a": item, "b": item}, evidence={**layers, "header": "hash"},
+        queue = dict(fingerprint="v", open_layers=[], functions={"a": item, "b": item}, evidence={**layers, "header": "hash"},
                      references={"E-PRED": layers})
         row = dict(functions=["a", "b"], result="PASS", requirements=["E-PRED"], profiles=["p"],
                    reason="Observed status and unchanged state", evidence=list(queue["evidence"]))
 
         def validate(*rows, fingerprint="v"):
-            return review.validate_report(queue, dict(fingerprint=fingerprint, reviews=rows))
+            return review.validate_report(queue, dict(fingerprint=fingerprint, reviews=list(rows)))
 
         self.assertEqual(validate(row), 0)
+        for decision in ("pending", "required"):
+            queue["open_layers"] = [dict(requirement="R-REPLAY-BIAS", layer="lean", applicability=decision)]
+            self.assertEqual(validate(row), 2)
+            self.assertEqual(validate(dict(row, result="MISMATCH")), 1)
+        queue["open_layers"] = []
         for result, code in [("MISMATCH", 1), ("GAP", 2), ("NUMERICAL", 2)]:
             self.assertEqual(validate(dict(row, result=result)), code)
         with self.assertRaisesRegex(ValueError, "stale"):

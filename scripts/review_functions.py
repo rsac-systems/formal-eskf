@@ -82,10 +82,14 @@ def layer_gaps(REFERENCES, PATH=REVIEW / "open-layers.tsv"):
     MISSING = {(ID, LAYER) for ID, LAYERS in REFERENCES.items()
                for LAYER in ("spec", "cpp", "lean", "esbmc") if not LAYERS[LAYER]}
     with PATH.open(encoding="utf-8", newline="") as FILE:
-        ROWS = list(csv.DictReader(FILE, delimiter="\t"))
+        READER = csv.DictReader(FILE, delimiter="\t")
+        if READER.fieldnames != ["requirement", "layer", "applicability", "obligation"]:
+            raise ValueError("invalid layer disposition columns")
+        ROWS = list(READER)
     for ROW in ROWS:
         KEY = ROW["requirement"], ROW["layer"]
-        if (KEY not in MISSING or ROW["applicability"] not in ("required", "pending")
+        if (None in ROW or not all(ROW.values()) or KEY not in MISSING
+                or ROW["applicability"] not in ("required", "pending")
                 or not ROW["obligation"].strip()):
             raise ValueError(f"invalid or duplicate layer disposition: {KEY}")
         MISSING.remove(KEY)
@@ -144,11 +148,20 @@ def queue(PATH):
     return RESULT
 
 
+def unique_fields(PAIRS):
+    RECORD = dict(PAIRS)
+    if len(RECORD) != len(PAIRS):
+        raise ValueError("duplicate function report field")
+    return RECORD
+
+
 def validate_report(QUEUE, REPORT):
     if REPORT["fingerprint"] != QUEUE["fingerprint"]:
         raise ValueError("stale function review")
     REMAINING = dict(QUEUE["functions"])
-    STATUS = 0
+    # Adapter-owned obligations can have no portable declaration. An
+    # all-PASS function list must not erase their open method decisions.
+    STATUS = 2 if QUEUE["open_layers"] else 0
     for ROW in REPORT["reviews"]:
         RESULT = ROW["result"]
         if RESULT not in {"PASS", "NUMERICAL", "GAP", "MISMATCH"} or not ROW["reason"].strip():
@@ -193,7 +206,8 @@ def main():
     ARGS = PARSER.parse_args()
     RESULT = queue(ARGS.inventory)
     if ARGS.report:
-        STATUS = validate_report(RESULT, json.loads(ARGS.report.read_text()))
+        STATUS = validate_report(RESULT, json.loads(ARGS.report.read_text(), object_pairs_hook=unique_fields))
+        print(f"Open method obligations: {len(RESULT['open_layers'])}")
         print("Function review coverage complete. Result:", {0: "PASS", 1: "MISMATCH", 2: "INCOMPLETE"}[STATUS])
         return STATUS
     check_outputs(ROOT, [ARGS.output], "ast")

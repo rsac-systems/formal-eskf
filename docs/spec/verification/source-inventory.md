@@ -111,12 +111,14 @@ disposition only for identical obligations and profiles. Cite each source
 and, for PASS or NUMERICAL, at least one file per registered layer per ID.
 Missing coverage outside the registered map remains a gap.
 [Open layer obligations](../../../formal/agent-review/open-layers.tsv) distinguish
-required work from pending applicability decisions. Neither permits a pass.
+required work from pending applicability decisions. Either keeps the aggregate
+result incomplete even when an integration owner has no portable declaration.
+A reported mismatch takes precedence. Duplicate JSON fields are invalid.
 
 Replace `--output QUEUE` with `--report REPORT` to rebuild the expected set
 from local inputs and check each identity exactly once. Exit 1 indicates
 invalid input or mismatch, 2 indicates a complete set with open findings and
-0 indicates all reported PASS. This checks file identity and accounting.
+0 requires all PASS with no open layers. This checks file identity and accounting.
 The reviewer must still inspect the cited symbols, tests, methods and profile
 assumptions. The separate requirement audit remains responsible for execution
 evidence and line citations. Neither audit substitutes for the other.
