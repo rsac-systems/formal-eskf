@@ -167,7 +167,7 @@ historical verdict to another build solely because a file name matches.
 
 | Order | Work package | Completion boundary |
 |---|---|---|
-| 1 | Specify the project mapping | Review identities, relationship direction, scope, approval/result separation, provenance and necessary extensions; reuse T-28/T-29 rules |
+| 1 | Specify the project mapping | Review identities, relationship direction, scope, approval/result separation, provenance and necessary extensions; reuse the T-29 rejection controls under T-28 |
 | 2 | Pilot one E-PRED verification chain | Select an explicit profile; export its requirement, implementation, verification definition and identified existing result/evidence; report missing metadata |
 | 3 | Export canonical requirements and bindings | Reconcile every canonical ID, Parent/Uses relationship and mapped review/test scope; retain missing and unclassified bindings |
 | 4 | Connect results and safety records | Preserve separate claims, failed/inconclusive outcomes, premises, original analysis baselines and complete referenced artifacts |

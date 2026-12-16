@@ -41,10 +41,10 @@ from this completion.
 
 | Group | Review unit | Available mathematical scope | Remaining owner |
 |---|---|---|---|
-| 1 | Aggregate INS prediction | `AggregatePrediction`: nominal update, selected truncated transition, noise and PSD | Optional C++ composition T-25; numerical/physical qualification T-02/T-48 |
+| 1 | Aggregate INS prediction | `AggregatePrediction`: nominal update, selected truncated transition, noise and PSD | Optional C++ composition T-25; numerical bounds T-48, physical qualification T-10/T-14 |
 | 2 | Multi-input IMU accumulation | `ImuAccumulation`, `LogRoundTrip`: ordered frame transport, quaternion accumulation and emission | Optional source/scheduling profile T-25; numerical/sensor qualification T-10/T-48 |
-| 3 | Initialization and selected bias reset | `Initialization`, `BiasReset`: tilt/heading construction and seed/reset covariance | Physical prior qualification T-16; rounded covariance/attitude T-48 |
-| 4 | Partial-operation covariance protection | `CovarianceGuard`, `ContinuityGeometry`: projected constraints, protected marginals, PSD and provenance | Physical/consumer qualification T-16; numerical bounds T-48 |
+| 3 | Initialization and selected bias reset | `Initialization`, `BiasReset`: tilt/heading construction and seed/reset covariance | Physical prior qualification T-14; rounded covariance/attitude T-48 |
+| 4 | Partial-operation covariance protection | `CovarianceGuard`, `ContinuityGeometry`: projected constraints, protected marginals, PSD and provenance | Physical/consumer qualification T-14/T-26; numerical bounds T-48 |
 | 5 | Origin rebasing and frame observations | `OriginRebase`, `FrameRecovery`, `FrameObservations`: rigid transforms, recovery and covariance congruence | Geographic/numerical qualification T-09/T-48; target publication T-50 |
 | 6 | Pressure, height datum and height preparation | `BarometricAltitude`, `HeightReference`, `HeightBias`, `GeodesyDifferential`: atmosphere/datum, bias and height derivative identities | Atmospheric/sensor validity T-17; numerical bounds T-48 |
 | 7 | Configurable output-predictor model | `OutputPredictor`, `OutputFrames`: gains, tracking errors, common resets and frame transport | Other source profiles T-25; nonlinear/rounded tracking bounds T-48 |

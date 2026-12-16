@@ -1,233 +1,218 @@
 # Unified Project Plan
 
-This is the inventory of identified work for the portable INS library, integrations
-and assurance. **T-01 through T-77 remain stable IDs.** Priority is the execution
-order below, not the ID number. Requirement IDs, proof-profile IDs and approval
-states are unchanged. Current behavior belongs to the [specifications](spec/README.md).
-
-The open tables contain **53 work items**: 30 main work items and 23 deferred or
-decision-pending items. 20 completed scopes and four
-consolidated implementation items are retained in the closure record, outside the
-open queue. These counts describe planning units, not proof coverage or readiness.
+The [execution order](#execution-order) covers **19 main items**, including
+one blocked target. Another item is paused.
+[14 deferred items and nine decisions](#deferred-features-and-pending-decisions)
+are outside the current queue. Across T-01 through T-77 this leaves **43 open**,
+[22 complete within scope](#completed-work) and
+[12 consolidated](#consolidated-implementation-items). These counts describe work items only.
 
 ## Inventory and closure rules
 
-- Keep every identified unresolved item in the open tables, including partial,
-  blocked, deferred and unapproved choices. No open obligation may exist only in
-  prose, another draft or a closing report without an owning T-ID here.
-- The inventory covers the known scope; it is not proof that undiscovered defects
-  or requirements cannot exist. Register a newly found gap immediately. An omission
-  is a planning defect to correct, never evidence that the work was completed.
-- Close an item only with reviewed scope and retrievable acceptance evidence, or
-  an explicit owner decision not to adopt it. Preserve the ID and closure reason
-  in the closed-work record; do not silently delete, waive or relabel unresolved
-  work. Cancellation is distinct from technical completion.
-- Never reuse or renumber these IDs when priority changes or an item closes. Append
-  new IDs; use the displayed order and dependencies for scheduling. The legacy
-  reference column and compatibility anchors preserve existing links.
-- Consolidated means existing software acceptance is retained and every remaining
-  obligation has an explicit owner elsewhere in this plan; it is not whole-feature
-  completion or cancellation.
-- Planned means queued work; Design means behavior/acceptance needs review;
-  Partial means a scoped implementation/evidence exists with listed gaps;
-  Review pending means prepared work is not accepted; Blocked names an external
-  prerequisite; Deferred retains postponed scope; Decision pending retains an
-  unapproved option. None is a requirement approval or deployment certificate.
-- Requirements remain Draft until explicit owner approval. Goal/commit permission,
-  agent self-review and passing checks do not approve an unresolved behavior.
+- Keep each ID, anchor and legacy reference. Each open ID has one outcome.
+  When tasks share a trial, retain the inputs once and score each
+  applicable criterion. Follow a consolidated ID to its named owners.
+- Before execution, freeze the inputs, profile, applicable cases, expected results
+  and limits. Close only the stated scope after review against retrievable
+  evidence. Record exclusions, failed and inconclusive results. A required
+  failure, missing result or unapproved limit prevents a pass.
+- Complete records a demonstrated result. Consolidated transfers remaining
+  work without claiming it passed. Declining work requires an owner and rationale.
+  Preserve the original ID and record cancellation separately.
+- Reassess only affected claims when inputs, assumptions or consumers change.
+  Route new findings to an existing owner or append a new ID. Do not extend
+  a finished task to cover a later deployment or relax its criteria.
+- [Specifications](spec/README.md) own behavior. Task closure, self-review and
+  test results do not approve Draft requirements, change risk decisions or
+  authorize a release.
 
 ## Execution order
 
-The six proof-readiness steps and scoped direct binary64 packages T-33–T-44
-are complete at their recorded boundaries. PX4 and replay callers retain
-explicit producer and platform contracts. T-45 covers the selected source-contract
-graph and exact models. T-47 covers conditional geodesy. Numerical premises,
-additional profiles and target qualification stay open. Reuse accepted packages
-where their inputs and assumptions still hold.
+Select the candidate profile before testing. The final release decision comes
+last. Follow the rows in order where prerequisites permit. Skip a blocked step
+and continue independent work. A target or recording is required only for
+claims that depend on it. Retain prior results when their inputs still match.
 
-Preserve the output protections in T-77. Apply the [T-76 reuse checks](spec/verification/proofs/px4-replay.md#revalidation-after-deployment-changes)
-when PX4 adapter or producer inputs change.
-
-Prioritize work that can finish on the development host. Each row names the
-next deliverable and the separate condition for accepting the wider claim.
-The first three rows can advance without a board or new flight data. Earlier
-host campaigns already cover baseline behavior. Repeat them only for changed
-inputs, a new comparison or a failed control. When a prerequisite is missing,
-keep its gap visible and move to the next independent deliverable.
-
-| Order | IDs | Next deliverable | Acceptance still requires |
+| Order | Work | Start with | Needs an external input or decision |
 |---|---|---|---|
-| 1 | T-24, T-25, T-26, T-30, T-31 | Review remaining oracle and profile partitions. Recheck changed callers and prioritize required methods in the [open layers](../formal/agent-review/open-layers.tsv). | Hosted results, applicable proof coverage and review of remaining criteria and Draft requirements. |
-| 2 | T-28, T-29, T-74 | Specify a release dependency manifest and test substitutions beyond the recorded host selectors. Define how to exchange failed or incomplete results before expanding the pilot. | A selected release profile, archive and exchange policy. |
-| 3 | T-13, T-12 | Investigate the [first usable position error](spec/verification/navigation-benchmark.md#recovery-during-sustained-turns) under T-14/T-19. Compare recovery and sustained error against independent truth when available. | Independent recordings and qualified statistics for calibration claims. |
-| 4 | T-49, T-50 | Recheck host response and Cortex-M7 storage and stack estimates when the profile, compiler or adapter changes. Resolve the NuttX library and shutdown prerequisites before board integration. | Reviewed target budgets, a supported board build, full dependency and call-chain measurements, HIL and hardware. |
-| 5 | T-09, T-10, T-11 | Establish operating margins, producer calibration, independent truth and held-out inputs before physical scoring. | Reviewed service limits, sensor timing, accuracy bounds and admissible data. |
-| 6 | T-01, T-02, T-06, T-08 | Qualify precision, accumulation, output continuity and rates on the admitted profiles. Retain the binary32 reset reproducer for a separate fix review. | Accepted numerical and physical criteria, reset disposition and target resources. |
-| 7 | T-14, T-15, T-16, T-17, T-18, T-19, T-20 | Run held-out disturbance, matched-input and consumer trials. Separate physical effect, validity, diagnostic delivery and closed-loop behavior. | Admitted recordings, reference uncertainty, actual consumer and target evidence. |
-| 8 | T-22, T-23, T-51 | Reassess affected controls throughout development. Assemble release evidence, exclusions and unresolved risks for the selected profile. | Impact dispositions and owner decisions on severity, residual risk and release. |
-| Paused | T-48 | Preserve numerical premises and counterexamples. | Explicit decision to resume. |
-| Deferred | T-21, T-52–T-73 | Retain the SIH contact investigation and optional directions separately. | Each item's own prerequisite or decision. |
+| 1 | [T-24](#t-24), [T-25](#t-25), [T-26](#t-26), [T-31](#t-31) | Reconcile test oracles, builds, PX4 consumers and proof obligations by profile. | Owner review of Draft behavior and limits, hosted PX4 execution. |
+| 2 | [T-28](#t-28), [T-74](#t-74) | Define one release manifest and test rejection and exchange against it. | Release profile, archive and exchange policy. |
+| 3 | [T-12](#t-12) | Check scorer decisions on known inputs and faults. | Reviewed statistical domains and criteria. |
+| 4 | [T-49](#t-49), [T-50](#t-50) | Set budgets, establish flight-image fit, then measure the linked target. | Board, service set, load and HIL access. |
+| 5 | [T-09](#t-09), [T-10](#t-10), [T-11](#t-11) | Freeze the operating envelope, producer parameters and admission criteria. | Calibrated sensors, independent truth and a protected split. |
+| 6 | [T-01](#t-01), [T-06](#t-06) | Establish precision limits and resolve the binary32 reset discrepancy. | Approved error budgets and reset disposition. |
+| 7 | [T-14](#t-14), [T-17](#t-17), [T-18](#t-18) | Run the required independent trials. Reuse admitted height records for both height decisions. | Admitted recordings, truth uncertainty and predeclared limits. |
+| 8 | [T-22](#t-22), [T-51](#t-51) | Assess affected controls throughout development. Assemble the selected release last. | Safety owners and release authority. |
 
-For authorized work, inspect actual source/callers, test the affected scope,
-self-review and perform necessary refactoring before a coherent commit. This plan
-does not itself authorize execution or commits. Do not change behavior or numerical
-premises to make a proof pass. The [runtime composition plan](spec/verification/runtime-composition.md)
-owns the proof profile and dependency allocation; the [Lean allocation](analysis/lean-proof-gaps.md)
-owns mathematical subproblems. Numerical and target gaps do not block independent
-control-flow or transaction properties.
-
-T-01–T-08 software already exists at the scopes in the
-[runtime catalog](spec/index/runtime.md#design-and-acceptance). The unchanged
-baseline is direct binary64 at 250 Hz; mixed precision, aggregation and 400/500 Hz
-retain their qualification limits. PX4 comparisons use the revision pinned by the
-[module architecture](spec/architecture/px4-module.md). Alignment does not authorize
-unsupported observations, fabricated sensor metadata or changed allocation policy.
+[T-48](#t-48) remains paused. An evidence gap cannot be removed by changing
+behavior, numerical premises or the selected profile after observing results.
+For authorized work, inspect source and callers, test the affected configurations,
+review the full change and refactor where needed before committing.
 
 ## Formal and numerical assurance
 
-Existing exact/source results remain scoped to their revisions and assumptions.
-Barometric helpers, staged numerical guards/attachment, source continuation,
-ground-effect events/storage and diagnostics must be allocated to actual
-producers/callers; reusing a helper does not prove a new composition.
+Reuse T-33–T-47 only for their recorded properties, profiles and assumptions.
+A helper proof does not cover a new producer, caller or deployment.
+[Runtime composition](spec/verification/runtime-composition.md) identifies
+producers and callers. [Lean allocation](analysis/lean-proof-gaps.md) identifies
+exact mathematics. Recheck the [T-76 inputs](spec/verification/proofs/px4-replay.md#revalidation-after-deployment-changes)
+after deployment changes. Preserve T-77 output protections.
 
-The [Lean allocation](analysis/lean-proof-gaps.md) retains exact models and
-change-impact review units. T-45 records scoped source/exact-model composition;
-T-47 records conditional inverse accuracy. T-48 retains deployed numerical
-premise discharge. Optional aggregate/configuration claims retain T-02/T-25
-qualification. Reuse existing theorems; this inventory is not an execution report.
-
-| ID | Status | Work and completion boundary | Legacy references |
+| ID | Status | Completion condition | Legacy references |
 |---|---|---|---|
-| <a id="t-48"></a>T-48 | Partial | **Numerical and dependency assurance boundaries.** [Premise ownership and claim boundaries](spec/architecture/numerics.md#numerical-premises-and-proof-readiness) are defined. Select and review the actual domains/budgets, then discharge required deployed linalg/libm contracts, scalar-format error bounds and repeated-step invariants for the accepted profile. Separate formal bounds, native high-precision checks and physical-model evidence; finite outputs and exact-real theorems do not establish library accuracy. Full proof of every Eigen/libm execution is not assumed. | V-01 open boundaries; V-05; F-05.2; F-07 |
+| <a id="t-48"></a>T-48 | Paused | **Numerical and dependency bounds.** Resume only by owner decision. Freeze scalar domains, covariance and solve criteria, and the [deployed library premises](spec/architecture/numerics.md#numerical-premises-and-proof-readiness). Discharge each required rounding, repeated-step and backend bound on the selected build. Retain the counterexample to exact PSD preservation and decide the acceptance rule explicitly. Sampled libm errors cannot prove uniform bounds. | V-01 open boundaries; V-05; F-05.2; F-07 |
 
 ## Validation and analysis
 
-Define acceptance before measuring it. Apply relevant safety actions to each
-affected work package; full analysis/release closure is not a prerequisite for
-unrelated source properties.
-
-| ID | Status | Work and completion boundary | Legacy references |
+| ID | Status | Completion condition | Legacy references |
 |---|---|---|---|
-| <a id="t-09"></a>T-09 | Partial | **Geographic and model operating envelope.** Qualify geographic, projection/derivative, curvature, datum/geoid and physical-model limits over admitted distance, latitude, height and speed. Review automatic-rebase thresholds and out-of-envelope behavior. Finite-grid/host checks do not establish uniform numerical bounds or flight qualification; preserve the Cartesian model and fixed PX4 publication contract. | F-05.2; F-05.3; F-05.4 qualification |
-| <a id="t-10"></a>T-10 | Partial | **Sensor noise and timing qualification.** [Producer checks](../tests/benchmark/README.md#producer-checks) screen recorded intervals and declared noise models. Establish producer noise/averaging, clock synchronization, independent truth, residual delay/half-period centering, source-transition effects and target budgets. Review calibrated profile inputs before rate or numerical acceptance; actual timing/noise calibration remains distinct from input-domain checks. | A-05.6 |
-| <a id="t-11"></a>T-11 | Partial | **Benchmark requirements and dataset admission.** [Admission checks](spec/verification/dataset-admission.md) screen split metadata, signal lineage, reference coverage and peak uncertainty. Allocate capabilities, scenarios, metrics, physical error/response budgets, truth uncertainty and supported profiles. Admit data by calibration, timing, input/reference independence, diversity and license. Freeze tuning versus validation splits; proposed datasets and thresholds are not accepted evidence. | F-07.1 step 1 |
-| <a id="t-24"></a>T-24 | Partial | **Requirement and test acceptance review.** Scaled vector and correlated tilt tests check independent identities. Review remaining Draft requirements, partitions and numerical criteria. Existing core/runtime per-file test implementation is complete within its recorded scope; passing tests or agent self-review do not approve requirements. | V-02 step 1 |
-| <a id="t-22"></a>T-22 | Partial | **FHA/FMEA/FTA analysis baseline.** Detailed [FMEA](analysis/fmea/README.md), [FHA](analysis/fha/README.md) and [FTA](analysis/fta/README.md) records and [shared controls](analysis/mitigations.md) identify open actions. Complete physical and consumer qualification, assess response failures and obtain owner decisions on severity and residual risk. FMEA-A01 has a scoped resolution; other actions are not closed by it. No certification or accepted aircraft safety baseline is implied. | V-04 analysis scope |
-| <a id="t-23"></a>T-23 | Partial | **Analysis inventory and change validity.** Stable scenario/case IDs, input fingerprints, contamination rules and offline structural checks exist. Apply the [evidence reuse limits](analysis/scenarios/baseline.md#reuse-of-verification-evidence) to the selected release. Reassess changed inputs and obtain residual-risk decisions. Preserve original baselines; a structural pass or updated fingerprint does not renew analysis validity. | V-04 version validity |
+| <a id="t-09"></a>T-09 | Open | **Operating envelope.** Publish reviewed limits for distance, latitude, height, speed and motion. Bound projection, derivative, curvature, geoid and fixed-gravity errors against the allocated budget. Exercise rebase thresholds on both sides and at equality, including unavailable outputs. Preserve Cartesian propagation and the fixed PX4 frame. | F-05.2; F-05.3; F-05.4 qualification |
+| <a id="t-10"></a>T-10 | Open | **Producer calibration.** Use the [producer checks](../tests/benchmark/README.md#producer-checks) to screen inputs. For each admitted sensor and rate, bind units, clock offsets, residual delays, half-period centering, integration periods, dropout limits and noise to measured data. Verify bandwidth, averaging, correlation, window skew and source transitions against the [input profile](spec/profiles/sensor-input.md). Review direct and aggregate calibrations separately before rate or numerical acceptance. | A-05.6 |
+| <a id="t-11"></a>T-11 | Open | **Physical benchmark admission.** An independent evaluator freezes the [split manifest and criteria](spec/verification/dataset-admission.md) before validation. For each admitted quantity, interval and profile, verify rights, diversity, timing, frames, reference independence, coverage, uncertainty, dwell times and absolute and regression limits. Require usable protected data for every claimed scenario. A rejected candidate stays excluded. | F-07.1 step 1 |
+| <a id="t-24"></a>T-24 | Open | **Requirement and test acceptance.** Reconcile every [design case](spec/verification/tests/README.md) to its requirement, partitions, independent oracle and applicable methods. Exercise nominal, fault and boundary inputs, including represented thresholds, with justified scalar limits and critical negative controls. Require evidence from the responsible owner for every applicable partial, delegated or analysis case. Justify each exclusion. Obtain owner disposition of the applicable Draft requirements. | V-02 step 1 |
+| <a id="t-22"></a>T-22 | Open | **Safety assessment.** For the selected use and configuration, apply the [input policy](analysis/safety-input-policy.md) and [reuse decisions](analysis/scenarios/baseline.md#reuse-of-verification-evidence) from T-23. Trace each changed premise to affected [FHA](analysis/fha/README.md), [FMEA](analysis/fmea/README.md) and [FTA](analysis/fta/README.md) cases. Document reuse or reassessment, response failure, shared causes and [mitigation evidence](analysis/mitigations.md). Require physical and consumer evidence where applicable and owner decisions on severity and residual risk. Keep the FMEA-A01 resolution scoped to that action. Retain historical fingerprints and exposure labels. | V-04 analysis scope |
 
 ## Tests, tools, evidence and documentation
 
-Existing test implementations and evidence tools remain the starting point.
-These rows own missing acceptance, configuration or review behavior, not a request
-to recreate the test suite.
-
-| ID | Status | Work and completion boundary | Legacy references |
+| ID | Status | Completion condition | Legacy references |
 |---|---|---|---|
-| <a id="t-12"></a>T-12 | Partial | **Benchmark scorer and false-pass controls.** [S-02](spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery) checks paired outputs, reported uncertainty and GNSS correction counts. [Pinned assessments](../tests/benchmark/README.md) cover noiseless INS peaks and delayed covariance scoring. The [service checks](spec/verification/navigation-benchmark.md#checks-shared-by-both-experiments) reject stale availability and impossible GNSS epochs. Turn checks also reconcile gravity activity and grid-aligned magnetic updates. Qualify the statistical assumptions and additional profiles before claiming calibration. | F-07.1 step 2 |
-| <a id="t-13"></a>T-13 | Partial | **Independent synthetic regression baseline.** [Six deterministic INS cases](../tests/benchmark/README.md#portable-ins-regression) and [paired GNSS controls](spec/verification/navigation-benchmark.md#isolating-gnss-position-correlation) cover straight travel and a level turn with continuous GNSS and two outage durations. Validate error correlation, sensor scales and heading availability on independent recordings. Resolve covariance discrepancies before calibration. The [AHRS and INS core regressions](../tests/benchmark/README.md#core-attitude-regression) cover multi-axis reversal, lost compass observations, yaw drift and reacquisition. The [sustained turn comparison](../tests/benchmark/README.md#recovery-during-sustained-turns) separates restoration, first-second, later and final-window errors during GNSS loss and magnetic disturbances. Investigate the first usable position error after recovery with gravity aiding under T-14 and T-19 before choosing any T-53 policy. | F-07.1 step 3 |
-| <a id="t-25"></a>T-25 | Partial | **Scalar/backend/configuration test coverage.** [Build identity checks](spec/verification/tests/profiles.md#scope-and-configurations) bind backend and switches at registration and execution. The [cross-build regression](spec/verification/tests/profiles.md#cross-build-regression) exercises all 16 core combinations, dispatch in ten of them, selected backend interactions, rates and both ZUPT builds. Complete remaining independent oracle, alternate build and platform-specific partitions before qualifying a supported matrix. | V-02 step 2 |
-| <a id="t-26"></a>T-26 | Partial | **PX4 integration acceptance.** The [family plan](spec/verification/px4-integration-tests.md) allocates all 23 child contracts to I-01–I-18. The [manual host job](../.github/workflows/px4.yml) checks the pinned default package, module and scheduling results. The [alternate module runner](../tests/integration/px4/README.md#alternate-module-profiles) checks designated module witnesses and scheduler callbacks and resources for each named configuration. Disabled-learning module selections stay targeted. Confirm hosted execution and review remaining per-profile assertions and dependencies before release. S-series flights and Q-series target qualification have separate owners. | V-02 step 5 |
-| <a id="t-28"></a>T-28 | Partial | **Execution evidence and release retention.** [Local retention](guides/verification.md#retain-a-local-run) binds source, tool roles, dependency search settings, selected cases or review commands, elapsed time and artifact digests. Qualify external dependencies, solver packages, fixtures, release profiles and storage independently. Keep native execution, exact mathematics and scoped source proofs distinct; review the accepted release profile. | V-02 step 3 |
-| <a id="t-29"></a>T-29 | Partial | **Evidence rejection and offline negative controls.** Reject inconsistent revisions, configured tools, archived build files, command inputs, selections, supplemental results and review inventories. Review release-specific profile and dependency substitutions beyond local build, log, JUnit and host-profile consistency checks. Preserve historical artifacts; a changed source/profile cannot inherit a prior PASS. This is evidence acceptance, not another estimator test campaign. | V-02 step 4 |
-| <a id="t-74"></a>T-74 | Partial | **SPDX requirements and evidence exchange.** The [3.1-RC1 pilot](analysis/spdx-adoption.md#e-pred-pilot-mapping) checks one retained E-PRED time-domain result per graph across INS and AHRS in both scalar formats. Reassess serialization compatibility before expansion to canonical bindings, failure and safety records, CI and release exchange. Preserve authority, IDs, approval states, analysis baselines and T-28/T-29 identity and rejection rules. No general conformance claim. | SPDX adoption request |
-| <a id="t-30"></a>T-30 | Partial | **AST-to-requirement baseline.** The [portable declaration map](spec/verification/source-inventory.md) records function roles and requirement IDs. Require comparable compiler flags across the minimum set. Inspect changed callers and keep unclassified and external owners visible. Observed declarations do not establish execution coverage. | V-03 mapping |
-| <a id="t-31"></a>T-31 | Partial | **Agent-review completeness.** The [offline report check](spec/verification/source-inventory.md#offline-function-report-check) rejects missing identities, stale inputs and profile mismatches. Open method decisions prevent an aggregate pass even for integration-only owners. Complete semantic review and resolve [open layer obligations](../formal/agent-review/open-layers.tsv) per property and profile. Keep agent judgment distinct from machine evidence. | V-03 enforcement |
+| <a id="t-12"></a>T-12 | Open | **Statistical scoring and false-pass controls.** Retain the [pinned benchmarks](../tests/benchmark/README.md) and [service controls](spec/verification/navigation-benchmark.md#checks-shared-by-both-experiments). For each claimed profile, justify startup, independence, sensor correlation and distribution assumptions. Use independent trials with matching epochs and frames for [joint and block NEES](spec/verification/navigation-benchmark.md#delayed-state-and-covariance) and pre-gate NIS where defined, including rejected observations. Reconcile covariance discrepancies against independent controls. Require known-answer, stale, missing and inconsistent inputs to produce the expected decisions. Require agreement with the declared reference results within reviewed tolerances. T-10 and T-14 own physical calibration and validation. | F-07.1 step 2 |
+| <a id="t-25"></a>T-25 | Open | **Configuration coverage.** Verify [build identity](spec/verification/tests/profiles.md#scope-and-configurations) at registration and execution. Freeze the [supported build matrix](spec/verification/tests/profiles.md#cross-build-regression) and justify interaction coverage across compilers and platforms. Match registered and executed cases for each required scalar, backend, kernel, switch, rate, accumulation and ZUPT combination. Verify unsupported builds are rejected. Require independent numerical oracles, full-session and caller results. Cite T-31 for any required proof. Record exclusions explicitly. | V-02 step 2 |
+| <a id="t-26"></a>T-26 | Open | **PX4 integration.** Reconcile the [pinned I-01–I-18 allocations](spec/verification/px4-integration-tests.md), dependencies and required scheduler/consumer assertions with the actual profile binaries. Obtain the [hosted run](../.github/workflows/px4.yml) and check the applicable [alternate selections](../tests/integration/px4/README.md#alternate-module-profiles). Keep disabled-learning cases targeted. Pass the applicable [system and delivery checks](#px4-acceptance-under-t-26). T-50 owns on-board execution. | V-02 step 5 |
+| <a id="t-28"></a>T-28 | Open | **Release evidence and rejection.** Reproduce the [retained run](guides/verification.md#retain-a-local-run) from the selected archive and verify its identity. Pin source, configuration, compiler, libraries, solver/tool identities, fixtures, review inputs, commands, durations, selections, raw results and digests. Preserve native, proof and agent outcomes separately. Require T-29 substitution controls to reject changed dependencies, profiles, inputs, selections and summaries. Missing, failed or incomplete results must survive round-trip without promotion. | V-02 step 3 |
+| <a id="t-74"></a>T-74 | Open | **SPDX exchange.** Recheck version compatibility after the [3.1-RC1 E-PRED pilot](analysis/spdx-adoption.md#e-pred-pilot-mapping). Validate the selected serialization against its schema and reconcile canonical IDs, bindings, premises, safety baselines and outcomes with T-28. Demonstrate CI and release consumption, including failed, incomplete and substituted records. Preserve the original approval authority and reject incompatible input. | SPDX adoption request |
+| <a id="t-31"></a>T-31 | Open | **Semantic review and proof coverage.** Rebuild the [expected review set](spec/verification/source-inventory.md#offline-function-report-check) from the T-30 baseline and changed callers. Check compiler flags, profile equivalence and identity. Match every in-scope function and requirement to a reviewed disposition. Resolve or justify the boundary for each unclassified declaration, unresolved call and external owner. Decide each [pending method](../formal/agent-review/open-layers.tsv) with justification, execute every required property on its matching profile and review the cited evidence. Require both function and requirement checks to pass with no missing, stale or unresolved obligations for the fixed set. T-48 retains deployed numerical bounds. Agent conclusions cannot substitute for proof. | V-03 enforcement |
+
+### PX4 acceptance under T-26
+
+- **T-15 comparison.** Run applicable S-01–S-06 scenarios with pinned
+  estimators and matched vehicle, mission, controller and environment.
+  Check tracking, attitude and altitude stability, jumps, oscillations, mode
+  changes, failsafes and completion. Keep simulator effects and actual rates
+  visible. T-14 owns independent input comparisons and T-49 owns target cost.
+- **T-16 service.** Exercise startup orders, live GNSS controls, ZUPT,
+  continuity, manual heading reset and loss and return of individual and
+  combined aids. Confirm withdrawal, recovery and reset counts at the actual
+  Commander and controller with normal health checks. Preserve [I-05](spec/verification/px4-integration-tests.md#i-05--staged-startup-partial-service-and-first-attachment)
+  and [S-02](spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery).
+- **T-20 delivery.** Match capability, health, rejection, innovation,
+  variance, gate, bias, stability and reset fields to the contract at each
+  exposed boundary. Verify source, frame and timestamps from the API through
+  uORB and ULog. Exercise actual consumers, including [VehicleIMU](spec/verification/px4-integration-tests.md#i-16--diagnostics-and-external-bias-calibration-consumer),
+  with stale, missing and replacement inputs. Test calibration retention
+  and persistence independently of logger delivery.
 
 ## Functional specification and implementation
 
-The remaining work here is qualification of existing software. T-03/T-04/T-05/T-07
-are consolidated below: their source proofs, physical behavior, consumer delivery
-and target costs have explicit owners in the open queue.
+Use the [runtime catalog](spec/index/runtime.md#design-and-acceptance) for
+implemented behavior. The reference remains direct binary64 at 250 Hz.
+Mixed precision, accumulation and higher rates retain their qualification limits.
 
-| ID | Status | Work and completion boundary | Legacy references |
+| ID | Status | Completion condition | Legacy references |
 |---|---|---|---|
-| <a id="t-01"></a>T-01 | Partial | **Mixed-precision navigation runtime.** Five behavioral principles reviewed; [specification](spec/requirements/runtime/navigation-precision.md), [qualification profile](spec/profiles/navigation-precision.md) and [acceptance cases](spec/verification/tests/runtime/navigation-precision.md) define complete-session scope. Local binary32/binary64 paths with binary64 geography and scoped native tests are implemented; existing deployment profiles remain binary64 at 250 Hz. Numerical limits, admitted build combinations and target resource qualification remain open before binary32 deployment acceptance. | A-01.13 |
-| <a id="t-02"></a>T-02 | Partial | **IMU integration and downsampling.** [Runtime/core contracts](spec/architecture/imu-aggregate-prediction.md) define one main F/P prediction per consumed aggregate, PX4-style accumulation and truncated covariance in local error coordinates. Accumulator, aggregate core, two-rate history/output/session binding and optional PX4 package are implemented with [native cases](spec/verification/tests/runtime/imu-accumulation.md). Replay retains direct producer profiles. Qualify producer noise, window skew, source/hold/motion errors, supported builds and target budgets. Preserve actual durations and direct defaults; no fine-input main covariance or full nominal-Jacobian extension. | A-05.8 |
-| <a id="t-06"></a>T-06 | Partial (qualification) | **Corrected local/global outputs implemented.** Review the extra binary32 attitude-reset notification on a velocity-only reset with unchanged orientation. Preserve real frame-change notifications and recheck affected consumers and proof bindings before adopting a fix. Portable body and delayed-covariance views identify session/reference/frame/sample epochs; PX4 global/reference publication follows the admitted reference/heading gates. Session, replay and actual PX4 position-controller/Commander fixtures cover geometry, resets and partial service. [Acceptance](spec/verification/tests/runtime/navigation-output.md); geographic/error/resource qualification remains open under T-09/T-48–T-50; scoped caller/dependency acceptance and conditional geographic bounds are recorded under T-44/T-45/T-47. No independent odometry or current covariance. | N6; N6-A1-A7 |
-| <a id="t-08"></a>T-08 | Implemented; experimental | Complete 250/400/500 Hz direct software profiles, fixed capacities, filter-pole binding, explicit noise, explicit default object budget, native and actual PX4 adapter tests. Physical sensor/trajectory and board qualification remain T-08.3/T-08.4; no flight-support claim. | A-05.3 |
-| <a id="t-14"></a>T-14 | Partial | **Recorded-data disturbance and accuracy validation.** Add qualified recorded subsets and held-out runs for magnetic disturbance/WMM epoch/calibration, dynamics/free fall, clipping, outages and recovery. Include GNSS control/recovery, bias-stability decisions and ZUPT false-rest/efficacy under calibrated settings. Measure accuracy, availability, false rejection, recovery and wrong-but-valid outputs; compare enabled/disabled features where useful and retain failed/excluded cases. | F-07.1 step 4; F-01/F-02 physical acceptance |
-| <a id="t-15"></a>T-15 | Partial | **Matched-input estimator and closed-loop comparisons.** The [paired scorer](../tests/benchmark/service.py) separates common and one-sided service. Repeat matched-input and separate closed-loop trials on frozen profiles and independent scenarios. Distinguish preprocessing, controller and simulator effects, synchronized publications and target cost. | F-07.1 step 5 |
-| <a id="t-16"></a>T-16 | Partial | **Staged-service qualification.** [I-05](spec/verification/px4-integration-tests.md#i-05--staged-startup-partial-service-and-first-attachment) isolates compass return before GNSS. [S-02](spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery) exercises airborne GNSS recovery. Extend existing native/replay checks across motion/noise, aiding loss/recovery and actual consumer combinations, including live GNSS controls, ZUPT/continuity interaction and the manual-heading-reset transient. Functional startup, partial capabilities, numerical continuity and first attachment already exist. Target and full dependency acceptance remain T-49/T-50 and T-45; current caller contracts are recorded under T-44; nondefault proof profiles remain T-25. | A-03.7 |
-| <a id="t-17"></a>T-17 | Partial | **Barometric-height qualification.** Qualify pressure/model-altitude physics, mounting/reference uncertainty, GNSS-preferred concurrent height, source recovery and staged attachment. Conversion and source integration already exist. Preserve reviewed QNH handling; no new QNH-specific watcher or barometer lever-arm model is implied. | A-04.5 |
-| <a id="t-18"></a>T-18 | Planned | **Ground-effect efficacy and tuning.** Compare matched near-ground sequences with independent truth and predeclared bounds, separating tuning from validation. Retain default-OFF packaging and existing delayed-event/native coverage. Synthetic dips do not establish physical benefit; terrain/HAGL remains T-57 and enabled-profile/caller/dependency proof acceptance remains T-25/T-44/T-45. | F-03.2; NB-G4 |
-| <a id="t-19"></a>T-19 | Partial | **Delayed-fusion and input-composition qualification.** Use [separate reset and output epochs](spec/verification/navigation-benchmark.md#recovery-during-sustained-turns) to check sustained turns on independently timed recordings. Qualify real input timing, tracking, source handoff and mode/backend composition. Fixed buffers, continuations and live caller integration already exist. Do not repeat implementation or inherit stale caller proofs; current caller contracts are recorded under T-44 and full dependency acceptance remains T-45; nondefault proof profiles remain T-25. | F-04.2; A-05.7 |
-| <a id="t-20"></a>T-20 | Partial | **Diagnostic delivery and consumer qualification.** [S-02](spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery) checks logged IMU bias delivery. [I-16](spec/verification/px4-integration-tests.md#i-16--diagnostics-and-external-bias-calibration-consumer) tests the calibration consumer separately. Confirm end-to-end source, frame, epoch, outcome, reset and persistence behavior on the selected deployment. Embedded cost and synchronization require T-49/T-50; current caller contracts are recorded under T-44 and full dependency acceptance remains T-45. Diagnostic availability does not itself prove estimator accuracy. | N4-A6 |
+| <a id="t-01"></a>T-01 | Open | **Mixed precision.** Local binary32 and binary64 paths exist. Complete the [precision cases](spec/verification/tests/runtime/navigation-precision.md) against the reviewed limits below. Report pass or exclusion for each proposed combination and retain binary64 geography. A core build alone cannot qualify a session. | A-01.13 |
+| <a id="t-06"></a>T-06 | Open | **Reset accuracy.** Local and global outputs and reset deltas exist. Reproduce the extra binary32 attitude notification on a velocity-only reset. Review the fix before adoption. Require zero spurious attitude resets with unchanged orientation and preserve genuine attitude and frame changes. Check [outputs](spec/verification/tests/runtime/navigation-output.md), epochs, counters, deltas, consumers and affected proof bindings. Use T-09 and T-48–T-50 for geographic, numerical and resource claims. Current covariance and independent odometry are outside this scope. | N6; N6-A1-A7 |
+| <a id="t-14"></a>T-14 | Open | **Independent navigation trials.** Apply the frozen T-11 masks and limits to the [held-out campaign](#independent-campaign-under-t-14). Report every required capability and trial, including accuracy, availability, false rejection, recovery time, wrong-but-valid output, unsuccessful recovery, failures and exclusions. Resolve failures or restrict the supported claim through explicit review. Require both absolute and regression criteria for each accepted claim. | F-07.1 step 4; F-01/F-02 physical acceptance |
+| <a id="t-17"></a>T-17 | Open | **Barometric height.** Compare pressure conversion, bias, drift, mounting and datum error against independent height truth. Test separate and concurrent GNSS and barometer input, relative startup, loss of each and both, reference recovery and attachment. Require bounded offsets and output jumps with GNSS preferred. Keep the existing QNH and lever-arm scope. | A-04.5 |
+| <a id="t-18"></a>T-18 | Open | **Ground effect.** Evaluate frozen on/off settings on matched takeoff, hover, descent and landing records with independent height truth outside tuning data. Check PX4 requests, false activation, fixed-wing and landed clearing and the reference profile's 10 s hold. Report benefit and harm against declared limits and record the enablement decision. Keep the default off without evidence and approval. Terrain remains T-57. | F-03.2; NB-G4 |
 
 ### T-01 remaining qualification work
 
-These are explicit completion tasks within T-01, not new top-level IDs or waived
-acceptance criteria. The [precision profile](spec/profiles/navigation-precision.md)
-owns the resulting values; this plan owns their completion tracking.
-
-| Work | Status | Required output and completion boundary | Dependencies |
-|---|---|---|---|
-| Quantify tolerances | Planned | Inventory conversion boundaries and admitted magnitudes; derive per-quantity cast allowances, quaternion/covariance/solve residual limits and end-to-end/threshold-decision bounds. Record units, derivations and independent oracles; freeze and review criteria before acceptance runs. | T-09 geographic envelope; T-10 sensor/noise/timing; T-11 accuracy criteria |
-| Qualify supported combinations | Planned | Define the candidate scalar/backend/codegen/algorithm/compiler/target matrix. Exercise complete-session and caller paths with justified interaction coverage; publish only combinations with reviewed criteria and matching evidence. Core compilation alone does not establish support. | T-01 implementation; quantified tolerances; T-25 profile coverage |
-| Establish target time and memory budgets | Planned | Select the hardware and declare stage/full-cycle timing, peak stack and RAM limits. Measure normal, failure, full-history and rebase paths, including geographic scratch and adapter costs; review results against the limits. Host-only results cannot qualify an unavailable target. | T-49 resource qualification; T-50 target availability |
-
-Binary32 deployment acceptance remains open until all three are satisfied. The
-existing binary64 default and independent specification work remain available.
+- Derive and review [per-quantity limits](spec/profiles/navigation-precision.md)
+  for conversions over the admitted domains in T-09 through T-11, quaternion, covariance and
+  solve residuals, end-to-end errors and threshold decisions. Document units
+  and independent oracles before running acceptance cases.
+- Use T-25 for complete session and caller coverage against these limits.
+  A target claim additionally requires T-49 and T-50 evidence for that exact
+  build. The [precision contract](spec/requirements/runtime/navigation-precision.md)
+  remains unchanged.
 
 ### T-08 remaining qualification work
 
-The [rate contract/design](spec/architecture/navigation-rate.md) and five
-[case families](spec/verification/tests/runtime/navigation-rate.md) define the
-baseline. Keep direct 250 Hz default and 400/500 Hz experimental until qualified;
-T-02 accumulation remains separate. The following details must be resolved before
-new-rate acceptance; no concrete tolerance, coefficient or target budget is
-inferred from approval of the design.
+The [rate design](spec/architecture/navigation-rate.md) and
+[rate cases](spec/verification/tests/runtime/navigation-rate.md) retain
+the three direct profiles. The following entries route the T-08 work list
+to the owners that accept each result. They are not additional tasks.
 
-| Action | Status | Completion boundary |
-|---|---|---|
-| T-08.1 — Timing and storage | Implemented; physical admission qualification open | Explicit +/-5% software envelopes, fixed backing/active capacities and startup preflight. Native endpoint/exact-capacity tests and actual adapter rate tests. Measured producer jitter/load and supported hardware combinations remain open. |
-| T-08.2 — Physical-time coefficients | Implemented; extended response qualification open | Mean-period pole matching, owned actual-dt/sample-time bindings and gravity whole-interval checks; analytic yaw and steady qualification scenarios. Full transient, jitter/source and nonlinear feedback error domains remain to qualify. |
-| T-08.3 — Noise-unit and calibration binding | Partial | Units and ideal boxcar white-noise conversion documented; actual E-NOISE and independent stochastic fixture tested, with wrong-scaling controls. Actual sensor bandwidth/filtering/correlation, calibration and full navigation covariance/error statistics remain open. |
-| T-08.4 — Tested board references | Planned; hardware dependent | With T-49/T-50, choose available boards/builds and declared sensor/system load, then set response deadlines/margins and full RAM/staging/call-chain stack budgets. Provide reproducible board configurations and corresponding results, including missed inputs/deadlines and fault/reset/aiding load. Other boards remain usable with their own qualification; no whitelist or universal rate guarantee. |
-| T-08.5 — Implementation and acceptance | Software implemented; physical/target acceptance open | Native cases and actual PX4 Run/publication bindings cover three direct profiles. Keep 250 Hz default; 400/500 Hz experimental. TC-R-NAV-RATE-04 remains Pending without a tested board/deadline/stack result; formal evidence deferred. |
+| Original scope | Completion evidence and accepting owner |
+|---|---|
+| T-08.1 Timing and storage | T-10 checks measured jitter, gaps and periods against the configured limits, including the ±5% period envelope. T-25 checks capacity boundaries and startup rejection. |
+| T-08.2 Physical-time coefficients | T-14 measures transient and nonlinear feedback errors under jitter and source changes. Retain mean-period pole matching and actual-duration and gravity interval checks. |
+| T-08.3 Noise conversion | T-10 binds bandwidth, filtering and correlation to noise units. Retain E-NOISE scaling and wrong-unit controls. T-12 checks statistics and T-14 checks recorded errors. |
+| T-08.4 Board references | T-49 publishes budgets, load, timing and memory measurements for each T-50 board build. A tested board is a reference for that build only. |
+| T-08.5 Acceptance | T-25 binds builds, T-26 checks Run and publications, T-31 covers applicable proofs. Keep TC-R-NAV-RATE-04 pending until T-49 and T-50 provide hardware results. |
+
+### Independent campaign under T-14
+
+Use [the admission protocol](spec/verification/dataset-admission.md) for
+sensor combinations, interruption durations, validity and recovery metrics.
+Use the same frozen recordings for the following comparisons where applicable.
+
+- **T-02, T-08, T-13 and T-19.** Check startup, noise, correlated errors,
+  heading availability, jitter, filtering and source or calibration changes.
+  Cover direct and accumulated operation, unequal integration windows, holds,
+  missing, repeated and out-of-order samples, overflow and concurrent recovery.
+  Score the delayed state and current output at their own epochs. Check the
+  [turn recovery transient](spec/verification/navigation-benchmark.md#recovery-during-sustained-turns)
+  separately from sustained error before any T-53 change.
+- **T-15.** Match raw values, sample and arrival epochs, delays, noise and
+  faults before native conversion. Compare each estimator against the same
+  truth with its own validity and processing. Compare formal-eskf at 250 Hz
+  with EKF2 at requested 10 ms and 4 ms intervals. Record actual cadence,
+  configuration, noise mapping, one-sided service and missing outputs.
+- **T-16.** Vary motion, noise, free fall, clipping, magnetic disturbance,
+  WMM epoch, calibration, GNSS controls and aid order. Check partial service,
+  bias stability, ZUPT effectiveness and false rest. Compare enabled and
+  disabled paths where applicable. T-17 and T-18 own the height decisions.
 
 ## Target and release acceptance
 
-| ID | Status | Work and completion boundary | Legacy references |
+| ID | Status | Completion condition | Legacy references |
 |---|---|---|---|
-| <a id="t-49"></a>T-49 | Partial | **Real-time and resource qualification.** The [host timing probes](../tests/integration/px4/README.md#real-scheduling-and-dependency-checks) match consumed IMU generations with phase and callback completion. Establish non-throwing dependency behavior and allocation phases. Qualify the deployment RAM budget with ground effect enabled. The [SITL object allowance](spec/verification/px4-integration-tests.md#i-12--ground-effect-producer-to-height-path) covers the host build only. Measure full call-chain CPU, peak RAM/stack, synchronization, response time and history costs under nominal/fault load, including logging, readers and forced stop. Host/SITL or simulator virtual time is not target WCET; required evidence precedes support claims. | F-07.2 |
-| <a id="t-50"></a>T-50 | Blocked | **Target build, HIL and hardware validation.** Select a flight image with flash headroom for all retained modules. Resolve [NuttX port prerequisites](../apps/px4/README.md#nuttx-port-prerequisites), including C++20 dependencies, startup failure handling and timer retirement. The module remains POSIX-only. Require a registered, linked board build, approved envelope, timing, hardware and HIL for target claims. | F-07.3 |
-| <a id="t-51"></a>T-51 | Planned | **Release acceptance and residual-risk disposition.** Review selected-profile functional, test, numerical, formal, physical and target evidence and analysis validity. Preserve failed/unknown results, limitations and owner risk decisions. This closes applicable T-09-T-50 obligations; it cannot convert an optional feature, unavailable evidence or unapproved requirement into a pass. | F-07; V-04 release scope |
+| <a id="t-49"></a>T-49 | Open | **Resource qualification.** Freeze budgets per board, build and load. Measure processor time, queue wait, end-to-end response, jitter, missed inputs and deadlines, flash, peak RAM, heap and full-chain stack margin. Include ground effect, full histories, geographic scratch, rebase, simultaneous aids, faults, resets, readers, logging and stop. Require each measured result to meet its budget. Verify synchronization, bounded startup allocation, zero steady-state allocation and non-throwing dependencies. Publish configurations and measurements against limits. [Host probes](../tests/integration/px4/README.md#real-scheduling-and-dependency-checks) and [SITL storage limits](spec/verification/px4-integration-tests.md#i-12--ground-effect-producer-to-height-path) do not qualify a board. | F-07.2 |
+| <a id="t-50"></a>T-50 | Blocked | **Flight image and HIL.** Select hardware and a retained service set with flash margin. Satisfy the [NuttX prerequisites](../apps/px4/README.md#nuttx-port-prerequisites), including C++20 dependencies, checked queue attachment and timer retirement. Link the registered module, parameters and startup into the real image. Within the approved envelope, pass on-board startup, data, diagnostic delivery, fault, recovery and stop tests under HIL load with T-49 measurements. Both tested flight configurations exceeded flash. The delivered module remains POSIX-only. | F-07.3 |
+| <a id="t-51"></a>T-51 | Open | **Release decision.** Verify the frozen release profile and applicability list. Reconcile software, proof, analysis, test, benchmark and archive evidence with source and configuration. Include hardware results only for target claims. Retain failures, unknowns and exclusions. Require explicit release authority and T-22 risk dispositions. Record approval or rejection with reasons. A rejection grants no release credit and keeps corrective work assigned. | F-07; V-04 release scope |
 
 ## Deferred features and pending decisions
 
-The SIH investigation remains deferred; it is not an optional estimator feature.
+These rows are outside the current queue. A decision closes when the owner
+records the choice, scope and rationale. For an adopted proposal, assign the
+implementation and acceptance work before closing the decision. Deferring
+again leaves it open. For a deferred feature, require the stated evidence
+and review before closure, or an explicit owner decision against adoption.
 
-| ID | Status | Work and completion boundary | Legacy references |
+### Deferred work
+
+| ID | Status | Completion condition if resumed | Legacy references |
 |---|---|---|---|
-| <a id="t-21"></a>T-21 | Deferred | **SIH contact failure and upstream disposition.** Review the failed landing/contact case, timestep, oblique motion, contact boundaries and takeoff behavior before choosing a simulator patch or upstream report. Retain original landing acceptance and failed evidence; rerun after an approved remedy. Do not silently exclude the case or change ESKF to mask a simulator defect. | F-07.1 SIH contact |
+| <a id="t-21"></a>T-21 | Deferred | **SIH contact.** Reproduce the landing failure across timestep, oblique motion and contact boundaries. Check takeoff regressions and record the decision on local handling or upstream reporting. Keep the failed evidence and original landing criteria. After an approved remedy, rerun the case against those criteria without estimator workarounds. | F-07.1 SIH contact |
+| <a id="t-52"></a>T-52 | Deferred | **Magnetic states and AUTO/3D.** Review state dimension, observability and proof impact. Demonstrate mode transitions, resets, disturbance rejection and terrain-dependent realignment under the selected model. WMM lookup alone is insufficient. | D-01 |
+| <a id="t-53"></a>T-53 | Deferred | **Gravity innovation gate.** Quantify effective noise, cadence, prior uncertainty and shared IMU errors. Compare candidate gates with the unchanged baseline on independent turns and valid gravity updates. Require reviewed rejection, tilt and recovery limits before adopting a threshold. | D-02 |
+| <a id="t-54"></a>T-54 | Deferred | **Wind, air data and dynamic pressure.** Validate wind, airspeed and airflow assumptions for the admitted vehicle. Compare compensated pressure and wind errors against independent truth, including invalid air data and any adopted drag or sideslip input. | D-03 |
+| <a id="t-55"></a>T-55 | Deferred | **Emergency yaw.** Demonstrate detection, recovery source validity, reset deltas and downstream continuity during loss, false alarms and reacquisition. Distinguish this path from ordinary compass resets. | D-04 |
+| <a id="t-56"></a>T-56 | Deferred | **Redundancy.** Specify the supported IMU, GNSS or estimator selection, voting and blending policy. Inject individual and common faults. Verify failover, source identity, isolation and recovery without discontinuities beyond approved limits. | D-05 |
+| <a id="t-57"></a>T-57 | Deferred | **Range and terrain.** Bind range geometry, datum, uncertainty and lifecycle. Check slopes, invalid returns, dropout and reacquisition against independent terrain and height-above-ground measurements and consumer validity. | D-06 |
+| <a id="t-58"></a>T-58 | Deferred | **Long-range navigation.** Use T-09 to establish the missing domain. Require model approval, comparison with independent geodetic truth over that domain, frame and covariance transport and continuity at fixed-reference consumers. Retain the Cartesian baseline until approved. | D-07 |
+| <a id="t-59"></a>T-59 | Deferred | **Automatic fault recovery.** Define when recovery can replace restart. Inject numerical and required-history faults. Verify invalidation, atomic reinitialization, fresh history, reset notifications and safe failure on a second fault. | D-08 |
+| <a id="t-60"></a>T-60 | Deferred | **Ongoing heading or attitude observations.** Specify source quality, time, covariance and observability. Verify delayed updates, rejection, source change, outage and recovery, including dual antennas if selected. A one-time seed does not qualify ongoing fusion. | LATER-01 |
+| <a id="t-61"></a>T-61 | Deferred | **External pose or velocity.** Validate selected VIO, LiDAR or wheel inputs with frame, lever arm, lag, uncertainty and shared-input correlation. Exercise source resets, dropout, recovery and rejection without double counting. | LATER-02 |
+| <a id="t-62"></a>T-62 | Deferred | **Innovation covariance and NIS publication.** Identify a consumer. Match pre-gate covariance, residual and NIS to independent calculations, including rejected and singular cases. Demonstrate bounded memory and time. Offline T-12 scoring requires no new public topic. | N4-A5 |
+| <a id="t-64"></a>T-64 | Deferred | **AHRS code generation and specialization.** Demonstrate target benefit against the existing path. Verify the derivation, generated/dense equivalence, numerical limits and stack and timing costs before inclusion. | V-05 conditional generation |
+| <a id="t-65"></a>T-65 | Deferred | **Closed-form ECEF inverse.** Compare with the iterative inverse on the T-47 domain and axis cases. Require accuracy, stack, timing, proof-cost and library-premise review before adoption. Preserve the requested local research note outside Git. | F-05.3 analytic-inverse option |
 
-These decisions stay visible as unresolved work. Inclusion does not enable
-the feature or authorize changing the current model.
+### Pending decisions
 
-| ID | Status | Work and completion boundary | Legacy references |
+| ID | Status | Decision record must resolve | Legacy references |
 |---|---|---|---|
-| <a id="t-52"></a>T-52 | Deferred | **Estimated magnetic field/bias and AUTO/3D.** Review magnetic-state dimension, observability, reset/proof impact and terrain-based realignment before adoption. WMM lookup alone does not require estimated magnetic states. | D-01 |
-| <a id="t-53"></a>T-53 | Deferred | **Gravity innovation gate.** Quantify effective covariance, cadence, prediction/measurement correlation, prior uncertainty, valid rejection and tilt recovery before selecting thresholds. Existing gravity aiding remains unchanged. | D-02 |
-| <a id="t-54"></a>T-54 | Deferred | **Wind, air-data and dynamic-pressure compensation.** Requires an admitted vehicle/sensor model and defensible wind/airspeed/airflow inputs, including any sideslip/drag scope. Existing pressure-height conversion does not implement these models. | D-03 |
-| <a id="t-55"></a>T-55 | Deferred | **Emergency yaw recovery.** Review a separate estimator/recovery policy and its validity/reset behavior. Ordinary magnetic heading resets already exist and are not reopened as missing. | D-04 |
-| <a id="t-56"></a>T-56 | Deferred | **Multiple sensors and estimator redundancy.** Review multi-IMU/GNSS selection, voting, blending, parallel estimators and failover. Continuation after a change to one selected source is already implemented; it is not redundancy. | D-05 |
-| <a id="t-57"></a>T-57 | Deferred | **Rangefinder and terrain.** Define distance/reference, terrain/HAGL, uncertainty and lifecycle before adding observations and consumer outputs. GNSS/barometer height and current ground-effect handling do not provide terrain. | D-06 |
-| <a id="t-58"></a>T-58 | Deferred | **Long-range/geodetic model extension.** Depends on T-09 and a separate core-model decision. Preserve the Cartesian formulation unless explicitly changed; coordinate conversion/rebasing does not itself add Earth-rate/Coriolis or geodetic-state dynamics. | D-07 |
-| <a id="t-59"></a>T-59 | Deferred | **Automatic numerical/history-fault recovery.** Define reinitialization and downstream continuity after numerical or required-history faults. These retain restart behavior; ordinary aiding timeouts and admissible IMU calibration/source continuation are separate existing mechanisms. | D-08 |
-| <a id="t-60"></a>T-60 | Deferred | **Independent heading/external attitude observations.** Define ongoing observation, source quality, timing, lifecycle, recovery and covariance, including any dual-antenna GNSS heading scope. One-time attitude/navigation initialization is not this feature. | LATER-01 |
-| <a id="t-61"></a>T-61 | Deferred | **External pose/velocity fusion.** Review VIO/LiDAR/wheel or other sources, frames, timing, uncertainty, resets and shared-input correlation. Generic core correction primitives do not establish integrated source support. | LATER-02 |
-| <a id="t-62"></a>T-62 | Deferred | **Full innovation covariance/NIS reporting.** Adopt only for a defined consumer with bounded storage/execution and valid statistical interpretation. Existing per-source summaries and diagnostic acceptance do not require full S/NIS export. | N4-A5 |
-| <a id="t-63"></a>T-63 | Decision pending | **Running stationary gyro-bias observation.** Review rest evidence, Earth-rate limits, interval statistics and prediction/measurement noise reuse. Select a defensible approximation/correlation model or defer. Implement only if approved; do not block T-05 ZUPT. | N5-A6-A7 |
-| <a id="t-64"></a>T-64 | Deferred | **AHRS codegen/additional specialization.** Require measured benefit and accepted derivation/equivalence/target costs before adoption. INS kernels exist; ordinary nominal/SO(3), solve and arbitrary-H paths are not automatically missing codegen. | V-05 conditional generation |
-| <a id="t-65"></a>T-65 | Deferred | **Closed-form ECEF inverse adoption.** Retain the current iterative inverse and requested unstaged research note. Adoption requires separate precision, performance, stack and formal-cost review; The current method has the conditional T-47 proof; deployed numerical qualification remains T-48. | F-05.3 analytic-inverse option |
-| <a id="t-66"></a>T-66 | Decision pending | **Additional installation/datum/output uncertainty.** Decide consumer claims and correlation handling for installation/datum uncertainty, covariance transport and current-output products. Nominal lever-arm compensation exists. T-06 exports only justified covariance; additional uncertainty models need explicit scope. | F-05.1/N6 conditional uncertainty |
-| <a id="t-67"></a>T-67 | Decision pending | **Nondefault gravity-sampling cadence.** Define a behavioral/noise/timing profile and acceptance before supporting another cadence. A legal template instantiation or exposed parameter is insufficient. | A-05 conditional gravity rate |
-| <a id="t-68"></a>T-68 | Decision pending | **Optical-flow aiding.** Review a concrete use case, range/terrain dependencies, observation/uncertainty model and source lifecycle. Keep any adoption distinct from generic external velocity and avoid duplicate tasks. | PX4 comparison option; D-06/LATER-02 relationship |
-| <a id="t-69"></a>T-69 | Decision pending | **Auxiliary global-position aiding.** Define provenance, frame/datum, timing, uncertainty, reset/validity and shared-input correlation before adding a second global aiding path. | PX4 comparison option |
-| <a id="t-70"></a>T-70 | Decision pending | **Live parameter updates.** Review atomicity, restart-required changes, active histories, configuration identity and evidence invalidation. Current startup/frozen settings remain the baseline. | PX4 comparison option; F-06.2 boundary |
-| <a id="t-71"></a>T-71 | Decision pending | **Vehicle command integration.** Review supported global-origin/external-position/wind commands, acknowledgment, authority, reset and continuity semantics. Mathematical reset APIs alone do not implement PX4 command handling. | PX4 comparison option |
-| <a id="t-72"></a>T-72 | Decision pending | **Unaided integrated-heading output.** Confirm a consumer and bounded integration/validity/reset semantics distinct from EKF yaw and emergency yaw recovery; do not invent another full estimator by default. | PX4 comparison option |
-| <a id="t-73"></a>T-73 | Decision pending | **Installable CMake library package.** Decide install/export/find_package support and a standalone downstream-consumer acceptance case. Build-tree targets already exist. This is an unapproved delivery proposal, not a missing INS equation or an implementation authorization. | INS-library audit proposal |
+| <a id="t-63"></a>T-63 | Decision pending | **Stationary gyro-bias observation.** Decide whether to add an update during operation. Resolve rest evidence, Earth rate, interval statistics, prediction noise reuse and independence from ZUPT and bias monitoring. | N5-A6-A7 |
+| <a id="t-66"></a>T-66 | Decision pending | **Output uncertainty.** Decide which consumer needs installation or datum uncertainty, covariance transport or current-time products. Define frames, epochs, correlations and validity separately from nominal T-06 output. | F-05.1/N6 conditional uncertainty |
+| <a id="t-67"></a>T-67 | Decision pending | **Gravity cadence.** Decide whether to support another sampling period. Specify timing, accumulated noise, phase and response criteria separately from direct IMU rates and T-53 gating. | A-05 conditional gravity rate |
+| <a id="t-68"></a>T-68 | Decision pending | **Optical flow.** Decide the use case, range or terrain dependency, observation uncertainty and source lifecycle. Allocate any shared velocity path once under T-61. | PX4 comparison option; D-06/LATER-02 relationship |
+| <a id="t-69"></a>T-69 | Decision pending | **Auxiliary global position.** Decide source authority, provenance, reference frame, datum, lag, uncertainty, resets, validity and correlation with the primary receiver. | PX4 comparison option |
+| <a id="t-70"></a>T-70 | Decision pending | **Live parameters.** Identify mutable settings, atomic application time, restart-only changes, history compatibility, configuration identity and evidence invalidation. Preserve frozen settings until approved. | PX4 comparison option; F-06.2 boundary |
+| <a id="t-71"></a>T-71 | Decision pending | **Vehicle commands.** Select supported origin, external-position and wind requests. Determine authority, acknowledgments, failure, reset and continuity behavior separately from mathematical reset APIs. | PX4 comparison option |
+| <a id="t-72"></a>T-72 | Decision pending | **Unaided integrated heading.** Identify a consumer and decide drift or duration bounds, validity and resets separately from EKF yaw and emergency recovery. | PX4 comparison option |
+| <a id="t-73"></a>T-73 | Decision pending | **Installable CMake package.** Decide install, export and find_package support, dependencies and version policy. Define a clean downstream configure, build and execution test independent of the source tree. | INS-library audit proposal |
 
 ## Closed implementation scopes
 
@@ -239,6 +224,8 @@ Do not schedule their completed scope again merely to refresh counts.
 
 | ID | Status | Work and completion boundary | Legacy references |
 |---|---|---|---|
+| <a id="t-13"></a>T-13 | Complete | **Synthetic regression baseline.** [AHRS and INS core cases](../tests/benchmark/README.md#core-attitude-regression) cover reversal, compass loss, drift and reacquisition. [Six INS cases](../tests/benchmark/README.md#portable-ins-regression), [paired GNSS controls](spec/verification/navigation-benchmark.md#isolating-gnss-position-correlation) and [turn recovery](../tests/benchmark/README.md#recovery-during-sustained-turns) separate outages, disturbance and recovery windows. See `e6654b3`, `7d4fc87` and `c17e526`. T-10 owns measured noise, T-12 covariance discrepancies and T-14 independent validation before any T-53 change. | F-07.1 step 3 |
+| <a id="t-30"></a>T-30 | Complete | **Portable AST baseline.** The [declaration map](../formal/agent-review/function-map.tsv) binds 858 identities to roles and requirement ownership. The [profile check](spec/verification/source-inventory.md#offline-function-report-check) enforces comparable flags. The 25-profile comparison preserved prior identities and lexical call sites. See `4f5a9d6` and `fa02af5`. T-31 owns change review, unresolved calls, external owners and semantic coverage. A declaration alone does not establish execution. | V-03 mapping |
 | <a id="t-33"></a>T-33 | Complete | **Document, issue and local-work reconciliation.** Canonical catalogs and [issue lineage](spec/README.md#github-design-lineage) replace duplicate drafts and distinguish implementation from open qualification. Local research/data remain outside the baseline. Proof inventory/binding preparation is retained under T-34/T-35. | DOC-02 |
 | <a id="t-34"></a>T-34 | Complete (inventory) | **Proof inventory and evidence identities.** Registered profiles, sources, tool/configuration identities and historical records are inventoried under the [reuse rules](spec/verification/runtime-composition.md#inventory-and-reuse-decisions). Unregistered drafts are unclaimed. Selected direct-session and current-caller contracts are recorded under T-38–T-44; scoped dependency acceptance is recorded under T-45. Inventory is not proof acceptance. | V-01/P01 |
 | <a id="t-35"></a>T-35 | Complete (preparation) | **Session/PX4/replay source binding.** Verbatim definitions and historical caller destinations have source/configuration identities and offline controls. Legacy Flow execution is blocked. Scoped T-38–T-44 results exist; scoped dependency acceptance is recorded under T-45. | V-01/P02 |
@@ -262,15 +249,23 @@ Do not schedule their completed scope again merely to refresh counts.
 
 ### Consolidated implementation items
 
-These four software tasks no longer appear as separate open implementation work.
-Their remaining obligations are transferred below, not cancelled.
+Reuse the retained results within their scope. Follow the links for each
+remaining acceptance decision. No transfer waives a failed or missing check.
 
-| ID | Status | Retained implementation and acceptance | Remaining owners | Legacy references |
+| ID | Status | Retained scope | Remaining owners | Legacy references |
 |---|---|---|---|---|
-| <a id="t-03"></a>T-03 | Consolidated | GNSS live fusion/quality controls and selected-stream PX4 binding; [software cases](spec/verification/tests/runtime/gnss-controls.md). | T-14/T-16/T-19 physical and service behavior; T-49/T-50 target qualification. | A-05.9 |
-| <a id="t-04"></a>T-04 | Consolidated | Bias monitors, session lifecycle, PX4 publication and VehicleIMU binding; [cases](spec/verification/tests/runtime/bias-stability.md) and [scoped source proofs](spec/verification/proofs/bias-stability.md). | T-14/T-20 physical decisions and consumer delivery; T-25 wider/integrated composition; T-49/T-50 target qualification. | F-06.3 |
-| <a id="t-05"></a>T-05 | Consolidated | Default-ON optional ZUPT, delayed eligibility, correction and diagnostics; [software cases](spec/verification/tests/runtime/zero-velocity.md). | T-14/T-16 false-rest, efficacy and service behavior; T-25 configurations; T-48 numerical bounds; T-49/T-50 target qualification. | N5; N5-A1-A5, N5-A8 |
-| <a id="t-07"></a>T-07 | Consolidated | Validated/frozen startup settings, live GNSS receipts and package/replay identity; [software cases](spec/verification/tests/runtime/navigation-configuration.md). | T-10/T-14 physical tuning; T-25/T-26 configuration/adapter acceptance; T-49/T-50 target qualification. | F-06.2 |
+| <a id="t-02"></a>T-02 | Consolidated | [IMU accumulation](spec/architecture/imu-aggregate-prediction.md) and [two-rate cases](spec/verification/tests/runtime/imu-accumulation.md) use actual durations and one main covariance prediction per consumed window with a truncated transition. Replay stays direct. No fine-step covariance or full nominal Jacobian extension. | [T-10](#t-10) producer noise and window skew, [T-14](#t-14) hold and motion errors, [T-25](#t-25) configurations, [T-31](#t-31) proof profiles, [T-49](#t-49)/[T-50](#t-50) targets. | A-05.8 |
+| <a id="t-03"></a>T-03 | Consolidated | GNSS live fusion/quality controls and selected-stream PX4 binding; [software cases](spec/verification/tests/runtime/gnss-controls.md). | [T-10](#t-10) timing, [T-14](#t-14) physical behavior, [T-26](#t-26) live service, [T-49](#t-49)/[T-50](#t-50) targets. | A-05.9 |
+| <a id="t-04"></a>T-04 | Consolidated | Bias monitors, session lifecycle, PX4 publication and VehicleIMU binding; [cases](spec/verification/tests/runtime/bias-stability.md) and [scoped source proofs](spec/verification/proofs/bias-stability.md). | [T-14](#t-14) physical decisions, [T-25](#t-25) composition, [T-26](#t-26) consumer delivery, [T-49](#t-49)/[T-50](#t-50) targets. | F-06.3 |
+| <a id="t-05"></a>T-05 | Consolidated | Default-ON optional ZUPT, delayed eligibility, correction and diagnostics; [software cases](spec/verification/tests/runtime/zero-velocity.md). | [T-14](#t-14) false rest and efficacy, [T-25](#t-25) configurations, [T-26](#t-26) service, [T-48](#t-48) numerical bounds, [T-49](#t-49)/[T-50](#t-50) targets. | N5; N5-A1-A5, N5-A8 |
+| <a id="t-07"></a>T-07 | Consolidated | Validated/frozen startup settings, live GNSS receipts and package/replay identity; [software cases](spec/verification/tests/runtime/navigation-configuration.md). | [T-10](#t-10)/[T-14](#t-14) physical tuning; [T-25](#t-25)/[T-26](#t-26) configuration/adapter acceptance; [T-49](#t-49)/[T-50](#t-50) target qualification. | F-06.2 |
+| <a id="t-08"></a>T-08 | Consolidated | Direct rate software, fixed capacities, pole binding, explicit noise and storage budgets, native and actual adapter cases. Keep 250 Hz as default and 400/500 Hz experimental. See the [five allocations](#t-08-remaining-qualification-work). | [T-10](#t-10) timing and noise, [T-12](#t-12) statistics, [T-14](#t-14) tracking, [T-25](#t-25) builds, [T-26](#t-26) publications, [T-31](#t-31) proofs, [T-49](#t-49)/[T-50](#t-50) boards. | A-05.3 |
+| <a id="t-15"></a>T-15 | Consolidated | The [paired scorer](../tests/benchmark/service.py) separates common and one-sided service. Development checks covered 24 synthetic pairs and three separate S-01 [simulated flights](../tests/system/px4/README.md). Keep actual rates and one-sided results. No flight ranking is implied. | [T-14](#t-14) independent matched inputs, [T-26](#t-26) closed-loop acceptance, [T-49](#t-49) target cost. | F-07.1 step 5 |
+| <a id="t-16"></a>T-16 | Consolidated | Staged startup, partial capabilities and continuity are implemented. [I-05](spec/verification/px4-integration-tests.md#i-05--staged-startup-partial-service-and-first-attachment) checks compass return before GNSS. [S-02](spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery) checks airborne recovery. | [T-14](#t-14) recorded loss and return, [T-26](#t-26) actual service and reset behavior, [T-25](#t-25)/[T-31](#t-31) other profiles, [T-49](#t-49)/[T-50](#t-50) targets. | A-03.7 |
+| <a id="t-19"></a>T-19 | Consolidated | [Source handoff](../tests/runtime/history/test_observation_history.cpp) has native coverage. [Separate delayed and output epochs](spec/verification/navigation-benchmark.md#recovery-during-sustained-turns) isolate the turn transient. A successful delayed reset can coexist with current output error. | [T-10](#t-10) real timing and source changes, [T-14](#t-14) physical tracking and recovery, [T-25](#t-25) mode and backend composition, [T-31](#t-31) changed caller evidence. | F-04.2; A-05.7 |
+| <a id="t-20"></a>T-20 | Consolidated | [S-02](spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery) checks logged bias delivery. [I-16](spec/verification/px4-integration-tests.md#i-16--diagnostics-and-external-bias-calibration-consumer) checks the calibration consumer separately. | [T-26](#t-26) diagnostic delivery, consumer and persistence, [T-49](#t-49) cost and synchronization, [T-50](#t-50) deployment. | N4-A6 |
+| <a id="t-23"></a>T-23 | Consolidated | Stable safety IDs, original fingerprints, exposure rules and [change impact checks](analysis/scenarios/baseline.md#reuse-of-verification-evidence) exist. A structural pass cannot renew validity. | [T-22](#t-22) reuse, reassessment and risk decisions, [T-51](#t-51) release disposition. | V-04 version validity |
+| <a id="t-29"></a>T-29 | Consolidated | [Local evidence checks](guides/verification.md#retain-a-local-run) reject inconsistent revisions, configured tools, archived builds, commands, selections, supplemental results and review inventories. Changed inputs cannot inherit a pass. | [T-28](#t-28) release dependency and profile substitution, [T-74](#t-74) exchange failures. | V-02 step 4 |
 
 ### Earlier implementation boundaries
 
@@ -285,8 +280,8 @@ open tasks or scoped completed results above; they are not independent queues.
 | F-05.1 | Nominal fixed lever-arm compensation and body-point output/reset deltas exist; installation uncertainty/covariance transport are not included. | T-66 |
 | Implemented part of F-05.3 | Binary64 WGS84/ECEF/NED conversion and replay/module use exist with native/scoped formal evidence. | T-09, T-42, T-47-T-50, T-65 |
 | F-05.4.1-F-05.4.11 | Datum/frame foundation, observations, directional statistics, histories, session/PX4 transactions, automatic rebase selection and scoped native checks are implemented. Cartesian equations and fixed PX4 output are retained. | T-09, T-42-T-44, T-47-T-50 |
-| F-06.1; N4-A1-N4-A4 | Existing validity/reset/status and expanded bounded diagnostic producers/readouts/publications are implemented. Bias-stability software exists under T-04; physical qualification and complete target delivery remain open. | T-04, T-20, T-41, T-44, T-49; T-62 optional |
-| A-01.1-A-01.12; A-02.1-A-02.2; A-03.1-A-03.6 | Portable ownership extraction, numerical-policy review, staged seed/capabilities/continuity, first attachment and actual consumer bindings are implemented at their recorded scopes. | T-01, T-16, T-24, T-34-T-45, T-49-T-50 |
+| F-06.1; N4-A1-N4-A4 | Existing validity/reset/status and expanded bounded diagnostic producers/readouts/publications are implemented. Bias-stability software exists under T-04; physical qualification and complete target delivery remain open. | T-04, T-14, T-20, T-26, T-41, T-44, T-49-T-50. T-62 is optional. |
+| A-01.1-A-01.12; A-02.1-A-02.2; A-03.1-A-03.6 | Portable ownership extraction, numerical-policy review, staged seed/capabilities/continuity, first attachment and actual consumer bindings are implemented at their recorded scopes. | T-01, T-14, T-16, T-24-T-26, T-34-T-45, T-49-T-50 |
 | A-04.1-A-04.4 | Pressure conversion, shared height preparation and optional barometer/session/PX4 composition have native implementations. | T-17, T-24, T-37-T-45, T-48-T-50 |
 | A-05.1-A-05.2; A-05.4-A-05.5 | Profile validation, input/context timing and selected-source continuation exist for declared profiles. Optional aggregate software exists under T-02; no qualified aggregate deployment or new direct-rate support is implied. | T-02-T-03, T-08, T-10, T-19, T-24, T-40, T-44-T-45, T-49 |
 | Implemented part of V-02 | Canonical core/runtime per-file native cases, registration and selectable runner exist. Integration and release-evidence acceptance remain separate. | T-24-T-29 |
@@ -331,22 +326,22 @@ to match this task numbering.
 | <a id="f-04--timing"></a>F-04 | T-10, T-19, T-34-T-45, T-49 |
 | <a id="f-05--sensor-location-and-frames"></a>F-05 | T-06, T-09, T-42-T-43, T-47-T-50, T-58, T-65-T-66 |
 | <a id="f-054-implementation-order"></a>F-05.4.1-F-05.4.11 | Closed implementation; T-09, T-42-T-44, T-47-T-50 |
-| <a id="f-06--diagnostics-and-configuration"></a>F-06 | T-04, T-07, T-20, T-62, T-70 |
+| <a id="f-06--diagnostics-and-configuration"></a>F-06 | T-04, T-07, T-20, T-26, T-62, T-70 |
 | <a id="f-07--deployment-validation"></a>F-07 | T-09-T-21, T-48-T-51 |
 | <a id="architecture-verification-and-tooling"></a>Architecture/verification/tools | T-01-T-04, T-22-T-48 |
 | <a id="a-01--portable-navigation-runtime"></a>A-01 | T-01, T-34-T-45; extraction remains implemented |
-| <a id="a-02--staged-ins-numerical-policy-review"></a>A-02 | Closed policy review; T-16, T-38-T-45 qualification |
-| <a id="a-03--staged-ins-service"></a>A-03 | T-16, T-38-T-45, T-49-T-50 |
+| <a id="a-02--staged-ins-numerical-policy-review"></a>A-02 | Closed policy review. T-16 maps to T-14 and T-26 for physical and consumer qualification. Retain T-38-T-45 proof scopes. |
+| <a id="a-03--staged-ins-service"></a>A-03 | T-14, T-16, T-26, T-38-T-45, T-49-T-50 |
 | <a id="a-04--optional-barometric-height"></a>A-04 | T-17, T-37-T-45, T-48-T-50 |
 | <a id="a-05--sensor-input-and-rate-qualification"></a>A-05 | T-02-T-03, T-08, T-10, T-19, T-40, T-44-T-45, T-49, T-67 |
-| <a id="n4--health-and-diagnostic-reporting"></a>N4 | T-20, T-41, T-44, T-49, T-62 |
+| <a id="n4--health-and-diagnostic-reporting"></a>N4 | T-20, T-26, T-41, T-44, T-49-T-50, T-62 |
 | <a id="n5--optional-stationary-updates"></a>N5-A1-N5-A8 | T-05; T-63 owns A6/A7 |
 | <a id="n6--continuous-local-and-global-output"></a>N6-A1-N6-A7 | T-06, T-66 |
 | <a id="v-01--remaining-proof-boundaries"></a>V-01/P01-P12 | T-34-T-45 respectively; numerical boundaries T-48 |
 | <a id="v-02--design-and-execution-evidence-pilot"></a>V-02 | T-24-T-29 |
 | <a id="v-03--ast-mapping-and-review-completeness"></a>V-03 | T-30-T-31 |
 | <a id="v-04--analysis-inventory-and-version-validity"></a>V-04 | T-22-T-23, T-51 |
-| <a id="dc-09--reusable-call-graph-review-script"></a>DC-09 | Closed tooling scope; T-30-T-31 remain open |
+| <a id="dc-09--reusable-call-graph-review-script"></a>DC-09 | Tooling and T-30 baseline complete. T-31 owns semantic review. |
 | <a id="v-05--generateddense-equivalence-proof"></a>V-05 | T-46, T-48-T-49, T-64 |
 | <a id="doc-01--replay-documentation-entry-points"></a>DOC-01 | T-32 |
 | <a id="doc-02--plan-and-document-reconciliation"></a>DOC-02 | T-33; proof bindings T-34-T-35 |

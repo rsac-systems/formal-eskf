@@ -148,8 +148,9 @@ symbolic callback.
 
 Replay uses its own larger histories and KITTI overrides; default PX4 producer
 results do not automatically prove those instantiations. T-25 owns additional
-profiles. Shell diagnostic snapshot synchronization/delivery, external logger and
-consumer qualification remain T-20/T-49; callback scheduling alone does not close them.
+profiles. T-26 owns the T-20 diagnostic delivery, logger and consumer checks.
+T-49 and T-50 own snapshot synchronization and deployment evidence. Callback
+scheduling alone cannot close these checks.
 
 No OS/scheduler/uORB implementation, concurrency, target backend/libm correctness,
 uniform floating-point error, inverse convergence, tracking accuracy, stack/WCET

@@ -10,8 +10,9 @@
 `54f0455ffcd755534539a7cf33a09a20bf71d29d`, including the project's recorded PX4 patch.
 
 **Owner:** [T-26](../../roadmap.md#t-26), with configuration coverage under T-25,
-scorer controls under T-12/T-29, system qualification under T-15/T-16, and target
-resources under T-49/T-50. The I/S/Q labels below are local planning references,
+scorer controls under T-12, evidence rejection under T-28 and target resources
+under T-49/T-50. T-26 includes the system and consumer checks transferred from
+T-15, T-16 and T-20. The I/S/Q labels below are local planning references,
 not replacements for requirement IDs, existing TC IDs or roadmap IDs.
 
 ## Acceptance scope

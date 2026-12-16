@@ -83,7 +83,7 @@ promise. Follow each requirement's Status rather than treating an issue as appro
 | [#4 State Conventions](https://github.com/rsac-systems/formal-eskf/issues/4) | [E-STATE](requirements/core/state.md) |
 | [#5 Scalar, IEEE-754 and Failure](https://github.com/rsac-systems/formal-eskf/issues/5) | [Common constraints](index/common.md), [F-SCALAR](requirements/math/scalar/operations.md) |
 | [#6 C++ Portability](https://github.com/rsac-systems/formal-eskf/issues/6) | [C-CPP-SUBSET](requirements/common/cpp-subset.md), [coding style](../guides/coding-style.md) |
-| [#7 Function Inventory and Review Queue](https://github.com/rsac-systems/formal-eskf/issues/7) | [Source inventory](verification/source-inventory.md); enforced mapping/review remains T-30/T-31 |
+| [#7 Function Inventory and Review Queue](https://github.com/rsac-systems/formal-eskf/issues/7) | [Source inventory](verification/source-inventory.md); T-30 records the baseline, T-31 owns semantic review |
 | [#8 Architecture and Verification Boundaries](https://github.com/rsac-systems/formal-eskf/issues/8) | [Architecture](architecture/overview.md), [C-LAYER-BOUNDARY](requirements/common/layer-boundaries.md) |
 | [#9 Static Analysis](https://github.com/rsac-systems/formal-eskf/issues/9) | [Static-analysis policy](verification/static-analysis.md) |
 | [#10 Traceability and Review Criteria](https://github.com/rsac-systems/formal-eskf/issues/10) | [Assurance policy](verification/assurance.md), [verification index](verification/README.md) |

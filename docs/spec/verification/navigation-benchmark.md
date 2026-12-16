@@ -303,7 +303,9 @@ Resolve older results by document and revision before reuse.
 
 ## Gaps and review
 
-Service and covariance qualification remain open under [T-12](../../roadmap.md#t-12)
-and [T-13](../../roadmap.md#t-13). Review the startup domain, temporal correlation
+The [synthetic baseline](../../roadmap.md#t-13) supports regression checks.
+[T-12](../../roadmap.md#t-12) covers statistical scoring and
+[T-14](../../roadmap.md#t-14) covers independent service and accuracy trials.
+Review the startup domain, temporal correlation
 of GNSS errors and applicability of the Gaussian assumptions before acceptance.
 See [physical dataset admission](dataset-admission.md) for the separate T-11 criteria.
