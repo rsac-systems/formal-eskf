@@ -96,7 +96,10 @@ The review must not weaken requirements, exclude missing evidence or modify prod
 
 Use `scripts/run_agent_review.sh --functions --inventory FILE --output QUEUE`
 to prepare a review. Include the core sequence translation unit in all 16
-algorithm combinations and session translation units with ZUPT on and off.
+algorithm combinations. Include the same session source with ZUPT on and off
+at one fixed algorithm setting. These witnesses must share one compiler and
+argument list after removing the five switch definitions. Keep other backend
+and build profiles in the inventory without pooling their coverage.
 This is the minimum profile set for the portable baseline. A profile is a
 translation unit with its compiler and flags. It does not attest to execution.
 

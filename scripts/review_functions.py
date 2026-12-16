@@ -96,12 +96,29 @@ def layer_gaps(REFERENCES, PATH=REVIEW / "open-layers.tsv"):
 
 def check_profiles(PROFILES):
     CORE = ("ESKF_QUAT_APPROX", "ESKF_RESET_APPROX", "ESKF_MAG_TILT", "ESKF_CODEGEN")
-    SEEN = {tuple(U["macros"][K] for K in CORE) for U in PROFILES.values()
-            if U["file"] == "tests/core/test_sequence.cpp"}
-    ZUPT = {U["macros"]["ESKF_ZUPT"] for U in PROFILES.values()
-            if U["file"].startswith("tests/runtime/session/")}
-    if set(product("01", repeat=4)) - SEEN or {"0", "1"} - ZUPT:
-        raise ValueError("need all core algorithm combinations and both session ZUPT settings")
+    SWITCHES = {"-D" + K for K in (*CORE, "ESKF_ZUPT")}
+    COMBINATIONS = set(product("01", repeat=4))
+    SEQUENCES, SESSIONS = {}, {}
+    for U in PROFILES.values():
+        SOURCE = U["file"]
+        if SOURCE != "tests/core/test_sequence.cpp" and not SOURCE.startswith("tests/runtime/session/"):
+            continue
+        # Only the controlled switches may differ. Retain backend, compiler,
+        # target, include order and floating-point flags in the comparison.
+        FLAGS = tuple(A for A in U["arguments"] if A.partition("=")[0] not in SWITCHES)
+        BUILD = (U["compiler"], FLAGS)
+        BITS = tuple(U["macros"][K] for K in CORE)
+        if BITS not in COMBINATIONS:
+            continue
+        if SOURCE == "tests/core/test_sequence.cpp":
+            SEQUENCES.setdefault(BUILD, set()).add(BITS)
+        else:
+            SESSIONS.setdefault((BUILD, SOURCE, BITS), set()).add(U["macros"]["ESKF_ZUPT"])
+    for (BUILD, _, _), VALUES in SESSIONS.items():
+        if {"0", "1"} <= VALUES and SEQUENCES.get(BUILD) == COMBINATIONS:
+            return
+    raise ValueError("need all core algorithm combinations and both ZUPT settings for one session source "
+                     "under the same build flags and compiler")
 
 
 def queue(PATH):

@@ -65,14 +65,27 @@ class ReviewTests(unittest.TestCase):
 
     def test_profile_floor(self):
         keys = ("ESKF_QUAT_APPROX", "ESKF_RESET_APPROX", "ESKF_MAG_TILT", "ESKF_CODEGEN")
-        units = {bits: dict(file="tests/core/test_sequence.cpp", macros=dict(zip(keys, bits)))
+        def profile(source, bits, **extra):
+            macros = dict(zip(keys, bits), **extra)
+            args = ["c++", "-DFORMAL_ESKF_TEST_PX4_MATRIX", *(f"-D{k}={v}" for k, v in macros.items())]
+            return dict(file=source, compiler="c++ 11", arguments=args, macros=macros)
+
+        units = {bits: profile("tests/core/test_sequence.cpp", bits)
                  for bits in product("01", repeat=4)}
         for flag in "01":
-            units[flag] = dict(file="tests/runtime/session/session.cpp", macros={"ESKF_ZUPT": flag})
+            units[flag] = profile("tests/runtime/session/session.cpp", "0011", ESKF_ZUPT=flag)
         review.check_profiles(units)
         for omitted in units:
             with self.assertRaisesRegex(ValueError, "combinations"):
                 review.check_profiles({k: v for k, v in units.items() if k != omitted})
+
+        for key, change in [(next(iter(units)), dict(compiler="c++ 12")),
+                            ("0", dict(file="tests/runtime/session/other.cpp")),
+                            ("0", dict(arguments=["c++", "-DFORMAL_ESKF_TEST_CMSIS_DSP"])),
+                            ("1", dict(arguments=units["1"]["arguments"] + ["-ffast-math"])),
+                            ("1", profile(units["1"]["file"], "1011", ESKF_ZUPT="1"))]:
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "combinations"):
+                review.check_profiles({**units, key: dict(units[key], **change)})
 
     def test_coverage_and_dispositions(self):
         layers = {layer: [{"file": layer}] for layer in ("spec", "cpp", "lean", "esbmc")}
