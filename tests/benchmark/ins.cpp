@@ -109,7 +109,14 @@ void snapshot(Session const & session, Session::Diagnostics const & d)
     std::cout << '\n';
 }
 
-void report(Session const & session, Session::BodyOutput const & body, std::uint64_t now, bool snapshots)
+enum class Trace
+{
+    navigation,
+    snapshots,
+    gravity
+};
+
+void report(Session const & session, Session::BodyOutput const & body, std::uint64_t now, Trace trace)
 {
     auto const & p = body.geographic;
     auto const & v = body.velocity_n;
@@ -121,7 +128,7 @@ void report(Session const & session, Session::BodyOutput const & body, std::uint
     auto const & magnetic = d.groups[static_cast<std::size_t>(Session::Group::magnetic)];
     auto const & input = d.inputs[0];
 
-    if (snapshots && session.fusion_time_us() % 1000000U == 0)
+    if (trace == Trace::snapshots && session.fusion_time_us() % 1000000U == 0)
     {
         snapshot(session, d);
     }
@@ -141,10 +148,15 @@ void report(Session const & session, Session::BodyOutput const & body, std::uint
                   << ' ' << group->epoch.raw_time_us << ' ' << group->reset.epoch.raw_time_us << ' '
                   << counts.reset_failures;
     }
+    if (trace == Trace::gravity)
+    {
+        auto const & gravity = d.groups[static_cast<std::size_t>(Session::Group::gravity)];
+        std::cout << ' ' << d.gravity_enabled << ' ' << gravity.counts.corrected;
+    }
     std::cout << '\n';
 }
 
-bool step(Session & session, Sample const & sample, bool snapshots)
+bool step(Session & session, Sample const & sample, Trace trace)
 {
     Session::ImuInput imu{};
     imu.source.accelerometer_id = 101;
@@ -199,16 +211,25 @@ bool step(Session & session, Sample const & sample, bool snapshots)
         return false;
     }
     session.update_bias_stability();
-    report(session, body, sample.time_us, snapshots);
+    report(session, body, sample.time_us, trace);
     return !session.fault() && !session.statistics().errors;
 }
 } // namespace
 
 int main(int argc, char ** argv)
 {
-    bool const snapshots = argc == 2 && std::string_view(argv[1]) == "--snapshots";
-    bool const no_gravity = argc == 2 && std::string_view(argv[1]) == "--no-gravity-aiding";
-    if (argc != 1 && !snapshots && !no_gravity)
+    Trace trace = Trace::navigation;
+    bool const no_gravity = argc > 1 && std::string_view(argv[1]) == "--no-gravity-aiding";
+    int const next = no_gravity ? 2 : 1;
+    if (argc == 2 && std::string_view(argv[1]) == "--snapshots")
+    {
+        trace = Trace::snapshots;
+    }
+    else if (argc == next + 1 && std::string_view(argv[next]) == "--gravity-diagnostics")
+    {
+        trace = Trace::gravity;
+    }
+    else if (argc != next)
     {
         return 1;
     }
@@ -227,14 +248,19 @@ int main(int argc, char ** argv)
     std::cout << std::setprecision(std::numeric_limits<double>::max_digits10);
     std::cout << "time fusion geographic lat lon height vn ve vd q0 q1 q2 q3 tilt heading hp vp hv vv global "
                  "accepted rejected selected magnetic p_corrected p_rejected p_resets p_failed p_sample p_reset_sample "
-                 "p_reset_failures v_corrected v_rejected v_resets v_failed v_sample v_reset_sample v_reset_failures\n";
+                 "p_reset_failures v_corrected v_rejected v_resets v_failed v_sample v_reset_sample v_reset_failures";
+    if (trace == Trace::gravity)
+    {
+        std::cout << " gravity_enabled gravity_corrected";
+    }
+    std::cout << '\n';
 
     Sample sample{};
     std::uint64_t previous{};
     while (std::cin >> std::ws && !std::cin.eof())
     {
         if (!read_sample(sample) || (previous && sample.time_us - previous != profile::input_period_us) ||
-            !step(session, sample, snapshots))
+            !step(session, sample, trace))
         {
             std::cerr << "Invalid input or INS failure at " << sample.time_us << '\n';
             return 1;

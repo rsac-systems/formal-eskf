@@ -159,12 +159,17 @@ at 12 m/s. The analytic IMU includes the lateral acceleration of the turn.
 Cross continuous GNSS or a 10 s gap after 61 s with normal, missing or fourfold
 magnetic field on (58, 78] s. Each of the six sensor tapes runs twice on the
 same binary, first with the profile default and then with gravity aiding
-disabled. Gravity in the motion model is unchanged.
+disabled. Gravity in the motion model is unchanged. The two extra trace
+columns report the actual aiding setting and cumulative gravity corrections.
+`gravity.before_return` counts corrections on the delayed fusion clock between
+the last pre-gap fix and the first returning fix, excluding both endpoints.
 
 Check [service and recovery](../../docs/spec/verification/navigation-benchmark.md#recovery-during-sustained-turns)
 before interpreting errors. In `scores.json`, compare the raw 3D error at first
-horizontal recovery, the peaks while both components are available, and the
-full trace including withdrawn estimates. These measurements have no approved
+horizontal recovery with the first usable 3D error under `position.recovery`
+and `velocity.recovery`. Each group reports peaks and distributions for the
+first second, all later available samples and the final five seconds.
+Keep subsequent unavailable sample counts and the full raw trace visible. These measurements have no approved
 accuracy limit. Preserve the tapes, traces and manifest for review.
 
 ## Recording inventory

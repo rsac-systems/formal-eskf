@@ -10,7 +10,7 @@ import numpy as np
 import baseline
 import run
 from nees import read_trace
-from score import aligned_output, errors, navigation_service, require, statistics, valid_peaks
+from score import VECTORS, aligned_output, errors, navigation_service, require, statistics, valid_peaks
 from trajectory import HZ, START_US, inputs, motion
 
 PROFILE = "ins-turns-250hz"
@@ -53,24 +53,67 @@ def check_heading(OUTPUT, MAG):
     require(RESUMED.size and not HEADING[LOST[0]:RESUMED[0]].any(), "Heading without magnetic recovery")
 
 
-def measure(RAW, TRUTH, TAPE, MAG, LOSS):
+def gravity_activity(OUTPUT, ENABLED, LOSS, RETURN):
+    """Count delayed updates before the first returning GNSS fix becomes eligible."""
+    require((OUTPUT["gravity_enabled"] == ENABLED).all(), "Gravity setting differs from requested run")
+    COUNTS = OUTPUT["gravity_corrected"]
+    STEPS = np.diff(COUNTS)
+    require(np.isfinite(COUNTS).all() and (COUNTS >= 0).all() and (COUNTS == np.floor(COUNTS)).all()
+            and np.isin(STEPS, (0, 1)).all(), "Invalid gravity correction history")
+    require(ENABLED or not COUNTS.any(), "Gravity correction while disabled")
+    RESULT = {"enabled": ENABLED, "scored_updates": int(COUNTS[-1] - COUNTS[0])}
+    if LOSS:
+        FUSION = OUTPUT["fusion"][1:]
+        ACTIVE = (FUSION > START_US + GNSS_LOSS_S * 1_000_000) & (FUSION < RETURN)
+        RESULT["before_return"] = int(STEPS[ACTIVE].sum())
+        require(not ENABLED or RESULT["before_return"] > 0, "Gravity control did not exercise an outage update")
+    return RESULT
+
+
+def recovery(TIME, VALID, ERROR, RETURN):
+    """Use current output epochs and keep later service interruptions visible."""
+    RESTORED = np.flatnonzero((TIME >= RETURN) & VALID)
+    require(RESTORED.size, "No 3D recovery")
+    START = RESTORED[0]
+    LATER = TIME[START] + 1_000_000
+    FINAL = TIME[-1] - 5_000_000
+    require(LATER <= FINAL, "Insufficient post-recovery time")
+    TAIL = TIME > FINAL
+    require(VALID[TAIL].all(), "Incomplete final recovery window")
+    EARLY = VALID & (TIME >= TIME[START]) & (TIME < LATER)
+    STEADY = VALID & (TIME >= LATER)
+    return {
+        "first_3d_us": int(TIME[START]),
+        "first_3d_error": float(ERROR[START]),
+        "first_second": statistics(TIME[EARLY], ERROR[EARLY]),
+        "after_one_second": statistics(TIME[STEADY], ERROR[STEADY]),
+        "final_five_seconds": statistics(TIME[TAIL], ERROR[TAIL]),
+        "unavailable_after_restore": int(np.count_nonzero(~VALID[START:])),
+    }
+
+
+def measure(RAW, TRUTH, TAPE, MAG, LOSS, ENABLED):
     FIXES = TAPE[TAPE[:, 12] == 1, 0]
     OUTPUT, REF = aligned_output(RAW, TRUTH, FIXES)
     TIME = REF["time"]
     GAP = GNSS_END_S - GNSS_LOSS_S if LOSS else 0
     RESULT = navigation_service(OUTPUT, FIXES, START_US + GNSS_LOSS_S * 1_000_000, GAP)
     check_heading(OUTPUT, MAG)
+    RETURN = RESULT["first_fix_after_loss_us"]
+    RESULT["gravity"] = gravity_activity(OUTPUT, ENABLED, LOSS, RETURN)
     require(OUTPUT["heading"][TIME >= TIME[-1] - 5_000_000].all(), "Heading did not recover")
 
     ERRORS = errors(OUTPUT, REF)
     RESULT["raw"] = {K: statistics(TIME, V) for K, V in ERRORS.items()}
     RESULT.update(valid_peaks(TIME, OUTPUT, ERRORS))
     if LOSS:
-        for GROUP, FLAG, KEY in (("position", "hp", "position_m"), ("velocity", "hv", "velocity_m_s")):
+        for FLAG, VERTICAL, GROUP, KEY in VECTORS:
             FIRST = RESULT["availability"][FLAG]["first_loss_us"]
             INDEX = np.flatnonzero((TIME > FIRST) & (OUTPUT[FLAG] == 1))[0]
             RESULT[GROUP]["first_restored_us"] = int(TIME[INDEX])
             RESULT[GROUP]["raw_error_at_restore"] = float(ERRORS[KEY][INDEX])
+            VALID = (OUTPUT[FLAG] == 1) & (OUTPUT[VERTICAL] == 1)
+            RESULT[GROUP]["recovery"] = recovery(TIME, VALID, ERRORS[KEY], RETURN)
     return RESULT
 
 
@@ -94,12 +137,13 @@ def collect(PX4, DEST):
                     NAME = f"{CASE}-{MODE}"
                     TRACE = DEST / f"{NAME}.out"
                     with STREAM.open("rb") as SOURCE, TRACE.open("xb") as OUT:
-                        subprocess.run([PROGRAM, *OPTIONS], stdin=SOURCE, stdout=OUT, check=True, timeout=60)
+                        subprocess.run([PROGRAM, *OPTIONS, "--gravity-diagnostics"], stdin=SOURCE,
+                                       stdout=OUT, check=True, timeout=60)
                     RAW, _ = read_trace(TRACE.read_bytes())
                     for KEY, END in ((MODE, MAG_LOSS_S), ((MODE, MAG), GNSS_LOSS_S)):
                         COMMON = RAW[RAW["time"] <= START_US + END * 1_000_000].tobytes()
                         require(PREFIX.setdefault(KEY, COMMON) == COMMON, "Inconsistent pre-fault trace")
-                    RESULTS[NAME] = measure(RAW, TRUTH, TAPE, MAG, LOSS)
+                    RESULTS[NAME] = measure(RAW, TRUTH, TAPE, MAG, LOSS, MODE == "default")
                     print(NAME, "valid position peak (m)", RESULTS[NAME]["valid_position_m"]["peak"], flush=True)
     run.write(DEST / "scores.json", RESULTS)
     print(baseline.seal(DEST, PROFILE, TOOLS))

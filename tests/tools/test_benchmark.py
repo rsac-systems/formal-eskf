@@ -411,6 +411,51 @@ class SyntheticTests(unittest.TestCase):
                     EXPECTED[58 * HZ + 1:78 * HZ + 1, 9:12] *= 4
                 np.testing.assert_array_equal(CASE, EXPECTED)
 
+    def test_turn_recovery_excludes_invalid_samples_and_separates_window_edges(SELF):
+        TIME = np.arange(19) * 500_000
+        VALID = np.ones(len(TIME), dtype=bool)
+        VALID[[1, 2, 7]] = False
+        ERROR = np.zeros(len(TIME))
+        ERROR[[0, 1, 2, 7]] = 99
+        ERROR[[3, 4, 5, 8, 9, 18]] = [1, 2, 4, 8, 3, 2]
+        RESULT = turns.recovery(TIME, VALID, ERROR, TIME[1])
+        SELF.assertEqual(RESULT["first_3d_us"], TIME[3])
+        SELF.assertEqual(RESULT["first_3d_error"], 1)
+        SELF.assertEqual(RESULT["first_second"]["peak"], 2)
+        SELF.assertEqual(RESULT["after_one_second"]["peak"], 8)
+        SELF.assertEqual(RESULT["final_five_seconds"]["peak"], 3)
+        SELF.assertEqual(RESULT["unavailable_after_restore"], 1)
+        # Isolate the exact one-second boundary from the later peak.
+        ERROR[8] = 0
+        SELF.assertEqual(turns.recovery(TIME, VALID, ERROR, TIME[1])["after_one_second"]["peak_us"], TIME[5])
+        for RETURN in (TIME[10], TIME[-1] + 1):
+            with SELF.assertRaises(ValueError):
+                turns.recovery(TIME, VALID, ERROR, RETURN)
+        VALID[-1] = False
+        with SELF.assertRaisesRegex(ValueError, "Incomplete final"):
+            turns.recovery(TIME, VALID, ERROR, TIME[1])
+
+    def test_gravity_activity_checks_the_actual_control_and_fusion_clock(SELF):
+        START = START_US + turns.GNSS_LOSS_S * 1_000_000
+        CLOCK = START + np.array([-1, 0, 1, 2, 3, 4]) * 4000
+        RETURN = CLOCK[4]
+
+        def check(COUNTS, ENABLED=True, REQUEST=True):
+            DATA = {"fusion": CLOCK, "time": CLOCK + 212_000, "gravity_corrected": np.array(COUNTS),
+                    "gravity_enabled": np.full(len(CLOCK), ENABLED)}
+            return turns.gravity_activity(DATA, REQUEST, True, RETURN)
+
+        SELF.assertEqual(check([2, 3, 4, 4, 5, 6])["before_return"], 1)
+        SELF.assertEqual(check([0] * 6, False, False)["scored_updates"], 0)
+        for COUNTS in ([2, 3, 3, 3, 4, 5], [2, 3, 4, 0, 0, 0], [2, 3, 5, 5, 5, 5],
+                       [0.5, 0.5, 1.5, 1.5, 1.5, 1.5], [-1, 0, 1, 1, 1, 1]):
+            with SELF.subTest(counts=COUNTS), SELF.assertRaises(ValueError):
+                check(COUNTS)
+        with SELF.assertRaisesRegex(ValueError, "setting"):
+            check([0] * 6, False, True)
+        with SELF.assertRaisesRegex(ValueError, "disabled"):
+            check([1] * 6, False, False)
+
     def test_only_gnss_changes_during_outage(SELF):
         for NAME in MOTIONS:
             _, IMU, FIX = motion(NAME)

@@ -66,7 +66,16 @@ gravity setting must produce identical output up to each fault.
   correction in that interval, no heading restoration before a later magnetic
   correction, and restored heading for the last five seconds.
 - Record error at the first horizontal recovery separately from later error
-  and from peak error over valid 3D samples. Retain the unavailable intervals.
+  and from peak error over valid 3D samples. For position and velocity separately,
+  start the recovery clock at the first jointly valid horizontal and vertical
+  output at or after the returning fix. Score valid samples in the first second
+  (excluding its upper endpoint), the remaining valid samples and the last
+  five seconds (excluding the lower endpoint). Report unavailable samples after
+  restoration separately. The last five seconds must have uninterrupted service.
+- Reconcile the requested gravity setting with diagnostics. Check cumulative
+  gravity corrections for unit increments or holds and require zero when disabled.
+  A gravity-on outage control must exercise a correction strictly between the
+  last pre-gap and first returning fix on the delayed fusion clock.
   Do not transfer the short-trajectory limits or select a gravity policy from
   this comparison alone.
 
