@@ -265,6 +265,11 @@ the intervals. Nonlinearity, gating and resets can invalidate the model.
 
 ## Acceptance cases
 
+The historical IDs TC-TOOL-BENCHMARK-08 and TC-TOOL-BENCHMARK-09 in this
+document refer to the two service cases below, now qualified with `-SERVICE`.
+The [dataset admission cases](dataset-admission.md) retain the original IDs.
+Resolve older results by document and revision before reuse.
+
 | Case ID | Check and oracle | Executable binding |
 |---|---|---|
 | TC-TOOL-BENCHMARK-01 | Compare the six traces with analytic motion. Reject a missing epoch, early withdrawal or horizontal recovery before the corresponding [GNSS correction or reset](../requirements/runtime/gnss/lifecycle.md). | [Service and scoring](../../../tests/benchmark/score.py), `assess` via [freeze or compare](../../../tests/benchmark/run.py) |
@@ -274,8 +279,8 @@ the intervals. Nonlinearity, gating and resets can invalidate the model.
 | TC-TOOL-BENCHMARK-05 | Recover marginal and increment variances from independent impulses, including both outage lengths. Check paired inputs, disjoint streams and rejection of mixed models. | [Generator](../../../tests/benchmark/monte_carlo.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-06 | Match the complete startup prefix and every non-position channel across the correlation pair. Check the last ramp fix, first independent fix and return after an outage. Reject swapped input digests and altered bias histories even when seed and label match. | [Trial generation](../../../tests/benchmark/monte_carlo.py), [trial checks](../../../tests/benchmark/nees.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-07 | Check parallel motion across the dateline using ECEF differences, known equatorial rates and opposite directions. Keep unavailable position out of valid error scores. | [Sensitivity cases](../../../tests/benchmark/README.md#geographic-and-model-sensitivity), [EnvelopeTests](../../../tests/tools/test_benchmark.py) |
-| TC-TOOL-BENCHMARK-08 | For exploratory runs outside the six tapes, check an irregular 95/5 time split, missing service, an end-only error and a restart. Reject reversed, duplicate or oversized internal time steps. Count the inter-session interval separately. | [Service metrics](../../../tests/benchmark/service.py), [ServiceTests](../../../tests/tools/test_benchmark.py) |
-| TC-TOOL-BENCHMARK-09 | Use the declared output grid and independent truth for each capability. Retain errors outside common service, account for loss on both sides, and reject shifts or omissions even if both traces omit the same epoch. | [Paired metrics](../../../tests/benchmark/service.py), [ServiceTests](../../../tests/tools/test_benchmark.py) |
+| TC-TOOL-BENCHMARK-08-SERVICE | For exploratory runs outside the six tapes, check an irregular 95/5 time split, missing service, an end-only error and a restart. Reject reversed, duplicate or oversized internal time steps. Count the inter-session interval separately. | [Service metrics](../../../tests/benchmark/service.py), [ServiceTests](../../../tests/tools/test_benchmark.py) |
+| TC-TOOL-BENCHMARK-09-SERVICE | Use the declared output grid and independent truth for each capability. Retain errors outside common service, account for loss on both sides, and reject shifts or omissions even if both traces omit the same epoch. | [Paired metrics](../../../tests/benchmark/service.py), [ServiceTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-11 | Check signed turn increments, arc displacements and injected sensor faults. Compare service and recovery across the paired runs. | [SyntheticTests](../../../tests/tools/test_benchmark.py), [turn experiment](../../../tests/benchmark/turns.py) |
 | TC-TOOL-BENCHMARK-12 | Falsify global validity, retained GNSS epochs and support at expiry. Reject early recovery and corrections during a magnetic fault. | [SyntheticTests](../../../tests/tools/test_benchmark.py), [clock and service checks](../../../tests/benchmark/score.py), [heading checks](../../../tests/benchmark/turns.py) |
 

@@ -93,6 +93,17 @@ def field(TEXT, NAME):
     return MATCH[1] if MATCH else ""
 
 
+def check_tool_cases(DOCUMENTS, ERRORS):
+    OWNERS = {}
+    for FILE, TEXT in DOCUMENTS.items():
+        if not FILE.startswith("docs/spec/verification/"):
+            continue
+        for ID in re.findall(r"^\s*\|\s*`?(TC-TOOL-[\w.-]+)`?\s*\|", unfenced(TEXT), re.M):
+            if ID in OWNERS:
+                ERRORS.append(f"{FILE}: duplicate tool case {ID} (first in {OWNERS[ID]})")
+            OWNERS.setdefault(ID, FILE)
+
+
 def check_requirements(DOCUMENTS, ERRORS):
     IDS = {}
     PARENTS = {}
@@ -201,6 +212,7 @@ def review(REPO, STAGED=False):
     ERRORS = []
     AVAILABLE = FILES if STAGED else {FILE for FILE in FILES if (REPO / FILE).exists()}
     check_links(DOCUMENTS, AVAILABLE, ERRORS)
+    check_tool_cases(DOCUMENTS, ERRORS)
     IDS = check_requirements(DOCUMENTS, ERRORS)
     COUNT = check_bindings(json.loads(read(MAP_FILE)), DOCUMENTS, IDS, ERRORS)
     return ERRORS, len(DOCUMENTS), len(IDS), COUNT

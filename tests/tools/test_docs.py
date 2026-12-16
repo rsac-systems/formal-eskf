@@ -51,6 +51,15 @@ class DocumentReferences(unittest.TestCase):
         SELF.assertEqual(SELF.errors(), "")
         SELF.assertEqual(CHECKER.review(SELF.REPO)[2:], (2, 1))
 
+    def test_tool_case_ids_are_unique_across_plans(SELF):
+        CASE = "| TC-TOOL-BENCHMARK-08 | condition |"
+        SELF.write("docs/spec/verification/a.md", CASE)
+        SELF.write("docs/spec/verification/b.md", f"```\n{CASE}\n```\n| See | TC-TOOL-BENCHMARK-08 |")
+        SELF.stage()
+        SELF.assertEqual(SELF.errors(), "")
+        SELF.write("docs/spec/verification/b.md", "|`TC-TOOL-BENCHMARK-08`| other |")
+        SELF.assertIn("duplicate tool case TC-TOOL-BENCHMARK-08", SELF.errors())
+
     def test_existing_untracked_target_does_not_satisfy_link(SELF):
         SELF.write("README.md", "[Untracked](draft.md)\n")
         SELF.stage()
