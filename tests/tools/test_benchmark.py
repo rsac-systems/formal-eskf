@@ -20,7 +20,10 @@ import service
 import turns
 import numpy as np
 from monte_carlo import TRIALS, noisy_inputs, plan, position_error, trial_input
-from score import attitude_errors, availability, check_peaks, corrections, outage, statistics, valid_peaks
+from score import (
+    aligned_output, attitude_errors, availability, check_peaks, corrections,
+    navigation_service, outage, statistics, valid_peaks,
+)
 from trajectory import AXES, GAPS, HZ, MOTIONS, ORIGIN, START_US, inputs, motion, ned_axes
 
 
@@ -462,6 +465,53 @@ class SyntheticTests(unittest.TestCase):
         VALID[3:] = False
         SELF.assertIsNone(outage(TIME, VALID, ERROR, TIME[3], 1.0)["first_valid_delay_us"])
 
+    def test_retained_geography_cannot_grant_global_position(SELF):
+        TIME = START_US + np.arange(17 * HZ + 3) * 4000
+        FIELDS = "time fusion geographic global hp accepted selected rejected magnetic".split()
+        RAW = np.zeros(3, dtype=[(K, "f8") for K in FIELDS])
+        RAW["time"] = TIME[-3:]
+        RAW["fusion"] = RAW["time"] - 212000
+        RAW["geographic"] = 1
+        RAW["magnetic"] = [3, 3, 4]
+        FIXES = np.array([START_US])
+        TRUTH = {"time": TIME}
+        aligned_output(RAW, TRUTH, FIXES)
+        RAW["global"][1] = 1
+        with SELF.assertRaisesRegex(ValueError, "Global position without"):
+            aligned_output(RAW, TRUTH, FIXES)
+
+    def test_heading_withdrawal_uses_fusion_time_and_requires_new_aiding(SELF):
+        TRACE = {
+            "fusion": np.array([59_000_000, 59_996_000, 60_000_000, 60_004_000, 79_000_000, 79_020_000]),
+            "heading": np.array([1, 1, 0, 0, 0, 1]),
+            "magnetic": np.array([1, 1, 1, 1, 1, 2]),
+        }
+        turns.check_heading(TRACE, "absent")
+        for KEY, INDEX in (("heading", 2), ("heading", 4), ("magnetic", 4)):
+            BAD = {K: V.copy() for K, V in TRACE.items()}
+            BAD[KEY][INDEX] += 1
+            with SELF.subTest(field=KEY, index=INDEX), SELF.assertRaises(ValueError):
+                turns.check_heading(BAD, "absent")
+
+    def test_translation_expires_on_fusion_clock_at_five_seconds_without_aiding(SELF):
+        # Sparse witnesses around the final successful fix, expiry and recovery.
+        FUSION = np.array([30_000_000, 31_000_000, 32_000_000, 36_996_000, 37_000_000, 42_100_000, 56_000_000])
+        TRACE = {"fusion": FUSION, "time": FUSION + 212_000, "tilt": np.ones(7), "heading": np.ones(7)}
+        FLAGS = ("hp", "vp", "hv", "vv", "global")
+        for K in FLAGS:
+            TRACE[K] = np.array([1, 1, 1, 1, 0, 1, 1])
+        for GROUP in ("p", "v"):
+            TRACE[f"{GROUP}_corrected"] = np.array([0, 1, 2, 2, 2, 3, 4])
+            TRACE[f"{GROUP}_sample"] = FUSION[[0, 1, 2, 2, 2, 5, 6]]
+            for FIELD in ("failed", "rejected", "resets", "reset_sample", "reset_failures"):
+                TRACE[f"{GROUP}_{FIELD}"] = np.zeros(7)
+        FIXES = np.arange(START_US, int(TRACE["time"][-1]) + 1, 100_000)
+        FIXES = FIXES[(FIXES <= 32_000_000) | (FIXES > 42_000_000)]
+        navigation_service(TRACE, FIXES, 32_000_000, 10)
+        for K in FLAGS:
+            with SELF.subTest(field=K), SELF.assertRaisesRegex(ValueError, f"Expired {K}"):
+                navigation_service({**TRACE, K: np.ones(7)}, FIXES, 32_000_000, 10)
+
     def test_reset_cannot_refresh_correction_progress(SELF):
         TIME = np.array([27, 28, 43, 44]) * 1_000_000
         FIXES = TIME - 212000
@@ -480,6 +530,10 @@ class SyntheticTests(unittest.TestCase):
         SELF.assertEqual(RESULT["first_reset_us"], TIME[2])
         SELF.assertEqual(RESULT["first_correction_us"], TIME[3])
         for KEY, BAD in (
+            ("p_sample", FIXES[[0, 1, 3, 3]]),  # Future fix on a row with no correction.
+            ("p_reset_sample", FIXES[[0, 2, 2, 3]]),
+            ("p_sample", FIXES - [0, 0, 1, 0]),  # Missing fix on the delayed grid.
+            ("p_reset_sample", FIXES - [0, 1, 0, 0]),
             ("p_reset_sample", FIXES[[0, 1, 1, 3]]),
             ("p_sample", FIXES[[0, 1, 2, 2]]),
             ("p_rejected", np.array([0, 1, 1, 1])),

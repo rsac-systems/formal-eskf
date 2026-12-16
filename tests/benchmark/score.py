@@ -98,6 +98,14 @@ def corrections(OUTPUT, FIXES, GROUP, RETURN, LOSS=START_US + LOSS_S * 1_000_000
     CORRECTED = np.diff(OUTPUT[f"{GROUP}_corrected"]) > 0
     REJECTED = np.diff(OUTPUT[f"{GROUP}_rejected"]) > 0
     require(not (CORRECTED & REJECTED).any(), "Same GNSS group both corrected and rejected")
+    # These tapes retain one GNSS source. Even without a new correction,
+    # the cited evaluation and reset must refer to fixes already seen by fusion.
+    for FIELD in ("sample", "reset_sample"):
+        STAMP = OUTPUT[f"{GROUP}_{FIELD}"]
+        require(
+            ((STAMP == 0) | np.isin(STAMP, FIXES)).all() and (STAMP <= OUTPUT["fusion"]).all(),
+            f"Invalid retained {GROUP} {FIELD}",
+        )
     for NAME, EVENT in (("corrected", "correction"), ("resets", "reset"), ("rejected", "rejection")):
         COUNT = OUTPUT[f"{GROUP}_{NAME}"]
         require(((COUNT >= 0) & (COUNT == np.floor(COUNT))).all(), f"Invalid {GROUP} {NAME} counter")
@@ -134,6 +142,7 @@ def aligned_output(RAW, TRUTH, FIXES):
     require(np.array_equal(OUTPUT["time"], TIME), "Output does not cover the scoring grid")
     require(all(np.isfinite(OUTPUT[K]).all() for K in OUTPUT.dtype.names), "Non-finite navigation output")
     require((OUTPUT["geographic"] == 1).all(), "Missing geographic mapping")
+    require((OUTPUT["global"] <= OUTPUT["hp"]).all(), "Global position without horizontal position")
     # The pinned SIH 250 Hz profile has a 53-interval lag on a jitter-free input.
     require(np.array_equal(OUTPUT["fusion"], TIME - 212_000), "Invalid delayed fusion time")
     require(not OUTPUT["rejected"].any(), "GNSS admission rejection")
@@ -160,8 +169,12 @@ def navigation_service(OUTPUT, FIXES, LOSS, GAP):
     RETURN = FIXES[FIXES > LOSS][0]
     SUPPORT = {K: availability(TIME, OUTPUT[K]) for K in CAPABILITIES}
     REQUIRED = (TIME <= LOSS) | (TIME >= TIME[-1] - 5_000_000)
+    # No other position, height or velocity source exists on these tapes.
+    FUSION = OUTPUT["fusion"]
+    EXPIRED = (FUSION >= LOSS + 5_000_000) & (FUSION < RETURN)
     for K in ("hp", "vp", "hv", "vv", "global"):
         require((OUTPUT[K][REQUIRED] if GAP else OUTPUT[K]).all(), f"Unavailable {K} in a required phase")
+        require(not OUTPUT[K][EXPIRED].any(), f"Expired {K} during GNSS loss")
     require(OUTPUT["tilt"].all(), "Lost tilt")
     RESULT = {
         "samples": len(TIME),

@@ -70,6 +70,18 @@ gravity setting must produce identical output up to each fault.
   Do not transfer the short-trajectory limits or select a gravity policy from
   this comparison alone.
 
+### Checks shared by both experiments
+
+Use the [staged profile](../profiles/staged-ins.md) on the delayed fusion clock.
+On these tapes there is no alternative translation source. Five seconds after
+the last possible GNSS fix, translation must be unavailable until new support
+arrives. With no usable magnetic field, heading must expire within one second
+of the last possible magnetic correction. Check equality at both boundaries.
+Retained geographic coordinates cannot grant global position without usable
+horizontal position. Every nonzero GNSS evaluation or reset timestamp must
+identify a delivered fix no later than the fusion epoch, including rows where
+the event counters are unchanged.
+
 ## Delayed state and covariance
 
 At each selected **completed fusion epoch**, pair the delayed nominal state
@@ -265,6 +277,7 @@ the intervals. Nonlinearity, gating and resets can invalidate the model.
 | TC-TOOL-BENCHMARK-08 | For exploratory runs outside the six tapes, check an irregular 95/5 time split, missing service, an end-only error and a restart. Reject reversed, duplicate or oversized internal time steps. Count the inter-session interval separately. | [Service metrics](../../../tests/benchmark/service.py), [ServiceTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-09 | Use the declared output grid and independent truth for each capability. Retain errors outside common service, account for loss on both sides, and reject shifts or omissions even if both traces omit the same epoch. | [Paired metrics](../../../tests/benchmark/service.py), [ServiceTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-11 | Check signed turn increments, arc displacements and injected sensor faults. Compare service and recovery across the paired runs. | [SyntheticTests](../../../tests/tools/test_benchmark.py), [turn experiment](../../../tests/benchmark/turns.py) |
+| TC-TOOL-BENCHMARK-12 | Falsify global validity, retained GNSS epochs and support at expiry. Reject early recovery and corrections during a magnetic fault. | [SyntheticTests](../../../tests/tools/test_benchmark.py), [clock and service checks](../../../tests/benchmark/score.py), [heading checks](../../../tests/benchmark/turns.py) |
 
 ## Gaps and review
 

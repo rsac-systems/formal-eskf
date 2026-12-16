@@ -49,8 +49,7 @@ def check_heading(OUTPUT, MAG):
     require(not CORRECTED[(FUSION > START) & (FUSION <= END)].any(), "Used a missing or disturbed field")
     LOST = np.flatnonzero(HEADING == 0)
     RESUMED = np.flatnonzero(CORRECTED & (FUSION > END))
-    require(HEADING[FUSION <= START].all(), "Lost heading before magnetic fault")
-    require(LOST.size and START < FUSION[LOST[0]] <= END, "Missing or early heading withdrawal")
+    require(LOST.size and START < FUSION[LOST[0]] <= START + 1_000_000, "Invalid heading withdrawal time")
     require(RESUMED.size and not HEADING[LOST[0]:RESUMED[0]].any(), "Heading without magnetic recovery")
 
 
@@ -69,7 +68,6 @@ def measure(RAW, TRUTH, TAPE, MAG, LOSS):
     if LOSS:
         for GROUP, FLAG, KEY in (("position", "hp", "position_m"), ("velocity", "hv", "velocity_m_s")):
             FIRST = RESULT["availability"][FLAG]["first_loss_us"]
-            require(FIRST < RESULT["first_fix_after_loss_us"], f"Late {GROUP} withdrawal")
             INDEX = np.flatnonzero((TIME > FIRST) & (OUTPUT[FLAG] == 1))[0]
             RESULT[GROUP]["first_restored_us"] = int(TIME[INDEX])
             RESULT[GROUP]["raw_error_at_restore"] = float(ERRORS[KEY][INDEX])
