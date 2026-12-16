@@ -227,13 +227,32 @@ template <typename Fixture>
 void expect_preserved(TestContext & test, std::string_view profile, Fixture const & source, FusionDecision expected,
                       Status expected_status, bool diagnostics_valid)
 {
+    using T = typename Fixture::value_type;
+    auto const gate = formal_eskf::runtime::check_measurement(source.state, source.P, source.r, source.H, source.V,
+                                                              source.minimum_norm, source.sigma);
+
+    typename Fixture::state_type sentinel;
+    test.expect(decltype(sentinel.q_nb)::from_coefficients(T{1}, T{1}, T{1}, T{1}, T{0.25}, sentinel.q_nb) ==
+                    Status::success,
+                profile, "construct distinct output attitude");
+    if constexpr (Fixture::is_ins)
+    {
+        for (std::size_t axis = 0U; axis < 3U; ++axis)
+        {
+            sentinel.p_n(axis) = T{1};
+            sentinel.v_n(axis) = T{2};
+            sentinel.b_a(axis) = T{3};
+            sentinel.b_g(axis) = T{4};
+        }
+    }
+
     for (unsigned aliases = 0U; aliases < 4U; ++aliases)
     {
         auto current = source;
-        typename Fixture::state_type output;
-        auto output_P = Fixture::covariance_type::identity() * typename Fixture::value_type{-2};
-        output_P(0U, 1U) = std::numeric_limits<typename Fixture::value_type>::quiet_NaN();
-        output_P(1U, 0U) = -typename Fixture::value_type{0};
+        auto output = sentinel;
+        auto output_P = Fixture::covariance_type::identity() * T{-2};
+        output_P(0U, 1U) = std::numeric_limits<T>::quiet_NaN();
+        output_P(1U, 0U) = -T{0};
         auto & state_output = (aliases & 1U) != 0U ? current.state : output;
         auto & covariance_output = (aliases & 2U) != 0U ? current.P : output_P;
         auto const before_state = state_output;
@@ -248,7 +267,16 @@ void expect_preserved(TestContext & test, std::string_view profile, Fixture cons
                         same_matrix_bits(current.V, source.V),
                     profile, "rejection/failure preserves both arbitrary outputs, including all alias arrangements");
 
-        if (!diagnostics_valid)
+        if (diagnostics_valid)
+        {
+            test.expect(gate.status == Status::success && gate.diagnostics_valid &&
+                            gate.rejected == (expected == FusionDecision::rejected) &&
+                            same_matrix_bits(result.innovation, gate.innovation) &&
+                            same_matrix_bits(result.innovation_variance, gate.innovation_variance) &&
+                            same_matrix_bits(result.test_ratio, gate.test_ratio),
+                        profile, "rejection and downstream failure retain the exact prior gate diagnostics");
+        }
+        else
         {
             test.expect(same_matrix_bits(result.innovation, Fixture::vector_type::zero()) &&
                             same_matrix_bits(result.innovation_variance, Fixture::vector_type::zero()) &&
@@ -437,6 +465,146 @@ void test_pre_gate_failures(TestContext & test, std::string_view profile)
 }
 
 template <typename Linalg, typename Configuration>
+void test_residual_amplification(TestContext & test, std::string_view profile)
+{
+    using Fixture = FusionFixture<Linalg, Configuration, 2U>;
+    using T = typename Fixture::value_type;
+    constexpr auto axis = Fixture::attitude_offset;
+    T const scale = std::ldexp(T{1}, std::numeric_limits<T>::max_exponent / 2 - 1);
+    T const weight = T{1} / T{256};
+
+    // P and V are positive definite. Along [1, -1], S has eigenvalue 3 * weight^2.
+    // Each gate sees only S_ii = 1 + weight^2, but the gain amplifies opposite residuals.
+    Fixture fixture;
+    fixture.P = Fixture::covariance_type::identity();
+    fixture.P(axis, axis) = scale * scale;
+    fixture.H = typename Fixture::jacobian_type{};
+    fixture.H(0U, axis) = weight / scale;
+    fixture.H(1U, axis) = -fixture.H(0U, axis);
+    fixture.V = Fixture::noise_type::identity();
+    fixture.V(0U, 1U) = T{1} - weight * weight;
+    fixture.V(1U, 0U) = fixture.V(0U, 1U);
+
+    formal_eskf::linalg::Matrix<Linalg, Fixture::size, 2U> gain;
+    formal_eskf::linalg::Vector<Linalg, Fixture::size> delta;
+    typename Fixture::covariance_type joseph;
+    for (T const residual : {T{1}, scale / T{4}})
+    {
+        fixture.r(0U) = residual;
+        fixture.r(1U) = -residual;
+        fixture.sigma = T{2} * residual;
+        auto const gate = formal_eskf::runtime::check_measurement(fixture.state, fixture.P, fixture.r, fixture.H,
+                                                                  fixture.V, fixture.minimum_norm, fixture.sigma);
+        test.expect(gate.passed() && gate.innovation_variance(0U) == T{1} + weight * weight &&
+                        gate.innovation_variance(1U) == T{1} + weight * weight,
+                    profile, "both scalar gates pass before the coupled solve");
+        test.expect(formal_eskf::detail::compute_correction_gain(fixture.P, fixture.r, fixture.H, fixture.V,
+                                                                 fixture.minimum_norm, gain) == Status::success,
+                    profile, "correlated observation has a finite gain");
+
+        auto const status =
+            formal_eskf::detail::apply_correction_gain(fixture.P, fixture.r, fixture.H, fixture.V, gain, delta, joseph);
+        if (residual == T{1})
+        {
+            typename Configuration::template ErrorState<Linalg> error;
+            formal_eskf::detail::unpack_correction(delta, error);
+            auto candidate = fixture.state;
+            test.expect(status == Status::success && delta(axis) > T{2} * scale &&
+                            formal_eskf::inject_nominal(fixture.state, error, fixture.minimum_norm, candidate) ==
+                                Status::non_finite_result,
+                        profile, "finite attitude correction overflows its squared angle during injection");
+        }
+        else
+        {
+            test.expect(gain(axis, 0U) > std::numeric_limits<T>::max() / residual &&
+                            status == Status::non_finite_result,
+                        profile, "gain times residual overflows before injection");
+        }
+        expect_preserved(test, profile, fixture, FusionDecision::failed, Status::non_finite_result, true);
+    }
+
+    // Rescale the same observation by c. S becomes c^2 S and K becomes K / c.
+    // The gate still accepts, but the exact gain magnitude 256 * scale / (3 * c)
+    // now exceeds the largest finite value, even for a zero residual.
+    T const c = T{16} / scale;
+    fixture.H = fixture.H * c;
+    fixture.V = fixture.V * (c * c);
+    fixture.r = Fixture::vector_type::zero();
+    fixture.sigma = T{1};
+    test.expect(formal_eskf::detail::compute_correction_gain(fixture.P, fixture.r, fixture.H, fixture.V,
+                                                             fixture.minimum_norm, gain) == Status::non_finite_result,
+                profile, "finite SPD system overflows during the gain solve");
+    expect_preserved(test, profile, fixture, FusionDecision::failed, Status::non_finite_result, true);
+}
+
+template <typename Linalg> void test_additive_overflow(TestContext & test, std::string_view profile)
+{
+    using Fixture = FusionFixture<Linalg, formal_eskf::configuration::Ins, 1U>;
+    using State = typename Fixture::state_type;
+    using T = typename Fixture::value_type;
+    T const scale = std::ldexp(T{1}, std::numeric_limits<T>::max_exponent / 2 - 1);
+    constexpr std::array members{&State::p_n, &State::v_n, &State::b_a, &State::b_g};
+    constexpr std::array<std::size_t, 4U> offsets{0U, 3U, 9U, 12U};
+
+    // S = 2, K = scale / 2 and the gate ratio is 1/8. Only adding the
+    // finite correction scale^2 / 8 to a saturated nominal field overflows.
+    for (std::size_t group = 0U; group < members.size(); ++group)
+    {
+        for (std::size_t axis = 0U; axis < 3U; ++axis)
+        {
+            auto const index = offsets[group] + axis;
+            Fixture fixture;
+            fixture.P = Fixture::covariance_type::identity();
+            fixture.P(index, index) = scale * scale;
+            fixture.H = typename Fixture::jacobian_type{};
+            fixture.H(0U, index) = T{1} / scale;
+            fixture.V(0U, 0U) = T{1};
+            fixture.sigma = scale / T{2};
+            fixture.r(0U) = scale / T{4};
+
+            State output;
+            typename Fixture::covariance_type covariance;
+            auto const result = fixture.fuse(output, covariance);
+            test.expect(result.decision == FusionDecision::fused && (output.*members[group])(axis) > T{0}, profile,
+                        "finite correction reaches the selected additive field");
+            (fixture.state.*members[group])(axis) = std::numeric_limits<T>::max();
+            expect_preserved(test, profile, fixture, FusionDecision::failed, Status::non_finite_result, true);
+        }
+    }
+}
+
+template <typename Linalg, typename Configuration>
+void test_covariance_overflow(TestContext & test, std::string_view profile)
+{
+    using Fixture = FusionFixture<Linalg, Configuration, 1U>;
+    using T = typename Fixture::value_type;
+
+    // Both PSD priors give S = 2 and K = [0, 0, 2, ...]^T. The residual is zero.
+    Fixture fixture;
+    fixture.P = Fixture::covariance_type::identity();
+    fixture.P(2U, 2U) = T{16};
+    fixture.H(0U, 2U) = T{0.25};
+    fixture.V(0U, 0U) = T{1};
+    fixture.r(0U) = T{0};
+
+    // A zero prior variance hides the large H coefficient from S, but not from K H.
+    fixture.P(0U, 0U) = T{0};
+    fixture.H(0U, 0U) = std::numeric_limits<T>::max();
+    expect_preserved(test, profile, fixture, FusionDecision::failed, Status::non_finite_result, true);
+
+    // The rank-one block annihilates [1, -1]. A = I - K H is finite, but
+    // the individual products in the Joseph term A P overflow before cancellation.
+    T const large = T{0.75} * std::numeric_limits<T>::max();
+    fixture.P(0U, 0U) = large;
+    fixture.P(0U, 1U) = large;
+    fixture.P(1U, 0U) = large;
+    fixture.P(1U, 1U) = large;
+    fixture.H(0U, 0U) = T{1};
+    fixture.H(0U, 1U) = T{-1};
+    expect_preserved(test, profile, fixture, FusionDecision::failed, Status::non_finite_result, true);
+}
+
+template <typename Linalg, typename Configuration>
 void test_downstream_failures(TestContext & test, std::string_view profile)
 {
     using fixture_type = FusionFixture<Linalg, Configuration, 3U>;
@@ -507,13 +675,6 @@ void test_downstream_failures(TestContext & test, std::string_view profile)
                 profile, "changing nominal injection succeeds but right-Jacobian covariance reset overflows");
 
     expect_preserved(test, profile, reset_failure, FusionDecision::failed, Status::non_finite_result, true);
-    auto output = reset_failure.state;
-    auto output_P = reset_failure.P;
-    auto const result = reset_failure.fuse(output, output_P);
-    test.expect(same_matrix_bits(result.innovation, reset_check.innovation) &&
-                    same_matrix_bits(result.innovation_variance, reset_check.innovation_variance) &&
-                    same_matrix_bits(result.test_ratio, reset_check.test_ratio),
-                profile, "late reset failure retains the exact preceding successful gate diagnostics");
 }
 
 enum class Observation
@@ -1024,9 +1185,11 @@ template <typename Linalg> void downstream_cases(TestContext & test, std::string
 {
     test_downstream_failures<Linalg, formal_eskf::configuration::Ahrs>(test, profile);
     test_downstream_failures<Linalg, formal_eskf::configuration::Ins>(test, profile);
-    // Native fixtures reach LLT, quaternion injection and actual covariance-reset failures.
-    // A direct Exp-overflow residual is blocked by gate residual-square overflow;
-    // this suite does not claim a separate unreachable-path native witness.
+    test_residual_amplification<Linalg, formal_eskf::configuration::Ahrs>(test, profile);
+    test_residual_amplification<Linalg, formal_eskf::configuration::Ins>(test, profile);
+    test_covariance_overflow<Linalg, formal_eskf::configuration::Ahrs>(test, profile);
+    test_covariance_overflow<Linalg, formal_eskf::configuration::Ins>(test, profile);
+    test_additive_overflow<Linalg>(test, profile);
 }
 
 template <typename Linalg> void named_cases(TestContext & test, std::string_view profile)
