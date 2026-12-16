@@ -8,12 +8,41 @@ SPDX-License-Identifier: BSD-3-Clause
 
 import FormalESKF.CovariancePrediction
 
-/-! Exact noise-policy consequences, independent of detector calibration,
+/-! Exact IMU policy consequences, independent of detector calibration,
 caller scheduling and IEEE covariance error. C++ failure/alias frames are
 checked separately by the actual portable selector/limit harnesses. -/
 namespace FormalESKF.ESKF
 noncomputable section
 open Matrix SO3
+
+/-- Successful per-axis saturation after the runtime has validated both limits. -/
+def limitBiasAxis (limit value : ℝ) : ℝ := min (max value (-limit)) limit
+
+theorem limitBiasAxis_bounds {limit : ℝ} (hl : 0 ≤ limit) (value : ℝ) :
+    -limit ≤ limitBiasAxis limit value ∧ limitBiasAxis limit value ≤ limit :=
+  ⟨le_min (le_max_right _ _) (neg_le_self hl), min_le_right _ _⟩
+
+theorem limitBiasAxis_fixed {limit value : ℝ} (lo : -limit ≤ value) (hi : value ≤ limit) :
+    limitBiasAxis limit value = value := by
+  rw [limitBiasAxis, max_eq_left lo, min_eq_left hi]
+
+def limitBias (s : InsState) (accel gyro : ℝ) : InsState :=
+  { s with b_a := fun i => limitBiasAxis accel (s.b_a i)
+           b_g := fun i => limitBiasAxis gyro (s.b_g i) }
+
+theorem limitBias_components (s : InsState) {accel gyro : ℝ} (ha : 0 ≤ accel) (hg : 0 ≤ gyro)
+    (i : Fin 3) :
+    let t := limitBias s accel gyro
+    t.p_n = s.p_n ∧ t.v_n = s.v_n ∧ t.q_nb = s.q_nb ∧
+    (-accel ≤ t.b_a i ∧ t.b_a i ≤ accel) ∧ (-gyro ≤ t.b_g i ∧ t.b_g i ≤ gyro) :=
+  ⟨rfl, rfl, rfl, limitBiasAxis_bounds ha _, limitBiasAxis_bounds hg _⟩
+
+theorem limitBias_idempotent (s : InsState) {accel gyro : ℝ} (ha : 0 ≤ accel) (hg : 0 ≤ gyro) :
+    limitBias (limitBias s accel gyro) accel gyro = limitBias s accel gyro := by
+  have fixed {l : ℝ} (h : 0 ≤ l) (v : ℝ) :
+      limitBiasAxis l (limitBiasAxis l v) = limitBiasAxis l v :=
+    limitBiasAxis_fixed (limitBiasAxis_bounds h v).1 (limitBiasAxis_bounds h v).2
+  simp only [limitBias, fixed ha, fixed hg]
 
 def selectImuNoise (noise : InsNoise) (faulted : Fin 3 → Bool) (fault : ℝ) : InsNoise :=
   { noise with specific_force_variance := fun i => if faulted i then fault else noise.specific_force_variance i }

@@ -10,7 +10,6 @@ R-MAGNETOMETER-FUSION	lean	required	Connect magnetic observation equations to th
 R-MAGNETOMETER-LIFECYCLE	lean	pending	Identify temporal properties beyond source lifecycle and timer checks.
 R-REPLAY-BIAS	lean	pending	Distinguish replay permissions from mathematical bias updates.
 R-PX4-IMU-BIAS	lean	pending	Separate bias algebra from calibration and published flags.
-R-BIAS-LIMITS	lean	required	Establish component bounds and unchanged in-range values.
 R-VERTICAL-ACCELERATION	lean	pending	Separate evaluation of thresholds from physical sensor assumptions.
 R-GNSS-FUSION	lean	pending	Check recovery and group state transitions against existing models.
 R-GNSS-QUALITY	lean	pending	Separate quality-filter arithmetic from receiver metadata and admission.

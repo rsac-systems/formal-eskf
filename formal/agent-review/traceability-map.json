@@ -5617,7 +5617,32 @@
             "symbol": "# R-REPLAY-BIAS: Replay bias-learning binding"
           }
         ],
-        "lean": [],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "def limitBiasAxis"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem limitBiasAxis_bounds"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem limitBiasAxis_fixed"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "def limitBias ("
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem limitBias_components"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem limitBias_idempotent"
+          }
+        ],
         "cpp": [
           {
             "file": "include/formal_eskf/runtime/sensors/imu/imu.hpp",
