@@ -50,6 +50,26 @@ of RMSE, duration or agreement with a frozen trace.
 These are regression limits on the scale of one sample of motion. A timing
 error can produce a smaller residual, so the clock checks remain independent.
 
+## Recovery during sustained turns
+
+The [paired turn experiment](../../../tests/benchmark/README.md#recovery-during-sustained-turns)
+uses a separate 181 s motion. Check every current epoch from 17 s onward and
+the corresponding delayed clock. Identical sensor prefixes under the same
+gravity setting must produce identical output up to each fault.
+
+- Require tilt throughout. With continuous GNSS require translation throughout.
+  For a GNSS outage require translation through the final pre-loss fix and for
+  the last five seconds. Horizontal position and velocity must be withdrawn
+  before the returning fix and cannot recover before their own correction or reset.
+- With normal magnetic input require heading throughout. With missing or strong
+  field require withdrawal during the affected fusion interval, no magnetic
+  correction in that interval, no heading restoration before a later magnetic
+  correction, and restored heading for the last five seconds.
+- Record error at the first horizontal recovery separately from later error
+  and from peak error over valid 3D samples. Retain the unavailable intervals.
+  Do not transfer the short-trajectory limits or select a gravity policy from
+  this comparison alone.
+
 ## Delayed state and covariance
 
 At each selected **completed fusion epoch**, pair the delayed nominal state
@@ -244,6 +264,7 @@ the intervals. Nonlinearity, gating and resets can invalidate the model.
 | TC-TOOL-BENCHMARK-07 | Check parallel motion across the dateline using ECEF differences, known equatorial rates and opposite directions. Keep unavailable position out of valid error scores. | [Sensitivity cases](../../../tests/benchmark/README.md#geographic-and-model-sensitivity), [EnvelopeTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-08 | For exploratory runs outside the six tapes, check an irregular 95/5 time split, missing service, an end-only error and a restart. Reject reversed, duplicate or oversized internal time steps. Count the inter-session interval separately. | [Service metrics](../../../tests/benchmark/service.py), [ServiceTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-09 | Use the declared output grid and independent truth for each capability. Retain errors outside common service, account for loss on both sides, and reject shifts or omissions even if both traces omit the same epoch. | [Paired metrics](../../../tests/benchmark/service.py), [ServiceTests](../../../tests/tools/test_benchmark.py) |
+| TC-TOOL-BENCHMARK-11 | Check signed turn increments, arc displacements and injected sensor faults. Compare service and recovery across the paired runs. | [SyntheticTests](../../../tests/tools/test_benchmark.py), [turn experiment](../../../tests/benchmark/turns.py) |
 
 ## Gaps and review
 

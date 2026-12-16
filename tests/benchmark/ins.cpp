@@ -207,15 +207,16 @@ bool step(Session & session, Sample const & sample, bool snapshots)
 int main(int argc, char ** argv)
 {
     bool const snapshots = argc == 2 && std::string_view(argv[1]) == "--snapshots";
-    if (argc != 1 && !snapshots)
+    bool const no_gravity = argc == 2 && std::string_view(argv[1]) == "--no-gravity-aiding";
+    if (argc != 1 && !snapshots && !no_gravity)
     {
         return 1;
     }
 
     Session session(profile::session_parameters<Session>(1));
     if (!session.configure_timing(profile::history::parameters) ||
-        !session.configure_gravity(profile::gravity::enabled) || !session.configure_magnetic({true, true, 0}) ||
-        !session.configure_sensor_positions({}))
+        !session.configure_gravity(profile::gravity::enabled && !no_gravity) ||
+        !session.configure_magnetic({true, true, 0}) || !session.configure_sensor_positions({}))
     {
         std::cerr << "Invalid navigation configuration\n";
         return 1;

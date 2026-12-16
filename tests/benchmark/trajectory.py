@@ -12,6 +12,7 @@ END_S = 56
 MOTIONS = ("straight", "turn")
 GAPS = (0, 5, 10)
 SPEED = 12.0
+CIRCLES_S = 6 * 20
 LAT, LON = 25.0, 120.0
 TO_ECEF = Transformer.from_crs(4979, 4978, always_xy=True)
 TO_LLA = Transformer.from_crs(4978, 4979, always_xy=True)
@@ -31,9 +32,10 @@ AXES = ned_axes(LAT, LON)
 
 
 def motion(NAME):
-    if NAME not in MOTIONS:
+    if NAME not in (*MOTIONS, "circles"):
         raise ValueError("Unknown trajectory")
-    TICK = np.arange(END_S * HZ + 1)
+    END = LOSS_S + CIRCLES_S + 30 if NAME == "circles" else END_S
+    TICK = np.arange(END * HZ + 1)
     T = TICK / HZ
     # Half-cosine speed ramp from 18 to 26 s and its exact integral.
     RAMP = np.clip(T - 18.0, 0.0, 8.0)
@@ -41,14 +43,21 @@ def motion(NAME):
     NORTH = SPEED * ((RAMP - 8.0 / np.pi * np.sin(np.pi * RAMP / 8.0)) / 2.0 + np.maximum(T - 26.0, 0.0))
     EAST = np.zeros_like(T)
     YAW = np.zeros_like(T)
+    RATE = np.pi / 10.0
+    RADIUS = SPEED / RATE
+    ELAPSED = T - LOSS_S
     if NAME == "turn":
-        # Constant-speed 90-degree right turn, followed by straight east travel.
-        RATE = np.pi / 10.0
-        RADIUS = SPEED / RATE
-        ELAPSED = T - LOSS_S
         YAW = RATE * np.clip(ELAPSED, 0.0, 5.0)
         NORTH = np.minimum(NORTH, NORTH[LOSS_S * HZ]) + RADIUS * np.sin(YAW)
         EAST = RADIUS * (1.0 - np.cos(YAW)) + SPEED * np.maximum(ELAPSED - 5.0, 0.0)
+    elif NAME == "circles":
+        # Each 40 s figure eight returns to the entry point with continuous yaw.
+        PHASE = np.clip(ELAPSED, 0.0, CIRCLES_S) % 40.0
+        SIDE = np.where(PHASE <= 20.0, 1.0, -1.0)
+        YAW = RATE * np.minimum(PHASE, 40.0 - PHASE)
+        NORTH = np.minimum(NORTH, NORTH[LOSS_S * HZ]) + SIDE * RADIUS * np.sin(YAW)
+        NORTH += SPEED * np.maximum(ELAPSED - CIRCLES_S, 0.0)
+        EAST = SIDE * RADIUS * (1.0 - np.cos(YAW))
     C, S = np.cos(YAW), np.sin(YAW)
     ZERO = np.zeros_like(T)
     POSITION = np.column_stack((NORTH, EAST, ZERO))

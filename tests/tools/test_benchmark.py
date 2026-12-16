@@ -17,6 +17,7 @@ import envelope
 import nees
 import producer
 import service
+import turns
 import numpy as np
 from monte_carlo import TRIALS, noisy_inputs, plan, position_error, trial_input
 from score import attitude_errors, availability, check_peaks, corrections, outage, statistics, valid_peaks
@@ -377,6 +378,35 @@ class SyntheticTests(unittest.TestCase):
         np.testing.assert_allclose(IMU[:, 2].sum(), 12.0)
         np.testing.assert_allclose(FIX[0, :3], [25.0, 120.0, 0.0], atol=1e-8)
         np.testing.assert_allclose(ned_axes(0.0, 0.0), [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
+
+    def test_turn_chords_and_sensor_faults(SELF):
+        TRUTH, IMU, FIX = motion("circles")
+        POS = TRUTH["position"]
+        SELF.assertEqual(len(POS), 181 * HZ + 1)
+        # A constant-rate interval travels a chord along its mid-interval bearing.
+        ARC = POS[31 * HZ:151 * HZ + 1, :2]
+        DA = IMU[31 * HZ + 1:151 * HZ + 1, 7]
+        SIGN = np.repeat([1, -1] * 3, 20 * HZ)
+        np.testing.assert_allclose(DA, SIGN * np.pi / (10 * HZ), atol=1e-14)
+        np.testing.assert_allclose(IMU[31 * HZ + 1:151 * HZ + 1, 3], 12 * DA, atol=1e-14)
+        MID = np.cumsum(DA) - DA / 2
+        CHORD = 12 / HZ * np.sinc(DA / (2 * np.pi))
+        EXPECTED = np.column_stack((CHORD * np.cos(MID), CHORD * np.sin(MID)))
+        np.testing.assert_allclose(np.diff(ARC, axis=0), EXPECTED, atol=1e-12, rtol=0)
+        np.testing.assert_allclose(ARC[::20 * HZ] - ARC[0], 0, atol=1e-12)
+
+        BASE = inputs(IMU, FIX, 0)
+        for MAG in ("normal", "strong", "absent"):
+            for LOSS in (False, True):
+                CASE = turns.disturb(BASE, MAG, LOSS)
+                EXPECTED = BASE.copy()
+                if LOSS:
+                    EXPECTED[61 * HZ + 1:71 * HZ + 1, 12:] = 0
+                if MAG == "absent":
+                    EXPECTED[58 * HZ + 1:78 * HZ + 1, 8:12] = 0
+                if MAG == "strong":
+                    EXPECTED[58 * HZ + 1:78 * HZ + 1, 9:12] *= 4
+                np.testing.assert_array_equal(CASE, EXPECTED)
 
     def test_only_gnss_changes_during_outage(SELF):
         for NAME in MOTIONS:

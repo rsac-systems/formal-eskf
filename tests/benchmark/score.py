@@ -88,7 +88,7 @@ def availability(TIME, FLAGS):
     }
 
 
-def corrections(OUTPUT, FIXES, GROUP, RETURN):
+def corrections(OUTPUT, FIXES, GROUP, RETURN, LOSS=START_US + LOSS_S * 1_000_000):
     TIME = OUTPUT["time"]
     require(
         not OUTPUT[f"{GROUP}_failed"].any() and not OUTPUT[f"{GROUP}_reset_failures"].any(),
@@ -115,7 +115,7 @@ def corrections(OUTPUT, FIXES, GROUP, RETURN):
         )
         if NAME == "corrected":
             require(
-                (SAMPLES < START_US + LOSS_S * 1_000_000).any() and (SAMPLES >= TIME[-1] - 5_000_000).any(),
+                (SAMPLES < LOSS).any() and (SAMPLES >= TIME[-1] - 5_000_000).any(),
                 f"Missing {GROUP} correction progress",
             )
         EVENTS[NAME] = int(ACTIVE.sum())
@@ -125,7 +125,12 @@ def corrections(OUTPUT, FIXES, GROUP, RETURN):
     return EVENTS
 
 
-def check_service(OUTPUT, TIME, FIXES, GAP):
+def aligned_output(RAW, TRUTH, FIXES):
+    TIME = RAW["time"]
+    require(np.all(np.diff(TIME) == PERIOD_US), "Missing, duplicated or shifted output")
+    OUTPUT = RAW[TIME >= START_US + SCORE_S * 1_000_000]
+    REF = {K: V[SCORE_S * HZ :] for K, V in TRUTH.items()}
+    TIME = REF["time"]
     require(np.array_equal(OUTPUT["time"], TIME), "Output does not cover the scoring grid")
     require(all(np.isfinite(OUTPUT[K]).all() for K in OUTPUT.dtype.names), "Non-finite navigation output")
     require((OUTPUT["geographic"] == 1).all(), "Missing geographic mapping")
@@ -135,11 +140,6 @@ def check_service(OUTPUT, TIME, FIXES, GAP):
 
     # At t=0 the session is still uninitialized. Every subsequent delivered fix
     # must reach admission. The delayed selector can still hold recent samples.
-    LOSS = START_US + LOSS_S * 1_000_000
-    PLAN = np.arange(START_US, TIME[-1] + 1, 100_000)
-    PLAN = PLAN[(PLAN <= LOSS) | (PLAN > LOSS + GAP * 1_000_000)]
-    require(np.array_equal(FIXES, PLAN), "Incorrect GNSS delivery schedule")
-    RETURN = FIXES[FIXES > LOSS][0]
     for FIELD, CLOCK in (("accepted", TIME), ("selected", OUTPUT["fusion"])):
         EXPECTED = np.searchsorted(FIXES[1:], CLOCK, side="right")
         require(np.array_equal(OUTPUT[FIELD], EXPECTED), f"Unexpected GNSS {FIELD} sequence")
@@ -148,41 +148,48 @@ def check_service(OUTPUT, TIME, FIXES, GAP):
         ((MAG >= 0) & (MAG == np.floor(MAG))).all() and np.isin(np.diff(MAG), (0, 1)).all() and MAG[-1] > MAG[0],
         "Invalid magnetic correction progress",
     )
+    return OUTPUT, REF
+
+
+def navigation_service(OUTPUT, FIXES, LOSS, GAP):
+    """Check GNSS service on a 10 Hz tape with a single scheduled gap in seconds."""
+    TIME = OUTPUT["time"]
+    PLAN = np.arange(START_US, TIME[-1] + 1, 100_000)
+    PLAN = PLAN[(PLAN <= LOSS) | (PLAN > LOSS + GAP * 1_000_000)]
+    require(np.array_equal(FIXES, PLAN), "Incorrect GNSS delivery schedule")
+    RETURN = FIXES[FIXES > LOSS][0]
     SUPPORT = {K: availability(TIME, OUTPUT[K]) for K in CAPABILITIES}
-    for K in CAPABILITIES:
-        REQUIRED = (TIME <= LOSS) | (TIME >= TIME[-1] - 5_000_000)
-        if GAP == 0 or K in ("tilt", "heading"):
-            REQUIRED = np.ones_like(TIME, dtype=bool)
-        require(OUTPUT[K][REQUIRED].all(), f"Unavailable {K} in a required phase")
-    return SUPPORT, RETURN
-
-
-def assess(RAW, TRUTH, FIXES, GAP):
-    TIME = RAW["time"]
-    require(np.all(np.diff(TIME) == PERIOD_US), "Missing, duplicated or shifted output")
-    OUTPUT = RAW[TIME >= START_US + SCORE_S * 1_000_000]
-    REF = {K: V[SCORE_S * HZ :] for K, V in TRUTH.items()}
-    TIME = REF["time"]
-    SUPPORT, RETURN = check_service(OUTPUT, TIME, FIXES, GAP)
+    REQUIRED = (TIME <= LOSS) | (TIME >= TIME[-1] - 5_000_000)
+    for K in ("hp", "vp", "hv", "vv", "global"):
+        require((OUTPUT[K][REQUIRED] if GAP else OUTPUT[K]).all(), f"Unavailable {K} in a required phase")
+    require(OUTPUT["tilt"].all(), "Lost tilt")
     RESULT = {
         "samples": len(TIME),
         "availability": SUPPORT,
         "first_fix_after_loss_us": int(RETURN),
-        "position": corrections(OUTPUT, FIXES, "p", RETURN),
-        "velocity": corrections(OUTPUT, FIXES, "v", RETURN),
+        "position": corrections(OUTPUT, FIXES, "p", RETURN, LOSS),
+        "velocity": corrections(OUTPUT, FIXES, "v", RETURN, LOSS),
     }
     if GAP:
         for FLAG, GROUP in (("hp", "position"), ("hv", "velocity")):
-            LOSS = SUPPORT[FLAG]["first_loss_us"]
-            require(LOSS is not None, f"Missing {GROUP} withdrawal")
-            FIRST = min(
+            WITHDRAWAL = SUPPORT[FLAG]["first_loss_us"]
+            require(WITHDRAWAL is not None, f"Missing {GROUP} withdrawal")
+            ACTION = min(
                 T for T in (RESULT[GROUP]["first_correction_us"], RESULT[GROUP]["first_reset_us"]) if T is not None
             )
             require(
-                LOSS < FIRST and not OUTPUT[FLAG][(TIME >= LOSS) & (TIME < FIRST)].any(),
+                WITHDRAWAL < ACTION and not OUTPUT[FLAG][(TIME >= WITHDRAWAL) & (TIME < ACTION)].any(),
                 f"Premature {GROUP} recovery",
             )
+    return RESULT
 
+
+def assess(RAW, TRUTH, FIXES, GAP):
+    OUTPUT, REF = aligned_output(RAW, TRUTH, FIXES)
+    TIME = REF["time"]
+    RESULT = navigation_service(OUTPUT, FIXES, START_US + LOSS_S * 1_000_000, GAP)
+    require(OUTPUT["heading"].all(), "Lost heading")
+    RETURN = RESULT["first_fix_after_loss_us"]
     ERRORS = errors(OUTPUT, REF)
     # Fixed windows include the diagnostic trajectory while navigation is unavailable.
     for PHASE, A, B in (

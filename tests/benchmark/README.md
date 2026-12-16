@@ -143,6 +143,30 @@ traces and scores for inspection and exits with code 1.
   applicable. The test does not establish real-world accuracy, covariance
   calibration or AHRS coverage.
 
+## Recovery during sustained turns
+
+Use the [same host setup](#portable-ins-regression) for the separate
+[turning experiment](turns.py). Choose a new output directory.
+
+```bash
+python3 tests/benchmark/turns.py "$TURN_RESULTS" --px4 "$PX4_ROOT"
+```
+
+After the common straight approach, fly three level figure eights from 31 to
+151 s, then continue north for 30 s. Each 20 s circle covers one full rotation
+at 12 m/s. The analytic IMU includes the lateral acceleration of the turn.
+
+Cross continuous GNSS or a 10 s gap after 61 s with normal, missing or fourfold
+magnetic field on (58, 78] s. Each of the six sensor tapes runs twice on the
+same binary, first with the profile default and then with gravity aiding
+disabled. Gravity in the motion model is unchanged.
+
+Check [service and recovery](../../docs/spec/verification/navigation-benchmark.md#recovery-during-sustained-turns)
+before interpreting errors. In `scores.json`, compare the raw 3D error at first
+horizontal recovery, the peaks while both components are available, and the
+full trace including withdrawn estimates. These measurements have no approved
+accuracy limit. Preserve the tapes, traces and manifest for review.
+
 ## Recording inventory
 
 Check the [physical benchmark plan](../../docs/spec/verification/dataset-admission.md)
