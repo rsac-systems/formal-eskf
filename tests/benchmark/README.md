@@ -295,3 +295,23 @@ Collector success only establishes driver completion. Scoring exits with 1
 for execution, evidence or required-service failures or incomplete comparisons,
 2 for statistical excursions alone, and 0 when all criteria are met. A failed
 service check does not exclude otherwise usable delayed states from NEES.
+
+## Recorded service coverage
+
+After a [replay](../../docs/guides/validation-data.md), inspect each capability
+separately with the replay profile's maximum step in microseconds.
+
+```bash
+python3 tests/benchmark/service.py "$RESULT_DIR/status.csv" --max-step-us 50000
+```
+
+Each status applies until the next sample in its segment. The last sample
+has zero duration but remains visible in the counts and loss events. Report
+the time between segments separately. Missing rows before the first output
+or after the last require a separate comparison with the source schedule.
+
+With independent, time-matched truth, use `service.accuracy` on one continuous
+segment per capability. It weights RMSE and absolute-error p95 by usable
+duration and retains instantaneous peaks. No usable duration gives null
+duration-based statistics. Supply an error limit only for a profile with
+a defined bound. Service coverage alone establishes no physical accuracy.

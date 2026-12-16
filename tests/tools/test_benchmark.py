@@ -1,6 +1,7 @@
 """Negative controls for the independent benchmark evaluator."""
 
 import hashlib
+import io
 import json
 import sys
 import tempfile
@@ -15,6 +16,7 @@ import baseline
 import envelope
 import nees
 import producer
+import service
 import numpy as np
 from monte_carlo import TRIALS, noisy_inputs, plan, position_error, trial_input
 from score import attitude_errors, availability, check_peaks, corrections, outage, statistics, valid_peaks
@@ -283,6 +285,40 @@ class BaselineTests(unittest.TestCase):
                 (SELF.root / "flight.json").write_text(json.dumps(FLIGHT))
                 with SELF.assertRaises(ValueError):
                     baseline.assess_s02(SELF.root, SELF.root / "output")
+
+
+class ServiceTests(unittest.TestCase):
+    def test_duration_weighted_errors_and_endpoint_failure(SELF):
+        TIME = np.array([0, 95, 100, 110, 111])
+        VALID = np.array([1, 1, 0, 0, 1])
+        ERROR = np.array([-1., 3., 99., np.nan, 7.])
+        R = service.accuracy(TIME, VALID, ERROR, 95, 1.)
+        SELF.assertEqual((R["valid_us"], R["valid_samples"]), (100, 3))
+        SELF.assertAlmostEqual(R["rmse"], np.sqrt(1.4))
+        SELF.assertEqual((R["p95"], R["peak"]), (1., 7.))
+        SELF.assertEqual((R["valid_over_limit_us"], R["valid_over_limit_samples"]), (5, 2))
+
+        VALID[:] = 0
+        SELF.assertIsNone(service.accuracy(TIME, VALID, ERROR, 95)["peak"])
+        VALID[-1] = 1
+        SELF.assertIsNone(service.accuracy(TIME, VALID, ERROR, 95)["rmse"])
+        VALID[-2] = 1
+        with SELF.assertRaises(ValueError):
+            service.accuracy(TIME, VALID, ERROR, 95)
+
+    def test_replay_excludes_gaps_and_preserves_withdrawal(SELF):
+        HEADER = "timestamp_us,segment," + ",".join(service.CHANNELS) + "\n"
+        ROWS = "1,2,1,0,0,0,0,0,0\n5,2,0,0,0,0,0,0,0\n105,3,1,0,0,0,0,0,0\n"
+        R = service.replay(io.StringIO(HEADER + ROWS), 4)
+        SELF.assertEqual(R["inter_segment_us"], 100)
+        FIRST, LAST = R["segments"]
+        SELF.assertEqual((FIRST["span_us"], LAST["span_us"]), (4, 0))
+        SELF.assertEqual(FIRST["attitude"]["first_loss_us"], 5)
+        SELF.assertEqual(FIRST["heading"]["unavailable_us"], 4)
+        for RECORDS in (ROWS.replace("105,3", "105,2"), ROWS.replace("105,3", "105,1"),
+                        ROWS.replace("105,3", "5,3"), ROWS.replace("1,2,1", "1,2,2"), ""):
+            with SELF.subTest(records=RECORDS), SELF.assertRaises(ValueError):
+                service.replay(io.StringIO(HEADER + RECORDS), 4)
 
 
 class SyntheticTests(unittest.TestCase):
