@@ -56,6 +56,31 @@ void stationary(Context & test, std::string_view profile)
     test.expect(!empty.position[0].measurement && !empty.velocity[0].measurement && !empty.magnetic[0].measurement &&
                     !empty.height[0].measurement,
                 profile, "draining raw events twice never repeats a measurement");
+
+    // Keep the same physical altitude through both source handovers. The
+    // barometer reads 50 m above MSL in this fixture.
+    using Source = Session::height_type::Source;
+    auto const & height = s.height_aiding();
+    test.expect(height.reference() == Source::gnss && height.session(Source::barometer).active, profile,
+                "GNSS is the reference while both height sources are active");
+
+    f.send_gnss = false;
+    test.expect(f.run(1500) && !height.session(Source::gnss).active && height.reference() == Source::barometer, profile,
+                "barometric height survives GNSS withdrawal");
+    auto const fallback = s.body_output();
+    test.expect(std::abs(fallback.position_n(2)) < 1e-5 && std::abs(fallback.altitude_msl_m - 488) < 1e-5, profile,
+                "changing height reference preserves local down and the established MSL datum");
+
+    f.send_gnss = true;
+    test.expect(f.run(4000) && height.reference() == Source::gnss && height.session(Source::barometer).active, profile,
+                "returning GNSS reclaims the reference with barometric aiding retained");
+    f.send_barometer = false;
+    test.expect(f.run(250) && !height.session(Source::barometer).active && height.reference() == Source::gnss, profile,
+                "barometer withdrawal preserves the GNSS reference");
+    auto const restored = s.body_output();
+    test.expect(std::abs(restored.position_n(2)) < 1e-5 && std::abs(restored.altitude_msl_m - 488) < 1e-5 &&
+                    restored.epoch.seed_time_us == body.epoch.seed_time_us,
+                profile, "the original session retains stationary truth after both handovers");
 }
 
 void admission(Context & test, std::string_view profile)
