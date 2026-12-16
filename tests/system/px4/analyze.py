@@ -430,7 +430,7 @@ def reset_checks(LOCAL, ESTIMATOR, MARKS):
 def recovery_data(LOG, START, END):
     CONTINUOUS = ("vehicle_local_position", "vehicle_attitude", "vehicle_local_position_groundtruth",
                   "vehicle_attitude_groundtruth", "estimator_status_flags", "estimator_status",
-                  "vehicle_odometry", "offboard_control_mode", "vehicle_imu",
+                  "estimator_sensor_bias", "vehicle_odometry", "offboard_control_mode", "vehicle_imu",
                   "vehicle_magnetometer", "vehicle_air_data")
     PERIODIC = ("vehicle_status", "failsafe_flags", "vehicle_land_detected")
     TOPICS = CONTINUOUS + PERIODIC + ("sensor_gps", "vehicle_gps_position")
@@ -449,6 +449,36 @@ def recovery_data(LOG, START, END):
         raise ValueError(f"Missing, frozen or gapped timeline: {', '.join(GAPS)}")
 
     return DATA, CHECKS
+
+
+def bias_delivery_checks(DATA, START, END):
+    """S-02 has one IMU, both bias estimators enabled and no source handover."""
+    BIAS, IMU = DATA["estimator_sensor_bias"], DATA["vehicle_imu"]
+    MASK = require_window(BIAS, START, END)
+    IMU_MASK = require_window(IMU, START, END)
+    SAMPLE = BIAS["timestamp_sample"][MASK]
+    PUBLISHED = BIAS["timestamp"][MASK]
+    CHECKS = {"bias_publication_clock": bool((SAMPLE <= PUBLISHED).all() and (PUBLISHED[1:] > PUBLISHED[:-1]).all()),
+              "no_magnetic_bias_claim": not bool(BIAS["mag_bias_valid"][MASK].any())}
+    STATUS = DATA["estimator_status"]
+    STATUS_MASK = require_window(STATUS, START, END)
+    FLAGS = DATA["estimator_status_flags"]
+    for NAME, PEER, WINDOW in (("status", STATUS, STATUS_MASK), ("flags", FLAGS, require_window(FLAGS, START, END))):
+        CHECKS["bias_epochs_" + NAME] = bool(np.array_equal(SAMPLE, PEER["timestamp_sample"][WINDOW])
+                                               and np.array_equal(PUBLISHED, PEER["timestamp"][WINDOW]))
+
+    for SENSOR in ("accel", "gyro"):
+        KEY = SENSOR + "_device_id"
+        DEVICE = BIAS[KEY][MASK]
+        CHECKS[SENSOR + "_bias_source"] = bool(DEVICE[0] != 0 and (IMU[KEY][IMU_MASK] == DEVICE[0]).all()
+                                                 and (DEVICE == DEVICE[0]).all()
+                                                 and np.array_equal(DEVICE, STATUS[KEY][STATUS_MASK]))
+        VALUE = columns(BIAS, [f"{SENSOR}_bias[{I}]" for I in range(3)])[MASK]
+        VAR = columns(BIAS, [f"{SENSOR}_bias_variance[{I}]" for I in range(3)])[MASK]
+        CHECKS[SENSOR + "_bias_payload"] = bool((BIAS[SENSOR + "_bias_valid"][MASK] == 1).all()
+                                                  and np.isfinite(VALUE).all() and np.isfinite(VAR).all()
+                                                  and (VAR >= 0).all())
+    return CHECKS
 
 
 def recovery_phase_checks(DATA, MARKS):
@@ -589,6 +619,7 @@ def assess_gnss_recovery(FLIGHT, LOG):
         "no_ekf2_output": not any(D.name in ("ekf2_timestamps", "estimator_selector_status") for D in LOG.data_list),
     })
     CHECKS.update(recovery_phase_checks(DATA, MARKS))
+    CHECKS.update(bias_delivery_checks(DATA, START, END))
     CHECKS.update(commander_checks(DATA["vehicle_status"], DATA["failsafe_flags"], START, STOP, RESTART_REQUESTED, END))
     EXPECTED_PARAMETERS = {"COM_OBL_RC_ACT": 0, "COM_POSCTL_NAVL": 0, "COM_OF_LOSS_T": 1.,
                            "COM_FAIL_ACT_T": 5., "COM_RC_IN_MODE": 4}

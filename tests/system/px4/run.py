@@ -228,7 +228,7 @@ class Flight:
         if SELF.args.scenario not in ("square", "gnss-recovery"):
             ENV.update(PX4_PARAM_COM_RC_IN_MODE="1", PX4_PARAM_SDLOG_MODE="2")
         shutil.copytree(SELF.build / "etc", SELF.rootfs / "etc")
-        scenarios.prepare_logging(SELF.rootfs)
+        scenarios.prepare_logging(SELF.rootfs, BIAS=SELF.args.scenario == "gnss-recovery")
         STARTUP_FILES = ()
         if SELF.args.scenario == "staged-startup":
             STARTUP_FILES = scenarios.prepare_staged_startup(SELF.rootfs)

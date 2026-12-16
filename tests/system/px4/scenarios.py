@@ -84,7 +84,7 @@ def await_startup(FLIGHT, ENV):
     return MODEL_INITIAL, DECL_TYPE, SAVED_DECL, EXPECTED_SOURCE
 
 
-def prepare_logging(ROOTFS):
+def prepare_logging(ROOTFS, *, BIAS=False):
     """Log observations and outputs frequently enough to resolve the outage."""
     DIRECTORY = ROOTFS / "etc/logging"
     DIRECTORY.mkdir(parents=True, exist_ok=True)
@@ -101,6 +101,8 @@ def prepare_logging(ROOTFS):
     # These two publications must retain matching sample epochs for the NaN /
     # availability oracle; independent logger decimation can discard one side.
     LINES = [f"{NAME} {0 if NAME in ('vehicle_local_position', 'vehicle_odometry') else 20} 0\n" for NAME in TOPICS]
+    if BIAS:
+        LINES.append("estimator_sensor_bias 0 0\n")
     # SensorBaroSim owns a multi-instance publication; a restart can allocate
     # the next slot while VehicleAirData still subscribes to the retired one.
     LINES.extend(f"sensor_baro 20 {I}\n" for I in (1, 2))

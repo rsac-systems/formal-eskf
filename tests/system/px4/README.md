@@ -61,9 +61,11 @@ Use a new output directory for each attempt; failed evidence is retained.
 Acceptance is [TC-R-PX4-STATUS-STAGED-08](../../../docs/spec/verification/px4-staged-ins-tests.md#sih-gnss-interruption-and-recovery).
 The scorer pairs local position and odometry at every logged sample, checks
 their NED values and uncertainty, and requires applied GNSS position and
-velocity corrections before and after the outage. Older runs without status
-snapshots need a new flight. The report records the flight and provenance
-hashes and identifies the scorer at capture and reassessment.
+velocity corrections before and after the outage. It also checks IMU bias
+sources, epochs, estimates and variances throughout the interruption.
+Older runs without status snapshots or the sensor bias topic need a new
+flight. The report records the flight and provenance hashes and identifies
+the scorer at capture and reassessment.
 
 Inspect peak errors, times without valid 3D output and maximum reported
 uncertainty alongside RMSE. Peaks have no acceptance limit. A pass does not

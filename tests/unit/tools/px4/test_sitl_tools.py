@@ -357,6 +357,14 @@ def recovery_fixture():
         "vehicle_odometry": series(pose_frame=1, velocity_frame=1, **{f"{GROUP}_variance[{AXIS}]": .1
                                        for GROUP in ("position", "orientation", "velocity") for AXIS in range(3)}),
     }
+    BIAS = TOPICS["estimator_sensor_bias"] = series(mag_bias_valid=False)
+    for SENSOR, DEVICE in (("accel", 17), ("gyro", 31)):
+        for NAME in ("vehicle_imu", "estimator_status", "estimator_sensor_bias"):
+            TOPICS[NAME][SENSOR + "_device_id"] = np.full(COUNT, DEVICE)
+        BIAS[SENSOR + "_bias_valid"] = np.ones(COUNT, dtype=bool)
+        for I in range(3):
+            BIAS[f"{SENSOR}_bias[{I}]"] = np.zeros(COUNT)
+            BIAS[f"{SENSOR}_bias_variance[{I}]"] = np.zeros(COUNT)
     for GROUP, FIELDS in (("position", ("x", "y", "z")), ("velocity", ("vx", "vy", "vz"))):
         for AXIS, FIELD in enumerate(FIELDS):
             TOPICS["vehicle_odometry"][f"{GROUP}[{AXIS}]"] = LOCAL[FIELD].copy()
@@ -387,6 +395,24 @@ def recovery_fixture():
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_bias_delivery_requires_matching_epochs_source_and_estimate(SELF):
+        for TOPIC, FIELD, VALUE, FAILURE in (
+            ("estimator_sensor_bias", "timestamp", 4_999_999, "bias_publication_clock"),
+            ("estimator_sensor_bias", "timestamp_sample", 4_999_999, "bias_epochs_status"),
+            ("estimator_status_flags", "timestamp", 5_000_001, "bias_epochs_flags"),
+            ("vehicle_imu", "gyro_device_id", 0, "gyro_bias_source"),
+            ("estimator_status", "accel_device_id", 31, "accel_bias_source"),
+            ("estimator_sensor_bias", "mag_bias_valid", True, "no_magnetic_bias_claim"),
+            ("estimator_sensor_bias", "gyro_bias_valid", False, "gyro_bias_payload"),
+            ("estimator_sensor_bias", "gyro_bias[2]", np.nan, "gyro_bias_payload"),
+            ("estimator_sensor_bias", "accel_bias_variance[0]", -1., "accel_bias_payload"),
+        ):
+            with SELF.subTest(field=FIELD):
+                FLIGHT, LOG, TOPICS = recovery_fixture()
+                TOPICS[TOPIC][FIELD][100] = VALUE
+                CHECKS, _, _ = assess_gnss_recovery(FLIGHT, LOG)
+                SELF.assertFalse(CHECKS[FAILURE])
+
     def test_single_paired_spike_is_visible_even_when_rmse_passes(SELF):
         FLIGHT, LOG, TOPICS = recovery_fixture()
         TOPICS["vehicle_local_position"]["x"][100] = 10.
@@ -871,6 +897,9 @@ class StagedStartupTests(unittest.TestCase):
             scenarios.prepare_logging(ROOT)
             LINES = (ROOT / "etc/logging/logger_topics.txt").read_text().splitlines()
             SELF.assertTrue(all(L.split()[2] == "0" or L in ("sensor_baro 20 1", "sensor_baro 20 2") for L in LINES))
+            SELF.assertNotIn("estimator_sensor_bias 0 0", LINES)
+            scenarios.prepare_logging(ROOT, BIAS=True)
+            SELF.assertIn("estimator_sensor_bias 0 0", (ROOT / "etc/logging/logger_topics.txt").read_text().splitlines())
             SELF.assertIn("sensor_baro 20 2", LINES)
             SELF.assertIn("vehicle_local_position 0 0", LINES)
             SELF.assertIn("vehicle_odometry 0 0", LINES)

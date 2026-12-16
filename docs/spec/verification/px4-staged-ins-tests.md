@@ -69,6 +69,11 @@ Required observations and predeclared acceptance:
   `vehicle_gps_position` delivery. IMU, magnetic and barometric input streams must
   continue across the assessment; an unintended multi-sensor outage is not this
   case. The outage starts airborne in OFFBOARD.
+- In this healthy, fixed-IMU scenario, match each logged sensor bias to
+  status and status flags on both fusion and publication clocks. Require
+  the same nonzero device IDs as the IMU, valid finite accelerometer and
+  gyro estimates and finite nonnegative variances. No magnetic bias is
+  estimated. A valid estimate need not be stable or saved by VehicleIMU.
 - Keep attitude/current-output samples finite and fresh, with no numerical fault.
   Current local-position, attitude and odometry sample age at publication must
   be nonnegative and at most the profile's 100 ms output-age bound.
