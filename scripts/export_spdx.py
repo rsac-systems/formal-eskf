@@ -20,7 +20,8 @@ CORE = Namespace("https://spdx.org/rdf/3.1/terms/Core/")
 SAFETY = Namespace("https://spdx.org/rdf/3.1/terms/FunctionalSafety/")
 FILE = URIRef("https://spdx.org/rdf/3.1/terms/Software/File")
 CASE = "TC-E-PRED-time-domain"
-PROFILE = "INS.binary64"
+DEFAULT_PROFILE = "INS.binary64"
+PROFILES = ("INS.binary32", "INS.binary64", "AHRS.binary32", "AHRS.binary64")
 TARGET = "formal_eskf.prediction.eigen"
 OPTIONS = {"ESKF_CODEGEN": True, "ESKF_QUAT_APPROX": False, "ESKF_RESET_APPROX": False, "ESKF_MAG_TILT": True}
 HEADER = "include/formal_eskf/eskf/prediction.hpp"
@@ -52,12 +53,14 @@ def specification(PATHS):
     return {ID: (IDS[ID], DOCS[IDS[ID]]) for ID in ("SW-CORE", "E-PRED")}
 
 
-def select_case(REPORT, SETTINGS, REQUIREMENT):
+def select_case(REPORT, SETTINGS, REQUIREMENT, PROFILE=DEFAULT_PROFILE):
+    if PROFILE not in PROFILES:
+        raise ValueError("unsupported prediction profile")
     if any(SETTINGS.get(K) is not V for K, V in OPTIONS.items()):
         raise ValueError("wrong prediction configuration")
     MATCHES = [R for R in REPORT["results"] if (R["id"], R["profile"], R["target"]) == (CASE, PROFILE, TARGET)]
     if len(MATCHES) != 1 or MATCHES[0]["passed"] is not True or MATCHES[0]["exit_code"] != 0:
-        raise ValueError("expected one successful INS.binary64 Eigen result")
+        raise ValueError(f"expected one successful {PROFILE} Eigen result")
     PLAN = REPORT["plan"][CASE]
     if PLAN["kind"] != "Native" or PLAN["sources"] != [TEST]:
         raise ValueError("review the executable binding")
@@ -70,7 +73,7 @@ def select_case(REPORT, SETTINGS, REQUIREMENT):
     return MATCHES[0], PLAN["design"], INPUTS, EXPECTED
 
 
-def exchange(RUN, DIGEST, CREATED):
+def exchange(RUN, DIGEST, CREATED, PROFILE=DEFAULT_PROFILE):
     """Check the same inputs as the native runner before selecting a single result."""
     if datetime.strptime(CREATED, "%Y-%m-%dT%H:%M:%SZ").isoformat() + "Z" != CREATED:
         raise ValueError("expected UTC creation time to the second")
@@ -85,10 +88,10 @@ def exchange(RUN, DIGEST, CREATED):
         raise ValueError("inconsistent revision")
     CACHE = "configuration/CMakeCache.txt"
     SETTINGS = verify_tests.build_options((RUN / CACHE).read_text())
-    RESULT, DESIGN, INPUTS, EXPECTED = select_case(REPORT, SETTINGS, SPECS["E-PRED"][0])
+    RESULT, DESIGN, INPUTS, EXPECTED = select_case(REPORT, SETTINGS, SPECS["E-PRED"][0], PROFILE)
     LOG = Path(RESULT["log"]).name
     EXPORTER = evidence.digest(Path(__file__))
-    NODE = Namespace(f"https://github.com/rsac-systems/formal-eskf#spdx/{DIGEST}/{EXPORTER}/{CREATED}/")
+    NODE = Namespace(f"https://github.com/rsac-systems/formal-eskf#spdx/{DIGEST}/{EXPORTER}/{PROFILE}/{CREATED}/")
     GRAPH = Graph()
     DOC = NODE["document"]
     INFO = NODE["creation"]
@@ -148,7 +151,8 @@ def exchange(RUN, DIGEST, CREATED):
     GRAPH.add((OUTCOME, SAFETY.evaluationRationale, Literal(
         "Selected native case passed with matching registry, command, build markers and log. "
         + ", ".join(f"{K}={int(V)}" for K, V in OPTIONS.items()))))
-    RECORDS = ["source.json", "native.json", "build.json", "selection.json", "report.json", CACHE, LOG]
+    RECORDS = ["source.json", "tools.json", "native.json", "build.json", "selection.json",
+               "ctest.json", "report.json", CACHE, LOG]
     SEALED = read_json(RUN / "manifest.json")["artifacts"]
     link(OUTCOME, "hasEvidence", artifact("run/manifest.json", DIGEST),
          *(artifact("run/" + NAME, SEALED[NAME]) for NAME in RECORDS))
@@ -177,11 +181,13 @@ if __name__ == "__main__":
     PARSER.add_argument("run")
     PARSER.add_argument("digest", help="independently retained manifest SHA-256")
     PARSER.add_argument("model", type=Path)
+    PARSER.add_argument("--profile", choices=PROFILES, default=DEFAULT_PROFILE,
+                        help="one retained prediction result (default: %(default)s)")
     PARSER.add_argument("--check", type=Path, help="compare a previous export byte for byte")
     PARSER.add_argument("created", help="document creation UTC, YYYY-MM-DDTHH:MM:SSZ")
     ARGS = PARSER.parse_args()
     try:
-        GRAPH = exchange(evidence.directory(ARGS.run), ARGS.digest, ARGS.created)
+        GRAPH = exchange(evidence.directory(ARGS.run), ARGS.digest, ARGS.created, ARGS.profile)
         DATA = serialize(GRAPH, ARGS.model)
         if ARGS.check:
             if DATA != ARGS.check.read_bytes():

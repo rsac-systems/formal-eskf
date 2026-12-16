@@ -25,7 +25,7 @@ class ExchangeTests(unittest.TestCase):
         G = Graph().parse(data=SELF.DATA, format="nt")
         SELF.assertEqual(set(G), set(SELF.GRAPH))
         SELF.assertNotIn(str(SELF.RUN).encode(), SELF.DATA)
-        SELF.assertEqual(len(set(G.subjects(RDF.type, pilot.FILE))), 12)
+        SELF.assertEqual(len(set(G.subjects(RDF.type, pilot.FILE))), 14)
         for NODE in G.subjects(RDF.type, pilot.FILE):
             PREFIX, NAME = str(G.value(NODE, CORE.name)).split("/", 1)
             BASE = {"run": SELF.RUN, "source": pilot.ROOT}[PREFIX]
@@ -61,9 +61,27 @@ class ExchangeTests(unittest.TestCase):
         LOG_TEXT = (SELF.RUN / LOG.removeprefix("run/")).read_text()
         SELF.assertIn("PASS TC-E-PRED-time-domain INS.binary64", LOG_TEXT)
 
+    def test_independent_profile_graphs(SELF):
+        SEEN = set()
+        for PROFILE in ("INS.binary32", "INS.binary64", "AHRS.binary32", "AHRS.binary64"):
+            GRAPH = pilot.exchange(SELF.RUN, ARGS.digest, ARGS.created, PROFILE)
+            G = Graph().parse(data=pilot.serialize(GRAPH, ARGS.model), format="nt")
+            RESULT, = G.subjects(RDF.type, SAFETY.EvaluationResult)
+            SELF.assertNotIn(RESULT, SEEN)
+            SEEN.add(RESULT)
+            SELF.assertEqual(str(G.value(RESULT, CORE.name)), f"{pilot.CASE} {pilot.TARGET} {PROFILE}")
+            EDGE, = G.subjects(RDF.type, SAFETY.EvidenceRelationship)
+            NAMES = {str(G.value(N, CORE.name)) for N in G.objects(EDGE, CORE.to)}
+            SELF.assertTrue({"run/tools.json", "run/ctest.json", "run/native.json"} <= NAMES)
+            LOG, = [N for N in NAMES if N.endswith(".log")]
+            TEXT = (SELF.RUN / LOG.removeprefix("run/")).read_text()
+            SELF.assertIn(f"PASS {pilot.CASE} {PROFILE}", TEXT.splitlines())
+        with SELF.assertRaisesRegex(ValueError, "unsupported prediction profile"):
+            pilot.select_case(SELF.REPORT, pilot.OPTIONS, "", "INS.binary16")
+
     def test_missing_duplicated_failed_and_wrong_profile(SELF):
         ROW, = [R for R in SELF.REPORT["results"] if (R["id"], R["target"], R["profile"])
-                == (pilot.CASE, pilot.TARGET, pilot.PROFILE)]
+                == (pilot.CASE, pilot.TARGET, pilot.DEFAULT_PROFILE)]
         for ROWS in ([], [ROW, ROW], [dict(ROW, profile="AHRS.binary64")],
                      [dict(ROW, target="formal_eskf.prediction.px4_matrix")],
                      [dict(ROW, exit_code=124)], [dict(ROW, passed=False)]):

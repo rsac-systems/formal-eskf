@@ -96,16 +96,18 @@ enforce input isolation or make an agent's mapping judgment authoritative.
 
 Export one observed result for the [time and threshold clause](../spec/requirements/core/prediction.md#e-pred-time-time-and-threshold-validation)
 of E-PRED. Use the [native case](../spec/verification/tests/core/propagation.md)
-`TC-E-PRED-time-domain` on Eigen, INS.binary64, generated products, exact
+`TC-E-PRED-time-domain` on Eigen with generated products, exact
 attitude and reset, and magnetic tilt protection enabled. These build settings
-identify the run. This case exercises only the nominal time-domain behavior.
+identify the run. Select one observed profile per graph with `--profile`:
+`INS.binary64` (default), `INS.binary32`, `AHRS.binary64` or `AHRS.binary32`.
+Each result covers only the nominal time-domain behavior for that profile.
 
 | Source | Direction and meaning |
 |---|---|
 | SW-CORE and E-PRED | Each Requirement carries its original Markdown and status. Parent `tracedToDetail` child. Keep Uses in the original text without inventing more derivation edges. |
 | E-PRED | `implementedBy` the production header containing the mapped validation and public prediction functions. `verifiedBy` the scoped RequirementVerification. |
 | Test plan | The design row supplies test inputs and expected observations. Connect the definition to the plan and executable test source. |
-| Native run | EvaluationResult `evaluationBasedOn` that definition. Its EvidenceRelationship points to the sealed log, report and provenance records via `hasEvidence`. Only this case instance can pass. |
+| Native run | EvaluationResult `evaluationBasedOn` that definition. Its EvidenceRelationship points to the sealed log, CTest inventory, tool identities, report and provenance records via `hasEvidence`. Only this case instance can pass. |
 
 Use the [retained run](../guides/verification.md) and its separately supplied
 SHA-256. Require an exact input and artifact check, an unambiguous plan binding,
@@ -113,7 +115,7 @@ the recorded profile, and a matching execution before export. Refuse a failed,
 timed-out, missing or inconsistent run. This success-only pilot leaves such
 records intact outside the graph. It cannot exchange failures yet.
 
-Use project IDs as names. Scope graph IRIs by manifest, exporter content and
+Use project IDs as names. Scope graph IRIs by manifest, exporter content, selected profile and
 explicit UTC document creation time. Keep the recorded revision and source
 inventory distinct. The export timestamp is not the run time. Resolve file
 names relative to the retained source snapshot or run directory and check
@@ -153,7 +155,9 @@ exchange. Those include five creation records whose version string `3.1` fails
 the model's own version pattern. The pilot records `3.1.0-RC1`.
 
 The [pilot assertions](../../tests/tools/check_spdx.py) compare the
-deserialized graph with the test, source and original requirement. Graph shape
+four deserialized profiles with their individual logs and check the default
+graph against the source and original requirement. Keep the same Python
+executable for retention, export and recheck. Graph shape
 alone permits reversed refinement. Use `--check` to compare the exact exchange
 against regeneration on the original build host. Changes to retained inputs,
 checkout paths or the exporter may invalidate this check. Never transfer a
