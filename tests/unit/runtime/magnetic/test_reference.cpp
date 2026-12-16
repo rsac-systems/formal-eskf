@@ -12,6 +12,7 @@
 #include <limits>
 #include <numbers>
 #include <formal_eskf/runtime/sensors/magnetic/magnetic_reference.hpp>
+#include "scalar_fault.hpp"
 #include "test_backend.hpp"
 #include "test_cases.hpp"
 
@@ -256,8 +257,32 @@ template <typename Backend> void failure_frames(Context & test, std::string_view
     test.expect(translated.update(end, bad, true, true).status == Status::domain_error &&
                     translated.update(end, valid, true, true).status == Status::success,
                 profile, "last representable timestamp permits failed-check retry");
-    // Checked trig-provider failures/finite-arithmetic overflow are formal scalar-boundary
-    // obligations; bounded StandardMath input here supplies no native failure witness.
+
+    using Fault = formal_eskf::test::ScalarFault<Backend>;
+    using Reference = formal_eskf::runtime::MagneticReference<Fault>;
+    Reference original;
+    test.expect(original.update(100, {Scalar{0}, Scalar{0}, Scalar{50}}, true).changed, profile,
+                "establish a reference before a trigonometric fault");
+    typename Reference::Sample const changed{Scalar{0.25}, Scalar{-0.125}, Scalar{50}};
+    Fault::check(test, profile,
+                 [&](bool failed)
+                 {
+                     auto reference = original;
+                     auto const result = reference.update(101, changed, true, true);
+                     if (failed)
+                     {
+                         test.expect(result.status == Status::non_finite_result && result.checked && !result.changed &&
+                                         equal_reference<Fault>(reference.state(), original.state()),
+                                     profile, "failed conversion preserves the field, clock and revision");
+                         test.expect(reference.update(101, changed, true, true).changed, profile,
+                                     "retry can still adopt the same timestamp");
+                     }
+                     else
+                     {
+                         test.expect(result.status == Status::success && result.changed, profile,
+                                     "control adopts a new field");
+                     }
+                 });
 }
 
 // TC-R-MAGNETIC-REFERENCE-05 is deliberately NOT a native PASS selector.

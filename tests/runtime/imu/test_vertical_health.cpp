@@ -15,6 +15,7 @@
 
 #include <formal_eskf/runtime/fusion/navigation.hpp>
 #include <formal_eskf/runtime/sensors/imu/vertical_acceleration_health.hpp>
+#include "scalar_fault.hpp"
 #include "test_backend.hpp"
 #include "test_cases.hpp"
 
@@ -534,9 +535,40 @@ template <typename Linalg> void active_source_failures(TestContext & test, std::
 {
     source_failures<Linalg>(test, profile);
     test_failure_order<Linalg>(test, profile);
-    // Native StandardMath sqrt receives only finite S>=FLT_EPSILON here;
-    // injected sqrt-provider failures remain the scalar-contract/formal profile,
-    // not a native status reached by fabricating a negative or inactive source.
+
+    using Fault = formal_eskf::test::ScalarFault<Linalg>;
+    using Scalar = typename Linalg::value_type;
+    VerticalHealthFixture<Fault> initial;
+    initial.sample.clipped = {true, true, true};
+    for (auto * input : initial.inputs())
+    {
+        *input = {true, Scalar{4}, Scalar{1}};
+    }
+    test.expect(initial.update() == Status::success, profile, "seed vertical history before a square root fault");
+    ++initial.sample.time_us;
+    auto control = initial;
+    test.expect(control.update() == Status::success, profile, "control consumes all six sources");
+    auto const roots = Fault::check(
+        test, profile,
+        [&](bool failed)
+        {
+            auto fixture = initial;
+            auto const status = fixture.update();
+            if (failed)
+            {
+                test.expect(status == Status::non_finite_result &&
+                                same_state(fixture.monitor.state(), initial.monitor.state()),
+                            profile, "failed deviation cannot advance clipping counters or evidence clocks");
+                test.expect(fixture.update() == Status::success &&
+                                same_state(fixture.monitor.state(), control.monitor.state()),
+                            profile, "retry after a failed deviation matches clean continuation");
+            }
+            else
+            {
+                test.expect(status == Status::success, profile, "control accepts valid deviations");
+            }
+        });
+    test.expect(roots == references.size(), profile, "every active source reached the square root provider");
 }
 
 template <typename Linalg> void cached_and_reset(TestContext & test, std::string_view profile)

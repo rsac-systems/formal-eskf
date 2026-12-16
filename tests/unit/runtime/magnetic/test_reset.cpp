@@ -15,6 +15,7 @@
 #include <numbers>
 #include <numeric>
 #include <type_traits>
+#include "scalar_fault.hpp"
 #include "test_backend.hpp"
 #include "test_cases.hpp"
 #include "correction_reference.hpp"
@@ -576,8 +577,39 @@ template <typename Linalg, typename Configuration> void failures(Context & test,
     }
 
     fail(test, profile, bad, Status::non_finite_input);
-    // StandardMath internal trig/sqrt failures remain scalar-boundary evidence;
-    // no private-state fixture or modified production provider is introduced.
+
+    using Fault = formal_eskf::test::ScalarFault<Linalg>;
+    using Probe = Fixture<Fault, Configuration>;
+    Probe original;
+    original.sample = Probe::Vector::from_row_major({Scalar{-3}, Scalar{20}, Scalar{42}});
+    typename Probe::Q sentinel;
+    test.expect(Probe::Q::from_coefficients(Scalar{0.5}, Scalar{0.5}, Scalar{0.5}, Scalar{0.5}, Scalar{0.125},
+                                            sentinel) == Status::success,
+                profile, "distinct rotation sentinel");
+    for (unsigned aliases = 0U; aliases < 4U; ++aliases)
+    {
+        Fault::check(test, profile,
+                     [&](bool failed)
+                     {
+                         auto current = original;
+                         typename Probe::State separate;
+                         separate.q_nb = sentinel;
+                         auto separate_P = Probe::Matrix::identity() * Scalar{17};
+                         auto & output = (aliases & 1U) ? current.state : separate;
+                         auto & covariance = (aliases & 2U) ? current.P : separate_P;
+                         auto const before = output;
+                         auto const prior = covariance;
+                         auto delta = sentinel;
+                         auto const status = current.apply(output, covariance, delta);
+                         test.expect(failed
+                                         ? status == Status::non_finite_result && same_state(output, before) &&
+                                               same(covariance, prior) &&
+                                               same(delta.coefficients(), sentinel.coefficients()) &&
+                                               same_state(current.state, original.state) && same(current.P, original.P)
+                                         : status == Status::success,
+                                     profile, "no partial state, covariance or delta after a scalar reset failure");
+                     });
+    }
 }
 
 template <typename Linalg, typename Configuration> void repeated(Context & test, std::string_view profile)

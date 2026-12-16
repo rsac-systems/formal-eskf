@@ -12,6 +12,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include "scalar_fault.hpp"
 #include "test_backend.hpp"
 #include "test_cases.hpp"
 
@@ -408,8 +409,36 @@ template <typename Backend> void failures(Context & test, std::string_view profi
             [&](auto & m) { return m.update(malformed, north<Backend>(), north<Backend>(), params, aligned, true); },
             Status::non_finite_input);
     }
-    // Valid bounded StandardMath inputs expose no native sqrt/atan2 provider
-    // failure witness; propagation remains a scoped scalar/formal obligation.
+
+    using Fault = formal_eskf::test::ScalarFault<Backend>;
+    auto const initial = seeded<Fault>(test, profile);
+    auto const acceleration = Vector<Fault>::from_row_major({Scalar{-2}, Scalar{1}, Scalar{5}});
+    auto const update = [&](auto & monitor)
+    { return monitor.update(Quaternion<Fault>{}, north<Fault>(), north<Fault>(), parameters<Fault>(), true, true); };
+    for (bool heading : {false, true})
+    {
+        auto const advance = [&](auto & monitor)
+        { return heading ? update(monitor) : monitor.update_acceleration(acceleration, Scalar{0.5}); };
+        auto control = initial;
+        test.expect(advance(control) == Status::success, profile, "clean heading continuation");
+        Fault::check(test, profile,
+                     [&](bool failed)
+                     {
+                         auto monitor = initial;
+                         auto const status = advance(monitor);
+                         if (failed)
+                         {
+                             test.expect(status == Status::non_finite_result && same(monitor.state(), initial.state()),
+                                         profile, "failed scalar operation preserves heading history");
+                             test.expect(advance(monitor) == Status::success && same(monitor.state(), control.state()),
+                                         profile, "retry matches the clean heading continuation");
+                         }
+                         else
+                         {
+                             test.expect(status == Status::success, profile, "heading control reaches valid input");
+                         }
+                     });
+    }
 }
 
 template <typename Backend> void ownership(Context & test, std::string_view profile)

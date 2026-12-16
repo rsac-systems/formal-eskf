@@ -15,6 +15,7 @@
 
 #include <formal_eskf/eskf/prediction.hpp>
 #include "quaternion_boundary.hpp"
+#include "scalar_fault.hpp"
 #include "test_backend.hpp"
 
 #include "test_support.hpp"
@@ -482,6 +483,30 @@ void test_arithmetic_failures(TestContext & test, std::string_view profile)
                 profile, "prediction accepts equality at the candidate norm threshold");
     boundary.parameters.minimum_quaternion_norm = value_type{1};
     expect_prediction_failure(test, profile, boundary, value_type{0.5}, Status::invalid_quaternion_norm);
+
+#if !ESKF_QUAT_APPROX
+    // A nonzero increment reaches the regular Exp branch, including sin/cos.
+    using Fault = formal_eskf::test::ScalarFault<Linalg>;
+    NominalPredictionFixture<Fault, Configuration> spin;
+    spin.imu.angular_rate_b(2U) = value_type{1};
+    for (bool alias : {false, true})
+    {
+        Fault::check(test, profile,
+                     [&](bool failed)
+                     {
+                         auto prior = spin.state;
+                         auto separate = prior;
+                         separate.q_nb = -prior.q_nb;
+                         auto & result = alias ? prior : separate;
+                         auto const before = result;
+                         auto const status = predict_nominal(prior, spin.imu, value_type{0.5}, spin.parameters, result);
+                         test.expect(failed ? status == Status::non_finite_result && same_state(result, before) &&
+                                                  same_state(prior, spin.state)
+                                            : status == Status::success,
+                                     profile, "Exp provider failure preserves the entire prediction frame");
+                     });
+    }
+#endif
 
     auto overflow = fixture;
     overflow.parameters.dt_max = value_type{2};

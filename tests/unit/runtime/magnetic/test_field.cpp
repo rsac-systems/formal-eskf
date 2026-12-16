@@ -18,6 +18,7 @@
 #include <string_view>
 #include <type_traits>
 
+#include "scalar_fault.hpp"
 #include "test_backend.hpp"
 #include "test_cases.hpp"
 
@@ -570,8 +571,19 @@ template <typename Backend> void validation(TestContext & test, std::string_view
                     profile,
                     "success/rejection/failure all preserve complete quaternion, parameters and borrowed field data");
     }
-    // Valid StandardMath sqrt/atan2 arguments do not provide a native provider
-    // failure witness. Provider propagation is a scalar/formal contract boundary.
+
+    using Fault = formal_eskf::test::ScalarFault<Backend>;
+    auto const field = Vector<Fault>::from_row_major({Scalar{30}, Scalar{0}, Scalar{40}});
+    auto const health = field;
+    Fault::check(test, profile,
+                 [&](bool failed)
+                 {
+                     auto const result =
+                         check_magnetic_field<Fault>({}, field, field, &health, field_parameters<Fault>(), true);
+                     test.expect(failed ? result.status == Status::non_finite_result && invalid_diagnostics(result)
+                                        : result.status == Status::success && result.accepted && result.heading_checked,
+                                 profile, "scalar failure cannot publish a partial field verdict");
+                 });
 }
 
 template <typename Backend> void rejection(TestContext & test, std::string_view profile)
