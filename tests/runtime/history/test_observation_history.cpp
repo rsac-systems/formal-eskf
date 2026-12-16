@@ -318,6 +318,45 @@ void source_switches(Context & test)
                 "selection preserves the generation attached at admission");
 }
 
+void mixed_handoff(Context & test)
+{
+    Session session;
+    session.seed();
+    auto & history = session.history;
+    session.advance(1076000);
+    require(history.push_magnetic(magnetic(1050000), 1076000).decision == Admission::queued);
+    require(history.push_barometer(barometer(1070000), 1076000).decision == Admission::queued);
+    session.advance(1100000);
+    auto replacement = magnetic(1090000);
+    ++replacement.stamp.source.calibration_count;
+    auto const change = history.push_magnetic(replacement, 1100000);
+    require(change.decision == Admission::queued && change.source_changed && change.source_discarded == 1);
+
+    // A delayed GNSS message arrives last but belongs to the earliest interval.
+    session.advance(1112000);
+    require(history.push_gnss(gnss(1050000), 1112000).decision == Admission::queued);
+    auto const stale = history.push_magnetic(magnetic(1070000), 1112000);
+    test.expect(stale.decision == Admission::out_of_order && !stale.source_changed, "handoff",
+                "late data cannot restore the previous calibration");
+
+    History::GnssObservation g;
+    History::BarometerObservation b;
+    History::MagneticObservation m;
+    session.fuse_until(1048000);
+    test.expect(history.pop_gnss(g).decision == Selection::selected && g.arrival_time_us == 1112000 &&
+                    g.time_us == 1048000 && history.pop_magnetic(m).decision == Selection::empty,
+                "handoff", "the old field is gone but delayed GNSS survives");
+    session.fuse_until(1068000);
+    test.expect(history.pop_barometer(b).decision == Selection::selected && b.time_us == 1068000 &&
+                    history.pop_magnetic(m).decision == Selection::empty,
+                "handoff", "unrelated pressure history survives and the new field is still in the future");
+    session.fuse_until(1088000);
+    test.expect(history.pop_magnetic(m).decision == Selection::selected && m.time_us == 1088000 &&
+                    m.sample.stamp.source.calibration_count == 4 && history.magnetic_generation() == 1 &&
+                    history.gnss_generation() == 0 && history.barometer_generation() == 0,
+                "handoff", "only the new calibration is eligible at its own horizon");
+}
+
 void source_monitoring_during_rejection(Context & test)
 {
     Session paused;
@@ -772,6 +811,7 @@ void observation_scenarios(Context & test, std::string_view)
     selection_and_payload(test, std::numeric_limits<std::uint64_t>::max() - 1000000);
     arrival_limits(test);
     source_switches(test);
+    mixed_handoff(test);
     source_monitoring_during_rejection(test);
     clock_rejection_preserves_pending(test);
     selection_retirement(test);
