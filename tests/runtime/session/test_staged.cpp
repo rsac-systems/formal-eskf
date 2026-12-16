@@ -948,27 +948,45 @@ void disabled_refinement(Context & test, std::string_view profile)
 
 void attachment(Context & test, std::string_view profile)
 {
-    Fixture f;
-    f.send_gnss = false;
-    f.input.barometer.altitude_m = 538;
-    test.expect(f.run(15000), profile, "relative height and magnetic heading established before GNSS");
-    test.expect(!f.session.navigation_frame().initialized(), profile, "magnetic-only heading cannot attach geography");
+    for (bool const gnss_first : {false, true})
+    {
+        Fixture f;
+        f.send_gnss = gnss_first;
+        f.send_magnetic = !gnss_first;
+        test.expect(f.run(15000), profile, "relative service before both geographic prerequisites are available");
 
-    auto const z = f.session.body_output().position_n(2);
-    auto const seed_epoch = f.session.capabilities(f.imu.time_us).session_epoch_us;
-    f.send_gnss = true;
-    test.expect(f.run(6000), profile, "qualified GNSS supplies WMM candidate then true North and first origin");
+        auto const initial = f.session.capabilities(f.imu.time_us);
+        test.expect(initial.attitude.available && initial.vertical_position.available &&
+                        !initial.horizontal_position.available && !initial.global_position.available &&
+                        !f.session.navigation_frame().initialized(),
+                    profile, "neither GNSS nor magnetic heading alone can attach geography");
+        if (gnss_first)
+        {
+            test.expect(f.session.gnss_state().quality_result.qualified && !initial.heading.available, profile,
+                        "qualified stationary GNSS cannot supply a missing heading");
+        }
+        else
+        {
+            test.expect(initial.heading_reference == Capabilities::HeadingReference::magnetic_north, profile,
+                        "magnetic heading precedes the GNSS model lookup");
+        }
 
-    auto const cap = f.session.capabilities(f.imu.time_us);
-    auto const body = f.session.body_output();
-    test.expect(cap.horizontal_position.available && cap.horizontal_velocity.available &&
-                    cap.vertical_velocity.available && cap.global_position.available && cap.msl_altitude.available &&
-                    cap.heading_reference == Capabilities::HeadingReference::true_north,
-                profile, "independent real resets establish full navigation without changing INS dimensions");
-    test.expect(cap.session_epoch_us == seed_epoch && std::abs(body.position_n(2) - z) < 1e-5 &&
-                    std::abs(body.altitude_msl_m - 488) < 1e-5,
-                profile,
-                "known stationary truth retains relative height and gains a separate MSL datum without restart");
+        auto const z = f.session.body_output().position_n(2);
+        f.send_gnss = f.send_magnetic = true;
+        test.expect(f.run(6000), profile, "qualified GNSS supplies WMM candidate then true North and first origin");
+
+        auto const cap = f.session.capabilities(f.imu.time_us);
+        auto const body = f.session.body_output();
+        test.expect(cap.horizontal_position.available && cap.horizontal_velocity.available &&
+                        cap.vertical_velocity.available && cap.global_position.available &&
+                        cap.msl_altitude.available &&
+                        cap.heading_reference == Capabilities::HeadingReference::true_north,
+                    profile, "independent real resets establish full navigation without changing INS dimensions");
+        test.expect(cap.session_epoch_us == initial.session_epoch_us && std::abs(body.position_n(2) - z) < 1e-5 &&
+                        std::abs(body.altitude_msl_m - 488) < 1e-5,
+                    profile,
+                    "known stationary truth retains relative height and gains a separate MSL datum without restart");
+    }
 }
 
 void ellipsoid_without_msl(Context & test, std::string_view profile)
