@@ -1,7 +1,6 @@
 # SPDX adoption plan
 
-Future adoption is requested; implementation has not started. The mapping and
-acceptance design below remain proposed. [T-74](../roadmap.md#t-74) owns the work.
+Start with one scoped native test. The broader exchange remains proposed. [T-74](../roadmap.md#t-74) owns the work.
 This plan does not approve requirements, renew evidence or change estimator code.
 
 ## Purpose and approach
@@ -12,7 +11,7 @@ verification definitions, results and supporting artifacts. Retain the existing
 existing structured records remain authoritative. Generate SPDX in one direction;
 do not introduce a second manually maintained source or a graph database initially.
 
-This proposal targets [SPDX 3.1-RC1](https://github.com/spdx/spdx-spec/releases).
+The pilot targets [SPDX 3.1-RC1](https://github.com/spdx/spdx-spec/tree/d24b4f24c30a35f2c7fac987647b6c4e3fb92f38).
 Pin the specification, context, schema,
 ontology and tool versions for the pilot; reassess compatibility before adoption.
 Core, Software, Build and FunctionalSafety are the initial areas of interest.
@@ -93,6 +92,34 @@ an independent discovery must not receive withheld findings/results through the
 exchange graph. Ordinary informed review may use those records. SPDX does not
 enforce input isolation or make an agent's mapping judgment authoritative.
 
+## E-PRED pilot mapping
+
+Export one observed result for the [time and threshold clause](../spec/requirements/core/prediction.md#e-pred-time-time-and-threshold-validation)
+of E-PRED. Use the [native case](../spec/verification/tests/core/propagation.md)
+`TC-E-PRED-time-domain` on Eigen, INS.binary64, generated products, exact
+attitude and reset, and magnetic tilt protection enabled. These build settings
+identify the run. This case exercises only the nominal time-domain behavior.
+
+| Source | Direction and meaning |
+|---|---|
+| SW-CORE and E-PRED | Each Requirement carries its original Markdown and status. Parent `tracedToDetail` child. Keep Uses in the original text without inventing more derivation edges. |
+| E-PRED | `implementedBy` the production header containing the mapped validation and public prediction functions. `verifiedBy` the scoped RequirementVerification. |
+| Test plan | The design row supplies test inputs and expected observations. Connect the definition to the plan and executable test source. |
+| Native run | EvaluationResult `evaluationBasedOn` that definition. Its EvidenceRelationship points to the sealed log, report and provenance records via `hasEvidence`. Only this case instance can pass. |
+
+Use the [retained run](../guides/verification.md) and its separately supplied
+SHA-256. Require an exact input and artifact check, an unambiguous plan binding,
+the recorded profile, and a matching execution before export. Refuse a failed,
+timed-out, missing or inconsistent run. This success-only pilot leaves such
+records intact outside the graph. It cannot exchange failures yet.
+
+Use project IDs as names. Scope graph IRIs by manifest, exporter content and
+explicit UTC document creation time. Keep the recorded revision and source
+inventory distinct. The export timestamp is not the run time. Resolve file
+names relative to the retained source snapshot or run directory and check
+SHA-256 before reuse. Exchange only references to private records.
+The recipient needs independent access to the retained files and digest.
+
 ## Work packages and acceptance
 
 | Order | Work package | Completion boundary |
@@ -113,9 +140,15 @@ modified/missing evidence, wrong-profile results, absent verification and timeou
 handling. Compare original and exported obligations/results; schema validity alone
 does not establish semantic preservation, completeness or correctness.
 
-Evaluate [spdx-python-model](https://github.com/spdx/spdx-python-model) and
-[spdx3-validate](https://github.com/JPEWdev/spdx3-validate) against the pinned 3.1
-resources before selecting them. Their exact compatibility has not been tested
-here. Follow the [serialization validation rules](https://spdx.github.io/spdx-spec/v3.1-RC1/serializations/)
-and retain project-level checks. Do not claim profile conformance until its
-applicable obligations have actually been checked.
+## Serialization choice
+
+Use deterministic N-Triples under the [RDF serialization rules](https://spdx.github.io/spdx-spec/v3.1-RC1/serializations/).
+The [RC1 schema](https://spdx.github.io/spdx-spec/v3.1-RC1/rdf/schema.json)
+accepts a compact evaluation value that the [context](https://spdx.github.io/spdx-spec/v3.1-RC1/rdf/spdx-context.jsonld)
+expands into a typed literal. The [model](https://spdx.github.io/spdx-spec/v3.1-RC1/rdf/spdx-model.ttl)
+requires an IRI. Use the model IRIs directly. Recheck this boundary on upgrade.
+The [Python model 0.0.6](https://github.com/spdx/spdx-python-model/tree/v0.0.6)
+ships 3.0.1 bindings and [spdx3-validate 0.0.7](https://github.com/JPEWdev/spdx3-validate/blob/v0.0.7/src/spdx3_validate/spdx_versions.py)
+lists only 3.0.x profiles. Neither establishes RC1 compatibility.
+Check graph structure, the project mapping and retrievability separately.
+No general profile conformance is claimed.
