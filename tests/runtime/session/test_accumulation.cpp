@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "accumulation_fixture.hpp"
+#include "turntable.hpp"
 
 // Compile all session operations, including frame paths not reached by stationarity.
 template class formal_eskf::runtime::InsSession<formal_eskf::test::Backend<float>, accumulation_test::Layout>;
@@ -38,6 +39,66 @@ template <typename Scalar> void configuration(Context & test, std::string_view p
     Session<Scalar> inadequate{p};
     test.expect(!inadequate.configure_timing(accumulation_test::timing), profile,
                 "retention must accommodate aggregate startup and worst admitted span");
+}
+
+template <typename Scalar>
+void moving_windows(Context & test, std::string_view profile, ins_test::Fixture<Session<Scalar>> & fixture)
+{
+    auto const & s = fixture.session;
+    auto const start = fixture.imu.time_us;
+    fixture.at_rest = false;
+
+    // Opposite timing offsets return to zero every four samples. The two
+    // integrals span different durations even though the endpoint clock is regular.
+    constexpr std::array<int, 4> offset{0, 100, 100, 0};
+    auto const skew = [&](std::uint64_t time)
+    { return time > start ? offset[((time - start) / 4000) % offset.size()] : 0; };
+
+    bool saw_skew = false, fast = false, advanced = false;
+    for (unsigned i = 1; i <= 1000; ++i)
+    {
+        auto const now = start + 4000 * i;
+        int const shift = skew(now) - skew(now - 4000);
+        auto & imu = fixture.imu;
+        imu.angular_period_us = static_cast<std::uint32_t>(4000 + shift);
+        imu.acceleration_period_us = static_cast<std::uint32_t>(4000 - shift);
+        imu.delta_angle_b(2) = Scalar(2e-6 * imu.angular_period_us);
+        imu.delta_velocity_b(2) = Scalar(-ins_test_profile::gravity * 1e-6 * imu.acceleration_period_us);
+        double const angle = 0.008 * i;
+        fixture.input.magnetic.field_gauss(0) = Scalar(0.2 * std::cos(angle));
+        fixture.input.magnetic.field_gauss(1) = Scalar(-0.2 * std::sin(angle));
+
+        auto const prior = s.fusion_time_us();
+        auto const predictions = s.statistics().predictions;
+        if (!fixture.tick())
+        {
+            test.expect(false, profile, "skewed turntable input admitted");
+            return;
+        }
+
+        if (auto const * group = s.imu_history().emitted())
+        {
+            auto const span = static_cast<int>(now - group->start_time_us);
+            int const delta = skew(now) - skew(group->start_time_us);
+            saw_skew |= delta != 0;
+            test.expect(group->time_us == now && group->sample.angular_period_us == unsigned(span + delta) &&
+                            group->sample.acceleration_period_us == unsigned(span - delta),
+                        profile, "gyro and acceleration integrals retain their own window lengths");
+        }
+
+        auto const fusion = s.fusion_time_us();
+        auto const body = s.body_output();
+        double const delayed = fusion > start ? 2e-6 * double(fusion - start) : 0;
+        fast |= fusion == prior;
+        advanced |= fusion > prior;
+        test.expect(fusion >= prior && s.statistics().predictions - predictions == unsigned(fusion > prior) &&
+                        body.epoch.sample_time_us == now && s.output_predictor().fusion_time_us() == fusion,
+                    profile, "only consumed endpoints advance main prediction, every input advances current output");
+        test.expect(ins_test::rotation_error(body.q_nb, angle) <= 0.004 &&
+                        ins_test::rotation_error(s.state().q_nb, delayed) <= 0.004,
+                    profile, "two-rate rotation follows the actual endpoint clocks");
+    }
+    test.expect(saw_skew && fast && advanced, profile, "unequal windows, fast-only and fusion steps all exercised");
 }
 
 template <typename Scalar> void composition(Context & test, std::string_view profile)
@@ -94,6 +155,11 @@ template <typename Scalar> void composition(Context & test, std::string_view pro
     test.expect(f::linalg::max_abs(fixture.session.state().p_n) < Scalar(0.02) &&
                     f::linalg::max_abs(fixture.session.state().v_n) < Scalar(0.02),
                 profile, "independent stationary-world position and velocity bounds");
+
+    if (running)
+    {
+        moving_windows(test, profile, fixture);
+    }
 }
 
 template <typename Scalar> void paired_history(Context & test, std::string_view profile)

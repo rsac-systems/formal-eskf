@@ -52,6 +52,15 @@ criteria, not uniform flight-error bounds or physical-noise qualification.
 | TC-E-PRED-AGGREGATE-05 | Numerical failure and alias frames | E-PRED-AGGREGATE | Overflow at division, bias subtraction, quaternion/norm, F/noise and covariance stages; arbitrary distinct outputs and each legal in-place state/P combination | Both outputs unchanged on failure, no partial mean publication, separate inputs preserved, legal alias/disjoint results agree within the same implementation profile; checked failures propagated | Native: [core](../../../../../tests/core/test_aggregate_prediction.cpp) |
 | TC-E-PRED-AGGREGATE-06 | Dispatch and direct regression | E-PRED-AGGREGATE | Aggregate Exp with supported builds; unsupported approximation, direct codegen kernel mismatch, normal/rejected inputs through real callers | Selected aggregate equations executed without silent direct fallback; mismatched generated kernel never dispatched; existing direct default/status/order unchanged | Native: [core](../../../../../tests/core/test_aggregate_prediction.cpp) |
 
+The moving partition of TC-R-IMU-ACCUMULATION-05 continues the stationary
+session with the [4 s turntable](navigation-precision.md#implemented-software-profile).
+Gyro and acceleration endpoints have opposite offsets of 0, 100, 100, 0 µs
+per four raw samples. A group duration is its elapsed time plus the change
+in offset for gyro and minus that change for acceleration. Check both sums,
+one prediction per consumed endpoint and continuous fast output. Compare each
+attitude at its own timestamp within 0.004 rad. The imposed gyro endpoint
+offset contributes at most 0.0002 rad of this half-sample budget.
+
 ## Qualification and evidence limits
 
 Use independent numerical oracles with declared precision and tolerances. The
