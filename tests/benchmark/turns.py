@@ -36,16 +36,18 @@ def disturb(CONTROL, MAG, LOSS):
     return TAPE
 
 
-def check_heading(OUTPUT, MAG):
+def check_heading(OUTPUT, MAG, SAMPLES):
     HEADING = OUTPUT["heading"]
+    FUSION = OUTPUT["fusion"]
+    CORRECTED = np.diff(OUTPUT["magnetic"], prepend=OUTPUT["magnetic"][0]) > 0
+    # The 50 Hz compass has zero configured delay on this exact 250 Hz grid.
+    require(np.isin(FUSION[CORRECTED], SAMPLES).all(), "Unmatched magnetic correction")
     if MAG == "normal":
         require(HEADING.all(), "Lost heading with a healthy compass")
         return
 
-    FUSION = OUTPUT["fusion"]
     START = START_US + MAG_LOSS_S * 1_000_000
     END = START_US + MAG_END_S * 1_000_000
-    CORRECTED = np.diff(OUTPUT["magnetic"], prepend=OUTPUT["magnetic"][0]) > 0
     require(not CORRECTED[(FUSION > START) & (FUSION <= END)].any(), "Used a missing or disturbed field")
     LOST = np.flatnonzero(HEADING == 0)
     RESUMED = np.flatnonzero(CORRECTED & (FUSION > END))
@@ -98,7 +100,7 @@ def measure(RAW, TRUTH, TAPE, MAG, LOSS, ENABLED):
     TIME = REF["time"]
     GAP = GNSS_END_S - GNSS_LOSS_S if LOSS else 0
     RESULT = navigation_service(OUTPUT, FIXES, START_US + GNSS_LOSS_S * 1_000_000, GAP)
-    check_heading(OUTPUT, MAG)
+    check_heading(OUTPUT, MAG, TAPE[TAPE[:, 8] == 1, 0])
     RETURN = RESULT["first_fix_after_loss_us"]
     RESULT["gravity"] = gravity_activity(OUTPUT, ENABLED, LOSS, RETURN)
     require(OUTPUT["heading"][TIME >= TIME[-1] - 5_000_000].all(), "Heading did not recover")

@@ -61,7 +61,9 @@ gravity setting must produce identical output up to each fault.
   For a GNSS outage require translation through the final pre-loss fix and for
   the last five seconds. Horizontal position and velocity must be withdrawn
   before the returning fix and cannot recover before their own correction or reset.
-- With normal magnetic input require heading throughout. With missing or strong
+- Match each magnetic correction to a delivered compass sample on the delayed
+  fusion clock. This exact match assumes the zero-delay, grid-aligned 50 Hz
+  input used here. With normal input require heading throughout. With missing or strong
   field require withdrawal during the affected fusion interval, no magnetic
   correction in that interval, no heading restoration before a later magnetic
   correction, and restored heading for the last five seconds.

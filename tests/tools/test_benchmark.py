@@ -531,12 +531,26 @@ class SyntheticTests(unittest.TestCase):
             "heading": np.array([1, 1, 0, 0, 0, 1]),
             "magnetic": np.array([1, 1, 1, 1, 1, 2]),
         }
-        turns.check_heading(TRACE, "absent")
+        SAMPLES = np.array([59_000_000, 79_020_000])
+        turns.check_heading(TRACE, "absent", SAMPLES)
         for KEY, INDEX in (("heading", 2), ("heading", 4), ("magnetic", 4)):
             BAD = {K: V.copy() for K, V in TRACE.items()}
             BAD[KEY][INDEX] += 1
             with SELF.subTest(field=KEY, index=INDEX), SELF.assertRaises(ValueError):
-                turns.check_heading(BAD, "absent")
+                turns.check_heading(BAD, "absent", SAMPLES)
+
+    def test_magnetic_correction_must_match_a_delivered_fusion_epoch(SELF):
+        FUSION = START_US + np.arange(7) * 4000
+        SAMPLES = FUSION[[0, 5]]
+        TRACE = {"fusion": FUSION, "time": FUSION + 212_000, "heading": np.ones(len(FUSION)),
+                 "magnetic": np.array([1, 1, 1, 1, 1, 2, 2])}
+        turns.check_heading(TRACE, "normal", SAMPLES)
+        for WHEN in (4, 6):
+            SHIFTED = dict(TRACE, magnetic=1 + (FUSION >= FUSION[WHEN]))
+            with SELF.subTest(epoch=WHEN), SELF.assertRaisesRegex(ValueError, "Unmatched magnetic"):
+                turns.check_heading(SHIFTED, "normal", SAMPLES)
+        with SELF.assertRaisesRegex(ValueError, "Unmatched magnetic"):
+            turns.check_heading(TRACE, "normal", SAMPLES[:-1])
 
     def test_translation_expires_on_fusion_clock_at_five_seconds_without_aiding(SELF):
         # Sparse witnesses around the final successful fix, expiry and recovery.
