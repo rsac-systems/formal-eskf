@@ -914,7 +914,9 @@ qualification/gate/timing settings and independent SIH truth.
 
 - S-05.1 stops barometer delivery (1 s settling), restores it (2 s), stops
   GNSS delivery (8.5 s), then removes barometer as well (6 s). Each stable state
-  is observed for 3 s. Restore barometer first (2 s), then GNSS through the normal
+  is observed for 3 s. After height recovery, keep GPS running for another
+  0.5 s outside the scored interval so both GPS streams can bracket its end.
+  Restore barometer first (2 s), then GNSS through the normal
   qualification wait and another 2 s settling. Both raw and selected streams
   establish the loss/recovery; no observation values or health flags are forged.
 - The reference must follow GNSS, then barometer, then none as the respective

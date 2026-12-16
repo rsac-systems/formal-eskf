@@ -1053,6 +1053,30 @@ def height_fixture(DISTURBED=False):
 
 
 class HeightSequenceTests(unittest.TestCase):
+    def test_height_recovery_keeps_gps_running_past_the_scored_endpoint(SELF):
+        FLIGHT = Mock()
+        FLIGHT.cli.return_value = {"returncode": 0}
+        TIMES = {}
+
+        def mark(_RESULT, NAME):
+            TIMES[NAME] = sum(round(C.args[0] * 1e6) for C in FLIGHT.observe.call_args_list)
+
+        FLIGHT.mark.side_effect = mark
+        with patch.object(scenarios, "await_startup"):
+            scenarios.height_recovery(FLIGHT, {}, {})
+        SELF.assertGreaterEqual(TIMES["sensor_gps_sim_stop_requested"] - TIMES["height_restored_end"], 500000)
+
+    def test_height_recovery_rejects_gps_ending_before_the_last_sample(SELF):
+        F, L, T = height_fixture()
+        END = F["milestones_us"]["height_restored_end"]
+        for NAME in ("sensor_gps", "vehicle_gps_position"):
+            CLOCK = T[NAME]["timestamp_sample"]
+            KEEP = (CLOCK < END) | (CLOCK > END + 500000)
+            T[NAME] = {K: V[KEEP] for K, V in T[NAME].items()}
+        CHECKS, _ = assess_height_sequence(F, L)
+        for NAME in ("sensor_gps", "vehicle_gps_position"):
+            SELF.assertFalse(CHECKS[f"height_restored_{NAME}_delivery"])
+
     def test_height_source_and_disturbance_contracts(SELF):
         for BAD in (False, True):
             F, L, _ = height_fixture(BAD)

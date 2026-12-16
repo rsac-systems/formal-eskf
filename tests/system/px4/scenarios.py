@@ -545,6 +545,9 @@ def height_recovery(FLIGHT, RESULT, ENV):
     sensor_action(FLIGHT, RESULT, "sensor_baro_sim", "start")
     FLIGHT.observe(2.)
     status_stage(FLIGHT, RESULT, "height_restored")
+    # Keep GPS running through the scorer's 500 ms window after the
+    # endpoint so even a low-rate stream can bracket the final sample.
+    FLIGHT.observe(.5)
     sensor_action(FLIGHT, RESULT, "sensor_gps_sim", "stop")
     FLIGHT.observe(8.5)
     status_stage(FLIGHT, RESULT, "baro_height_only")
