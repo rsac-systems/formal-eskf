@@ -164,6 +164,11 @@ columns report the actual aiding setting and cumulative gravity corrections.
 `gravity.before_return` counts corrections on the delayed fusion clock between
 the last pre-gap fix and the first returning fix, excluding both endpoints.
 
+The turn trace includes delayed snapshots on GNSS resets. Each
+`reset_errors` entry compares the completed state and the current output
+against truth at their respective timestamps. Reset and availability can
+occur on different ticks.
+
 Check [service and recovery](../../docs/spec/verification/navigation-benchmark.md#recovery-during-sustained-turns)
 before interpreting errors. In `scores.json`, compare the raw 3D error at first
 horizontal recovery with the first usable 3D error under `position.recovery`

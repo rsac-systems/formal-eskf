@@ -74,6 +74,12 @@ gravity setting must produce identical output up to each fault.
   (excluding its upper endpoint), the remaining valid samples and the last
   five seconds (excluding the lower endpoint). Report unavailable samples after
   restoration separately. The last five seconds must have uninterrupted service.
+- Match changes in GNSS position or velocity reset counters to a single
+  completed state per output epoch. Evaluate that state against truth at
+  fusion time and the published estimate against truth at output time.
+  Simultaneous resets share a snapshot. Reject missing, duplicated or
+  incorrectly timed snapshots. An accurate delayed reset alone cannot
+  establish the accuracy of the first usable output.
 - Reconcile the requested gravity setting with diagnostics. Check cumulative
   gravity corrections for unit increments or holds and require zero when disabled.
   A gravity-on outage control must exercise a correction strictly between the

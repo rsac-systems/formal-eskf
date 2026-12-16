@@ -9,7 +9,7 @@ import numpy as np
 
 import baseline
 import run
-from nees import read_trace
+from nees import check_epoch, read_trace, state_error
 from score import VECTORS, aligned_output, errors, navigation_service, require, statistics, valid_peaks
 from trajectory import HZ, START_US, inputs, motion
 
@@ -94,7 +94,35 @@ def recovery(TIME, VALID, ERROR, RETURN):
     }
 
 
-def measure(RAW, TRUTH, TAPE, MAG, LOSS, ENABLED):
+def reset_errors(ROWS, OUTPUT, TRUTH, ERRORS):
+    """Compare the delayed INS and current published estimate at each scored reset."""
+    RESET = np.zeros(len(OUTPUT), dtype=bool)
+    for KEY in ("p_resets", "v_resets"):
+        RESET[1:] |= np.diff(OUTPUT[KEY]) > 0
+    ROWS = ROWS[ROWS["output"] > OUTPUT["time"][0]]
+    require(np.array_equal(ROWS["output"], OUTPUT["time"][RESET]), "Unmatched GNSS reset snapshot")
+
+    RESULTS = []
+    ZERO_BIAS = np.zeros((len(TRUTH["time"]), 6))
+    for ROW, INDEX in zip(ROWS, np.flatnonzero(RESET)):
+        FUSION = OUTPUT["fusion"][INDEX]
+        check_epoch(ROW, FUSION, OUTPUT)
+        I = np.searchsorted(TRUTH["time"], FUSION)
+        require(I < len(TRUTH["time"]) and TRUTH["time"][I] == FUSION, "Missing delayed truth")
+        ERROR = state_error(ROW, TRUTH, ZERO_BIAS, I)
+        require(np.isfinite(ERROR).all(), "Invalid navigation state at reset")
+        RESULTS.append({
+            "fusion_us": int(FUSION), "output_us": int(ROW["output"]),
+            "delayed_position_m": float(np.linalg.norm(ERROR[:3])),
+            "delayed_velocity_m_s": float(np.linalg.norm(ERROR[3:6])),
+            "output_position_m": float(ERRORS["position_m"][INDEX]),
+            "output_velocity_m_s": float(ERRORS["velocity_m_s"][INDEX]),
+            "output_tilt_deg": float(ERRORS["tilt_deg"][INDEX]),
+        })
+    return RESULTS
+
+
+def measure(RAW, ROWS, TRUTH, TAPE, MAG, LOSS, ENABLED):
     FIXES = TAPE[TAPE[:, 12] == 1, 0]
     OUTPUT, REF = aligned_output(RAW, TRUTH, FIXES)
     TIME = REF["time"]
@@ -106,6 +134,7 @@ def measure(RAW, TRUTH, TAPE, MAG, LOSS, ENABLED):
     require(OUTPUT["heading"][TIME >= TIME[-1] - 5_000_000].all(), "Heading did not recover")
 
     ERRORS = errors(OUTPUT, REF)
+    RESULT["reset_errors"] = reset_errors(ROWS, OUTPUT, TRUTH, ERRORS)
     RESULT["raw"] = {K: statistics(TIME, V) for K, V in ERRORS.items()}
     RESULT.update(valid_peaks(TIME, OUTPUT, ERRORS))
     if LOSS:
@@ -141,11 +170,11 @@ def collect(PX4, DEST):
                     with STREAM.open("rb") as SOURCE, TRACE.open("xb") as OUT:
                         subprocess.run([PROGRAM, *OPTIONS, "--gravity-diagnostics"], stdin=SOURCE,
                                        stdout=OUT, check=True, timeout=60)
-                    RAW, _ = read_trace(TRACE.read_bytes())
+                    RAW, ROWS = read_trace(TRACE.read_bytes())
                     for KEY, END in ((MODE, MAG_LOSS_S), ((MODE, MAG), GNSS_LOSS_S)):
                         COMMON = RAW[RAW["time"] <= START_US + END * 1_000_000].tobytes()
                         require(PREFIX.setdefault(KEY, COMMON) == COMMON, "Inconsistent pre-fault trace")
-                    RESULTS[NAME] = measure(RAW, TRUTH, TAPE, MAG, LOSS, MODE == "default")
+                    RESULTS[NAME] = measure(RAW, ROWS, TRUTH, TAPE, MAG, LOSS, MODE == "default")
                     print(NAME, "valid position peak (m)", RESULTS[NAME]["valid_position_m"]["peak"], flush=True)
     run.write(DEST / "scores.json", RESULTS)
     print(baseline.seal(DEST, PROFILE, TOOLS))

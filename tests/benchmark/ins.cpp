@@ -128,7 +128,9 @@ void report(Session const & session, Session::BodyOutput const & body, std::uint
     auto const & magnetic = d.groups[static_cast<std::size_t>(Session::Group::magnetic)];
     auto const & input = d.inputs[0];
 
-    if (trace == Trace::snapshots && session.fusion_time_us() % 1000000U == 0)
+    auto const fusion = session.fusion_time_us();
+    bool const reset = position.last_reset_us == fusion || velocity.last_reset_us == fusion;
+    if ((trace == Trace::snapshots && fusion % 1000000U == 0) || (trace == Trace::gravity && reset))
     {
         snapshot(session, d);
     }

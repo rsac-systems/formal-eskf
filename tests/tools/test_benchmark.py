@@ -435,6 +435,37 @@ class SyntheticTests(unittest.TestCase):
         with SELF.assertRaisesRegex(ValueError, "Incomplete final"):
             turns.recovery(TIME, VALID, ERROR, TIME[1])
 
+    def test_turn_reset_tracks_two_clocks_and_deduplicates_simultaneous_resets(SELF):
+        TRUTH, _, _ = motion("straight")
+        TIME = TRUTH["time"][:3]
+        OUTPUT = np.zeros(3, dtype=[(K, "f8") for K in ("fusion", "time", "v_resets", "p_resets")])
+        OUTPUT["time"], OUTPUT["fusion"] = TIME + 212_000, TIME
+        OUTPUT["v_resets"] = [0, 1, 2]
+        OUTPUT["p_resets"] = [0, 1, 1]
+        ERRORS = {K: np.array([0., 2., 3.]) for K in ("position_m", "velocity_m_s", "tilt_deg")}
+        ROWS = np.zeros(2, dtype=nees.SNAPSHOT)
+        ROWS["origin"], ROWS["axes"] = ORIGIN, AXES
+        ROWS["located"] = ROWS["session"] = ROWS["q"][:, 0] = 1
+        ROWS["output"] = OUTPUT["time"][1:]
+        ROWS["completed"] = ROWS["covariance"] = ROWS["fusion"] = TIME[1:]
+        ROWS["p"][1] = [3., 4., 0.]
+        ROWS["v"][0] = [0., 0., -4.]
+
+        def check(DATA):
+            return turns.reset_errors(DATA, OUTPUT, TRUTH, ERRORS)
+
+        A, B = check(ROWS)
+        SELF.assertEqual(A["delayed_velocity_m_s"], 4)
+        SELF.assertEqual(A["output_position_m"], 2)
+        SELF.assertEqual(B["delayed_position_m"], 5)
+        SELF.assertEqual(B["output_velocity_m_s"], 3)
+        for BAD in (ROWS[:1], ROWS[::-1], ROWS[[0, 0, 1]]):
+            with SELF.assertRaisesRegex(ValueError, "Unmatched"):
+                check(BAD)
+        ROWS["fusion"][0] += 4000
+        with SELF.assertRaisesRegex(ValueError, "clocks"):
+            check(ROWS)
+
     def test_gravity_activity_checks_the_actual_control_and_fusion_clock(SELF):
         START = START_US + turns.GNSS_LOSS_S * 1_000_000
         CLOCK = START + np.array([-1, 0, 1, 2, 3, 4]) * 4000
