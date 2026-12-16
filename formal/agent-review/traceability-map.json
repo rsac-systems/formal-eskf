@@ -28,34 +28,10 @@
     ],
     "cross_cutting": [
       "C-CPP-SUBSET",
-      "C-FAILURE",
       "C-INPUT-DOMAIN",
       "C-LAYER-BOUNDARY",
       "C-NUMERICAL-ACCEPTANCE",
       "C-NUMERICAL-PROFILE"
-    ],
-    "missing_core_bindings": [
-      "E-PRED-ATTITUDE",
-      "E-STEP-CORRECT",
-      "E-OBS-ACCEL",
-      "E-STEP-INJECT-RESET",
-      "E-OBS-MAGNETIC",
-      "E-OBS-POSITION",
-      "E-STEP-PRED",
-      "E-PRED-INS",
-      "E-OBS-VELOCITY"
-    ],
-    "missing_runtime_bindings": [
-      "R-ACCELEROMETER-SAMPLING",
-      "R-HEIGHT-AIDING",
-      "R-IMU-HISTORY",
-      "R-OBSERVATION-HISTORY",
-      "R-IMU-BIAS-INHIBITION",
-      "R-IMU-PREDICTION",
-      "R-INS-INITIALIZATION",
-      "R-MAGNETIC-MODEL",
-      "R-OUTPUT-PREDICTOR",
-      "R-TILT-ALIGNMENT"
     ],
     "separate_px4": [
       "PX4-VERIFY",
@@ -13939,6 +13915,1714 @@
           {
             "file": "formal/cpp/esbmc/session/timing_dependencies.cpp",
             "symbol": "void verify_session_height_preflight("
+          }
+        ]
+      }
+    },
+    {
+      "id": "E-PRED-ATTITUDE",
+      "title": "INS and AHRS angular input, exponential and normalized Euler updates under their separate profiles",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/core/attitude-prediction.md",
+            "symbol": "# E-PRED-ATTITUDE: Attitude prediction"
+          },
+          {
+            "file": "docs/spec/requirements/core/prediction.md",
+            "symbol": "# E-PRED: Nominal prediction"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem eulerCandidate_coefficients"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem normalizedEuler_hasDerivAt_zero"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem predictAttitude_neg"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem eulerCandidate_normSquared_pos"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem predictAttitude_hasUnitNorm"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem normalized_exponential_prediction_eq"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem predictAttitude_zero_rate"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem predictAttitude_exponential_action"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem constantRate_attitude_kinematics"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem predictAhrs_hasUnitNorm"
+          },
+          {
+            "file": "formal/lean/FormalESKF/CovariancePrediction.lean",
+            "symbol": "theorem attitudeTransition_exponential_differential"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/eskf/prediction.hpp",
+            "symbol": "validate_prediction_quaternion"
+          },
+          {
+            "file": "include/formal_eskf/eskf/prediction.hpp",
+            "symbol": "predict_attitude"
+          },
+          {
+            "file": "include/formal_eskf/eskf/prediction.hpp",
+            "symbol": "predict_nominal"
+          },
+          {
+            "file": "include/formal_eskf/so3/rotation_vector.hpp",
+            "symbol": "Status exp"
+          },
+          {
+            "file": "include/formal_eskf/eskf/covariance_prediction.hpp",
+            "symbol": "Status attitude_error_transition("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_prediction_quaternion"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_prediction_attitude_non_finite"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_attitude_non_finite"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_ahrs_zero_rate"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_ahrs_attitude_contract"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_ins_gyro_bias"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_attitude_euler"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_attitude_exp"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_attitude_euler_execution"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_attitude_norm_failure"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_attitude_exp_general"
+          },
+          {
+            "file": "formal/cpp/esbmc/covariance_prediction.cpp",
+            "symbol": "void verify_predict_covariance("
+          }
+        ]
+      }
+    },
+    {
+      "id": "E-PRED-INS",
+      "title": "Prior-frame INS translation, bias compensation and constant-acceleration integration",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/core/translation-prediction.md",
+            "symbol": "# E-PRED-INS: INS translation prediction"
+          },
+          {
+            "file": "docs/spec/requirements/core/prediction.md",
+            "symbol": "# E-PRED: Nominal prediction"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem positionStep_hasDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem velocityStep_hasDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem constantAcceleration_compose"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem newVelocity_position_difference"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem predictIns_preserves_biases"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem predictIns_bias_compensation"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem navigationAcceleration_stationary"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Prediction.lean",
+            "symbol": "theorem predictIns_stationary"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/eskf/prediction.hpp",
+            "symbol": "validate_prediction_parameters"
+          },
+          {
+            "file": "include/formal_eskf/eskf/prediction.hpp",
+            "symbol": "validate_prediction_quaternion"
+          },
+          {
+            "file": "include/formal_eskf/eskf/prediction.hpp",
+            "symbol": "predict_nominal"
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_prediction_parameters"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_prediction_parameter_rejection"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_prediction_boundary_success"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_ins_non_finite_input"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_ins_translation"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_ins_translation_execution"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_ins_gyro_bias"
+          },
+          {
+            "file": "formal/cpp/esbmc/prediction.cpp",
+            "symbol": "verify_prediction_overflow"
+          }
+        ]
+      }
+    },
+    {
+      "id": "E-STEP-PRED",
+      "title": "Joint nominal and covariance prediction from one snapshot, including whole-object aliases",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/core/prediction-step.md",
+            "symbol": "# E-STEP-PRED: Combined prediction"
+          },
+          {
+            "file": "docs/spec/requirements/core/composed-steps.md",
+            "symbol": "# E-STEP: Atomic composed operations"
+          },
+          {
+            "file": "docs/spec/verification/proofs/codegen.md",
+            "symbol": "## Generated reset, correction and transactions"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Step.lean",
+            "symbol": "def predictInsStep"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Step.lean",
+            "symbol": "def predictAhrsStep"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Step.lean",
+            "symbol": "theorem predictInsStep_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Step.lean",
+            "symbol": "theorem predictAhrsStep_valid"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/eskf/covariance_prediction.hpp",
+            "symbol": "Status predict(configuration::Ahrs::NominalState"
+          },
+          {
+            "file": "include/formal_eskf/eskf/covariance_prediction.hpp",
+            "symbol": "Status predict(configuration::Ins::NominalState"
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/step.cpp",
+            "symbol": "void verify_prediction_step"
+          },
+          {
+            "file": "formal/cpp/esbmc/step.cpp",
+            "symbol": "void verify_nominal_prediction_frame"
+          },
+          {
+            "file": "formal/cpp/esbmc/covariance_prediction.cpp",
+            "symbol": "void verify_predict_covariance"
+          },
+          {
+            "file": "formal/cpp/esbmc/step.cpp",
+            "symbol": "void verify_nominal_prediction_transaction("
+          },
+          {
+            "file": "formal/cpp/esbmc/step.cpp",
+            "symbol": "void verify_nominal_rotation_frame("
+          }
+        ]
+      }
+    },
+    {
+      "id": "E-STEP-INJECT-RESET",
+      "title": "Joint publication after injection and reset, including failure frames",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/core/injection-reset-step.md",
+            "symbol": "# E-STEP-INJECT-RESET: Combined injection and reset"
+          },
+          {
+            "file": "docs/spec/requirements/core/composed-steps.md",
+            "symbol": "# E-STEP: Atomic composed operations"
+          },
+          {
+            "file": "docs/spec/verification/proofs/codegen.md",
+            "symbol": "## Generated reset, correction and transactions"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Injection.lean",
+            "symbol": "def injectAndResetIns"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Injection.lean",
+            "symbol": "def injectAndResetAhrs"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Injection.lean",
+            "symbol": "theorem injectAndResetIns_invariants"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Injection.lean",
+            "symbol": "theorem injectAndResetAhrs_invariants"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/eskf/injection.hpp",
+            "symbol": "Status inject_and_reset(configuration::Ahrs::NominalState"
+          },
+          {
+            "file": "include/formal_eskf/eskf/injection.hpp",
+            "symbol": "Status inject_and_reset(configuration::Ins::NominalState"
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/step.cpp",
+            "symbol": "void verify_injection_reset_step"
+          },
+          {
+            "file": "formal/cpp/esbmc/injection.cpp",
+            "symbol": "void verify_ahrs_injection"
+          },
+          {
+            "file": "formal/cpp/esbmc/injection.cpp",
+            "symbol": "void verify_ins_injection"
+          },
+          {
+            "file": "formal/cpp/esbmc/reset.cpp",
+            "symbol": "void verify_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/reset.cpp",
+            "symbol": "void verify_reset_storage"
+          },
+          {
+            "file": "formal/cpp/esbmc/reset.cpp",
+            "symbol": "void verify_reset_access"
+          }
+        ]
+      }
+    },
+    {
+      "id": "E-STEP-CORRECT",
+      "title": "Correction, injection and reset order, effective gain and atomic publication",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/core/correction-step.md",
+            "symbol": "# E-STEP-CORRECT: Complete correction transaction"
+          },
+          {
+            "file": "docs/spec/requirements/core/composed-steps.md",
+            "symbol": "# E-STEP: Atomic composed operations"
+          },
+          {
+            "file": "docs/spec/verification/proofs/codegen.md",
+            "symbol": "## Generated reset, correction and transactions"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Step.lean",
+            "symbol": "theorem correctInsStep_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Step.lean",
+            "symbol": "theorem correctAhrsStep_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/RuntimeInvariant.lean",
+            "symbol": "theorem correctInsEffective_valid"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/eskf/correction.hpp",
+            "symbol": "correct(configuration::Ahrs::NominalState"
+          },
+          {
+            "file": "include/formal_eskf/eskf/correction.hpp",
+            "symbol": "correct(configuration::Ins::NominalState"
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/step_correction.cpp",
+            "symbol": "void verify_correction_step"
+          },
+          {
+            "file": "formal/cpp/esbmc/step_correction_frames.cpp",
+            "symbol": "void verify_correction_injection_frame"
+          },
+          {
+            "file": "formal/cpp/esbmc/step_correction_frames.cpp",
+            "symbol": "void verify_correction_reset_frame"
+          },
+          {
+            "file": "formal/cpp/esbmc/step_correction_frames.cpp",
+            "symbol": "void verify_correction_jacobian_frame"
+          },
+          {
+            "file": "formal/cpp/esbmc/correction.cpp",
+            "symbol": "void verify_correction("
+          },
+          {
+            "file": "formal/cpp/esbmc/correction.cpp",
+            "symbol": "void verify_correction_unpack"
+          },
+          {
+            "file": "formal/cpp/esbmc/correction_generated.cpp",
+            "symbol": "void verify_generated_reset_frame("
+          }
+        ]
+      }
+    },
+    {
+      "id": "E-OBS-POSITION",
+      "title": "NED horizontal and vertical position selectors, residuals and correction inputs",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/core/position-observation.md",
+            "symbol": "# E-OBS-POSITION: Navigation-frame position observation"
+          },
+          {
+            "file": "docs/spec/requirements/core/observations.md",
+            "symbol": "# E-OBS: Observation conventions and model ownership"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem horizontalPosition_injection"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem verticalPosition_injection"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem residual_change"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/eskf/position.hpp",
+            "symbol": "horizontal_position_jacobian("
+          },
+          {
+            "file": "include/formal_eskf/eskf/position.hpp",
+            "symbol": "vertical_position_jacobian("
+          },
+          {
+            "file": "include/formal_eskf/eskf/position.hpp",
+            "symbol": "correct_horizontal_position("
+          },
+          {
+            "file": "include/formal_eskf/eskf/position.hpp",
+            "symbol": "correct_vertical_position("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/observations.cpp",
+            "symbol": "void verify_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_models.cpp",
+            "symbol": "void verify_observation_jacobian("
+          },
+          {
+            "file": "formal/cpp/esbmc/observations_support.hpp",
+            "symbol": "inline void expected_model("
+          },
+          {
+            "file": "formal/cpp/esbmc/step_correction.cpp",
+            "symbol": "void verify_correction_step("
+          }
+        ]
+      }
+    },
+    {
+      "id": "E-OBS-VELOCITY",
+      "title": "NED horizontal and three-axis velocity selectors, residuals and correction inputs",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/core/velocity-observation.md",
+            "symbol": "# E-OBS-VELOCITY: Navigation-frame velocity observation"
+          },
+          {
+            "file": "docs/spec/requirements/core/observations.md",
+            "symbol": "# E-OBS: Observation conventions and model ownership"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem horizontalVelocity_injection"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem navigationVelocity_injection"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem residual_change"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/eskf/velocity.hpp",
+            "symbol": "horizontal_velocity_jacobian("
+          },
+          {
+            "file": "include/formal_eskf/eskf/velocity.hpp",
+            "symbol": "linalg::Matrix<Linalg, 3U, 15U> velocity_jacobian()"
+          },
+          {
+            "file": "include/formal_eskf/eskf/velocity.hpp",
+            "symbol": "correct_horizontal_velocity("
+          },
+          {
+            "file": "include/formal_eskf/eskf/velocity.hpp",
+            "symbol": "correct_velocity("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/observations.cpp",
+            "symbol": "void verify_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_models.cpp",
+            "symbol": "void verify_observation_jacobian("
+          },
+          {
+            "file": "formal/cpp/esbmc/observations_support.hpp",
+            "symbol": "inline void expected_model("
+          },
+          {
+            "file": "formal/cpp/esbmc/step_correction.cpp",
+            "symbol": "void verify_correction_step("
+          }
+        ]
+      }
+    },
+    {
+      "id": "E-OBS-ACCEL",
+      "title": "Body gravity residual at fixed preprocessing, local attitude derivative and correction handoff",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/core/gravity-observation.md",
+            "symbol": "# E-OBS-ACCEL: gravity observation with fixed bias preprocessing"
+          },
+          {
+            "file": "docs/spec/requirements/core/observations.md",
+            "symbol": "# E-OBS: Observation conventions and model ownership"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem ahrsAccelerometerJacobian_hasFDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem insAccelerometerJacobian_hasFDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem insAccelerometerJacobian_mulVec"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem insAccelerometerResidual_hasFDerivAt"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/eskf/accelerometer.hpp",
+            "symbol": "accelerometer_jacobian("
+          },
+          {
+            "file": "include/formal_eskf/eskf/accelerometer.hpp",
+            "symbol": "correct_accelerometer("
+          },
+          {
+            "file": "include/formal_eskf/so3/operations.hpp",
+            "symbol": "to_rotation_matrix("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/observations.cpp",
+            "symbol": "void verify_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_models.cpp",
+            "symbol": "void verify_observation_jacobian("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_models.cpp",
+            "symbol": "void verify_observation_rotation("
+          },
+          {
+            "file": "formal/cpp/esbmc/observations_support.hpp",
+            "symbol": "inline void expected_model("
+          },
+          {
+            "file": "formal/cpp/esbmc/observations_support.hpp",
+            "symbol": "inline value_type corrected_measurement("
+          }
+        ]
+      }
+    },
+    {
+      "id": "E-OBS-MAGNETIC",
+      "title": "Magnetic vector residual, right-perturbation derivative and correction handoff, projection reviewed separately",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/core/magnetic-observation.md",
+            "symbol": "# E-OBS-MAGNETIC: Fixed-reference magnetic observation"
+          },
+          {
+            "file": "docs/spec/requirements/core/observations.md",
+            "symbol": "# E-OBS: Observation conventions and model ownership"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem ahrsMagnetometerJacobian_hasFDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem insMagnetometerJacobian_hasFDerivAt"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Observations.lean",
+            "symbol": "theorem magnetometer_single_vector_null_direction"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/eskf/magnetometer.hpp",
+            "symbol": "magnetometer_jacobian("
+          },
+          {
+            "file": "include/formal_eskf/eskf/magnetometer.hpp",
+            "symbol": "correct_magnetometer("
+          },
+          {
+            "file": "include/formal_eskf/so3/operations.hpp",
+            "symbol": "to_rotation_matrix("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/observations.cpp",
+            "symbol": "void verify_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_models.cpp",
+            "symbol": "void verify_observation_jacobian("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_models.cpp",
+            "symbol": "void verify_observation_rotation("
+          },
+          {
+            "file": "formal/cpp/esbmc/observations_support.hpp",
+            "symbol": "inline void expected_model("
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-ACCELEROMETER-SAMPLING",
+      "title": "Endpoint transport, timing and publication of a 10 ms force sample",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/runtime/gravity/sampling.md",
+            "symbol": "# R-ACCELEROMETER-SAMPLING: Rotation-aware gravity observation sampling"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/AccelerometerSample.lean",
+            "symbol": "theorem accumulateForce_identity"
+          },
+          {
+            "file": "formal/lean/FormalESKF/AccelerometerSample.lean",
+            "symbol": "theorem accumulateForce_transport"
+          },
+          {
+            "file": "formal/lean/FormalESKF/AccelerometerSample.lean",
+            "symbol": "theorem accumulateForce_zero_increment"
+          },
+          {
+            "file": "formal/lean/FormalESKF/AccelerometerSample.lean",
+            "symbol": "theorem accumulateForce_zero_prior"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/runtime/sensors/gravity/accelerometer.hpp",
+            "symbol": "class AccelerometerSample"
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/gravity/accelerometer.hpp",
+            "symbol": "AccelerometerSample<Linalg, IntervalUs>::integrate("
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/gravity/accelerometer.hpp",
+            "symbol": "AccelerometerSample<Linalg, IntervalUs>::update("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_attitude.hpp",
+            "symbol": "::reset_samples("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/accelerometer_sample.cpp",
+            "symbol": "void verify_sample_initialization("
+          },
+          {
+            "file": "formal/cpp/esbmc/accelerometer_sample.cpp",
+            "symbol": "void verify_sample_integration("
+          },
+          {
+            "file": "formal/cpp/esbmc/accelerometer_sample.cpp",
+            "symbol": "void verify_sample_inverse_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/accelerometer_sample_timing.cpp",
+            "symbol": "void verify_sample_clear("
+          },
+          {
+            "file": "formal/cpp/esbmc/accelerometer_sample_timing.cpp",
+            "symbol": "void verify_sample_round("
+          },
+          {
+            "file": "formal/cpp/esbmc/accelerometer_sample_owner.cpp",
+            "symbol": "void verify_sample_transition("
+          },
+          {
+            "file": "formal/cpp/esbmc/accelerometer_sample.cpp",
+            "symbol": "void verify_sample_division"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/gravity_fusion.cpp",
+            "symbol": "void verify_session_gravity_fusion("
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-IMU-BIAS-INHIBITION",
+      "title": "Peak decay, threshold decisions and per-axis learning permissions",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/runtime/imu/bias-inhibition.md",
+            "symbol": "# R-IMU-BIAS-INHIBITION: Decaying-peak bias-learning permissions"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem inhibitIntensity_threshold"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem inhibitIntensity_nonnegative"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/runtime/sensors/imu/imu.hpp",
+            "symbol": "class ImuBiasInhibition"
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/imu/imu.hpp",
+            "symbol": "ImuBiasInhibition<Linalg>::update("
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/imu/imu.hpp",
+            "symbol": "ImuBiasInhibition<Linalg>::decayed_peak("
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/imu/imu.hpp",
+            "symbol": "ImuBiasInhibition<Linalg>::learning_permissions("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "::update_imu_bias("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/imu_inhibition.cpp",
+            "symbol": "void verify_imu_norm("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_inhibition.cpp",
+            "symbol": "void verify_imu_rotation("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_inhibition.cpp",
+            "symbol": "void verify_imu_peak("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_inhibition.cpp",
+            "symbol": "void verify_imu_permissions("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_inhibition.cpp",
+            "symbol": "void verify_imu_inhibition("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/bias_permissions.cpp",
+            "symbol": "verify_session_bias_permissions("
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-IMU-PREDICTION",
+      "title": "Sampled acceleration variance selection, bias driving noise and atomic prediction handoff",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/runtime/imu/prediction.md",
+            "symbol": "# R-IMU-PREDICTION: IMU policy and prediction composition"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem selectImuNoise_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem inhibitBiasNoise_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ImuPolicies.lean",
+            "symbol": "theorem selected_prediction_posSemidef"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/runtime/sensors/imu/imu.hpp",
+            "symbol": "predict_imu(configuration::Ins::NominalState"
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/imu/imu.hpp",
+            "symbol": "select_imu_process_noise("
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/imu/imu.hpp",
+            "symbol": "inhibit_bias_process_noise("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/imu_prediction.cpp",
+            "symbol": "void verify_imu_admission("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_prediction.cpp",
+            "symbol": "void verify_prediction_noise("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_prediction.cpp",
+            "symbol": "void verify_prediction_bias("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_prediction.cpp",
+            "symbol": "void verify_imu_prediction("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_policies.cpp",
+            "symbol": "void verify_imu_noise("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_policies.cpp",
+            "symbol": "void verify_bias_noise("
+          },
+          {
+            "file": "formal/cpp/esbmc/step.cpp",
+            "symbol": "void verify_prediction_step("
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-TILT-ALIGNMENT",
+      "title": "Tilt uncertainty projection and alignment latch, including the session handoff",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/runtime/tilt-alignment.md",
+            "symbol": "# R-TILT-ALIGNMENT: Covariance-based tilt alignment latch"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/TiltAlignment.lean",
+            "symbol": "theorem tiltVariance_identity"
+          },
+          {
+            "file": "formal/lean/FormalESKF/TiltAlignment.lean",
+            "symbol": "theorem tiltVariance_nonneg"
+          },
+          {
+            "file": "formal/lean/FormalESKF/TiltAlignment.lean",
+            "symbol": "theorem tiltVariance_trace"
+          },
+          {
+            "file": "formal/lean/FormalESKF/TiltAlignment.lean",
+            "symbol": "theorem tiltVariance_le_trace"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/runtime/session/tilt_alignment.hpp",
+            "symbol": "class TiltAlignment"
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/tilt_alignment.hpp",
+            "symbol": "TiltAlignment<Linalg>::update("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/tilt_alignment.hpp",
+            "symbol": "TiltAlignment<Linalg>::rebase("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session.hpp",
+            "symbol": "tilt_alignment()"
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/tilt_alignment.cpp",
+            "symbol": "void verify_tilt_initialization("
+          },
+          {
+            "file": "formal/cpp/esbmc/tilt_alignment.cpp",
+            "symbol": "void verify_tilt_alignment("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/tilt.cpp",
+            "symbol": "void verify_session_tilt("
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-INS-INITIALIZATION",
+      "title": "Initialization admission, alignment and prior construction under the startup producer contracts",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/runtime/ins-initialization.md",
+            "symbol": "# R-INS-INITIALIZATION: Strict stationary INS initialization"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Initialization.lean",
+            "symbol": "theorem tiltQuaternion_unit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Initialization.lean",
+            "symbol": "theorem startup_tilt_aligns_force"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Initialization.lean",
+            "symbol": "theorem startupCovariance_blocks"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Initialization.lean",
+            "symbol": "theorem tilt_seed_covariance_psd"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Initialization.lean",
+            "symbol": "theorem startupEstimate_valid"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/runtime/session/ins_initialization.hpp",
+            "symbol": "class InsInitialization"
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_initialization.hpp",
+            "symbol": "InsInitialization<Linalg>::ready("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_initialization.hpp",
+            "symbol": "InsInitialization<Linalg>::tilt("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_initialization.hpp",
+            "symbol": "InsInitialization<Linalg>::align("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_initialization.hpp",
+            "symbol": "InsInitialization<Linalg>::seed_navigation("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/initialization/configuration.cpp",
+            "symbol": "void verify_startup_constructor("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/configuration.cpp",
+            "symbol": "void verify_startup_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/collection.cpp",
+            "symbol": "void verify_startup_collection("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/covariance.cpp",
+            "symbol": "void verify_startup_covariance("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/configuration.cpp",
+            "symbol": "void verify_startup_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/seed.cpp",
+            "symbol": "void verify_startup_imu_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/initialization/seed.cpp",
+            "symbol": "void verify_startup_attitude_seed("
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-MAGNETIC-MODEL",
+      "title": "Reference lookup and adoption, independent revisions and frame geometry, external model accuracy excluded",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/runtime/magnetic/model.md",
+            "symbol": "# R-MAGNETIC-MODEL: Magnetic health and heading reference coordination"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/MagneticReference.lean",
+            "symbol": "theorem magneticReferenceField_normSquared"
+          },
+          {
+            "file": "formal/lean/FormalESKF/MagneticReference.lean",
+            "symbol": "theorem magneticReferenceField_horizontal"
+          },
+          {
+            "file": "formal/lean/FormalESKF/MagneticFrame.lean",
+            "symbol": "theorem magneticFrameChange_compose"
+          },
+          {
+            "file": "formal/lean/FormalESKF/MagneticFrame.lean",
+            "symbol": "theorem magneticFrameChange_normSquared"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/runtime/sensors/magnetic/magnetic_model.hpp",
+            "symbol": "class MagneticModel"
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/magnetic/magnetic_model.hpp",
+            "symbol": "MagneticModel<Linalg>::update("
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/magnetic/magnetic_model.hpp",
+            "symbol": "MagneticModel<Linalg>::to_origin_frame("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "::prepare_magnetic_model("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "::apply_magnetic_model("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/magnetic_model.cpp",
+            "symbol": "void verify_model_initialization("
+          },
+          {
+            "file": "formal/cpp/esbmc/magnetic_model.cpp",
+            "symbol": "void verify_model_initialize("
+          },
+          {
+            "file": "formal/cpp/esbmc/magnetic_model.cpp",
+            "symbol": "void verify_model_update("
+          },
+          {
+            "file": "formal/cpp/esbmc/magnetic_reference.cpp",
+            "symbol": "void verify_reference_validation("
+          },
+          {
+            "file": "formal/cpp/esbmc/magnetic_reference.cpp",
+            "symbol": "void verify_reference_adoption_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/magnetic_preparation.cpp",
+            "symbol": "void verify_session_magnetic_preparation("
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-HEIGHT-AIDING",
+      "title": "Height source admission, bias update and recovery, process and session boundaries reviewed separately",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/runtime/height-aiding.md",
+            "symbol": "# R-HEIGHT-AIDING: Two-source altitude coordination"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightResidual_aligned"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightReference.lean",
+            "symbol": "theorem heightResidual_offset_shift"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem heightBiasGain_bounds"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem heightBiasVariance_joseph"
+          },
+          {
+            "file": "formal/lean/FormalESKF/HeightBias.lean",
+            "symbol": "theorem heightBiasUpdate_reduces_residual"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/runtime/sensors/height/height_aiding.hpp",
+            "symbol": "class HeightAiding"
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/height/height_aiding.hpp",
+            "symbol": "HeightAiding<Linalg, Geography>::update("
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/height/height_aiding.hpp",
+            "symbol": "HeightAiding<Linalg, Geography>::process("
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/height/height_observation.hpp",
+            "symbol": "predict_height("
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/height/height_observation.hpp",
+            "symbol": "predict_relative_height("
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/height/height_observation.hpp",
+            "symbol": "prepare_height_observation("
+          },
+          {
+            "file": "include/formal_eskf/runtime/sensors/height/height_observation.hpp",
+            "symbol": "transport_height_offset("
+          },
+          {
+            "file": "include/formal_eskf/runtime/fusion/frame_navigation.hpp",
+            "symbol": "fuse_frame_height("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_navigation.hpp",
+            "symbol": "::fuse_height("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/height_admission.cpp",
+            "symbol": "void verify_height_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_admission.cpp",
+            "symbol": "void verify_height_admission("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_admission.cpp",
+            "symbol": "void verify_height_initialization("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_admission.cpp",
+            "symbol": "void verify_height_stop("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_bias.cpp",
+            "symbol": "void verify_height_bias_prediction("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_bias.cpp",
+            "symbol": "void verify_height_bias_update("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_process.cpp",
+            "symbol": "void verify_height_process("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_reset.cpp",
+            "symbol": "void verify_height_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_reset.cpp",
+            "symbol": "void verify_height_recovery("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_session_storage.cpp",
+            "symbol": "void verify_height_session_storage("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_preparation.cpp",
+            "symbol": "void verify_height_prediction("
+          },
+          {
+            "file": "formal/cpp/esbmc/height_preparation.cpp",
+            "symbol": "void verify_height_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_geometry.cpp",
+            "symbol": "void verify_session_height_geometry("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_dispatch.cpp",
+            "symbol": "void verify_session_height_dispatch("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/height_update.cpp",
+            "symbol": "void verify_session_height_update("
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-IMU-HISTORY",
+      "title": "Direct history admission, temporal and storage contracts, integrated history requires its own caller evidence",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/runtime/history/imu-history.md",
+            "symbol": "# R-IMU-HISTORY: retained IMU timeline"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem intervalCount_minimal"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Timing.lean",
+            "symbol": "theorem endpoints_fit"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem chain_append"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem chain_drop"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem full_push_preserves_pending"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/runtime/history/imu_history.hpp",
+            "symbol": "class ImuHistory"
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/imu_history.hpp",
+            "symbol": "::configure("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/imu_history.hpp",
+            "symbol": "::seed("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/imu_history.hpp",
+            "symbol": "::push("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/imu_history.hpp",
+            "symbol": "::delayed("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/imu_history.hpp",
+            "symbol": "::complete("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/imu_history.hpp",
+            "symbol": "::reset("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/accumulated_imu_history.hpp",
+            "symbol": "class AccumulatedImuHistory"
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/delayed_input.cpp",
+            "symbol": "void verify_imu_input("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_seed.cpp",
+            "symbol": "void verify_imu_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_storage.cpp",
+            "symbol": "void verify_imu_storage("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_push.cpp",
+            "symbol": "void verify_imu_push_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_push.cpp",
+            "symbol": "void verify_imu_push_contract("
+          },
+          {
+            "file": "formal/cpp/esbmc/delayed_views.cpp",
+            "symbol": "void verify_imu_views("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_lifecycle.cpp",
+            "symbol": "void verify_imu_completion("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_lifecycle.cpp",
+            "symbol": "void verify_imu_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_timeline.cpp",
+            "symbol": "void verify_imu_temporal_step("
+          },
+          {
+            "file": "formal/cpp/esbmc/imu_accumulation.cpp",
+            "symbol": "void verify_imu_accumulation("
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-OBSERVATION-HISTORY",
+      "title": "Typed admission and time, history and context selection, retained ring extraction reviewed separately",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/runtime/history/observation-history.md",
+            "symbol": "# R-OBSERVATION-HISTORY: delayed observations and context"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem seed_valid"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem timeline_admitted"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem effective_time"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem enqueue_order"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem retained_fields"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem ordered_selection"
+          },
+          {
+            "file": "formal/lean/FormalESKF/ObservationHistory.lean",
+            "symbol": "theorem context_fresh"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/runtime/history/observation_history.hpp",
+            "symbol": "class ObservationHistory"
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/observation_history.hpp",
+            "symbol": "::admit("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/observation_history.hpp",
+            "symbol": "::push_gnss("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/observation_history.hpp",
+            "symbol": "::push_magnetic("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/observation_history.hpp",
+            "symbol": "::push_barometer("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/observation_history.hpp",
+            "symbol": "::begin_fusion("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/observation_history.hpp",
+            "symbol": "::select("
+          },
+          {
+            "file": "include/formal_eskf/runtime/history/observation_history.hpp",
+            "symbol": "::lookup_context("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "::select_observations("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/sensor_observation.cpp",
+            "symbol": "void verify_sensor_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_seed.cpp",
+            "symbol": "void verify_session_observation_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_timing.cpp",
+            "symbol": "void verify_session_observation_timing("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_configuration.cpp",
+            "symbol": "void verify_session_observation_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/selection_caller.cpp",
+            "symbol": "void verify_session_selection_caller"
+          },
+          {
+            "file": "formal/cpp/esbmc/session/selection_routing.cpp",
+            "symbol": "void verify_session_selection_routing"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R-OUTPUT-PREDICTOR",
+      "title": "Direct prediction, lag correction and atomic history, distinct reset and transform profiles",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/runtime/output-predictor.md",
+            "symbol": "# R-OUTPUT-PREDICTOR: current-time output tracking"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem chain_append"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem chain_drop"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem transaction_failure_frame"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem transaction_success_fields"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem feedback_positive_lag"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem commit_logical"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem seed_reset_success"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem transform_order"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/runtime/session/output_predictor.hpp",
+            "symbol": "class OutputPredictor"
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/output_predictor.hpp",
+            "symbol": "::seed("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/output_predictor.hpp",
+            "symbol": "::predict("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/output_predictor.hpp",
+            "symbol": "::predict_integrated("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/output_predictor.hpp",
+            "symbol": "::correct("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/output_predictor.hpp",
+            "symbol": "::rebase_sample("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/output_predictor.hpp",
+            "symbol": "::reset_sample("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session.hpp",
+            "symbol": "output_predictor()"
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "::prepare_output("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "::reset_output("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/output/configuration.cpp",
+            "symbol": "void verify_output_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/seed.cpp",
+            "symbol": "void verify_output_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/prediction.cpp",
+            "symbol": "void verify_output_prediction("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/advance.cpp",
+            "symbol": "void verify_output_advance("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/feedback_admission.cpp",
+            "symbol": "void verify_output_feedback_admission("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/feedback_frame.cpp",
+            "symbol": "void verify_output_feedback_frame("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/feedback.cpp",
+            "symbol": "void verify_output_feedback_finish("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/reset.cpp",
+            "symbol": "void verify_output_reset_plan("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/reset.cpp",
+            "symbol": "void verify_output_reset_finish("
+          },
+          {
+            "file": "formal/cpp/esbmc/output/rebase_transform.cpp",
+            "symbol": "verify_output_rebase_transform("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/reset_output.cpp",
+            "symbol": "verify_session_output_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/output_report.cpp",
+            "symbol": "verify_session_output_report("
+          }
+        ]
+      }
+    },
+    {
+      "id": "C-FAILURE",
+      "title": "Explicit status and publication on failure, compose with each operation and its caller",
+      "references": {
+        "spec": [
+          {
+            "file": "docs/spec/requirements/common/failure.md",
+            "symbol": "# C-FAILURE: Failure reporting and atomicity"
+          }
+        ],
+        "lean": [
+          {
+            "file": "formal/lean/FormalESKF/Scalar.lean",
+            "symbol": "theorem checked_failure_preserves"
+          },
+          {
+            "file": "formal/lean/FormalESKF/Scalar.lean",
+            "symbol": "theorem checked_success_publishes"
+          },
+          {
+            "file": "formal/lean/FormalESKF/OutputPredictor.lean",
+            "symbol": "theorem transaction_failure_frame"
+          }
+        ],
+        "cpp": [
+          {
+            "file": "include/formal_eskf/status.hpp",
+            "symbol": "enum class Status"
+          },
+          {
+            "file": "include/formal_eskf/status.hpp",
+            "symbol": "constexpr bool succeeded(Status status)"
+          },
+          {
+            "file": "tests/common/test_contracts.cpp",
+            "symbol": "status_meanings("
+          }
+        ],
+        "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/scalar.cpp",
+            "symbol": "void verify_scalar_sqrt("
+          },
+          {
+            "file": "formal/cpp/esbmc/step.cpp",
+            "symbol": "void verify_prediction_step("
+          },
+          {
+            "file": "formal/cpp/esbmc/step.cpp",
+            "symbol": "void verify_injection_reset_step"
+          },
+          {
+            "file": "formal/cpp/esbmc/step_correction.cpp",
+            "symbol": "void verify_correction_step("
           }
         ]
       }

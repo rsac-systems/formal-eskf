@@ -110,12 +110,16 @@ adapter or a different configuration. The ESBMC selection is `current`.
 Use its actual execution inventory to identify scalar, backend, flags and
 domain before crediting any result. A summary alone is insufficient.
 
+Review each [core](../index/core.md) and [runtime](../index/runtime.md)
+requirement against its own clauses, even when it shares a harness with a
+parent. For [C-FAILURE](../requirements/common/failure.md), check the status
+channel and the caller's publication point for each operation. A producer's
+failure frame alone cannot establish a composed transaction.
+
 | Outside group | Disposition and next review |
 |---|---|
 | `allocated_parents` | [Software owners](../README.md) allocate children. Review composition and consumer obligations separately. No automatic roll-up. |
 | `cross_cutting` | Apply the [common contracts](../index/common.md) to each affected build, numerical domain and failure path. Check the release profile and FMEA-A13/A14. |
-| `missing_core_bindings` | The [prediction, observation and step children](../index/core.md) lack direct entries. Inspect parent evidence by clause before allocating child results. |
-| `missing_runtime_bindings` | Review [runtime](../index/runtime.md) startup, histories, bias, aiding and output owners against their exact configuration. Producer evidence does not close caller transactions. |
 | `separate_px4` | Require [integration cases](px4-integration-tests.md) and the [caller boundary](proofs/px4-replay.md) for the claimed host, patches, rate and consumer. Reconcile FMEA-A11/A12. |
 | `separate_replay` | Inspect [replay session inputs](replay-session-tests.md), preprocessing and dataset assumptions against the caller profile. Retain FTA-C010 for evidence misuse. |
 
