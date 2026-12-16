@@ -92,6 +92,7 @@ template <typename Linalg> void independent_instances(Context & test, std::strin
     };
     typename types::imu_sample_type imu{};
     imu.specific_force_b(0) = scalar_type{2};
+    std::array<scalar_type, 8> baseline{};
     for (bool interleave : {false, true})
     {
         // Reconstruct twice; no hidden global filter state may survive restart.
@@ -145,21 +146,31 @@ template <typename Linalg> void independent_instances(Context & test, std::strin
                 sample(1) = static_cast<scalar_type>(step);
                 auto const result = magnitude.update(sample);
                 auto const expected = control.update(sample);
+                if (!interleave && repeat == 0)
+                {
+                    baseline[step - 1] = result.squared_norm;
+                }
+                else
+                {
+                    test.expect(result.squared_norm == baseline[step - 1], profile,
+                                "replay matches each diagnostic from the isolated run");
+                }
                 test.expect(result.status == expected.status &&
                                 result.within_gravity_band == expected.within_gravity_band &&
                                 result.squared_norm == expected.squared_norm,
                             profile, "interleaving does not change runtime diagnostics");
 
+                sample(0) = std::numeric_limits<scalar_type>::quiet_NaN();
+                auto const failed = magnitude.update(sample);
+                test.expect(failed.status == Status::non_finite_input && !failed.within_gravity_band &&
+                                failed.squared_norm == scalar_type{0},
+                            profile, "failed sample publishes no valid diagnostic");
                 for (std::size_t axis = 0; axis < 3; ++axis)
                 {
                     test.expect(magnitude.filtered_specific_force_b()(axis) ==
                                     control.filtered_specific_force_b()(axis),
-                                profile, "interleaving preserves each private filter history observation");
+                                profile, "after interleaving and rejection, each axis matches the valid-only control");
                 }
-
-                sample(0) = std::numeric_limits<scalar_type>::quiet_NaN();
-                test.expect(magnitude.update(sample).status == Status::non_finite_input, profile,
-                            "failed sample is not committed to the filter");
             }
 
             magnitude.reset();

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 import tempfile
 
 REPO_DIR = Path(__file__).resolve().parents[2]
@@ -152,6 +153,21 @@ def dependencies(ARGS, DIRECTORY):
             raise AssertionError(f"{NAME} has forbidden transitive dependencies: {BAD}")
 
 
+def check_heap(ARGS, DIRECTORY):
+    PROBE = DIRECTORY / "heap-probe"
+    SOURCE = Path(__file__).with_name("heap_probe.cpp").read_text()
+    OPTIONS = ("-O0", "-fno-builtin", "-UNDEBUG", "-DEIGEN_RUNTIME_NO_MALLOC",
+               "-I", str(REPO_DIR / "tests/support"), "-I", str(REPO_DIR / "tests/runtime/session"),
+               "-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc", "-o", str(PROBE))
+    compile_source(ARGS, DIRECTORY, SOURCE, OPTIONS=OPTIONS)
+    for NAME, EXPECTED in (("malloc", 71), ("calloc", 72), ("realloc", 73), ("new", 74), ("new[]", 75)):
+        RESULT = subprocess.run([PROBE, NAME], timeout=10, check=False)
+        if RESULT.returncode != EXPECTED:
+            raise AssertionError(f"{NAME} control returned {RESULT.returncode}, expected {EXPECTED}")
+    subprocess.run([PROBE], timeout=120, check=True)
+    print("Heap probe: ring operations and stationary INS session passed all five allocation hooks")
+
+
 def restrictions(ARGS, DIRECTORY):
     # Representative instantiated operations, not a static whole-program proof.
     SOURCE = PREAMBLE + """
@@ -185,6 +201,10 @@ auto magnitude(formal_eskf::runtime::AccelerometerMagnitude<Backend> & filter, f
     print("Scope: representative object dependencies and compiler stack report; no target budget claim")
     for REPORT in REPORTS:
         print(REPORT.read_text(), end="")
+    if sys.platform.startswith("linux"):
+        check_heap(ARGS, DIRECTORY)
+    else:
+        print("Linux linker allocation hooks unavailable on this host")
 
 
 def geodesy_format(ARGS, DIRECTORY):

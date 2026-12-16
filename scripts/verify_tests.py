@@ -337,6 +337,9 @@ def write_report(LOG_DIR, PLAN, RESULTS, ERRORS, ELAPSED, BUILD_DIR, TESTS, BUIL
     FILES.update(REPO_DIR / SOURCE for CASE in PLAN.values() for SOURCE in CASE["sources"])
     FILES.update((REPO_DIR / "include/formal_eskf").rglob("*.hpp"))
     FILES.update(PATH for PATH in (REPO_DIR / "tests/support").rglob("*") if PATH.is_file())
+    # The host resource case compiles a separate probe with the session fixtures.
+    FILES.update((REPO_DIR / "tests/common").glob("*.cpp"))
+    FILES.update((REPO_DIR / "tests/runtime/session").glob("*.hpp"))
     FILES.add(Path(__file__).resolve())
     FILES.update(PATH for PATH in (BUILD_DIR / "CMakeCache.txt", BUILD_DIR / "compile_commands.json")
                  if PATH.is_file())
