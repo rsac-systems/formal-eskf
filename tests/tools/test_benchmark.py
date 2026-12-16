@@ -120,6 +120,26 @@ class ProducerTests(unittest.TestCase):
     def endpoint(TIME, ANGLE=4000, VELOCITY=4000, LATENCY=0):
         return dict(sample_us=TIME, arrival_us=TIME + LATENCY, angle_us=ANGLE, velocity_us=VELOCITY)
 
+    def test_reference_support_preserves_invalid_rows_and_limits(SELF):
+        START = 10**18
+        ROWS = [(START + T, T != 4) for T in (2, 4, 6, 8, 11)]
+        EPOCHS = (START + T for T in range(1, 13))
+        SELF.assertEqual(producer.reference_support(EPOCHS, ROWS, 2), [
+            "outside", "exact", "masked", "masked", "masked", "exact",
+            "bracketed", "exact", "gap", "gap", "exact", "outside",
+        ])
+        SELF.assertEqual(producer.reference_support([2, 3], [], 0), ["outside", "outside"])
+        SELF.assertEqual(producer.reference_support([2, 3], [(2, True), (4, True)], 0), ["exact", "gap"])
+
+    def test_reference_support_rejects_ambiguous_clocks_and_masks(SELF):
+        for EPOCHS, ROWS, SPAN in (
+            ([], [], 0), ([1, 1], [], 0), ([2, 1], [], 0), ([1.5], [], 0),
+            ([1], [(3, True), (3, True)], 1), ([1], [(3, True), (2, False)], 1),
+            ([1], [(1, None)], 0), ([1], [(1, 1)], 0), ([1], [], -1),
+        ):
+            with SELF.subTest(EPOCHS=EPOCHS, ROWS=ROWS, SPAN=SPAN), SELF.assertRaises(ValueError):
+                producer.reference_support(EPOCHS, ROWS, SPAN)
+
     def test_endpoint_spacing_does_not_define_either_period(SELF):
         FIRST = SELF.endpoint(100000)
         for DT, ANGLE, VELOCITY, EXPECTED in (

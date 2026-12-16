@@ -53,6 +53,16 @@ Report vehicle, dynamics, environment and geographic coverage by scenario.
 KITTI and PX4 ULog examples remain replay regressions. Closed-loop simulation
 assesses consumer behavior separately from measured navigation accuracy.
 
+## Reference coverage
+
+Freeze the required epochs independently of estimator availability. In a
+common integer clock, classify each epoch against the original reference
+sequence for that quantity. Retain masked rows. An exact match needs a valid
+row. Interpolation needs two adjacent valid rows within the inclusive span
+limit. A zero limit permits only exact matches. Keep masked, out-of-range
+and excessive-span epochs in the coverage denominator. A usable bracket
+still needs a justified interpolation error bound.
+
 ## Decision per quantity
 
 Report tilt angle and wrapped heading error in degrees, horizontal position
@@ -88,3 +98,4 @@ Review reference quality, evidence content and access separation independently.
 | TC-TOOL-BENCHMARK-08 | Vary sample spacing, integration periods, arrival and delay independently. Check inclusive boundaries, missing values, lag violations and FIR overlap. | [Producer checks](../../../tests/benchmark/producer.py), [ProducerTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-09 | Reject changed metadata, leaked families, shared derivatives across splits and exposed validation data. Distinguish common gaps from a single compromised reference. | [Inventory](../../../tests/benchmark/admission.py), [AdmissionTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-10 | Exercise strict and inclusive comparisons at each endpoint. Include uncertainty below one floating-point step, missing bounds and invalid inputs. | [Peak comparison](../../../tests/benchmark/admission.py), [AdmissionTests](../../../tests/tools/test_benchmark.py) |
+| TC-TOOL-BENCHMARK-13 | Preserve masked references and unavailable epochs. Reject ambiguous clocks. Test exact matches, adjacent brackets and excessive gaps. | [Reference support](../../../tests/benchmark/producer.py), [ProducerTests](../../../tests/tools/test_benchmark.py) |

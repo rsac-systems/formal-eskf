@@ -85,6 +85,41 @@ def imu_timing(RECORDS, HZ):
                 spacing_below=SHORT, spacing_above=LONG, windows=WINDOWS, outside_lag=OUTSIDE_LAG, **TOTAL)
 
 
+def reference_support(EPOCHS, REFERENCE, MAX_SPAN):
+    """Classify requested epochs against ordered (time, valid) rows in one integer clock."""
+    integer(MAX_SPAN)
+    TIMES, VALID = [], []
+    for T, OK in REFERENCE:
+        integer(T)
+        require(not TIMES or T > TIMES[-1], "Reference clock must increase")
+        require(type(OK) is bool, "Missing reference validity")
+        TIMES.append(T)
+        VALID.append(OK)
+
+    RESULT = []
+    PREVIOUS = -1
+    I = 0
+    for T in EPOCHS:
+        integer(T)
+        require(T > PREVIOUS, "Scoring clock must increase")
+        PREVIOUS = T
+        while I < len(TIMES) and TIMES[I] < T:
+            I += 1
+        if I < len(TIMES) and TIMES[I] == T:
+            STATUS = "exact" if VALID[I] else "masked"
+        elif I == 0 or I == len(TIMES):
+            STATUS = "outside"
+        elif not (VALID[I - 1] and VALID[I]):
+            STATUS = "masked"
+        elif TIMES[I] - TIMES[I - 1] > MAX_SPAN:
+            STATUS = "gap"
+        else:
+            STATUS = "bracketed"
+        RESULT.append(STATUS)
+    require(RESULT, "Missing scoring epochs")
+    return RESULT
+
+
 def observation_time(SAMPLE, ARRIVAL, DELAY, PERIOD, SELECTED, FUSION):
     """Check one selected sample using its frozen period. No inference of physical delay from latency."""
     for T in (SAMPLE, ARRIVAL, PERIOD, SELECTED, FUSION):
