@@ -487,7 +487,22 @@ class TestPlan(unittest.TestCase):
             MATRIX = importlib.util.module_from_spec(SPEC)
             SPEC.loader.exec_module(MATRIX)
         BUILDS = list(MATRIX.profiles())
-        SELF.assertEqual(len(BUILDS), 17)
+        # The sequence runs all four algorithm switches with ZUPT enabled.
+        # Only the default build repeats with ZUPT off.
+        DEFAULTS = {"CODEGEN": 1, "QUAT_APPROX": 0, "RESET_APPROX": 0, "MAG_TILT": 1, "ZUPT": 1}
+
+        def selected(TARGET):
+            return [tuple(FLAGS["ESKF_" + KEY] for KEY in DEFAULTS)
+                    for FLAGS, TARGETS in BUILDS if TARGET is None or TARGET in TARGETS]
+
+        FULL = set(itertools.product((0, 1), (0, 1), (0, 1), (0, 1), (1,)))
+        SELF.assertCountEqual(selected(None), FULL | {(1, 0, 0, 1, 0)})
+        # Dispatch exercises both prediction and magnetic correction. Either
+        # family alone would miss a required interaction.
+        PREDICTION = {(C, Q, 0, 1, 1) for C, Q in itertools.product((0, 1), repeat=2)}
+        MAGNETIC = {(C, 0, R, T, 1) for C, R, T in itertools.product((0, 1), repeat=3)}
+        SELF.assertCountEqual(selected("test_codegen"), PREDICTION | MAGNETIC)
+
         for NAME, SWITCHES in (
             ("test_eskf_sequence", ("CODEGEN", "QUAT_APPROX", "RESET_APPROX", "MAG_TILT")),
             ("test_attitude_regression", ("QUAT_APPROX", "MAG_TILT")),
@@ -506,9 +521,8 @@ class TestPlan(unittest.TestCase):
             *((f"test_navigation_rate_{RATE}", ()) for RATE in (250, 400, 500)),
         ):
             with SELF.subTest(target=NAME):
-                ACTUAL = [tuple(FLAGS["ESKF_" + KEY] for KEY in SWITCHES)
-                          for FLAGS, TARGETS in BUILDS if NAME in TARGETS]
-                SELF.assertCountEqual(ACTUAL, itertools.product((0, 1), repeat=len(SWITCHES)))
+                VALUES = [(0, 1) if KEY in SWITCHES else (VALUE,) for KEY, VALUE in DEFAULTS.items()]
+                SELF.assertCountEqual(selected(NAME), itertools.product(*VALUES))
 
     def test_scoped_registration_keeps_all_cases_of_each_selected_source(SELF):
         SECOND = "tests/common/second.cpp"
