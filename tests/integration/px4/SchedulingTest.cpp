@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <numeric>
 #include <thread>
 #include <unistd.h>
 
@@ -29,6 +30,12 @@ void list_builtins(apps_map_type &) {}
 namespace px4
 {
 void init_once();
+}
+
+// Only the active Run thread may read this subscription's generation.
+unsigned formal_eskf::testing::scheduling::copied_imu_generation()
+{
+    return FormalEskf::get_instance()->m_imu_sub.get_last_generation();
 }
 
 namespace
@@ -180,7 +187,10 @@ public:
             delivered &= m_gps.publish(gps);
         }
         ++m_tick;
-        delivered &= m_land.publish(land) && m_imu.publish(imu);
+        bool const published_land = m_land.publish(land);
+        probe::publishing_imu = true;
+        delivered &= published_land && m_imu.publish(imu);
+        probe::publishing_imu = false;
     }
 
     void advance(unsigned ticks)
@@ -190,6 +200,8 @@ public:
             step();
         }
     }
+
+    unsigned ticks() const { return m_tick; }
 
     vehicle_imu_s imu{};
     bool delivered = true;
@@ -238,6 +250,20 @@ std::uint64_t minimum_predictions(unsigned ticks)
     auto const duration = std::uint64_t(ticks) * profile::input_period_us;
     auto const retained = std::uint64_t(profile::history::fusion_delay_ms) * 1000;
     return (duration - retained) / profile::history::parameters.filter_interval_us * 2 / 3;
+}
+
+// Each case has one publisher and a fresh uORB instance. Inspect only after stop.
+void check_imu_responses(Input const & input)
+{
+    auto const triggers = probe::imu_triggers.count.load();
+    auto const responses = probe::full_response.count.load();
+    expect(input.delivered && triggers == input.ticks() && triggers < probe::imu_triggers.values.size(),
+           "one work-queue trigger per IMU publication");
+    expect(responses > 0 && responses <= triggers && responses == probe::output_phase.count &&
+               responses == probe::fast_response.count,
+           "each consumed IMU has both response endpoints");
+    std::printf("IMU responses: triggers=%u paired=%u unpaired=%lld\n", triggers, responses,
+                static_cast<long long>(triggers) - responses);
 }
 
 void scheduling()
@@ -292,6 +318,14 @@ void scheduling()
                (after.session.capabilities.attitude.reasons & formal_eskf::runtime::InsCapabilities::stale) != 0,
            "real backup timer expires output and refreshes status without fabricating prediction");
     stop();
+
+    check_imu_responses(input);
+    expect(probe::last_paired_generation == input.ticks() && probe::full_response.count + extra_inputs <= input.ticks(),
+           "coalesced IMU notifications pair only the newest consumed generation");
+    auto const matched = probe::full_response.count.load();
+    expect(matched > 0 && matched <= probe::full_response.values.size() &&
+               probe::full_response.values[matched - 1] >= profile::backup_interval_us * 1000ULL,
+           "the held response includes the pause before processing resumes");
 }
 
 void timer_wakeup()
@@ -635,17 +669,27 @@ void migrate_on_writer()
     migration.done = true;
 }
 
-void report_timings(char const * name, probe::Measurements & samples)
+void report_timings(char const * name, probe::Measurements & samples, std::uint64_t budget_us = 0)
 {
     unsigned const count = samples.count.load();
     expect(count > 0 && count < samples.values.size(), "timing samples are present and fit fixed storage");
-    if (count > 0 && count < samples.values.size())
+    if (count == 0 || count >= samples.values.size())
     {
-        std::sort(samples.values.begin(), samples.values.begin() + count);
-        std::printf("%s host wall us: n=%u median=%.3f p99=%.3f max=%.3f\n", name, count,
-                    samples.values[count / 2] / 1000., samples.values[count * 99 / 100] / 1000.,
-                    samples.values[count - 1] / 1000.);
+        return;
     }
+
+    auto const first = samples.values.begin();
+    auto const last = first + count;
+    std::sort(first, last);
+    double const mean_ns = std::accumulate(first, last, 0.) / count;
+    std::printf("%s host wall us: n=%u mean=%.3f median=%.3f p99=%.3f max=%.3f", name, count, mean_ns / 1000.,
+                first[count / 2] / 1000., first[count * 99 / 100] / 1000., first[count - 1] / 1000.);
+    if (budget_us != 0)
+    {
+        auto const late = std::upper_bound(first, last, budget_us * 1000);
+        std::printf(" budget_us=%llu exceeded=%td", static_cast<unsigned long long>(budget_us), last - late);
+    }
+    std::printf("\n");
 }
 
 void load()
@@ -767,18 +811,17 @@ void load()
            "healthy and source-rejection Run paths retain their normal-operation resource discipline");
     probe::audit = false;
     stop();
-    auto const count = probe::duration_count.load();
-    expect(count > 1000 && count < probe::durations.size(), "bounded timing storage captures every observed Run");
-    if (count > 0 && count < probe::durations.size())
-    {
-        std::sort(probe::durations.begin(), probe::durations.begin() + count);
-        std::printf("Run host wall us: n=%u median=%.3f p99=%.3f max=%.3f rebase=%.3f\n", count,
-                    probe::durations[count / 2] / 1000., probe::durations[count * 99 / 100] / 1000.,
-                    probe::durations[count - 1] / 1000., migration.duration_ns / 1000.);
-    }
+    check_imu_responses(input);
+    expect(probe::output_phase.count > 1000, "IMU timings cover sustained operation");
+    expect(probe::run.count > 1000 && probe::run.count == probe::completed, "all completed Runs have timings");
+
+    std::printf("Rebase host wall us: %.3f\n", migration.duration_ns / 1000.);
+    report_timings("Run", probe::run, profile::input_period_us / 2);
     report_timings("Queue wait (first coalesced admission)", probe::queued);
     report_timings("Current output phase", probe::output_phase);
     report_timings("Delayed fusion phase", probe::fusion_phase);
+    report_timings("IMU trigger to output phase end", probe::fast_response, profile::history::minimum_period_us);
+    report_timings("IMU trigger to Run exit", probe::full_response, profile::history::minimum_period_us);
     expect(migration.stack_bytes >= profile::work_queue_stack_bytes,
            "the actual PX4 work queue receives at least its requested stack reservation");
     std::printf("Stack reservation: requested=%u actual_posix=%zu bytes; neither is measured peak use\n",

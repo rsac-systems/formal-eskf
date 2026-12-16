@@ -50,17 +50,17 @@ when PX4 adapter or producer inputs change.
 
 Prioritize work that can finish on the development host. Each row names the
 next deliverable and the separate condition for accepting the wider claim.
-The first four rows can advance without a board or new flight data. Earlier
+The first three rows can advance without a board or new flight data. Earlier
 host campaigns already cover baseline behavior. Repeat them only for changed
 inputs, a new comparison or a failed control. When a prerequisite is missing,
 keep its gap visible and move to the next independent deliverable.
 
 | Order | IDs | Next deliverable | Acceptance still requires |
 |---|---|---|---|
-| 1 | T-49, T-50 | Screen the direct 250 Hz binary64 INS on Cortex-M7, compare generated and dense stack paths and storage, and check actual PX4 host allocations and response. Identify the NuttX port boundary before selecting a board. | Reviewed target budgets, a supported board build, full dependency and call-chain measurements, HIL and hardware. |
-| 2 | T-13, T-12 | Exercise longer session motion, faults and recovery against independent synthetic truth. Challenge the scorer with incorrect validity, timestamps and recovery results. | Independent recordings and qualified statistics for calibration claims. |
-| 3 | T-24, T-25, T-26, T-30, T-31 | Close reproducible oracle and configuration gaps first. Check affected PX4 witnesses, caller mappings and outstanding method obligations against the changed inputs. | Hosted results, applicable proof coverage and review of remaining criteria and Draft requirements. |
-| 4 | T-28, T-29, T-74 | Bind tool and dependency identities to retained results and reject substitutions. Recheck serialization compatibility before extending the scoped evidence exchange. | A selected release profile, archive and exchange policy. |
+| 1 | T-13, T-12 | Exercise longer session motion, faults and recovery against independent synthetic truth. Challenge the scorer with incorrect validity, timestamps and recovery results. | Independent recordings and qualified statistics for calibration claims. |
+| 2 | T-24, T-25, T-26, T-30, T-31 | Close reproducible oracle and configuration gaps first. Check affected PX4 witnesses, caller mappings and outstanding method obligations against the changed inputs. | Hosted results, applicable proof coverage and review of remaining criteria and Draft requirements. |
+| 3 | T-28, T-29, T-74 | Bind tool and dependency identities to retained results and reject substitutions. Recheck serialization compatibility before extending the scoped evidence exchange. | A selected release profile, archive and exchange policy. |
+| 4 | T-49, T-50 | Recheck host response and Cortex-M7 storage and stack estimates when the profile, compiler or adapter changes. Resolve the NuttX library and shutdown prerequisites before board integration. | Reviewed target budgets, a supported board build, full dependency and call-chain measurements, HIL and hardware. |
 | 5 | T-09, T-10, T-11 | Establish operating margins, producer calibration, independent truth and held-out inputs before physical scoring. | Reviewed service limits, sensor timing, accuracy bounds and admissible data. |
 | 6 | T-01, T-02, T-06, T-08 | Qualify precision, accumulation, output continuity and rates on the admitted profiles. Retain the binary32 reset reproducer for a separate fix review. | Accepted numerical and physical criteria, reset disposition and target resources. |
 | 7 | T-14, T-15, T-16, T-17, T-18, T-19, T-20 | Run held-out disturbance, matched-input and consumer trials. Separate physical effect, validity, diagnostic delivery and closed-loop behavior. | Admitted recordings, reference uncertainty, actual consumer and target evidence. |
@@ -189,8 +189,8 @@ inferred from approval of the design.
 
 | ID | Status | Work and completion boundary | Legacy references |
 |---|---|---|---|
-| <a id="t-49"></a>T-49 | Planned | **Real-time and resource qualification.** Establish non-throwing dependency behavior and allocation phases. Qualify the deployment RAM budget with ground effect enabled. The [SITL object allowance](spec/verification/px4-integration-tests.md#i-12--ground-effect-producer-to-height-path) covers the host build only. Measure full call-chain CPU, peak RAM/stack, synchronization, response time and history costs under nominal/fault load, including logging, readers and forced stop. Host/SITL or simulator virtual time is not target WCET; required evidence precedes support claims. | F-07.2 |
-| <a id="t-50"></a>T-50 | Blocked | **Target build, HIL and hardware validation.** Requires target hardware and an approved operating/test envelope. Establish target builds/interfaces, timing and HIL before hardware/flight qualification. Missing hardware is an explicit blocker for these claims, not for unrelated native or specification work. | F-07.3 |
+| <a id="t-49"></a>T-49 | Partial | **Real-time and resource qualification.** The [host timing probes](../tests/integration/px4/README.md#real-scheduling-and-dependency-checks) match consumed IMU generations with phase and callback completion. Establish non-throwing dependency behavior and allocation phases. Qualify the deployment RAM budget with ground effect enabled. The [SITL object allowance](spec/verification/px4-integration-tests.md#i-12--ground-effect-producer-to-height-path) covers the host build only. Measure full call-chain CPU, peak RAM/stack, synchronization, response time and history costs under nominal/fault load, including logging, readers and forced stop. Host/SITL or simulator virtual time is not target WCET; required evidence precedes support claims. | F-07.2 |
+| <a id="t-50"></a>T-50 | Blocked | **Target build, HIL and hardware validation.** Before a NuttX port, resolve C++20 library availability and an equivalent of the [POSIX lifetime synchronization](analysis/tla-evaluation.md#scope-and-correspondence). The [module](../apps/px4/module/Kconfig) is POSIX-only. Require a linked board build, approved envelope, timing, hardware and HIL for target claims. | F-07.3 |
 | <a id="t-51"></a>T-51 | Planned | **Release acceptance and residual-risk disposition.** Review selected-profile functional, test, numerical, formal, physical and target evidence and analysis validity. Preserve failed/unknown results, limitations and owner risk decisions. This closes applicable T-09-T-50 obligations; it cannot convert an optional feature, unavailable evidence or unapproved requirement into a pass. | F-07; V-04 release scope |
 
 ## Deferred features and pending decisions

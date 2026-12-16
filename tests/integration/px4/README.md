@@ -221,8 +221,22 @@ transaction on the sole writer; it is not a simulated long-range flight or a tes
 of automatic rebase eligibility. Logger delivery uses topic payloads, not a full
 ULog. Temporary logger files are removed on normal completion.
 
-Call probes measure whole `Run`, output/fusion phases and time from first coalesced
-queue admission to dispatch. Dependency wrappers always call the real functions;
+The load case reports whole `Run`, output, fusion and queue wait separately.
+To measure response, the fixture timestamps each synchronous work-queue request
+inside IMU publication. The active writer pairs the copied uORB generation with
+that request, the end of the output phase and the same `Run` exit. The fixture
+uses one publisher in a fresh process. A backup wake contributes no IMU timestamp.
+The callback burst test requires superseded inputs to remain unpaired.
+
+The report counts durations strictly above half the nominal period for `Run`
+and above the minimum admitted period for the two IMU responses. At 250 Hz
+these engineering references are 2 ms and 3.8 ms. The latter observations start
+at the queue request, excluding earlier callback work. The output endpoint
+includes processing even when no valid attitude is published. Report missing
+pairs and host overruns separately from functional assertions. Do not add
+phase percentiles or infer target acceptance from a host pass.
+
+Dependency wrappers always call the real functions;
 they count module-thread allocation, selected I/O entry points, sleeps and lock
 waits. Shared-library internal calls and unobserved paths are outside that
 interception boundary. These tests report host distributions, losses and storage;
@@ -233,7 +247,8 @@ Use a separate build with **both C and C++ dependency instrumentation**:
 
 ```bash
 SANITIZER=address,undefined  # use thread in a separate build for race/lock-order checks
-BUILD_DIR="$PX4_ROOT/build/formal_eskf-sanitize-$SANITIZER"
+# PX4 uses commas as metadata separators, including in build paths.
+BUILD_DIR="$PX4_ROOT/build/formal_eskf-sanitize-${SANITIZER//,/-}"
 cmake -S "$PX4_ROOT" -B "$BUILD_DIR" -G Ninja \
   -DCONFIG=px4_sitl_formal_eskf -DFORMAL_ESKF_MODULE_TESTS=ON \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo \

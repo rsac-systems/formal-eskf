@@ -37,9 +37,9 @@ std::atomic<bool> slow_reader{}, reader_waiting{}, release_reader{};
 std::atomic<pthread_mutex_t *> snapshot_mutex{};
 thread_local bool in_run{}, status_reader{}, pause_waiter{};
 std::atomic<bool> waiter_entered{}, release_waiter{};
-thread_local std::uint64_t run_start{};
-std::array<std::uint64_t, 20000> durations{};
-std::atomic<unsigned> duration_count{};
+thread_local std::uint64_t run_start{}, imu_start{};
+thread_local bool publishing_imu{};
+std::atomic<unsigned> last_paired_generation{};
 std::atomic<bool> audit{};
 std::atomic<unsigned> allocation_events{};
 std::atomic<unsigned> allocations{}, console_writes{}, file_operations{}, network_writes{}, sleeps{}, lock_calls{};
@@ -54,7 +54,8 @@ PROBE_FUNCTION void record(std::atomic<unsigned> & count)
 }
 
 std::atomic<void (*)()> entry_action{};
-Measurements queued, output_phase, fusion_phase;
+Measurements run, queued, output_phase, fusion_phase;
+Measurements imu_triggers, fast_response, full_response;
 std::atomic<::px4::WorkItem *> target{};
 std::atomic<perf_counter_t> output_counter{}, fusion_counter{};
 std::atomic<std::uint64_t> enqueued{};
@@ -104,6 +105,7 @@ extern "C" PROBE_FUNCTION void __cyg_profile_func_enter(void * function, void *)
     {
         action();
     }
+    imu_start = 0;
     run_start = wall_ns();
     in_run = true;
 }
@@ -115,10 +117,11 @@ extern "C" PROBE_FUNCTION void __cyg_profile_func_exit(void * function, void *)
         return;
     }
     in_run = false;
-    unsigned const index = duration_count.fetch_add(1);
-    if (index < durations.size())
+    auto const end = wall_ns();
+    sample(run, end - run_start);
+    if (imu_start != 0)
     {
-        durations[index] = wall_ns() - run_start;
+        sample(full_response, end - imu_start);
     }
     --writers;
     ++completed;
@@ -169,8 +172,13 @@ extern "C" PROBE_FUNCTION void wrap_queue_add(::px4::WorkQueue * queue, ::px4::W
 {
     if (item == target.load())
     {
+        auto const now = wall_ns();
+        if (publishing_imu)
+        {
+            sample(imu_triggers, now);
+        }
         std::uint64_t empty = 0;
-        enqueued.compare_exchange_strong(empty, wall_ns());
+        enqueued.compare_exchange_strong(empty, now);
     }
     real_queue_add(queue, item);
 }
@@ -196,7 +204,19 @@ extern "C" PROBE_FUNCTION void __wrap_perf_end(perf_counter_t counter)
     __real_perf_end(counter);
     if (in_run && counter == output_counter.load())
     {
-        sample(output_phase, wall_ns() - output_begin);
+        auto const end = wall_ns();
+        sample(output_phase, end - output_begin);
+
+        // The pinned uORB publisher notifies under the same lock used for copy.
+        // Pair the actual copied generation, even if multiple wakes coalesced.
+        unsigned const generation = copied_imu_generation();
+        if (generation > last_paired_generation && generation <= imu_triggers.count &&
+            generation <= imu_triggers.values.size() && imu_triggers.values[generation - 1] <= output_begin)
+        {
+            last_paired_generation = generation;
+            imu_start = imu_triggers.values[generation - 1];
+            sample(fast_response, end - imu_start);
+        }
     }
     if (in_run && counter == fusion_counter.load())
     {

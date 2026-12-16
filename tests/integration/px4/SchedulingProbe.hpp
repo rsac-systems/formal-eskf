@@ -22,8 +22,6 @@ extern std::atomic<bool> slow_reader, reader_waiting, release_reader;
 extern std::atomic<pthread_mutex_t *> snapshot_mutex;
 extern thread_local bool status_reader, pause_waiter;
 extern std::atomic<bool> waiter_entered, release_waiter;
-extern std::array<std::uint64_t, 20000> durations;
-extern std::atomic<unsigned> duration_count;
 extern std::atomic<bool> audit;
 extern std::atomic<unsigned> allocation_events;
 extern std::atomic<unsigned> allocations, console_writes, file_operations, network_writes, sleeps, lock_calls;
@@ -36,7 +34,11 @@ struct Measurements
     std::atomic<unsigned> count{};
 };
 
-extern Measurements queued, output_phase, fusion_phase;
+extern Measurements run, queued, output_phase, fusion_phase;
+extern Measurements imu_triggers, fast_response, full_response;
+extern thread_local bool publishing_imu;
+extern std::atomic<unsigned> last_paired_generation;
+unsigned copied_imu_generation();
 extern std::atomic<::px4::WorkItem *> target;
 extern std::atomic<perf_counter_t> output_counter, fusion_counter;
 std::uint64_t wall_ns();
