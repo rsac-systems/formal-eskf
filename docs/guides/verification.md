@@ -172,8 +172,10 @@ planned case identities in order. Sealing and rechecking rebuild that selection
 from the original case filters, test design, archived registry listings and
 configured profiles without rerunning the executables. They compare each command
 with the CTest inventory and each distinct log with its case, profile and build
-markers. They also verify the CMake cache and retained binary copies against
-their input digests. Script targets use the recorded host interpreter.
+markers. The report revision must match the captured source revision.
+Require the configured compiler and build tools in the input manifest and
+verify the retained cache, compilation database, Ninja build file, CTest
+registrations and binary copies against the original digests. Script targets use the recorded host interpreter.
 For `--ctest`, the JUnit results must contain every remaining target exactly
 once with a passing status. Ordinary `--no-build` runs keep their
 unchecked freshness status. The optional `--retain <name>` form of the agent

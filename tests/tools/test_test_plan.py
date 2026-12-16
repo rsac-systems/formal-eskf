@@ -37,7 +37,7 @@ class RetainedRun(unittest.TestCase):
         # Exercise tool selection independently of installed verifiers or build tools.
         BIN = SELF.ROOT / "bin"
         BIN.mkdir()
-        for PROGRAM in ("cmake", "ctest", "ninja", "ldd", "esbmc", "cppcheck", "lake", "codex"):
+        for PROGRAM in ("c++", "cmake", "ctest", "ninja", "ldd", "esbmc", "cppcheck", "lake", "codex"):
             TOOL = BIN / PROGRAM
             TOOL.write_text("#!/bin/sh\nexit 1\n")
             TOOL.chmod(0o700)
@@ -61,20 +61,31 @@ class RetainedRun(unittest.TestCase):
         CONSTANTS.start()
         SELF.addCleanup(CONSTANTS.stop)
         (SELF.RUN / "formal_eskf.fixture.list.log").write_text(f"{ID} binary64\n")
-        SELF.CONFIG = SELF.ROOT / "CMakeCache.txt"
-        SELF.BINARY = SELF.ROOT / "executable"
-        for FILE, FOLDER in ((SELF.CONFIG, "configuration"), (SELF.BINARY, "executables")):
-            FILE.write_text(FILE.name)
-            (SELF.RUN / FOLDER).mkdir()
-            (SELF.RUN / FOLDER / FILE.name).write_bytes(FILE.read_bytes())
-        SELF.E.write(SELF.RUN / "native.json", {str(F): SELF.E.digest(F) for F in (SELF.CONFIG, SELF.BINARY)})
+        SELF.BUILD = SELF.ROOT / "build"
+        SELF.BUILD.mkdir()
+        SELF.CONFIG = SELF.BUILD / "CMakeCache.txt"
+        SELF.BINARY = SELF.BUILD / "executable"
+        SELF.BINARY.write_text("executable")
+        (SELF.RUN / "executables").mkdir()
+        (SELF.RUN / "executables" / SELF.BINARY.name).write_bytes(SELF.BINARY.read_bytes())
+        SELF.CONFIG.write_text(f"CMAKE_CXX_COMPILER:STRING={BIN}/c++\nCMAKE_MAKE_PROGRAM:FILEPATH={BIN}/ninja\n"
+                               f"CMAKE_COMMAND:INTERNAL={BIN}/cmake\nCMAKE_CTEST_COMMAND:INTERNAL={BIN}/ctest\n")
+        (SELF.RUN / "configuration").mkdir()
+        INPUTS = {SELF.BINARY, SELF.CONFIG, Path(sys.executable), *(BIN / N for N in ("c++", "cmake", "ninja", "ctest"))}
+        for NAME in ("build.ninja", "compile_commands.json", "CTestTestfile.cmake", SELF.CONFIG.name):
+            FILE = SELF.BUILD / NAME
+            if FILE != SELF.CONFIG:
+                FILE.write_text(NAME)
+            INPUTS.add(FILE)
+            (SELF.RUN / "configuration" / NAME).write_bytes(FILE.read_bytes())
+        SELF.E.write(SELF.RUN / "native.json", {str(F): SELF.E.digest(F) for F in INPUTS})
         SELF.LOG = SELF.RUN / "case-0000.log"
         SELF.LOG.write_text(f"RUN {ID} binary64\nPASS {ID} binary64\n")
         SELF.E.write(SELF.RUN / "selection.json", {"cases": [["formal_eskf.fixture", ID, "binary64"]], "ctest": False})
         SELF.RESULT = {"target": "formal_eskf.fixture", "id": ID, "profile": "binary64", "passed": True, "exit_code": 0,
                        "command": [str(SELF.BINARY), "--case", ID, "--profile", "binary64"],
                        "log": str(SELF.LOG), "log_sha256": SELF.E.digest(SELF.LOG)}
-        SELF.REPORT = {"results": [SELF.RESULT], "errors": [], "build_dir": str(SELF.ROOT),
+        SELF.REPORT = {"head": "fixture", "results": [SELF.RESULT], "errors": [], "build_dir": str(SELF.BUILD),
                        "plan": RUNNER.read_plan(SELF.PLAN, SELF.ROOT), "not_selected_sources": [],
                        "build_performed": True, "additional_ctest": None}
         SELF.E.write(SELF.RUN / "report.json", SELF.REPORT)
@@ -184,6 +195,34 @@ class RetainedRun(unittest.TestCase):
         with patch.dict(os.environ, FORMAL_ESKF_ESBMC=str(SELF.ROOT / "bin/cppcheck")):
             with SELF.assertRaisesRegex(ValueError, "selected tool identity"):
                 SELF.E.finish(RUN, 0)
+
+    def test_retained_inputs_bind_compiler_configuration_and_revision(SELF):
+        INPUTS = SELF.RUN / "native.json"
+        RECORD = json.loads(INPUTS.read_text())
+        for PATH in ("bin/c++", "build/compile_commands.json", "build/build.ninja", "build/CTestTestfile.cmake"):
+            OMITTED = dict(RECORD)
+            del OMITTED[str(SELF.ROOT / PATH)]
+            INPUTS.write_text(json.dumps(OMITTED))
+            with SELF.subTest(path=PATH), SELF.assertRaisesRegex(ValueError, "configured tool|retained configuration"):
+                SELF.E.finish(SELF.RUN, 0)
+        INPUTS.write_text(json.dumps(RECORD))
+        (SELF.RUN / "report.json").write_text(json.dumps(dict(SELF.REPORT, head="other")))
+        with SELF.assertRaisesRegex(ValueError, "captured revision"):
+            SELF.E.finish(SELF.RUN, 0)
+
+    def test_reject_changed_command_selection_and_dependency_search(SELF):
+        SELF.E.finish(SELF.RUN, 0)
+        HASH = SELF.E.digest(SELF.RUN / "manifest.json")
+        for KEY in ("LD_LIBRARY_PATH", "LD_PRELOAD", "LD_AUDIT", "LIBRARY_PATH", "CPLUS_INCLUDE_PATH", "CPATH"):
+            with SELF.subTest(key=KEY), patch.dict(os.environ, {KEY: str(SELF.ROOT)}):
+                with SELF.assertRaisesRegex(ValueError, "host profile"):
+                    SELF.E.check(SELF.RUN, HASH)
+        OTHER = SELF.ROOT / "ctest"
+        OTHER.symlink_to(SELF.ROOT / "bin/ctest")
+        with patch.dict(os.environ, PATH=str(SELF.ROOT) + os.pathsep + os.environ["PATH"]):
+            with SELF.assertRaisesRegex(ValueError, "selected tool identity"):
+                SELF.E.check(SELF.RUN, HASH)
+        SELF.E.check(SELF.RUN, HASH)
 
     def test_matching_files_do_not_override_a_different_host_profile(SELF):
         SELF.E.finish(SELF.RUN, 0)

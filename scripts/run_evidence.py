@@ -97,29 +97,44 @@ def selected_tools(KIND):
     return TOOLS
 
 
-def bind_native(RUN, BUILD, INVENTORY):
-    """Bind the configured commands before registry execution, including supplemental binaries."""
-    CACHE = BUILD / "CMakeCache.txt"
-    FILES = {CACHE, BUILD / "compile_commands.json", BUILD / "build.ninja",
-             *BUILD.rglob("CTestTestfile.cmake")}
-    for FILE in FILES:
-        TARGET = RUN / "configuration" / FILE.relative_to(BUILD)
-        TARGET.parent.mkdir(exist_ok=True, parents=True)
-        shutil.copyfile(FILE, TARGET)
+def configured_tools(CACHE):
     PROGRAMS = {Path(sys.executable)}
+    TEXT = CACHE.read_text()
     for KEY in ("CMAKE_CXX_COMPILER", "CMAKE_MAKE_PROGRAM", "CMAKE_COMMAND", "CMAKE_CTEST_COMMAND"):
-        MATCH = re.search(rf"^{KEY}:[^=]+=(.+)$", CACHE.read_text(), re.MULTILINE)
+        MATCH = re.search(rf"^{KEY}:[^=]+=(.+)$", TEXT, re.MULTILINE)
         if not MATCH:
             raise ValueError(f"missing tool {KEY}")
         TOOL = shutil.which(MATCH[1])
         if not TOOL:
             raise ValueError(f"missing tool {MATCH[1]}")
         PROGRAMS.add(Path(TOOL))
+    return PROGRAMS
+
+
+def command_files(INVENTORY):
+    PROGRAMS = set()
     for TEST in INVENTORY["tests"]:
         for ARG in TEST["command"]:
             FILE = Path(ARG)
             if FILE.is_absolute() and FILE.is_file():
                 PROGRAMS.add(FILE)
+    return PROGRAMS
+
+
+def configuration_files(BUILD):
+    return {BUILD / "CMakeCache.txt", BUILD / "compile_commands.json", BUILD / "build.ninja",
+            *BUILD.rglob("CTestTestfile.cmake")}
+
+
+def bind_native(RUN, BUILD, INVENTORY):
+    """Bind the configured commands before registry execution, including supplemental binaries."""
+    CACHE = BUILD / "CMakeCache.txt"
+    FILES = configuration_files(BUILD)
+    for FILE in FILES:
+        TARGET = RUN / "configuration" / FILE.relative_to(BUILD)
+        TARGET.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(FILE, TARGET)
+    PROGRAMS = configured_tools(CACHE) | command_files(INVENTORY)
     DEPS = subprocess.check_output(["ninja", "-C", str(BUILD), "-t", "deps"], text=True)
     if "(STALE)" in DEPS or "(VALID)" not in DEPS:
         raise ValueError("missing or stale compiler dependencies")
@@ -189,10 +204,16 @@ def check_native(RUN):
     INPUTS = json.loads((RUN / "native.json").read_text())
     BUILD = Path(REPORT["build_dir"])
     CACHE = RUN / "configuration/CMakeCache.txt"
-    if digest(CACHE) != INPUTS.get(str(BUILD / CACHE.name)):
-        raise ValueError("retained cache differs from configured build")
+    for ORIGINAL in configuration_files(BUILD):
+        COPY = RUN / "configuration" / ORIGINAL.relative_to(BUILD)
+        if not COPY.is_file() or INPUTS.get(str(ORIGINAL)) != digest(COPY):
+            raise ValueError(f"retained configuration differs from build: {COPY.name}")
+    if not set(map(str, configured_tools(CACHE))) <= INPUTS.keys():
+        raise ValueError("missing configured tool digest")
     SETTINGS = native.build_options(CACHE.read_text())
     INVENTORY = json.loads((RUN / "ctest.json").read_text())
+    if not set(map(str, command_files(INVENTORY))) <= INPUTS.keys():
+        raise ValueError("missing retained executable or script digest")
     TESTS = INVENTORY["tests"]
     TARGETS = {T["name"]: T for T in TESTS}
     if len(TARGETS) != len(TESTS):
@@ -200,7 +221,10 @@ def check_native(RUN):
 
     # A result and its selection can agree while both omit an entire profile.
     # Rebuild the selection independently from the archived listings and original request.
-    REQUEST = json.loads((RUN / "source.json").read_text())["command"]
+    SOURCE = json.loads((RUN / "source.json").read_text())
+    if REPORT["head"] != SOURCE["head"]:
+        raise ValueError("native report and captured revision differ")
+    REQUEST = SOURCE["command"]
     try:
         ARGS = native.argument_parser().parse_args(REQUEST[1:])
     except SystemExit as ERROR:
