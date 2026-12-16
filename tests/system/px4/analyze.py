@@ -434,7 +434,14 @@ def recovery_data(LOG, START, END):
                   "vehicle_magnetometer", "vehicle_air_data")
     PERIODIC = ("vehicle_status", "failsafe_flags", "vehicle_land_detected")
     TOPICS = CONTINUOUS + PERIODIC + ("sensor_gps", "vehicle_gps_position")
-    DATA = {NAME: LOG.get_dataset(NAME).data for NAME in TOPICS}
+    DATA = {}
+    for NAME in TOPICS:
+        try:
+            DATASET = LOG.get_dataset(NAME)
+        except (IndexError, KeyError, ValueError) as ERROR:
+            raise ValueError(f"Missing ULog topic: {NAME}") from ERROR
+        DATA[NAME] = DATASET.data
+
     for NAME in ("vehicle_local_position", "vehicle_odometry", "vehicle_attitude",
                  "vehicle_local_position_groundtruth", "vehicle_attitude_groundtruth"):
         if "timestamp_sample" not in DATA[NAME]:

@@ -395,6 +395,19 @@ def recovery_fixture():
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_missing_bias_topic_identifies_unusable_recovery_log(SELF):
+        FLIGHT, LOG, TOPICS = recovery_fixture()
+
+        def get_dataset(NAME):
+            if NAME == "estimator_sensor_bias":
+                raise ERROR
+            return SimpleNamespace(data=TOPICS[NAME])
+
+        LOG.get_dataset = get_dataset
+        for ERROR in (IndexError, KeyError, ValueError):
+            with SELF.subTest(error=ERROR), SELF.assertRaisesRegex(ValueError, "Missing ULog topic: estimator_sensor_bias"):
+                assess_gnss_recovery(FLIGHT, LOG)
+
     def test_bias_delivery_requires_matching_epochs_source_and_estimate(SELF):
         for TOPIC, FIELD, VALUE, FAILURE in (
             ("estimator_sensor_bias", "timestamp", 4_999_999, "bias_publication_clock"),
