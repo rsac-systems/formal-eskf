@@ -78,9 +78,13 @@ claim is introduced by this test design.
 ## Implemented bindings and predeclared limits
 
 - Native profile cases compile the unchanged `DeploymentProfile.hpp` against
-  independent 250/400/500 selections. Test-only header copies are configuration
-  fixtures, not rewritten runtime code. Integer capacities/epochs/counts use exact
-  expectations. The actual source/owner implementation performs the work.
+  independent 250/400/500 selections. The build supplies the expected frequency
+  separately. A mismatched selector, period, history length or insufficient
+  backing capacity fails compilation. Counts and epochs use exact comparisons.
+  The [symbolic timing checks](../../proofs/ins-session.md#independent-timing-arithmetic)
+  cover arbitrary requests and capacities at the helper boundary. The session
+  coordinator and participant checks use the default layout. They do not
+  establish startup behavior for the larger 400 and 500 Hz layouts.
 - Timing cases check all source/context minimum capacities, exact/one-short IMU
   storage, actual per-input current and delayed predictions, jitter endpoints and
   rejection outside the envelope. Existing history/source cases retain gap and

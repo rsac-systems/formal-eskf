@@ -20,9 +20,18 @@ using Session = runtime::InsSession<Backend, profile::InsLayout>;
 using Vector = Session::vector3_type;
 using Context = formal_eskf::test::Context;
 constexpr auto period = profile::input_period_us;
-constexpr unsigned rate = 1000000 / period;
+// The requested rate must be independent of the deployed period being checked.
+constexpr unsigned rate = FORMAL_ESKF_TEST_RATE_HZ;
+static_assert(rate == 250 || rate == 400 || rate == 500);
+static_assert(rate * period == 1000000);
+static_assert(ESKF_CFG_INPUT_250 == (rate == 250) && ESKF_CFG_INPUT_400 == (rate == 400) &&
+              ESKF_CFG_INPUT_500 == (rate == 500));
+
 constexpr std::size_t length = rate == 250 ? 54 : (rate == 400 ? 86 : 107);
 constexpr std::size_t contexts = rate == 250 ? 120 : (rate == 400 ? 191 : 238);
+
+static_assert(profile::history::direct_imu_length == length && profile::InsLayout::imu_capacity >= length);
+static_assert(profile::history::direct_context_length == contexts && profile::InsLayout::context_capacity >= contexts);
 
 // The producer here is independent stationary physics, then constant yaw rate.
 struct Run
