@@ -412,13 +412,13 @@ template <typename Backend> void failures(Context & test, std::string_view profi
 
     using Fault = formal_eskf::test::ScalarFault<Backend>;
     auto const initial = seeded<Fault>(test, profile);
-    auto const acceleration = Vector<Fault>::from_row_major({Scalar{-2}, Scalar{1}, Scalar{5}});
+    auto const sample = Vector<Fault>::from_row_major({Scalar{-2}, Scalar{1}, Scalar{5}});
     auto const update = [&](auto & monitor)
     { return monitor.update(Quaternion<Fault>{}, north<Fault>(), north<Fault>(), parameters<Fault>(), true, true); };
     for (bool heading : {false, true})
     {
         auto const advance = [&](auto & monitor)
-        { return heading ? update(monitor) : monitor.update_acceleration(acceleration, Scalar{0.5}); };
+        { return heading ? update(monitor) : monitor.update_acceleration(sample, Scalar{0.5}); };
         auto control = initial;
         test.expect(advance(control) == Status::success, profile, "clean heading continuation");
         Fault::check(test, profile,

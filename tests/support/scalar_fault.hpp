@@ -37,30 +37,34 @@ template <typename Backend> struct ScalarFault : Backend
 
     template <typename Trial> static std::size_t check(Context & test, std::string_view profile, Trial trial)
     {
-        calls = 0U;
+        counter = {};
         trial(false);
-        auto const total = calls;
-        test.expect(total > 0U, profile, "control reaches the scalar provider");
-        for (std::size_t index = 1U; index <= total; ++index)
+        auto const total = counter.calls;
+        test.expect(total != 0U, profile, "control reaches the scalar provider");
+        for (std::size_t index = 0U; index != total; ++index)
         {
-            calls = 0U;
-            fail_at = index;
+            counter = {0U, index + 1U};
             trial(true);
-            test.expect(fail_at == 0U, profile, "requested scalar fault was consumed");
-            fail_at = 0U;
+            test.expect(counter.fail_at == 0U, profile, "requested scalar fault was consumed");
         }
+        counter = {};
         return total;
     }
 
 private:
-    static inline std::size_t calls{};
-    static inline std::size_t fail_at{};
+    struct Counter
+    {
+        std::size_t calls{};
+        std::size_t fail_at{};
+    };
+
+    static inline Counter counter{};
 
     static Scalar observe(Scalar value)
     {
-        if (++calls == fail_at)
+        if (++counter.calls == counter.fail_at)
         {
-            fail_at = 0U;
+            counter.fail_at = 0U;
             return std::numeric_limits<Scalar>::quiet_NaN();
         }
         return value;
