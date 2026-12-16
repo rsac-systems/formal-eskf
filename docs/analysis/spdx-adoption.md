@@ -120,6 +120,45 @@ names relative to the retained source snapshot or run directory and check
 SHA-256 before reuse. Exchange only references to private records.
 The recipient needs independent access to the retained files and digest.
 
+### Run the pilot
+
+Use a clean Linux checkout with the native test dependencies, Ninja and
+an isolated Python 3.10 environment. The optional exporter uses RDFLib 7.6.0
+and pySHACL 0.40.2. Fetch the candidate model once. The exporter checks its
+pinned digest before parsing it.
+
+```bash
+python3 -m pip install rdflib==7.6.0 pyshacl==0.40.2
+mkdir -p output/spdx
+curl -fsSL https://spdx.github.io/spdx-spec/v3.1-RC1/rdf/spdx-model.ttl -o output/spdx/model.ttl
+python3 scripts/verify_tests.py --build-dir build/epred --retain epred --case TC-E-PRED-time-domain
+```
+
+Use a new build directory and run name for each execution. For the exchange
+step, set `DIGEST` to the manifest SHA-256 retained from the runner, independently
+of the files being checked. Keep the creation timestamp for later reproduction.
+
+```bash
+CREATED=$(date -u +%FT%TZ)
+python3 scripts/export_spdx.py epred "${DIGEST:?}" output/spdx/model.ttl "$CREATED" > output/spdx/epred.nt
+python3 scripts/export_spdx.py epred "$DIGEST" output/spdx/model.ttl "$CREATED" --check output/spdx/epred.nt
+python3 tests/tools/check_spdx.py epred "$DIGEST" output/spdx/model.ttl "$CREATED"
+```
+
+Require successful exits. The [exporter](../../scripts/export_spdx.py) reruns
+the retained-input checks, without executing the test again. It checks the graph
+against the pinned shapes with the ontology's subclass and referenced vocabulary
+facts. It does not merge the ontology's unrelated example individuals into the
+exchange. Those include five creation records whose version string `3.1` fails
+the model's own version pattern. The pilot records `3.1.0-RC1`.
+
+The [pilot assertions](../../tests/tools/check_spdx.py) compare the
+deserialized graph with the test, source and original requirement. Graph shape
+alone permits reversed refinement. Use `--check` to compare the exact exchange
+against regeneration on the original build host. Changes to retained inputs,
+checkout paths or the exporter may invalidate this check. Never transfer a
+historical verdict to another build solely because a file name matches.
+
 ## Work packages and acceptance
 
 | Order | Work package | Completion boundary |

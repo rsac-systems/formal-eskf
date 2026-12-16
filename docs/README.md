@@ -22,7 +22,7 @@ reads its declared scope in bounded groups.
   defines readability conventions and links the language subset.
 - [Specification template](spec/TEMPLATE.md) defines requirement and design writing.
 - [Call-graph review](guides/call-graph.md) supports source impact analysis.
-- [SPDX adoption plan](analysis/spdx-adoption.md) defines the proposed exchange scope and migration work.
+- [SPDX adoption plan](analysis/spdx-adoption.md) covers the E-PRED exchange pilot and remaining migration work.
 - [TLA+ evaluation](analysis/tla-evaluation.md) defines the proposed lifecycle pilot and its acceptance boundaries.
 
 ## Supporting explanations
