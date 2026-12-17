@@ -13339,6 +13339,70 @@
           {
             "file": "formal/cpp/esbmc/height_library.cpp",
             "symbol": "void verify_height_timing_library("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_storage.cpp",
+            "symbol": "void verify_session_aggregate_views("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_storage.cpp",
+            "symbol": "void verify_session_aggregate_alias("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_storage.cpp",
+            "symbol": "void verify_session_integrated_alias("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_storage.cpp",
+            "symbol": "void verify_session_aggregate_storage("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_storage.cpp",
+            "symbol": "void verify_session_integrated_storage("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/accumulated_setup.cpp",
+            "symbol": "void verify_session_aggregate_setup("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/accumulated_setup.cpp",
+            "symbol": "void verify_session_aggregate_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/accumulated_setup.cpp",
+            "symbol": "void verify_session_aggregate_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/accumulated_setup.cpp",
+            "symbol": "void verify_session_aggregate_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_push.cpp",
+            "symbol": "void verify_session_aggregate_push("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/integrated_advance.cpp",
+            "symbol": "void verify_session_integrated_advance("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_cursor.cpp",
+            "symbol": "void verify_session_aggregate_cursor("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_cursor.cpp",
+            "symbol": "void verify_session_aggregate_delayed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_cursor.cpp",
+            "symbol": "void verify_session_integrated_delayed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_cursor.cpp",
+            "symbol": "void verify_session_integrated_order("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/integrated_predict.cpp",
+            "symbol": "void verify_session_integrated_predict("
           }
         ]
       }
@@ -15545,6 +15609,46 @@
           {
             "file": "formal/cpp/esbmc/imu_accumulation.cpp",
             "symbol": "void verify_imu_accumulation("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_storage.cpp",
+            "symbol": "void verify_session_aggregate_views("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_storage.cpp",
+            "symbol": "void verify_session_aggregate_alias("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_storage.cpp",
+            "symbol": "void verify_session_aggregate_storage("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/accumulated_setup.cpp",
+            "symbol": "void verify_session_aggregate_setup("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/accumulated_setup.cpp",
+            "symbol": "void verify_session_aggregate_configuration("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/accumulated_setup.cpp",
+            "symbol": "void verify_session_aggregate_seed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/accumulated_setup.cpp",
+            "symbol": "void verify_session_aggregate_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_push.cpp",
+            "symbol": "void verify_session_aggregate_push("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_cursor.cpp",
+            "symbol": "void verify_session_aggregate_cursor("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_cursor.cpp",
+            "symbol": "void verify_session_aggregate_delayed("
           }
         ]
       }
@@ -15817,6 +15921,30 @@
           {
             "file": "formal/cpp/esbmc/session/publication.cpp",
             "symbol": "void verify_session_publication("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_storage.cpp",
+            "symbol": "void verify_session_integrated_alias("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_storage.cpp",
+            "symbol": "void verify_session_integrated_storage("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/integrated_advance.cpp",
+            "symbol": "void verify_session_integrated_advance("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_cursor.cpp",
+            "symbol": "void verify_session_integrated_delayed("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/aggregate_cursor.cpp",
+            "symbol": "void verify_session_integrated_order("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/integrated_predict.cpp",
+            "symbol": "void verify_session_integrated_predict("
           }
         ]
       }

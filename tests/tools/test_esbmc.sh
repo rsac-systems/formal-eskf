@@ -1142,7 +1142,7 @@ check_plan()
     local PLAN SHARD SOURCE SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" all --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 10161 '^PLAN'
+    check_count 10177 '^PLAN'
     check_count 2 'aggregate-prediction-.*[[:space:]]verify_aggregate_nominal$'
     check_count 4 'aggregate-prediction-.*[[:space:]]verify_aggregate_covariance$'
     diff -u <(awk -F '\t' '$3 ~ /^aggregate-prediction-/' <<<"${PLAN}") <("${RUNNER}" aggregate-prediction --list)
@@ -1180,6 +1180,22 @@ check_plan()
     check_count 1 'session-transitions-binary64-continuity-basis[[:space:]]verify_session_continuity_basis$'
     check_count 1 'session-transitions-binary64-output-validity[[:space:]]verify_session_output_validity$'
     check_count 1 'session-transitions-binary64-publication[[:space:]]verify_session_publication$'
+    check_count 1 'session-transitions-binary64-aggregate-views[[:space:]]verify_session_aggregate_views$'
+    check_count 1 'session-transitions-binary64-aggregate-alias[[:space:]]verify_session_aggregate_alias$'
+    check_count 1 'session-transitions-binary64-integrated-alias[[:space:]]verify_session_integrated_alias$'
+    check_count 1 'session-transitions-binary64-aggregate-storage[[:space:]]verify_session_aggregate_storage$'
+    check_count 1 'session-transitions-binary64-integrated-storage[[:space:]]verify_session_integrated_storage$'
+    check_count 1 'session-transitions-binary64-aggregate-setup[[:space:]]verify_session_aggregate_setup$'
+    check_count 1 'session-transitions-binary64-aggregate-configuration[[:space:]]verify_session_aggregate_configuration$'
+    check_count 1 'session-transitions-binary64-aggregate-seed[[:space:]]verify_session_aggregate_seed$'
+    check_count 1 'session-transitions-binary64-aggregate-reset[[:space:]]verify_session_aggregate_reset$'
+    check_count 1 'session-transitions-binary64-aggregate-push[[:space:]]verify_session_aggregate_push$'
+    check_count 1 'session-transitions-binary64-integrated-advance[[:space:]]verify_session_integrated_advance$'
+    check_count 1 'session-transitions-binary64-aggregate-cursor[[:space:]]verify_session_aggregate_cursor$'
+    check_count 1 'session-transitions-binary64-aggregate-delayed[[:space:]]verify_session_aggregate_delayed$'
+    check_count 1 'session-transitions-binary64-integrated-delayed[[:space:]]verify_session_integrated_delayed$'
+    check_count 1 'session-transitions-binary64-integrated-order[[:space:]]verify_session_integrated_order$'
+    check_count 1 'session-transitions-binary64-integrated-predict[[:space:]]verify_session_integrated_predict$'
     diff -u <(awk -F '\t' '$3 ~ /^session-transitions-/' <<<"${PLAN}") <("${RUNNER}" session-transitions --list)
     check_count 2 'sensor-input-.*[[:space:]]verify_sensor_input$'
     check_count 2 'sensor-input-.*[[:space:]]verify_sensor_interval$'
@@ -1460,8 +1476,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 712 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10161 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 728 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10177 ]] || fail 'duplicate planned profile'
     # Every ledger entry has exactly one disposition. Guard the current scope
     # independently of the registration branches in the runner.
     diff -u <(awk -F '\t' '$3 !~ /^(module-flow-|delayed-observations-|height-owner-invariants-binary(32|64)-(selection|transaction)$)/' <<<"${PLAN}") \
@@ -6221,7 +6237,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (10161 profiles; 712 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (10177 profiles; 728 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

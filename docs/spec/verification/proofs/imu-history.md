@@ -171,3 +171,27 @@ intended assertion; a compilation/resource failure is not a successful control.
 Sanitizer execution and verifier negative controls remain separately identified
 evidence. These checks establish harness sensitivity, not whole-session or
 deployment-backend acceptance.
+
+## Accumulated history
+
+The binary64 `session-transitions` profiles use 32 physical aggregate slots
+and a 32-input accumulator. They check producer and retention timing separately,
+including configuration before seeding, changed-length cursor reset, first
+source and epoch, and clearing every slot on restart. The scheduling, seed,
+input-admission and accumulator replies are contracts. See the
+[producer profiles](imu-increments.md) for their separate obligations.
+
+Preflight and push start from the same owner. Only a successful push advances
+the raw interval and accumulator. Only emission can write the ring. Check
+maximum pending lag before accumulation, then overwrite risk, both sensor
+windows and the endpoint span. The probes compare the status and fault
+even when a discarded candidate has already changed.
+
+For lengths 2 through 32, the search oracle checks each physical index across
+wrap. A symbolic prefix represents all retained times at or before fusion.
+Only their comparison to the fusion clock matters. The first later endpoint,
+if any, is no later than the latest accepted input. Delayed access requires
+minimum lag. Completion also requires a matching endpoint and contiguous start.
+The storage proof pairs real array alias checks with a single indexed write
+and a distinct untouched cell. Read the [output side](output-predictor.md#integrated-output)
+under the same chronological and single-owner assumptions.

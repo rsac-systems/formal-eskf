@@ -15,7 +15,7 @@ tracking stability, rounded error bounds or complete history/rebase composition.
 
 ## Source contracts
 
-The portable predictor copies explicit numerical/tracking parameters. Existing
+The portable predictor copies explicit numerical/tracking parameters. Direct-mode
 source profiles bind the deployed values and 64-slot history, including complete
 parameter and rebase-candidate preservation/cancellation frames in ordinary
 operations. Rebase prepare/commit remains separately covered by native tests;
@@ -146,3 +146,22 @@ independent input storage; private workspace is not a supported input alias.
 The [module caller obligations](px4-replay.md) check live call order under these
 owner contracts. Deployed backend/libm accuracy, closed-loop stability, uniform
 floating-point error and target resource bounds remain separate.
+
+## Integrated output
+
+The binary64 `session-transitions` profiles exercise the integrated specialization
+with [32-slot history](imu-history.md#accumulated-history). Verify physical
+search order before the first segment, using a rejecting segment to expose
+the difference between excessive lag and reaching prediction. The scan after
+endpoint and overwrite checks is shared by complete and partial groups.
+The transaction profile uses that ordered stream and permits either segment
+to fail. Delayed access checks the earliest eligible endpoint and minimum lag.
+
+An optional hold uses the two preceding rates. The real increment retains
+each sensor duration and subtracts the hold only from elapsed time. A separate
+call check binds the retained biases, gravity, limits and angular feedback to
+[aggregate nominal prediction](imu-increments.md#integrated-prediction).
+Success updates the current sample and corrected angular rate on every raw
+input. Only a complete group publishes an additional snapshot with group
+timing. Failure must preserve the prior output and rate. These checks assume
+the mean-rate and nominal producers and do not establish tracking stability.

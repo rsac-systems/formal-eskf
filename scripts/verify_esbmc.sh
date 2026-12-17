@@ -3586,6 +3586,48 @@ run_session_transitions_suite()
     SOURCE_FILE="${PROOF_DIR}/session/publication.cpp"
     PROFILE=session-transitions-binary64-publication
     verify verify_session_publication "${OPTIONS[@]}"
+    # The accumulated history and predictor share a 32-slot physical bound.
+    local -a HISTORY=(--proof-unwind 34 --proof-timeout 180s --64 --array-flattener --tuple-node-flattener)
+    local -a ACCUMULATED=("${HISTORY[@]}" --z3 -D FORMAL_ESKF_PROOF_BINARY64=1)
+    local -a SCAN=("${HISTORY[@]}" --bitwuzla --fp2bv -D FORMAL_ESKF_PROOF_BINARY64=1)
+    SOURCE_FILE="${PROOF_DIR}/session/aggregate_storage.cpp"
+    PROFILE=session-transitions-binary64-aggregate-views
+    verify verify_session_aggregate_views "${OPTIONS[@]}" -D FORMAL_ESKF_PROOF_SLOT_PROJECTION=0
+    PROFILE=session-transitions-binary64-aggregate-alias
+    verify verify_session_aggregate_alias "${OPTIONS[@]}" -D FORMAL_ESKF_PROOF_SLOT_PROJECTION=0
+    PROFILE=session-transitions-binary64-integrated-alias
+    verify verify_session_integrated_alias "${OPTIONS[@]}" -D FORMAL_ESKF_PROOF_SLOT_PROJECTION=0
+    PROFILE=session-transitions-binary64-aggregate-storage
+    verify verify_session_aggregate_storage "${OPTIONS[@]}" -D FORMAL_ESKF_PROOF_SLOT_PROJECTION=1
+    PROFILE=session-transitions-binary64-integrated-storage
+    verify verify_session_integrated_storage "${OPTIONS[@]}" -D FORMAL_ESKF_PROOF_SLOT_PROJECTION=1
+    SOURCE_FILE="${PROOF_DIR}/session/accumulated_setup.cpp"
+    PROFILE=session-transitions-binary64-aggregate-setup
+    verify verify_session_aggregate_setup "${ACCUMULATED[@]}"
+    PROFILE=session-transitions-binary64-aggregate-configuration
+    verify verify_session_aggregate_configuration "${ACCUMULATED[@]}"
+    PROFILE=session-transitions-binary64-aggregate-seed
+    verify verify_session_aggregate_seed "${ACCUMULATED[@]}"
+    PROFILE=session-transitions-binary64-aggregate-reset
+    verify verify_session_aggregate_reset "${ACCUMULATED[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/aggregate_push.cpp"
+    PROFILE=session-transitions-binary64-aggregate-push
+    verify verify_session_aggregate_push "${ACCUMULATED[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/integrated_advance.cpp"
+    PROFILE=session-transitions-binary64-integrated-advance
+    verify verify_session_integrated_advance "${ACCUMULATED[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/aggregate_cursor.cpp"
+    PROFILE=session-transitions-binary64-aggregate-cursor
+    verify verify_session_aggregate_cursor "${SCAN[@]}"
+    PROFILE=session-transitions-binary64-aggregate-delayed
+    verify verify_session_aggregate_delayed "${SCAN[@]}"
+    PROFILE=session-transitions-binary64-integrated-delayed
+    verify verify_session_integrated_delayed "${SCAN[@]}"
+    PROFILE=session-transitions-binary64-integrated-order
+    verify verify_session_integrated_order "${SCAN[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/integrated_predict.cpp"
+    PROFILE=session-transitions-binary64-integrated-predict
+    verify verify_session_integrated_predict "${SCAN[@]}" --multi-property
 }
 
 run_session_handoff_suite()
