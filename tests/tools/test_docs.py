@@ -51,6 +51,22 @@ class DocumentReferences(unittest.TestCase):
         SELF.assertEqual(SELF.errors(), "")
         SELF.assertEqual(CHECKER.review(SELF.REPO)[2:], (2, 1))
 
+    def test_test_family_requires_one_allocation_even_when_linked_elsewhere(SELF):
+        ROOT = "docs/spec/verification/tests/"
+        INDEX = ROOT + "README.md"
+        INTRO = "[Guide](runtime/owner.md)\n## Requirement and case allocation\n"
+        ROW = "| [Owner](runtime/owner.md) | A |\n"
+        SELF.write(ROOT + "runtime/owner.md", "| TC-A-01 | example |")
+        SELF.write(ROOT + "other.md", "```markdown\n| TC-A-02 | example |\n```\n")
+        SELF.write(INDEX, INTRO)
+        SELF.stage()
+        SELF.assertIn("expected one allocation", SELF.errors())
+        SELF.write(INDEX, INTRO + ROW)
+        SELF.assertEqual(SELF.errors(), "")
+        SELF.assertIn("expected one allocation", SELF.errors(STAGED=True))
+        SELF.write(INDEX, INTRO + ROW + ROW)
+        SELF.assertIn("expected one allocation", SELF.errors())
+
     def test_tool_case_ids_are_unique_across_plans(SELF):
         CASE = "| TC-TOOL-BENCHMARK-08 | condition |"
         SELF.write("docs/spec/verification/a.md", CASE)

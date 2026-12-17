@@ -93,6 +93,20 @@ def field(TEXT, NAME):
     return MATCH[1] if MATCH else ""
 
 
+def check_test_families(DOCUMENTS, ERRORS):
+    DIRECTORY = "docs/spec/verification/tests/"
+    INDEX = DIRECTORY + "README.md"
+    FAMILIES = {FILE for FILE, TEXT in DOCUMENTS.items()
+                if FILE.startswith(DIRECTORY) and re.search(r"^\|\s*TC-[\w.-]+\s*\|", unfenced(TEXT), re.M)}
+    # A mention elsewhere in the guide is not a family allocation.
+    TABLE = unfenced(DOCUMENTS.get(INDEX, "")).partition("## Requirement and case allocation")[2]
+    FIRST_CELLS = re.findall(r"^\|([^|\n]+)\|", TABLE.partition("\n## ")[0], re.M)
+    ALLOCATED = [destination(INDEX, LINK)[0] for CELL in FIRST_CELLS for LINK in links(CELL)]
+    for FILE in sorted(FAMILIES):
+        if ALLOCATED.count(FILE) != 1:
+            ERRORS.append(f"{INDEX}: expected one allocation for test family {FILE}")
+
+
 def check_tool_cases(DOCUMENTS, ERRORS):
     OWNERS = {}
     for FILE, TEXT in DOCUMENTS.items():
@@ -212,6 +226,7 @@ def review(REPO, STAGED=False):
     ERRORS = []
     AVAILABLE = FILES if STAGED else {FILE for FILE in FILES if (REPO / FILE).exists()}
     check_links(DOCUMENTS, AVAILABLE, ERRORS)
+    check_test_families(DOCUMENTS, ERRORS)
     check_tool_cases(DOCUMENTS, ERRORS)
     IDS = check_requirements(DOCUMENTS, ERRORS)
     COUNT = check_bindings(json.loads(read(MAP_FILE)), DOCUMENTS, IDS, ERRORS)

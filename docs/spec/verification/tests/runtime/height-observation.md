@@ -34,10 +34,10 @@ suppression, reference cases and preserved outputs use exact comparisons.
 
 ## Boundaries
 
-Cases 01 and 03 bind pure relative preparation/reference transport only. Source
-qualification and first geographic attachment remain Partial until the staged
-session binds its real history/state/covariance transaction. Case 02 covers
-geographic preparation and failure preservation; the existing geographic owner
+Cases 01 and 03 cover relative preparation and reference transport. Use the
+[staged session cases](ins-staged.md) for source qualification and first
+geographic attachment, including history and covariance. Case 02 covers
+geographic preparation and failure preservation. The geographic owner
 case additionally checks physical reset and frame-covariance transport. Case 04
 executes the real owner with reference and nonreference barometer, prior offset
 uncertainty, correlated covariance and a repeated sample. It does not establish

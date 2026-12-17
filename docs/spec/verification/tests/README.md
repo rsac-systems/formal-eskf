@@ -14,10 +14,6 @@ expected outputs/history, an independent oracle and the defect it should expose.
 Executable bindings are updated after implementation review. They describe the
 tested scope and remaining acceptance gaps; they do not approve Draft requirements.
 
-The [INS diagnostics family](runtime/ins-diagnostics.md) binds owner evidence,
-epochs, source/frame identity, non-consuming snapshots and reporting counts. PX4
-exchange/consumer checks and target gaps remain in its parent allocation.
-
 ## Source organization
 
 Test level comes before the subject under test. `tests/unit/` contains suites
@@ -138,22 +134,15 @@ The header boundary is `include/formal_eskf/{eskf,runtime,linalg,scalar,so3,geod
 internal dependencies to cases or an explicit disposition. One header is not one
 test, and this manual allocation is not an AST function-by-function coverage claim.
 
-Excluded: platform message conversion, uORB, actual flight scheduling, legacy
-replay orchestration, tool runners and the generator pipeline. Extracted portable
-IMU/observation histories, output prediction, height aiding, magnetic-model coordination and strict INS initialization are in scope under their runtime
-contracts, with their component tests moved alongside them. Platform message conversion and publication retain separate adapter coverage.
-External linalg internals and deployment qualification have separate boundaries.
-[Initial-attitude cases](runtime/ins-initial-attitude.md) cover the optional external prior.
-[Session cases](runtime/ins-session.md) cover the extracted composition; component
-cases alone do not establish it. Full symbolic and target acceptance remain separate.
+The [staged INS design](../staged-ins-tests.md) allocates startup, capability
+changes, attachment and continuity to the portable cases below. Count only
+registered cases and their executed partitions. Strict initialization does not
+exercise staged startup. The [PX4 consumer checks](../px4-staged-ins-tests.md)
+have their own integration and system results.
 
-The [staged INS runtime design](../staged-ins-tests.md) and
-[PX4 staged consumer acceptance](../px4-staged-ins-tests.md) cover future behavior.
-Their executable bindings are Pending and they are not included in this runner's
-registered/executed totals. Move adopted runtime cases into this tree with stable
-IDs and real bindings as implementation lands; do not mark them Delegated or
-reuse strict-startup results to avoid an unresolved binding. PX4 consumer cases
-retain their separate integration scope.
+Platform message conversion, publication, scheduling, replay, tool runners,
+the generator pipeline, external library internals and target qualification
+are outside the portable execution totals.
 
 ## Requirement and case allocation
 
@@ -171,15 +160,31 @@ the canonical equations.
 | [Geodesy](math/geodesy.md) | F-GEO-ECEF, F-GEO-NED. |
 | [State and propagation](core/propagation.md) | E-STATE, E-PRED, E-PRED-ATTITUDE, E-PRED-INS, E-NOISE, E-PCOV, E-STEP-PRED. |
 | [Correction, injection and reset](core/update.md) | E-CORRECT, E-BIAS-UPDATE, E-INJECT, E-RESET, E-STEP-INJECT-RESET, E-STEP-CORRECT, E-STEP; SW-CORE. |
+| [Bias reset](core/bias-reset.md) | E-BIAS-RESET. |
 | [Observations and innovation](core/observations.md) | E-OBS, E-OBS-POSITION, E-OBS-VELOCITY, E-OBS-ACCEL, E-OBS-MAGNETIC, E-MAG-TILT, E-INNOV. |
 | [GNSS and navigation](runtime/gnss-navigation.md) | R-MEASUREMENT-FUSION, R-GNSS-QUALITY, R-GNSS-FUSION, R-GNSS-RESET, R-GNSS-VERTICAL-RECOVERY; SW-GNSS. |
 | [Bias stability](runtime/bias-stability.md) | R-BIAS-STABILITY; scalar/time boundaries, session resets and actual PX4 calibration-consumer binding. |
 | [GNSS controls](runtime/gnss-controls.md) | R-GNSS-CONTROL; independent live selectors, startup and reference transactions, selected-stream continuity. |
 | [Origin rebasing](runtime/origin-rebasing.md) | R-ORIGIN-REBASE. |
-| [Portable INS session](runtime/ins-session.md) | R-INS-SESSION; SW-NAV. |
+| [Sensor input](runtime/sensor-input.md) | R-SENSOR-INPUT, timestamp, admission and selection rules. |
+| [IMU sources](runtime/imu-source.md) | R-IMU-SOURCE. |
+| [IMU accumulation](runtime/imu-accumulation.md) | R-IMU-ACCUMULATION, E-PRED-AGGREGATE. |
+| [Input configuration](runtime/ins-configuration.md) | R-SENSOR-INPUT, R-INS-SESSION, startup limits and capacities. |
+| [Navigation configuration](runtime/navigation-configuration.md) | R-NAV-CONFIG. |
+| [Precision](runtime/navigation-precision.md) | R-NAV-PRECISION. |
+| [Update rates](runtime/navigation-rate.md) | R-NAV-RATE. |
+| [Portable INS session](runtime/ins-session.md) | R-INS-SESSION, SW-NAV. |
+| [Staged startup](runtime/ins-startup.md) | R-INS-STARTUP, component checks. |
+| [Staged session](runtime/ins-staged.md) | R-INS-STARTUP, R-INS-CAPABILITIES, R-INS-ATTACHMENT, SW-NAV. |
+| [Continuity](runtime/ins-continuity.md) | R-INS-CONTINUITY. |
+| [External initial attitude](runtime/ins-initial-attitude.md) | R-INS-INITIAL-ATTITUDE. |
+| [Initial navigation solution](runtime/ins-initial-navigation.md) | R-INS-INITIAL-NAVIGATION. |
+| [Diagnostics](runtime/ins-diagnostics.md) | R-INS-DIAGNOSTICS, source, epoch, frame, snapshots and reporting counts. |
+| [Navigation outputs](runtime/navigation-output.md) | R-NAV-OUTPUT. |
+| [Stationary updates](runtime/zero-velocity.md) | R-ZUPT. |
 | [Strict INS initialization](runtime/ins-initialization.md) | R-INS-INITIALIZATION; SW-NAV. |
-| [Height preparation](runtime/height-observation.md) | R-HEIGHT-AIDING, local/geographic prediction, prior offset and reference transport; attachment remains planned. |
-| [Barometric altitude](runtime/barometric-altitude.md) | R-BAROMETRIC-ALTITUDE, standalone model conversion and supplied-altitude admission; composition remains planned. |
+| [Height preparation](runtime/height-observation.md) | R-HEIGHT-AIDING, local/geographic prediction, prior offset and reference transport. |
+| [Barometric altitude](runtime/barometric-altitude.md) | R-BAROMETRIC-ALTITUDE, pressure conversion, supplied-altitude admission and session ingress. |
 | [Height aiding](runtime/height-aiding.md) | R-HEIGHT-AIDING, portable GNSS/barometer owner; PX4 filtering/publication remains adapter scope. |
 | [Barometer ground effect](runtime/barometer-ground-effect.md) | R-BARO-GROUND-EFFECT; delayed events, scalar residual/covariance and height isolation. Actual PX4 producer/publication remains adapter scope. |
 | [Height datum](runtime/height-datum.md) | R-HEIGHT-DATUM. |
@@ -266,7 +271,3 @@ are counted separately; they do not expand the core/runtime plan's totals.
 
 Pending owner review. Independent core/runtime design and cross-checking can
 identify omissions; they do not establish execution coverage or approval.
-
-- [Stationary zero-velocity updates](runtime/zero-velocity.md): eligibility, cadence, full correction and session/configuration binding.
-
-- [Navigation outputs](runtime/navigation-output.md): session provenance, geometry, resets and adapter consumers.
