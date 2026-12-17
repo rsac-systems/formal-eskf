@@ -8807,6 +8807,22 @@
           {
             "file": "formal/cpp/esbmc/callers/inputs.cpp",
             "symbol": "void verify_module_decode_context("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_slots.cpp",
+            "symbol": "void verify_observation_push("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_slots.cpp",
+            "symbol": "void verify_observation_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/record_context.cpp",
+            "symbol": "void verify_session_record_context("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_slots.cpp",
+            "symbol": "void verify_observation_alias("
           }
         ]
       }
@@ -11219,6 +11235,22 @@
           {
             "file": "formal/cpp/esbmc/session/origin_attachment.cpp",
             "symbol": "verify_session_origin_attachment("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_slots.cpp",
+            "symbol": "void verify_observation_push("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_slots.cpp",
+            "symbol": "void verify_observation_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/record_context.cpp",
+            "symbol": "void verify_session_record_context("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_slots.cpp",
+            "symbol": "void verify_observation_alias("
           }
         ]
       }
@@ -12201,6 +12233,22 @@
           {
             "file": "formal/cpp/esbmc/frame_helpers.cpp",
             "symbol": "void verify_frame_observation("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_slots.cpp",
+            "symbol": "void verify_observation_push("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_slots.cpp",
+            "symbol": "void verify_observation_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/record_context.cpp",
+            "symbol": "void verify_session_record_context("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_slots.cpp",
+            "symbol": "void verify_observation_alias("
           }
         ]
       }
@@ -15427,6 +15475,22 @@
           {
             "file": "formal/cpp/esbmc/session/selection_routing.cpp",
             "symbol": "void verify_session_selection_routing"
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_slots.cpp",
+            "symbol": "void verify_observation_push("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_slots.cpp",
+            "symbol": "void verify_observation_reset("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/record_context.cpp",
+            "symbol": "void verify_session_record_context("
+          },
+          {
+            "file": "formal/cpp/esbmc/observation_slots.cpp",
+            "symbol": "void verify_observation_alias("
           }
         ]
       }

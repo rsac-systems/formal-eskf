@@ -31,7 +31,7 @@ parse_arguments()
     local SELECTED=0
     while (($#)); do
         case "$1" in
-            current|all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-height-update|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|aggregate-prediction|imu-accumulation|sensor-input|geodesy|zero-velocity)
+            current|all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-height-update|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|session-transitions|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|aggregate-prediction|imu-accumulation|sensor-input|geodesy|zero-velocity)
                 ((SELECTED == 0)) || fail "select only one suite"
                 SUITE="$1"
                 SELECTED=1
@@ -46,7 +46,7 @@ parse_arguments()
                 shift
                 ;;
             --help|-h)
-                printf 'Usage: %s [current|all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-height-update|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|aggregate-prediction|imu-accumulation|sensor-input|geodesy|zero-velocity] [--list|--preflight] [--shard INDEX/COUNT]\n' "${0##*/}"
+                printf 'Usage: %s [current|all|quaternion|rotation|prediction|prediction32|prediction64|noise|injection|jacobian|reset|reset-generated|pcov|pcov-generated|step|solve|session-solve|session-correction|session-height-process|session-navigation|session-numerical|session-height-update|session-noise|session-aiding|session-height|correction|correction-generated|step-correction|step-generated|linalg|scalar|power|height-datum|barometric-altitude|frame-helpers|origin-rebase|observations|innovation|bias|magnetic|fusion|imu-policies|vertical-health|imu-inhibition|imu-prediction|gnss-quality|gnss-lifecycle|navigation-reset|navigation-recovery|height|height-process|delayed-input|delayed-views|delayed-seed|delayed-storage|delayed-history|delayed-observations|delayed-output|output-prediction|output-feedback|output-reset|session-output-feedback|session-output-reset|session-output-prediction|session-output-rebase|startup|session-seed|session-admission|session-startup|session-control|session-construction|session-reporting|session-feedback|session-coordinate|session-origin|session-frames|session-geography|session-selection|session-prediction|session-handoff|session-transitions|module-flow|module-callers|accelerometer|magnetic-runtime|ring-buffer|codegen|bias-reset|bias-stability|aggregate-prediction|imu-accumulation|sensor-input|geodesy|zero-velocity] [--list|--preflight] [--shard INDEX/COUNT]\n' "${0##*/}"
                 printf 'Core producer/caller profiles select ESKF_CODEGEN=0 except the *-generated, delayed-views, delayed-seed, delayed-storage, delayed-history, delayed-observations and delayed-output suites (ESKF_CODEGEN=1); codegen checks emitted kernels directly.\n'
                 printf 'Defaults to current. all --list includes historical and pending rows. --preflight checks inputs and tool models only.\n'
                 printf 'Shards are partial, disjoint inventories. Combine every shard before claiming full coverage.\n'
@@ -86,6 +86,7 @@ parse_arguments()
                 printf 'vertical-health selects actual signed ratios, reference classification, initialization/reset, clipping recurrence and inductive timestamp/hold safety. Caller wiring and root accuracy remain separate.\n'
                 printf 'accelerometer selects actual magnitude history, tilt alignment, fusion conditions and AHRS/INS fusion callers with all state/P aliases; 10 ms adaptive sample history and timing compose same-type numerical contracts; module/replay wiring remains separate.\n'
                 printf 'magnetic-runtime selects actual magnetic filtering, reference adoption and their inductive histories; instantaneous field plausibility and conditional bounded heading history are included; magnetic lifecycle authority is included; adapter wiring remains separate.\n'
+                printf 'session-transitions checks direct binary64 session routing and observation clocks.\n'
                 printf 'session-handoff selects the actual direct binary64 begin/view/ring chain; proves exact reference routing, guards and history frames up to prediction entry.\n'
                 printf 'delayed-views selects actual 64-slot IMU/output borrowed views and scalar metadata for binary32/64 with 64-bit words. Requires reference-address tool qualification; history mutation/induction and numerical tracking remain separate.\n'
                 printf 'delayed-seed checks actual 64-slot IMU construction and complete seed publication/failure/storage frames in binary32/64. Requires matching delayed-input producers; push/completion/reset remain separate.\n'
@@ -3256,7 +3257,7 @@ run_imu_accumulation_suite()
 
 run_sensor_input_suite()
 {
-    local BINARY64 ENTRY SOURCE
+    local BINARY64 ENTRY SOURCE PROJECT
     for BINARY64 in 0 1; do
         for ENTRY in input interval aggregate; do
             SOURCE_FILE="${PROOF_DIR}/sensor_input.cpp"
@@ -3274,6 +3275,20 @@ run_sensor_input_suite()
             verify verify_sensor_observation --proof-unwind 12 --proof-timeout 180s \
                 --64 --z3 --array-flattener --tuple-sym-flattener \
                 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_OBSERVATION_SOURCE=${SOURCE}"
+        done
+    done
+    SOURCE_FILE="${PROOF_DIR}/observation_slots.cpp"
+    for BINARY64 in 0 1; do
+        for SOURCE in 0 1 2 3; do
+            for ENTRY in alias push reset; do
+                PROJECT=0
+                if [[ "${ENTRY}" == push ]]; then PROJECT=1; fi
+                PROFILE="sensor-input-binary$((32 + 32 * BINARY64))-source${SOURCE}-${ENTRY}"
+                verify "verify_observation_${ENTRY}" --proof-unwind 129 --proof-timeout 180s \
+                    -D "FORMAL_ESKF_PROOF_SLOT_PROJECTION=${PROJECT}" \
+                    --64 --z3 --fp2bv --array-flattener --tuple-node-flattener \
+                    -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_OBSERVATION_SOURCE=${SOURCE}"
+            done
         done
     done
 }
@@ -3505,6 +3520,19 @@ run_bias_stability_suite()
         verify "verify_session_bias_${ENTRY}" --proof-memory 6g --proof-unwind 230 --proof-timeout 240s --64 \
             --array-flattener --tuple-node-flattener --z3 --fp2bv --multi-property \
             -D FORMAL_ESKF_PROOF_BINARY64=1
+    done
+}
+
+run_session_transitions_suite()
+{
+    local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
+    local -a OPTIONS=(--proof-unwind 17 --proof-timeout 180s --64 --array-flattener --tuple-node-flattener
+                      --z3 --fp2bv -D FORMAL_ESKF_PROOF_BINARY64=1)
+    SOURCE_FILE="${PROOF_DIR}/session/record_context.cpp"
+    local BLOCK
+    for BLOCK in {0..7}; do
+        PROFILE="session-transitions-binary64-record-context-${BLOCK}"
+        verify verify_session_record_context "${OPTIONS[@]}" -D "FORMAL_ESKF_PROOF_OBSERVATION_BLOCK=${BLOCK}"
     done
 }
 
@@ -4550,16 +4578,16 @@ main()
         if [[ "${SUITE}" == session-selection || "${SUITE}" == all ]]; then
             python3 "${PROOF_DIR}/ring_steps.py" "${REPO_DIR}/output/esbmc/selection-steps" --selection
         fi
-        if [[ "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control || "${SUITE}" == session-construction || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-origin || "${SUITE}" == session-coordinate ]]; then
+        if [[ "${SUITE}" == session-handoff || "${SUITE}" == session-transitions || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == startup || "${SUITE}" == session-seed || "${SUITE}" == session-admission || "${SUITE}" == session-startup || "${SUITE}" == session-control || "${SUITE}" == session-construction || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-origin || "${SUITE}" == session-coordinate ]]; then
             check_reference_support
             check_frame_support
             check_initialization_support
             check_lambda_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-origin || "${SUITE}" == session-coordinate ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == session-handoff || "${SUITE}" == session-transitions || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-origin || "${SUITE}" == session-coordinate ]]; then
             check_array_copy_support
         fi
-        if [[ "${SUITE}" == all || "${SUITE}" == session-handoff || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == session-control || "${SUITE}" == session-construction || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-origin || "${SUITE}" == session-coordinate ]]; then
+        if [[ "${SUITE}" == all || "${SUITE}" == session-handoff || "${SUITE}" == session-transitions || "${SUITE}" == bias-stability || "${SUITE}" == session-prediction || "${SUITE}" == session-selection || "${SUITE}" == session-feedback || "${SUITE}" == session-reporting || "${SUITE}" == session-control || "${SUITE}" == session-construction || "${SUITE}" == session-frames || "${SUITE}" == session-geography || "${SUITE}" == session-origin || "${SUITE}" == session-coordinate ]]; then
             check_comparison_support
         fi
         if [[ "${SUITE}" == all || "${SUITE}" == session-construction ]]; then
@@ -4806,6 +4834,9 @@ main()
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-handoff ]]; then
         run_session_handoff_suite
+    fi
+    if [[ "${SUITE}" == all || "${SUITE}" == session-transitions ]]; then
+        run_session_transitions_suite
     fi
     if [[ "${SUITE}" == all || "${SUITE}" == session-prediction ]]; then
         run_session_prediction_suite

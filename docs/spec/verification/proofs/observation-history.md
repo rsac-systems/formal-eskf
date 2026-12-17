@@ -12,15 +12,49 @@ constructor and operation frames check those copied settings. These profiles do
 not establish arbitrary-setting/rate correctness. PX4 caller binding remains
 separate from the portable owner contract.
 
-
 The observation contracts concern the single-owner `ObservationHistory` and its
 actual fixed profile: GNSS 16, magnetic 64, barometer 128 and context 128 slots.
 Both scalar formats use the 64-bit word model and qualified reference/IEEE-frame
 verifier. Numerical payloads, including inactive storage, remain arbitrary IEEE
 values. Copy frames preserve signed zero and NaN classification, not padding or
 NaN payload bits. Public inputs/outputs are external to the owner's private
-storage. The [module caller obligations](px4-replay.md) connects selection to its consumers;
+storage. The [module caller obligations](px4-replay.md) connect selection to its consumers;
 deployed backends and WCET remain separate.
+
+## Typed ring and context dependencies
+
+The current `sensor-input` storage entries use the live ring with the four
+record layouts above. In source order these are GNSS, magnetic, barometric and
+compact context records. The source admission proof observes the destination,
+record and number of pushes and resets. A source replacement resets the ring
+even if the replacement is subsequently rejected. The storage entries establish
+the separate write and reset postconditions for that handoff. In particular,
+a logical stream ID is independent of the physical device ID.
+
+The push proof checks the live body under a single-access array model. The
+physical array query checks that two references alias exactly when their
+indices match. Given one in-bounds access, name that cell the destination
+and any distinct cell the observer. All remaining elements retain their
+types and count. This permutation is independent of payload, does not
+change the cursor and requires no ordering premise. The proof checks the
+actual index, access count, destination and observer fields. A second
+access fails. This argument depends on a nonaliasing input, ordinary
+value assignment and no address, layout or byte operations in `push`.
+The reset query uses the unmodified array and compares every slot.
+
+The direct binary64 `session-transitions` context caller observes the actual
+newest slot by reference. For the referenced compact record, it takes the
+full arbitrary unpacked value from `verify_session_context_record` and checks
+both timestamp decisions independently. It requires a nonempty
+context ring after seeding. It checks the complete append request and the owner
+outside the delegated write. The push summary records the call without updating
+storage. This cut depends on there being no later ring read in `record_imu`.
+The actual storage result comes from the compact record producer above.
+Every 16-slot observer block is required. Each includes the owner metadata
+and the corresponding physical cells of each ring up to its capacity.
+Only the observer changes across blocks. The active cursor stays symbolic.
+
+## Composition obligations
 
 Acceptance composes the following obligations; neither a caller summary nor an
 isolated Lean theorem replaces its dependencies.
@@ -34,7 +68,7 @@ isolated Lean theorem replaces its dependencies.
 | Context | Actual newest-reference identity and snapshot equations support record. The caller retains the real owner alias; it cannot substitute a fresh reference. Lookup steps check every field, original-message age masks and read-only frames; public wrappers check query/sequence guards. |
 | Induction | Physical ring stores and retirement refine logical append/drop; reverse search chooses the first nonfuture cell. Temporal/list lemmas preserve bounded metadata, chronology, current source/generation and snapshot provenance through the source contracts. |
 
-Metadata encodings cover every valid oldest/count/write tuple. Caller frame
+Metadata encodings cover every valid oldest/count/write tuple. Legacy caller frame
 profiles partition assertions into complete 16-slot chunks; they do not reduce
 storage or input values. All chunks, physical destinations and scalar formats are
 mandatory. Summaries check their observed receiver frame **before** the call and

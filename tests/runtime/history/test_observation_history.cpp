@@ -153,6 +153,7 @@ void selection_and_payload(Context & test, std::uint64_t epoch,
     session.epoch = epoch;
     session.seed(parameters);
     auto g = gnss(epoch + 6000);
+    g.stamp.source.logical_stream_id = 19;
     g.velocity_valid = false;
     g.spoofed = true;
     g.horizontal_accuracy_m = std::numeric_limits<double>::quiet_NaN();
@@ -169,10 +170,10 @@ void selection_and_payload(Context & test, std::uint64_t epoch,
     test.expect(selected.decision == Selection::selected && selected.retired == 0 && output.time_us == epoch + 4000 &&
                     output.sample.stamp.time_us == epoch + 6000 && output.arrival_time_us == epoch + 6100 &&
                     output.half_period_us == 2000 && output.residual_delay_us == 0 &&
-                    output.sample.stamp.source.device_id == 17 && output.sample.latitude_deg == g.latitude_deg &&
-                    output.sample.longitude_deg == g.longitude_deg && output.sample.altitude_msl_m == 50 &&
-                    output.sample.altitude_ellipsoid_m == 60 && output.sample.velocity_n(2) == 3 &&
-                    !output.sample.velocity_valid && output.sample.spoofed &&
+                    output.sample.stamp.source.device_id == 17 && output.sample.stamp.source.logical_stream_id == 19 &&
+                    output.sample.latitude_deg == g.latitude_deg && output.sample.longitude_deg == g.longitude_deg &&
+                    output.sample.altitude_msl_m == 50 && output.sample.altitude_ellipsoid_m == 60 &&
+                    output.sample.velocity_n(2) == 3 && !output.sample.velocity_valid && output.sample.spoofed &&
                     std::bit_cast<std::uint64_t>(output.sample.horizontal_accuracy_m) ==
                         std::bit_cast<std::uint64_t>(g.horizontal_accuracy_m),
                 "selection", "one GNSS event preserves provenance, flags and numerical payload for all consumers");

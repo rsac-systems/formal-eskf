@@ -1142,7 +1142,7 @@ check_plan()
     local PLAN SHARD SOURCE SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" all --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 10103 '^PLAN'
+    check_count 10135 '^PLAN'
     check_count 2 'aggregate-prediction-.*[[:space:]]verify_aggregate_nominal$'
     check_count 4 'aggregate-prediction-.*[[:space:]]verify_aggregate_covariance$'
     diff -u <(awk -F '\t' '$3 ~ /^aggregate-prediction-/' <<<"${PLAN}") <("${RUNNER}" aggregate-prediction --list)
@@ -1151,6 +1151,17 @@ check_plan()
     check_count 2 'imu-accumulation-.*[[:space:]]verify_imu_segment$'
     check_count 2 'imu-accumulation-.*[[:space:]]verify_imu_accumulation$'
     diff -u <(awk -F '\t' '$3 ~ /^imu-accumulation-/' <<<"${PLAN}") <("${RUNNER}" imu-accumulation --list)
+    for BINARY64 in 32 64; do
+        for SOURCE in 0 1 2 3; do
+            for ENTRY in alias push reset; do
+                check_count 1 "sensor-input-binary${BINARY64}-source${SOURCE}-${ENTRY}[[:space:]]verify_observation_${ENTRY}$"
+            done
+        done
+    done
+    for BLOCK in {0..7}; do
+        check_count 1 "session-transitions-binary64-record-context-${BLOCK}[[:space:]]verify_session_record_context$"
+    done
+    diff -u <(awk -F '\t' '$3 ~ /^session-transitions-/' <<<"${PLAN}") <("${RUNNER}" session-transitions --list)
     check_count 2 'sensor-input-.*[[:space:]]verify_sensor_input$'
     check_count 2 'sensor-input-.*[[:space:]]verify_sensor_interval$'
     check_count 2 'sensor-input-.*[[:space:]]verify_sensor_aggregate$'
@@ -1430,8 +1441,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 689 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10103 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 693 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10135 ]] || fail 'duplicate planned profile'
     # Every ledger entry has exactly one disposition. Guard the current scope
     # independently of the registration branches in the runner.
     diff -u <(awk -F '\t' '$3 !~ /^(module-flow-|delayed-observations-|height-owner-invariants-binary(32|64)-(selection|transaction)$)/' <<<"${PLAN}") \
@@ -6191,7 +6202,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (10103 profiles; 689 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (10135 profiles; 693 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions
