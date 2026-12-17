@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO_DIR = Path(__file__).resolve().parents[3]
 APP_DIR = REPO_DIR / "apps/px4"
@@ -24,6 +25,18 @@ SCRIPT_DIR = APP_DIR / "scripts"
 HOST_FILES = tuple(re.findall(r"^\+\+\+ b/(.+)$", (APP_DIR / "patches/px4-v1.16.2.patch").read_text(), re.MULTILINE))
 
 BUILD_DIR = None
+
+
+def references_checkout(ARG, DIRECTORY, PX4):
+    """Check source paths and include paths relative to the compiler's working directory."""
+    PATH = ARG.removeprefix("-I")
+    if PATH.startswith("-"):
+        return str(REPO_DIR) in ARG
+
+    FILE = (DIRECTORY / PATH).resolve()
+    if PX4.is_relative_to(REPO_DIR) and FILE.is_relative_to(PX4):
+        return False
+    return FILE.is_relative_to(REPO_DIR)
 
 
 class PackageTests(unittest.TestCase):
@@ -113,6 +126,24 @@ class PackageTests(unittest.TestCase):
             SELF.install(SUCCESS=False)
             SELF.assertEqual(SELF.snapshot(), BEFORE)
             FILE.write_bytes(ORIGINAL)
+
+    def test_host_patch_with_temporary_directory_in_checkout(SELF):
+        with mock.patch.dict("os.environ", TMPDIR=str(SELF.PX4)):
+            SELF.install()
+            SELF.install("--check")
+
+        # Verify the actual host tree independently of the installer's receipt.
+        subprocess.run(["git", "-C", str(SELF.PX4), "apply", "--reverse", "--check",
+                        str(APP_DIR / "patches/px4-v1.16.2.patch")], check=True, capture_output=True)
+
+    def test_nested_build_still_rejects_checkout_dependencies(SELF):
+        PX4 = REPO_DIR / "output/px4"
+        BUILD = PX4 / "build"
+        SELF.assertFalse(references_checkout(f"-I{PX4}/src", BUILD, PX4))
+        SELF.assertFalse(references_checkout("../src/module.cpp", BUILD, PX4))
+        SELF.assertTrue(references_checkout(f"-I{REPO_DIR}/include", BUILD, PX4))
+        SELF.assertTrue(references_checkout("-I../../../include", BUILD, PX4))
+        SELF.assertTrue(references_checkout(f"{PX4}-other/module.cpp", BUILD, PX4))
 
     def test_conflicting_host_patch_preserves_all_files(SELF):
         FILE = SELF.PX4 / HOST_FILES[0]
@@ -262,7 +293,9 @@ class BuiltPackageTests(unittest.TestCase):
                 SELF.assertEqual([ARG for ARG in ARGS if ARG.startswith("-ffp-contract=")][-1], "-ffp-contract=off")
                 SELF.assertIn("-Werror", ARGS)
                 SELF.assertNotIn("-Wno-error", ARGS)
-                SELF.assertFalse(any(str(REPO_DIR) in ARG for ARG in ARGS), "build depends on original checkout")
+                for ARG in ARGS:
+                    SELF.assertFalse(references_checkout(ARG, Path(ENTRY["directory"]), PX4_SOURCE),
+                                     f"build depends on original checkout: {ARG}")
                 SCHEDULER = any("formal_eskf_scheduling_test.dir" in ARG for ARG in ARGS)
                 if SCHEDULER:
                     SELF.assertIn("-finstrument-functions", ARGS)

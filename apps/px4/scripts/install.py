@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
@@ -208,11 +209,16 @@ def prepare_host_files(PX4, PATCH, PREVIOUS, CHECK=False):
             FILE = ROOT / NAME
             FILE.parent.mkdir(parents=True, exist_ok=True)
             FILE.write_bytes(BASE.stdout)
-        RESULT = subprocess.run(["git", "apply", "-"], cwd=ROOT, input=PATCH, capture_output=True)
+        # Inside a checkout, git apply silently skips paths outside the current
+        # subdirectory. Treat the scratch tree as the root even with a local TMPDIR.
+        ENV = dict(os.environ, GIT_CEILING_DIRECTORIES=str(ROOT.resolve().parent))
+        RESULT = subprocess.run(["git", "apply", "-"], cwd=ROOT, env=ENV, input=PATCH, capture_output=True)
         if RESULT.returncode:
             raise ValueError("PX4 host patch does not match the pin: " + RESULT.stderr.decode())
         for NAME in NAMES:
             DATA = (ROOT / NAME).read_bytes()
+            if DATA == BASELINES[NAME]:
+                raise ValueError(f"PX4 host patch left the pinned file unchanged: {NAME}")
             DEST = destination(PX4, NAME)
             ALLOWED = (digest(BASELINES[NAME]), digest(DATA), PREVIOUS.get("host_files", {}).get(NAME))
             if not CHECK and (not DEST.is_file() or digest(DEST.read_bytes()) not in ALLOWED):
