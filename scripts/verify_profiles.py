@@ -33,7 +33,8 @@ def profiles():
                            test_magnetometer_fusion="tests/runtime/magnetic/test_fusion.cpp")
             if TILT:
                 TARGETS.update(test_eskf_injection="tests/core/test_injection_reset.cpp",
-                               test_eskf_correction="tests/core/test_correction.cpp")
+                               test_eskf_correction="tests/core/test_correction.cpp",
+                               test_navigation_measurement="tests/runtime/gnss/test_measurement.cpp")
         OPTIONS = dict(ESKF_CODEGEN=CODEGEN, ESKF_QUAT_APPROX=QUAT,
                        ESKF_RESET_APPROX=RESET, ESKF_MAG_TILT=TILT, ESKF_ZUPT=1)
         if CODEGEN and not QUAT and not RESET and TILT:

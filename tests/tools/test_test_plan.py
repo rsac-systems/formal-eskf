@@ -512,6 +512,7 @@ class TestPlan(unittest.TestCase):
             ("test_ins_accumulation", ("CODEGEN", "QUAT_APPROX")),
             ("test_eskf_correction", ("CODEGEN", "RESET_APPROX")),
             ("test_eskf_injection", ("CODEGEN", "RESET_APPROX")),
+            ("test_navigation_measurement", ("CODEGEN", "RESET_APPROX")),
             ("test_eskf_magnetometer", ("CODEGEN", "RESET_APPROX", "MAG_TILT")),
             ("test_magnetometer_fusion", ("CODEGEN", "RESET_APPROX", "MAG_TILT")),
             ("test_navigation_configuration", ("ZUPT",)),

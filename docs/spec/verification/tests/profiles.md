@@ -52,13 +52,20 @@ of other configurations.
 
 ## Cross-build regression
 
-Run [verify_profiles.py](../../../../scripts/verify_profiles.py) from the repository
-root with CMake, Ninja and Eigen. The optional dependencies are a configured
-[PX4 checkout](../../../../apps/px4/README.md#setup-and-build) and a host CMSIS-DSP
-installation providing `lib/cmake/CMSISDSP/CMSISDSPConfig.cmake`.
+The Linux x86-64 regression matrix uses GCC 11 Debug for assertions and
+Clang 14 Release for optimized execution. Each compiler runs the default
+suite and the selections below with Eigen, PX4 Matrix and host CMSIS-DSP.
+Both scalar formats apply where the API supports them. Architecture-specific
+arithmetic, target timing and flight qualification require separate evidence.
+
+Run [verify_profiles.py](../../../../scripts/verify_profiles.py) with CMake,
+Ninja and Eigen. Set `PX4_ROOT` to a [configured checkout](../../../../apps/px4/README.md#setup-and-build)
+and `CMSIS_PREFIX` to a host installation providing
+`lib/cmake/CMSISDSP/CMSISDSPConfig.cmake`.
 
 ```bash
-CXX=g++-11 ./scripts/verify_profiles.py --build-type Debug
+CXX=g++-11 ./scripts/verify_profiles.py --build-type Debug \
+    --px4-root "$PX4_ROOT" --cmsis-prefix "$CMSIS_PREFIX"
 CXX=clang++-14 ./scripts/verify_profiles.py --build-type Release \
     --px4-root "$PX4_ROOT" --cmsis-prefix "$CMSIS_PREFIX"
 ```
@@ -69,11 +76,15 @@ for every codegen × attitude pair at default reset and tilt, and every
 codegen × reset × tilt combination at default attitude prediction. These
 ten builds check the actual product paths and independent values, including
 the AHRS controls. The synthetic body-motion and compass-outage cases cross
-attitude prediction with magnetic tilt protection. Prediction and accumulation vary codegen and attitude,
-correction and injection vary codegen and reset, and magnetic updates also
-vary tilt protection. The default algorithm build adds session precision,
-250/400/500 Hz and the stationary/configuration cases. A separate ZUPT-off
-build repeats the latter cases. Unrelated switches retain their defaults.
+attitude prediction with magnetic tilt protection.
+
+Prediction and accumulation vary codegen and attitude. Injection and correction
+vary codegen and reset. This includes [vertical recovery](runtime/gnss-navigation.md#limit-failure-controls)
+because velocity and height fusion can reach correction and reset after
+limiting the Down residual. Magnetic updates additionally vary tilt protection.
+The default configuration also covers session precision, 250/400/500 Hz,
+stationary updates and configuration checks. Repeat the stationary and
+configuration cases with ZUPT disabled. Other switches retain their defaults.
 
 Each fresh build reconciles the selected sources with the registration table,
 checks the actual switches on discovery and execution, and writes per-case logs

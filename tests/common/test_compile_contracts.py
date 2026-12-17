@@ -82,17 +82,20 @@ formal_eskf::runtime::RingBuffer<Sample, {CAPACITY}> buffer(1);
 
 
 def configuration(ARGS, DIRECTORY):
-    DEFAULTS = {"ESKF_CODEGEN": 1, "ESKF_QUAT_APPROX": 0, "ESKF_RESET_APPROX": 0, "ESKF_MAG_TILT": 1}
+    SOURCE = PREAMBLE + "#include <formal_eskf/runtime/session/ins_session.hpp>\n"
+    DEFAULTS = {"ESKF_CODEGEN": 1, "ESKF_QUAT_APPROX": 0, "ESKF_RESET_APPROX": 0,
+                "ESKF_MAG_TILT": 1, "ESKF_ZUPT": 1}
     ASSERTIONS = "\n".join(f"static_assert({NAME}=={VALUE});" for NAME, VALUE in DEFAULTS.items())
-    compile_source(ARGS, DIRECTORY, PREAMBLE + ASSERTIONS)
-    compile_source(ARGS, DIRECTORY, PREAMBLE + ASSERTIONS,
+    compile_source(ARGS, DIRECTORY, SOURCE + ASSERTIONS)
+    compile_source(ARGS, DIRECTORY, SOURCE + ASSERTIONS,
                    DEFINITIONS=[f"{NAME}={VALUE}" for NAME, VALUE in DEFAULTS.items()])
     for NAME in DEFAULTS:
         for VALUE in (0, 1):
-            compile_source(ARGS, DIRECTORY, PREAMBLE + f"static_assert({NAME}=={VALUE});",
+            compile_source(ARGS, DIRECTORY, SOURCE + f"static_assert({NAME}=={VALUE});",
                            DEFINITIONS=[f"{NAME}={VALUE}"])
         for VALUE in (-1, 2):
-            compile_source(ARGS, DIRECTORY, PREAMBLE, DEFINITIONS=[f"{NAME}={VALUE}"], EXPECT_SUCCESS=False)
+            compile_source(ARGS, DIRECTORY, SOURCE, DEFINITIONS=[f"{NAME}={VALUE}"], EXPECT_SUCCESS=False,
+                           DIAGNOSTIC=f"{NAME} must be 0 or 1")
 
     for CAPACITY in (1, 65535):
         compile_source(ARGS, DIRECTORY, PREAMBLE +
