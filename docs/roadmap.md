@@ -1,10 +1,10 @@
 # Unified Project Plan
 
-The [execution order](#execution-order) covers **19 main items**, including
+The [execution order](#execution-order) covers **18 main items**, including
 one blocked target. Another item is paused.
 [14 deferred items and nine decisions](#deferred-features-and-pending-decisions)
-are outside the current queue. Across T-01 through T-77 this leaves **43 open**,
-[22 complete within scope](#completed-work) and
+are outside the current queue. Across T-01 through T-77 this leaves **42 open**,
+[23 complete within scope](#completed-work) and
 [12 consolidated](#consolidated-implementation-items). These counts describe work items only.
 
 ## Inventory and closure rules
@@ -35,7 +35,7 @@ claims that depend on it. Retain prior results when their inputs still match.
 
 | Order | Work | Start with | Needs an external input or decision |
 |---|---|---|---|
-| 1 | [T-24](#t-24), [T-25](#t-25), [T-26](#t-26), [T-31](#t-31) | Reconcile test oracles, builds, PX4 consumers and proof obligations by profile. | Owner review of Draft behavior and limits, hosted PX4 execution. |
+| 1 | [T-24](#t-24), [T-25](#t-25), [T-26](#t-26) | Reconcile test oracles, builds and PX4 consumers by profile. | Owner review of Draft behavior and limits, hosted PX4 execution. |
 | 2 | [T-28](#t-28), [T-74](#t-74) | Define one release manifest and test rejection and exchange against it. | Release profile, archive and exchange policy. |
 | 3 | [T-12](#t-12) | Check scorer decisions on known inputs and faults. | Reviewed statistical domains and criteria. |
 | 4 | [T-49](#t-49), [T-50](#t-50) | Set budgets, establish flight-image fit, then measure the linked target. | Board, service set, load and HIL access. |
@@ -81,7 +81,6 @@ after deployment changes. Preserve T-77 output protections.
 | <a id="t-26"></a>T-26 | Open | **PX4 integration.** Reconcile the [pinned I-01–I-18 allocations](spec/verification/px4-integration-tests.md), dependencies and required scheduler/consumer assertions with the actual profile binaries. Obtain the [hosted run](../.github/workflows/px4.yml) and check the applicable [alternate selections](../tests/integration/px4/README.md#alternate-module-profiles). Keep disabled-learning cases targeted. Pass the applicable [system and delivery checks](#px4-acceptance-under-t-26). T-50 owns on-board execution. | V-02 step 5 |
 | <a id="t-28"></a>T-28 | Open | **Release evidence and rejection.** Reproduce the [retained run](guides/verification.md#retain-a-local-run) from the selected archive and verify its identity. Pin source, configuration, compiler, libraries, solver/tool identities, fixtures, review inputs, commands, durations, selections, raw results and digests. Preserve native, proof and agent outcomes separately. Require T-29 substitution controls to reject changed dependencies, profiles, inputs, selections and summaries. Missing, failed or incomplete results must survive round-trip without promotion. | V-02 step 3 |
 | <a id="t-74"></a>T-74 | Open | **SPDX exchange.** Recheck version compatibility after the [3.1-RC1 E-PRED pilot](analysis/spdx-adoption.md#e-pred-pilot-mapping). Validate the selected serialization against its schema and reconcile canonical IDs, bindings, premises, safety baselines and outcomes with T-28. Demonstrate CI and release consumption, including failed, incomplete and substituted records. Preserve the original approval authority and reject incompatible input. | SPDX adoption request |
-| <a id="t-31"></a>T-31 | Open | **Semantic review and proof coverage.** Rebuild the [expected review set](spec/verification/source-inventory.md#offline-function-report-check) from the T-30 baseline and changed callers. Check compiler flags, profile equivalence and identity. Match every in-scope function and requirement to a reviewed disposition. Resolve or justify the boundary for each unclassified declaration, unresolved call and external owner. Decide each [pending method](../formal/agent-review/open-layers.tsv) with justification, execute every required property on its matching profile and review the cited evidence. Require both function and requirement checks to pass with no missing, stale or unresolved obligations for the fixed set. T-48 retains deployed numerical bounds. Agent conclusions cannot substitute for proof. | V-03 enforcement |
 
 ### PX4 acceptance under T-26
 
@@ -226,6 +225,7 @@ Do not schedule their completed scope again merely to refresh counts.
 |---|---|---|---|
 | <a id="t-13"></a>T-13 | Complete | **Synthetic regression baseline.** [AHRS and INS core cases](../tests/benchmark/README.md#core-attitude-regression) cover reversal, compass loss, drift and reacquisition. [Six INS cases](../tests/benchmark/README.md#portable-ins-regression), [paired GNSS controls](spec/verification/navigation-benchmark.md#isolating-gnss-position-correlation) and [turn recovery](../tests/benchmark/README.md#recovery-during-sustained-turns) separate outages, disturbance and recovery windows. See `e6654b3`, `7d4fc87` and `c17e526`. T-10 owns measured noise, T-12 covariance discrepancies and T-14 independent validation before any T-53 change. | F-07.1 step 3 |
 | <a id="t-30"></a>T-30 | Complete | **Portable AST baseline.** The [declaration map](../formal/agent-review/function-map.tsv) binds 858 identities to roles and requirement ownership. The [profile check](spec/verification/source-inventory.md#offline-function-report-check) enforces comparable flags. The 25-profile comparison preserved prior identities and lexical call sites. See `4f5a9d6` and `fa02af5`. T-31 owns change review, unresolved calls, external owners and semantic coverage. A declaration alone does not establish execution. | V-03 mapping |
+| <a id="t-31"></a>T-31 | Complete (fixed review set) | **Semantic review and proof coverage.** The [function review](spec/verification/source-inventory.md#offline-function-report-check) covers 858 portable identities across 25 compilation profiles. All 109 directly [mapped requirements](../formal/agent-review/traceability-map.json) have scoped dispositions. The 35 separately allocated requirements inherit no verdict. The 11 caller and producer groups added 74 ESBMC profiles to 7,914 applicable results. Recheck affected evidence when sources, contracts or profiles change. T-48 retains deployed numerical bounds. | V-03 enforcement |
 | <a id="t-33"></a>T-33 | Complete | **Document, issue and local-work reconciliation.** Canonical catalogs and [issue lineage](spec/README.md#github-design-lineage) replace duplicate drafts and distinguish implementation from open qualification. Local research/data remain outside the baseline. Proof inventory/binding preparation is retained under T-34/T-35. | DOC-02 |
 | <a id="t-34"></a>T-34 | Complete (inventory) | **Proof inventory and evidence identities.** Registered profiles, sources, tool/configuration identities and historical records are inventoried under the [reuse rules](spec/verification/runtime-composition.md#inventory-and-reuse-decisions). Unregistered drafts are unclaimed. Selected direct-session and current-caller contracts are recorded under T-38–T-44; scoped dependency acceptance is recorded under T-45. Inventory is not proof acceptance. | V-01/P01 |
 | <a id="t-35"></a>T-35 | Complete (preparation) | **Session/PX4/replay source binding.** Verbatim definitions and historical caller destinations have source/configuration identities and offline controls. Legacy Flow execution is blocked. Scoped T-38–T-44 results exist; scoped dependency acceptance is recorded under T-45. | V-01/P02 |

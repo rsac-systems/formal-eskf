@@ -6441,6 +6441,10 @@
           {
             "file": "include/formal_eskf/runtime/history/observation_history.hpp",
             "symbol": "::push_barometer("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "::receive_barometer("
           }
         ],
         "esbmc": [
@@ -10785,6 +10789,14 @@
           {
             "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
             "symbol": "InsSession<Linalg, Layout>::complete_magnetic("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "::receive_magnetic("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "::receive_gnss("
           }
         ],
         "esbmc": [
@@ -11973,6 +11985,10 @@
           {
             "file": "include/formal_eskf/runtime/session/ins_session_navigation.hpp",
             "symbol": "InsSession<Linalg, Layout>::fuse_height("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_continuity.hpp",
+            "symbol": "::continuity_basis("
           }
         ],
         "esbmc": [
@@ -12347,6 +12363,18 @@
           {
             "file": "include/formal_eskf/runtime/history/observation_history.hpp",
             "symbol": "::push_barometer("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "::receive_magnetic("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "::receive_gnss("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "::receive_barometer("
           }
         ],
         "esbmc": [
@@ -13305,6 +13333,10 @@
           {
             "file": "include/formal_eskf/runtime/sensors/imu/accumulator.hpp",
             "symbol": "::schedule()"
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/output_predictor.hpp",
+            "symbol": "::advance_integrated("
           }
         ],
         "esbmc": [
@@ -13825,6 +13857,18 @@
           {
             "file": "include/formal_eskf/runtime/session/ins_session_frames.hpp",
             "symbol": "InsSession<Linalg, Layout>::geographic_output("
+          },
+          {
+            "file": "include/formal_eskf/runtime/frames/spherical_projection.hpp",
+            "symbol": "void set_origin("
+          },
+          {
+            "file": "include/formal_eskf/runtime/frames/spherical_projection.hpp",
+            "symbol": "void project("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_frames.hpp",
+            "symbol": "::output_healthy("
           }
         ],
         "esbmc": [
@@ -15867,6 +15911,10 @@
           {
             "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
             "symbol": "::reset_output("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/output_predictor.hpp",
+            "symbol": "::advance_integrated("
           }
         ],
         "esbmc": [
