@@ -166,3 +166,12 @@ uses the separate inclusive aid-age window at the delayed horizon.
 The check covers the validity flags and preserved capability metadata
 for arbitrary frame and capability decisions. Public channel masking,
 body preparation and delivery remain separate.
+
+## Body publication
+
+The direct binary64 preparation wrapper takes an arbitrary body candidate.
+Success publishes the complete typed result. Failure preserves the prior
+destination, including all five epoch fields, local and geographic values
+and availability. A new failure latches the preparation operation once.
+An existing fault is retained even when the candidate succeeds. This
+check does not grant permission to publish a faulted session to a consumer.

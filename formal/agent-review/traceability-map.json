@@ -11371,6 +11371,10 @@
           {
             "file": "formal/cpp/esbmc/session/continuity_basis.cpp",
             "symbol": "void verify_session_continuity_basis("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/publication.cpp",
+            "symbol": "void verify_session_publication("
           }
         ]
       }
@@ -15809,6 +15813,10 @@
           {
             "file": "formal/cpp/esbmc/session/output_report.cpp",
             "symbol": "verify_session_output_report("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/publication.cpp",
+            "symbol": "void verify_session_publication("
           }
         ]
       }

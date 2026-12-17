@@ -3583,6 +3583,9 @@ run_session_transitions_suite()
     SOURCE_FILE="${PROOF_DIR}/session/validity.cpp"
     PROFILE=session-transitions-binary64-output-validity
     verify verify_session_output_validity "${OPTIONS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/publication.cpp"
+    PROFILE=session-transitions-binary64-publication
+    verify verify_session_publication "${OPTIONS[@]}"
 }
 
 run_session_handoff_suite()
