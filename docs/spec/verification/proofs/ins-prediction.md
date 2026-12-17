@@ -107,6 +107,25 @@ independent reset oracle specifies each cleared or retained typed field; it does
 not obtain expected values by invoking the same reset again. Equality preserves
 signed zero and NaN classification, without a NaN-payload or padding claim.
 
+## Policy inputs at the delayed horizon
+
+Separate binary64 checks cover the two policy calls in the direct layout
+and a 32-sample accumulation layout. The latter instantiates just these
+methods, without extending the direct session protocol proof. With 250 Hz
+timing weights the direct mean clamps the sample duration to 2–8 ms.
+The aggregate mean uses the unclamped duration. Both use independent
+gyro and force periods for inhibition, the preceding vertical verdict,
+known rest and the protection mask. All six permissions and the status
+are observed on return, including failure.
+
+Without clipping information the health call is skipped. Invalidation
+before bias learning belongs to the prelude. With reporting available,
+the health inputs are the three axis bits, estimator epoch, updated mean,
+active down velocity and the last usable height diagnostics with reversed
+innovation sign. The check observes the current stored evidence. The
+prediction protocol supplies GNSS-before-health and height-after-health
+ordering. The policy bodies own their internal state changes.
+
 ## Source phases and composition
 
 The fail-closed extractor retains the original class/method and adds only

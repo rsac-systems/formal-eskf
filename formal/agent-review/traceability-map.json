@@ -5467,6 +5467,14 @@
           {
             "file": "formal/cpp/esbmc/imu_inhibition.cpp",
             "symbol": "void verify_imu_inhibition("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/inertial.cpp",
+            "symbol": "void verify_session_direct_bias("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/inertial.cpp",
+            "symbol": "void verify_session_integrated_bias("
           }
         ]
       }
@@ -5811,6 +5819,14 @@
           {
             "file": "formal/cpp/esbmc/vertical_health.cpp",
             "symbol": "void verify_vertical_transition("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/inertial.cpp",
+            "symbol": "void verify_session_direct_vertical("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/inertial.cpp",
+            "symbol": "void verify_session_integrated_vertical("
           }
         ]
       }
@@ -11303,6 +11319,22 @@
           {
             "file": "formal/cpp/esbmc/session/fast_route.cpp",
             "symbol": "void verify_session_fast_route("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/inertial.cpp",
+            "symbol": "void verify_session_direct_bias("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/inertial.cpp",
+            "symbol": "void verify_session_integrated_bias("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/inertial.cpp",
+            "symbol": "void verify_session_direct_vertical("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/inertial.cpp",
+            "symbol": "void verify_session_integrated_vertical("
           }
         ]
       }
@@ -14901,6 +14933,14 @@
           {
             "file": "formal/cpp/esbmc/session/bias_permissions.cpp",
             "symbol": "verify_session_bias_permissions("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/inertial.cpp",
+            "symbol": "void verify_session_direct_bias("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/inertial.cpp",
+            "symbol": "void verify_session_integrated_bias("
           }
         ]
       }

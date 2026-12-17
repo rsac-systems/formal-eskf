@@ -3555,6 +3555,15 @@ run_session_transitions_suite()
     SOURCE_FILE="${PROOF_DIR}/session/fast_route.cpp"
     PROFILE=session-transitions-binary64-fast-route
     verify verify_session_fast_route "${OPTIONS[@]/--z3/--bitwuzla}"
+    SOURCE_FILE="${PROOF_DIR}/session/inertial.cpp"
+    PROFILE=session-transitions-binary64-direct-bias
+    verify verify_session_direct_bias "${OPTIONS[@]/--z3/--bitwuzla}"
+    PROFILE=session-transitions-binary64-integrated-bias
+    verify verify_session_integrated_bias "${OPTIONS[@]/--z3/--bitwuzla}"
+    PROFILE=session-transitions-binary64-direct-vertical
+    verify verify_session_direct_vertical "${OPTIONS[@]/--z3/--bitwuzla}"
+    PROFILE=session-transitions-binary64-integrated-vertical
+    verify verify_session_integrated_vertical "${OPTIONS[@]/--z3/--bitwuzla}"
 }
 
 run_session_handoff_suite()
