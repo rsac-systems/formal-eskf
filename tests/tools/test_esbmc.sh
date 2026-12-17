@@ -2540,7 +2540,7 @@ check_imu_inhibition_arguments()
         case "${KIND}" in
             peak0|peak1)
                 [[ "${ENTRY}" == verify_imu_peak ]] || fail 'wrong peak entry'
-                EXPECTED=(--proof-unwind 12 --proof-timeout 300s --z3 -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}" -D "FORMAL_ESKF_PROOF_IMU_PEAK_PROPERTY=${KIND#peak}") ;;
+                EXPECTED=(--proof-unwind 12 --proof-timeout 300s --z3 --multi-property -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}" -D "FORMAL_ESKF_PROOF_IMU_PEAK_PROPERTY=${KIND#peak}") ;;
             inhibition)
                 [[ "${ENTRY}" == verify_imu_inhibition ]] || fail 'wrong inhibition entry'
                 EXPECTED=(--proof-unwind 12 --cvc5 -D "FORMAL_ESKF_PROOF_BINARY64=${BITS}" -D FORMAL_ESKF_PROOF_IMU_CALLER=1) ;;

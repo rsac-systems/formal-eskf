@@ -2815,7 +2815,7 @@ run_imu_inhibition_suite()
             if [[ "${KIND}" == peak ]]; then
                 for PROPERTY in 0 1; do
                     PROFILE="imu-inhibition-binary$((32 + 32 * BINARY64))-peak${PROPERTY}"
-                    verify verify_imu_peak --proof-unwind 12 --proof-timeout 300s --z3 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_IMU_PEAK_PROPERTY=${PROPERTY}"
+                    verify verify_imu_peak --proof-unwind 12 --proof-timeout 300s --z3 --multi-property -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D "FORMAL_ESKF_PROOF_IMU_PEAK_PROPERTY=${PROPERTY}"
                 done
             elif [[ "${KIND}" == inhibition ]]; then
                 verify verify_imu_inhibition --proof-unwind 12 --cvc5 -D "FORMAL_ESKF_PROOF_BINARY64=${BINARY64}" -D FORMAL_ESKF_PROOF_IMU_CALLER=1
