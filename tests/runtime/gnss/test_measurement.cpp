@@ -69,29 +69,44 @@ template <typename Linalg> struct GnssMeasurementFixture
         velocity(2U) = value_type{-10};
     }
 
-    auto fuse(state_type & output, covariance_type & output_P, Ins::BiasUpdate const & permissions = {}) const
+    template <bool Height = false>
+    auto fuse(state_type & output, covariance_type & output_P, Ins::BiasUpdate const & permissions = {},
+              value_type deadzone = 0) const
     {
-        return formal_eskf::runtime::fuse_gnss_velocity(state, P, velocity, V, minimum_norm, gate, conditions, output,
-                                                        output_P, permissions);
+        if constexpr (Height)
+        {
+            return formal_eskf::runtime::fuse_height(state, P, velocity(2), V(0, 0), minimum_norm, gate,
+                                                     conditions.bad_vertical_acceleration, output, output_P,
+                                                     permissions, deadzone);
+        }
+        else
+        {
+            return formal_eskf::runtime::fuse_gnss_velocity(state, P, velocity, V, minimum_norm, gate, conditions,
+                                                            output, output_P, permissions);
+        }
     }
 };
 
-template <typename Base> struct LimitMath : Base
+enum class LimitFault
+{
+    root,
+    product
+};
+
+template <typename Base, LimitFault Fault> struct LimitMath : Base
 {
     using value_type = typename Base::value_type;
-    static inline bool oversized_root = false;
 
-    static value_type sqrt(value_type value)
+    static value_type sqrt(value_type)
     {
-        // Tests change the fault selector before invoking this backend through templates.
-        // cppcheck-suppress knownConditionTrueFalse
-        return oversized_root ? std::numeric_limits<value_type>::max() : Base::sqrt(value);
+        using limits = std::numeric_limits<value_type>;
+        return Fault == LimitFault::root ? limits::infinity() : limits::max();
     }
 };
 
-template <typename Linalg> struct LimitBackend : Linalg
+template <typename Linalg, LimitFault Fault> struct LimitBackend : Linalg
 {
-    using scalar_math_type = LimitMath<typename Linalg::scalar_math_type>;
+    using scalar_math_type = LimitMath<typename Linalg::scalar_math_type, Fault>;
 };
 
 template <typename Linalg, std::size_t M> struct ReferenceFixture
@@ -372,206 +387,208 @@ template <typename Linalg> void height_deadzone(Context & test, std::string_view
     }
 }
 
-template <typename Linalg> void limit_failure(Context & test, std::string_view profile)
+Ins::BiasUpdate bias_permissions(unsigned mask)
 {
-    using B = LimitBackend<Linalg>;
-    using F = GnssMeasurementFixture<B>;
-    using T = typename F::value_type;
-    for (bool height : {false, true})
+    Ins::BiasUpdate permission;
+    for (std::size_t axis = 0; axis < 3; ++axis)
     {
+        permission.accelerometer[axis] = (mask & (1U << axis)) != 0U;
+        permission.gyroscope[axis] = (mask & (1U << (axis + 3U))) != 0U;
+    }
+
+    return permission;
+}
+
+enum class RecoveryStop
+{
+    rejection,
+    limit,
+    correction
+};
+
+template <bool Height, typename Linalg, typename Check>
+void check_rollback(Context & test, std::string_view profile, GnssMeasurementFixture<Linalg> const & prior,
+                    typename Linalg::value_type deadzone, Check check)
+{
+    using T = typename Linalg::value_type;
+    for (unsigned mask = 0; mask < 64U; ++mask)
+    {
+        auto const permission = bias_permissions(mask);
         for (unsigned aliases = 0; aliases < 4U; ++aliases)
         {
-            F f;
-            f.gate = T{2};
-            auto separate = f.state;
-            separate.p_n(0) = T{99};
-            auto separate_P = f.P * T{2};
-            auto & target = (aliases & 1U) ? f.state : separate;
-            auto & target_P = (aliases & 2U) ? f.P : separate_P;
+            auto f = prior;
+            auto state = prior.state;
+            state.p_n(0) = T{99};
+            auto P = prior.P * T{2};
+            auto & target = (aliases & 1U) ? f.state : state;
+            auto & target_P = (aliases & 2U) ? f.P : P;
             auto const before = target;
             auto const before_P = target_P;
-            // Deliberately nonconforming math result exercises error propagation; it is not a claim
-            // that finite valid standard sqrt can overflow the already-validated gate denominator.
-            B::scalar_math_type::oversized_root = true;
-            if (height)
-            {
-                auto const result = formal_eskf::runtime::fuse_height(f.state, f.P, T{-10}, T{1}, f.minimum_norm,
-                                                                      f.gate, true, target, target_P);
-                test.expect(result.fusion.status == Status::non_finite_result && result.fusion.diagnostics_valid &&
-                                result.fusion.decision == FusionDecision::failed && !result.innovation_limited &&
-                                result.fusion.innovation(0) == T{-10} && same_state(target, before) &&
-                                same_bits(target_P, before_P),
-                            profile, "controlled height limit arithmetic failure retains raw diagnostics and outputs");
-            }
-            else
-            {
-                auto const result = f.fuse(target, target_P);
-                test.expect(result.fusion.status == Status::non_finite_result && result.fusion.diagnostics_valid &&
-                                result.fusion.decision == FusionDecision::failed && !result.innovation_limited &&
-                                result.fusion.innovation(2) == T{-10} && same_state(target, before) &&
-                                same_bits(target_P, before_P),
-                            profile,
-                            "controlled velocity limit arithmetic failure retains raw diagnostics and outputs");
-            }
 
-            B::scalar_math_type::oversized_root = false;
+            auto const result = f.template fuse<Height>(target, target_P, permission, deadzone);
+            check(result);
+            test.expect(same_state(target, before) && same_bits(target_P, before_P) &&
+                            same_state(f.state, prior.state) && same_bits(f.P, prior.P) &&
+                            same_bits(f.velocity, prior.velocity) && same_bits(f.V, prior.V),
+                        profile, "unapplied recovery preserves both outputs and the complete prior");
         }
+    }
+}
+
+template <typename Linalg, bool Height>
+void check_unapplied_recovery(Context & test, std::string_view profile, RecoveryStop stop)
+{
+    using F = GnssMeasurementFixture<Linalg>;
+    using T = typename F::value_type;
+    constexpr std::size_t down = Height ? 0U : 2U;
+    bool const rejected = stop == RecoveryStop::rejection;
+    bool const limited = stop == RecoveryStop::correction;
+
+    T const residual = stop == RecoveryStop::limit ? T{-10} : T{20};
+    T const deadzone = Height && limited ? T{8} : T{0};
+
+    F prior;
+    prior.gate = stop == RecoveryStop::limit ? T{2} : T{8};
+    prior.velocity(2) = residual;
+    prior.conditions.bad_vertical_acceleration = !rejected;
+    if (limited)
+    {
+        // For E = max_exponent, the Down/attitude block has determinant
+        // 3 * 2^(E-3) - 2^(E-2) > 0. S = 4, so K_theta = 2^(E/2-3).
+        // Even the smaller selected residual (8) overflows ||delta_theta||^2.
+        constexpr int exponent = std::numeric_limits<T>::max_exponent;
+        constexpr std::size_t observed = Height ? 2U : 5U;
+        prior.P(6, 6) = std::ldexp(T{1}, exponent - 3);
+        prior.P(6, observed) = prior.P(observed, 6) = std::ldexp(T{1}, exponent / 2 - 1);
+    }
+
+    // The limit selects 16. The height deadzone removes 8 before correction.
+    T const selected = limited ? (Height ? T{8} : T{16}) : residual;
+    T const ratio = stop == RecoveryStop::limit ? T{6.25} : T{1.5625};
+    check_rollback<Height>(
+        test, profile, prior, deadzone,
+        [&](auto const & result)
+        {
+            auto const & raw = result.fusion;
+            test.expect(raw.status == (rejected ? Status::success : Status::non_finite_result) &&
+                            raw.decision == (rejected ? FusionDecision::rejected : FusionDecision::failed) &&
+                            raw.diagnostics_valid && raw.innovation(down) == residual &&
+                            raw.innovation_variance(down) == T{4} && raw.test_ratio(down) == ratio &&
+                            result.innovation_limited == limited && result.fusion_innovation(down) == selected,
+                        profile, "unapplied recovery distinguishes raw, limited and selected innovations");
+            if constexpr (!Height)
+            {
+                for (std::size_t axis = 0; axis < 2; ++axis)
+                {
+                    T const horizontal_ratio = stop == RecoveryStop::limit ? T{1} / T{64} : T{1} / T{1024};
+                    test.expect(raw.innovation(axis) == prior.velocity(axis) && raw.innovation_variance(axis) == T{4} &&
+                                    raw.test_ratio(axis) == horizontal_ratio &&
+                                    result.fusion_innovation(axis) == prior.velocity(axis),
+                                profile, "vertical recovery preserves horizontal diagnostics on every exit");
+                }
+            }
+        });
+}
+
+template <typename Linalg, bool Height> void invalid_recovery_inputs(Context & test, std::string_view profile)
+{
+    using F = GnssMeasurementFixture<Linalg>;
+    using T = typename F::value_type;
+    auto const inf = std::numeric_limits<T>::infinity();
+    auto const nan = std::numeric_limits<T>::quiet_NaN();
+    auto check = [&](F const & prior, Status expected, T deadzone = T{0})
+    {
+        check_rollback<Height>(
+            test, profile, prior, deadzone,
+            [&](auto const & result)
+            {
+                auto const & raw = result.fusion;
+                test.expect(raw.decision == FusionDecision::failed && raw.status == expected &&
+                                !raw.diagnostics_valid && !result.innovation_limited,
+                            profile, "invalid input or gate arithmetic fails before publishing any gate evidence");
+            });
+    };
+
+    F measurement;
+    measurement.velocity(2) = nan;
+    check(measurement, Status::non_finite_input);
+    measurement.velocity(2) = std::numeric_limits<T>::max();
+    check(measurement, Status::non_finite_result);
+
+    F gate;
+    gate.gate = T{0};
+    check(gate, Status::domain_error);
+    gate.gate = inf;
+    check(gate, Status::non_finite_input);
+
+    F covariance;
+    covariance.P(0, 0) = nan;
+    check(covariance, Status::non_finite_input);
+
+    F variance;
+    variance.V(0, 0) = T{-1};
+    check(variance, Status::domain_error);
+
+    F norm;
+    norm.minimum_norm = T{2};
+    check(norm, Status::domain_error);
+    if constexpr (Height)
+    {
+        norm.P(2, 2) = T{0};
+        check(norm, Status::domain_error);
+        check(F{}, Status::domain_error, T{-1});
+        check(F{}, Status::non_finite_input, inf);
+        check(F{}, Status::non_finite_input, nan);
+    }
+    else
+    {
+        F speed;
+        speed.conditions.speed_accuracy = T{-1};
+        check(speed, Status::domain_error);
+        speed.conditions.speed_accuracy = nan;
+        check(speed, Status::non_finite_input);
+
+        F limit;
+        limit.conditions.maximum_speed_accuracy = T{0};
+        check(limit, Status::domain_error);
+        limit.conditions.maximum_speed_accuracy = inf;
+        check(limit, Status::non_finite_input);
+
+        // Positive diagonal but indefinite S. Limiting Down cannot bypass Cholesky.
+        F indefinite;
+        indefinite.P(3, 3) = T{0};
+        indefinite.V(0, 1) = indefinite.V(1, 0) = T{8};
+        check_rollback<false>(
+            test, profile, indefinite, T{0},
+            [&](auto const & result)
+            {
+                auto const & raw = result.fusion;
+                test.expect(raw.decision == FusionDecision::failed && raw.status == Status::not_positive_definite &&
+                                raw.diagnostics_valid && result.innovation_limited && raw.innovation(2) == T{-10} &&
+                                result.fusion_innovation(2) == T{-2},
+                            profile, "failed solve retains both the rejected raw residual and the selected limit");
+            });
     }
 }
 
 template <typename Linalg> void failures(Context & test, std::string_view profile)
 {
-    limit_failure<Linalg>(test, profile);
-    enum class Failure
+    for (auto const stop : {RecoveryStop::rejection, RecoveryStop::correction})
     {
-        negative_speed_accuracy,
-        non_finite_speed_accuracy,
-        zero_speed_accuracy_limit,
-        non_finite_speed_accuracy_limit,
-        non_finite_measurement,
-        zero_gate_sigma,
-        non_finite_gate_sigma,
-        non_finite_prior_covariance,
-        negative_measurement_variance,
-        invalid_norm_bound,
-        indefinite_innovation_covariance,
-        invalid_norm_with_zero_height_variance,
-        innovation_square_overflow,
-    };
-
-    using F = GnssMeasurementFixture<Linalg>;
-    using T = typename F::value_type;
-    auto const inf = std::numeric_limits<T>::infinity();
-    auto const nan = std::numeric_limits<T>::quiet_NaN();
-    for (bool height : {false, true})
-    {
-        for (auto const failure :
-             {Failure::negative_speed_accuracy, Failure::non_finite_speed_accuracy, Failure::zero_speed_accuracy_limit,
-              Failure::non_finite_speed_accuracy_limit, Failure::non_finite_measurement, Failure::zero_gate_sigma,
-              Failure::non_finite_gate_sigma, Failure::non_finite_prior_covariance,
-              Failure::negative_measurement_variance, Failure::invalid_norm_bound,
-              Failure::indefinite_innovation_covariance, Failure::invalid_norm_with_zero_height_variance,
-              Failure::innovation_square_overflow})
-        {
-            if (height &&
-                (failure == Failure::negative_speed_accuracy || failure == Failure::non_finite_speed_accuracy ||
-                 failure == Failure::zero_speed_accuracy_limit || failure == Failure::non_finite_speed_accuracy_limit ||
-                 failure == Failure::indefinite_innovation_covariance))
-            {
-                continue;
-            }
-
-            if (!height && failure == Failure::invalid_norm_with_zero_height_variance)
-            {
-                continue;
-            }
-
-            for (unsigned aliases = 0U; aliases < 4U; ++aliases)
-            {
-                F fixture;
-                switch (failure)
-                {
-                case Failure::negative_speed_accuracy:
-                    fixture.conditions.speed_accuracy = T{-1};
-                    break;
-                case Failure::non_finite_speed_accuracy:
-                    fixture.conditions.speed_accuracy = nan;
-                    break;
-                case Failure::zero_speed_accuracy_limit:
-                    fixture.conditions.maximum_speed_accuracy = T{0};
-                    break;
-                case Failure::non_finite_speed_accuracy_limit:
-                    fixture.conditions.maximum_speed_accuracy = inf;
-                    break;
-                case Failure::non_finite_measurement:
-                    fixture.velocity(2U) = nan;
-                    break;
-                case Failure::zero_gate_sigma:
-                    fixture.gate = T{0};
-                    break;
-                case Failure::non_finite_gate_sigma:
-                    fixture.gate = inf;
-                    break;
-                case Failure::non_finite_prior_covariance:
-                    fixture.P(0U, 0U) = nan;
-                    break;
-                case Failure::negative_measurement_variance:
-                    fixture.V(0U, 0U) = T{-1};
-                    break;
-                case Failure::invalid_norm_bound:
-                    fixture.minimum_norm = T{2};
-                    break; // Invalid normalization bound is rejected before gate diagnostics.
-                case Failure::indefinite_innovation_covariance:
-                    // Positive diagonal but indefinite S: the exception must not bypass LLT.
-                    fixture.P(3U, 3U) = T{0};
-                    fixture.V(0U, 1U) = T{8};
-                    fixture.V(1U, 0U) = T{8};
-                    break;
-                case Failure::invalid_norm_with_zero_height_variance:
-                    fixture.P(2U, 2U) = T{0};
-                    fixture.minimum_norm = T{2};
-                    break;
-                case Failure::innovation_square_overflow:
-                    fixture.velocity(2U) = std::numeric_limits<T>::max();
-                    break; // Finite innovation, overflowing squared gate numerator.
-                }
-
-                auto output = fixture.state;
-                auto output_P = fixture.P * T{2};
-                output.p_n(0U) = T{7};
-                auto & state_output = (aliases & 1U) ? fixture.state : output;
-                auto & covariance_output = (aliases & 2U) ? fixture.P : output_P;
-                auto const before_state = state_output;
-                auto const before_P = covariance_output;
-                auto const prior = fixture;
-                auto check_failure = [&](auto const & result)
-                {
-                    Status const expected = failure == Failure::indefinite_innovation_covariance
-                                                ? Status::not_positive_definite
-                                            : failure == Failure::innovation_square_overflow ? Status::non_finite_result
-                                            : failure == Failure::non_finite_speed_accuracy ||
-                                                    failure == Failure::non_finite_speed_accuracy_limit ||
-                                                    failure == Failure::non_finite_measurement ||
-                                                    failure == Failure::non_finite_gate_sigma ||
-                                                    failure == Failure::non_finite_prior_covariance
-                                                ? Status::non_finite_input
-                                                : Status::domain_error;
-                    test.expect(
-                        result.decision == FusionDecision::failed && result.status == expected &&
-                            result.diagnostics_valid == (failure == Failure::indefinite_innovation_covariance) &&
-                            same_state(fixture.state, prior.state) && same_bits(fixture.P, prior.P) &&
-                            same_bits(fixture.velocity, prior.velocity) && same_bits(fixture.V, prior.V) &&
-                            same_state(state_output, before_state) && same_bits(covariance_output, before_P),
-                        profile,
-                        "invalid metadata, gate arithmetic and downstream correction failures preserve outputs");
-                };
-                if (height)
-                {
-                    check_failure(formal_eskf::runtime::fuse_height(fixture.state, fixture.P, fixture.velocity(2U),
-                                                                    fixture.V(0U, 0U), fixture.minimum_norm,
-                                                                    fixture.gate, true, state_output, covariance_output)
-                                      .fusion);
-                }
-                else
-                {
-                    check_failure(fixture.fuse(state_output, covariance_output).fusion);
-                }
-            }
-        }
+        check_unapplied_recovery<Linalg, false>(test, profile, stop);
+        check_unapplied_recovery<Linalg, true>(test, profile, stop);
     }
 
-    for (T deadzone : {T{-1}, std::numeric_limits<T>::infinity(), std::numeric_limits<T>::quiet_NaN()})
-    {
-        F fixture;
-        auto const prior = fixture;
-        auto const result =
-            formal_eskf::runtime::fuse_height(fixture.state, fixture.P, T{1}, T{1}, fixture.minimum_norm, T{5}, false,
-                                              fixture.state, fixture.P, {}, deadzone);
-        test.expect(result.fusion.status == (deadzone < 0 ? Status::domain_error : Status::non_finite_input) &&
-                        !result.fusion.diagnostics_valid && same_state(prior.state, fixture.state) &&
-                        same_bits(prior.P, fixture.P),
-                    profile, "invalid deadzone preserves whole-prior aliases and cannot expose gate evidence");
-    }
+    // Fault injection checks propagation, without assuming standard sqrt can fail here.
+    using BadRoot = LimitBackend<Linalg, LimitFault::root>;
+    using BadProduct = LimitBackend<Linalg, LimitFault::product>;
+    check_unapplied_recovery<BadRoot, false>(test, profile, RecoveryStop::limit);
+    check_unapplied_recovery<BadRoot, true>(test, profile, RecoveryStop::limit);
+    check_unapplied_recovery<BadProduct, false>(test, profile, RecoveryStop::limit);
+    check_unapplied_recovery<BadProduct, true>(test, profile, RecoveryStop::limit);
+
+    invalid_recovery_inputs<Linalg, false>(test, profile);
+    invalid_recovery_inputs<Linalg, true>(test, profile);
 }
 
 template <typename Linalg, bool Height> void publication_fixture(Context & test, std::string_view profile, bool limited)
@@ -601,12 +618,7 @@ template <typename Linalg, bool Height> void publication_fixture(Context & test,
 
                 f.V(0, 1) = f.V(1, 0) = T{1};
                 f.V(1, 1) = T{1.25};
-                Ins::BiasUpdate permission;
-                for (std::size_t axis = 0; axis < 3; ++axis)
-                {
-                    permission.accelerometer[axis] = (mask & (1U << axis)) != 0U;
-                    permission.gyroscope[axis] = (mask & (1U << (axis + 3U))) != 0U;
-                }
+                auto const permission = bias_permissions(mask);
 
                 test.expect(F::state_type::quaternion_type::from_coefficients(T{0.5}, T{0.5}, T{0.5}, T{0.5}, T{0.125},
                                                                               f.state.q_nb) == Status::success,
@@ -633,20 +645,7 @@ template <typename Linalg, bool Height> void publication_fixture(Context & test,
                 auto const before = f;
                 auto & target = (aliases & 1U) ? f.state : state;
                 auto & target_P = (aliases & 2U) ? f.P : P;
-                auto const result = [&]()
-                {
-                    if constexpr (Height)
-                    {
-                        return formal_eskf::runtime::fuse_height(f.state, f.P, f.velocity(2), T{1}, f.minimum_norm,
-                                                                 T{1}, fault, target, target_P, permission);
-                    }
-                    else
-                    {
-                        return formal_eskf::runtime::fuse_gnss_velocity(f.state, f.P, f.velocity, f.V, f.minimum_norm,
-                                                                        T{1}, f.conditions, target, target_P,
-                                                                        permission);
-                    }
-                }();
+                auto const result = f.template fuse<Height>(target, target_P, permission);
                 test.expect(
                     generic.decision == FusionDecision::fused && result.fusion.decision == FusionDecision::fused &&
                         result.innovation_limited == limited &&

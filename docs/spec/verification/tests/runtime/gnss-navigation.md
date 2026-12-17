@@ -88,8 +88,26 @@ requirement is inferred merely because a helper has a C++ symbol.
 | TC-R-GNSS-VERTICAL-RECOVERY-01 | GNSS vertical recovery: velocity exception | [R-GNSS-VERTICAL-RECOVERY](../../../requirements/runtime/gnss/vertical-recovery.md), velocity exception | Cross fault true/false, Down ratio below/equal/above 1, N/E ratios below/equal/above 1 and reported speed accuracy below/equal/above its max. Independently invalidate accuracy/max even with fault false. | Exception requires all strict predicates; horizontal equality blocks it, ordinary gate equality passes. Invalid accuracy returns prescribed failure before correction. Detects an overly broad fault bypass or use of floored noise in place of receiver accuracy. | Native: [test_measurement.cpp](../../../../../tests/runtime/gnss/test_measurement.cpp) |
 | TC-R-GNSS-VERTICAL-RECOVERY-02 | GNSS vertical recovery: signed limiter and diagnostics-only API | Same, signed limiter and diagnostics-only API | Use positive/negative excessive Down residuals and correlated covariance/noise. Invoke `check_gnss_velocity`, then the fusion API on an unchanged prior. | Independent `sigma*sqrt(S_D)` clamp changes only Down, preserves raw diagnostics and reports selected residual separately. No re-gating of the rounded boundary; check-only cannot report fusion or mutate estimates. Detects sign loss, V-versus-S limit and duplicate gate. | Native: [test_measurement.cpp](../../../../../tests/runtime/gnss/test_measurement.cpp) |
 | TC-R-GNSS-VERTICAL-RECOVERY-03 | GNSS vertical recovery: height deadzone order | Same, height deadzone order | Height residual negative/zero/positive; deadzone 0, below/equal/above positive selected residual; with and without fault limiting; originally rejected gate without authorized exception. | Clamp first, positive-only deadzone second; raw gate never recomputed/released by deadzone. `innovation_limited` reports only fault clamp. Independent piecewise equation detects wrong transform order and silent gate bypass. | Native: [test_measurement.cpp](../../../../../tests/runtime/gnss/test_measurement.cpp) |
-| TC-R-GNSS-VERTICAL-RECOVERY-04 | GNSS vertical recovery: failed/rejected transaction | Same, failed/rejected transaction | Invalid deadzone, gate error, limit arithmetic failure and correction failure after valid limiting; all aliases and the forwarding-mask partitions above. | Rejection/failure preserves state/P; status and valid raw/selected diagnostics retain their stage-specific meanings. Disjoint inputs remain pure. Detects conflating selected innovation with actually applied innovation. | Partial: [test_measurement.cpp](../../../../../tests/runtime/gnss/test_measurement.cpp); native rejection/correction frames and controlled oversized-square-root propagation; the substitute does not establish standard-math failure reachability |
+| TC-R-GNSS-VERTICAL-RECOVERY-04 | GNSS vertical recovery: failed/rejected transaction | Same, failed/rejected transaction | Invalid deadzone, gate error, limit arithmetic failure and correction failure after valid limiting; all aliases and the forwarding-mask partitions above. | Rejection/failure preserves state/P; status and valid raw/selected diagnostics retain their stage-specific meanings. Disjoint inputs remain pure. Detects conflating selected innovation with actually applied innovation. | Native: [test_measurement.cpp](../../../../../tests/runtime/gnss/test_measurement.cpp); both observations, all four alias arrangements and all 64 bias masks. See [limit failure controls](#limit-failure-controls). |
 | TC-R-GNSS-VERTICAL-RECOVERY-05 | GNSS vertical recovery: ordinary-path equivalence | Same, ordinary-path equivalence | Fault false and deadzone zero; compare generic versus navigation-specific fusion using the same prior and independent equations, then enable fault with already-passing residual. | Same ordinary update and diagnostics within shared numerical criteria; no unnecessary clamp or covariance change. Detects an exception altering normal measurements. | Native: [test_measurement.cpp](../../../../../tests/runtime/gnss/test_measurement.cpp) |
+
+### Limit failure controls
+
+TC-R-GNSS-VERTICAL-RECOVERY-04 distinguishes a selected residual from an applied
+correction. With innovation variance 4 and gate multiplier 8, the rejected Down
+residual 20 becomes 16. A height deadzone of 8 leaves 8. A positive-definite
+prior with a large Down–attitude cross term makes the squared rotation increment
+overflow. Neither output may change. The separate indefinite-noise fixture
+checks the solve guard outside the normal caller domain.
+
+A [substitute scalar provider](../profiles.md) returns infinity to fail the
+root check or the largest finite value to overflow the limit product. These
+cases exercise propagation only. For a positive multiplier σ and variance S,
+let a be the rounded σ² and E the format's maximum exponent (128 or 1024).
+Under round-to-nearest in the selected format, a successful gate requires
+normal finite a and rounded aS. Thus σ² < 2a and aS < 2^E. For a finite
+deviation d with |d| ≤ 2√S, (σd)² < 8 × 2^E, too small to overflow σd.
+Qualification of the deployed provider remains separate.
 
 ## GNSS lifecycle sequences
 
