@@ -3526,8 +3526,10 @@ run_bias_stability_suite()
 run_session_transitions_suite()
 {
     local -a ESBMC_ARGUMENTS=("${ESBMC_ARGUMENTS[@]/ESKF_CODEGEN=0/ESKF_CODEGEN=1}")
-    local -a OPTIONS=(--proof-unwind 17 --proof-timeout 180s --64 --array-flattener --tuple-node-flattener
-                      --z3 --fp2bv -D FORMAL_ESKF_PROOF_BINARY64=1)
+    local -a COMMON=(--proof-unwind 17 --proof-timeout 180s --64 --array-flattener --tuple-node-flattener)
+    local -a OPTIONS=("${COMMON[@]}" --z3 --fp2bv -D FORMAL_ESKF_PROOF_BINARY64=1)
+    local -a BITWUZLA=("${OPTIONS[@]/--z3/--bitwuzla}")
+    local -a NATIVE_FP=("${COMMON[@]}" --z3 -D FORMAL_ESKF_PROOF_BINARY64=1)
     SOURCE_FILE="${PROOF_DIR}/session/record_context.cpp"
     local BLOCK
     for BLOCK in {0..7}; do
@@ -3539,7 +3541,7 @@ run_session_transitions_suite()
     verify verify_session_observation_period "${OPTIONS[@]}" -D FORMAL_ESKF_PROOF_OBSERVATION_BLOCK=0
     for BLOCK in {0..7}; do
         PROFILE="session-transitions-binary64-observation-clock-${BLOCK}"
-        verify verify_session_observation_clock "${OPTIONS[@]/--z3/--bitwuzla}" -D "FORMAL_ESKF_PROOF_OBSERVATION_BLOCK=${BLOCK}"
+        verify verify_session_observation_clock "${BITWUZLA[@]}" -D "FORMAL_ESKF_PROOF_OBSERVATION_BLOCK=${BLOCK}"
     done
     SOURCE_FILE="${PROOF_DIR}/session/receivers.cpp"
     PROFILE=session-transitions-binary64-receive-gnss
@@ -3554,16 +3556,21 @@ run_session_transitions_suite()
     verify verify_session_barometer_disabled "${OPTIONS[@]}"
     SOURCE_FILE="${PROOF_DIR}/session/fast_route.cpp"
     PROFILE=session-transitions-binary64-fast-route
-    verify verify_session_fast_route "${OPTIONS[@]/--z3/--bitwuzla}"
+    verify verify_session_fast_route "${BITWUZLA[@]}"
     SOURCE_FILE="${PROOF_DIR}/session/inertial.cpp"
     PROFILE=session-transitions-binary64-direct-bias
-    verify verify_session_direct_bias "${OPTIONS[@]/--z3/--bitwuzla}"
+    verify verify_session_direct_bias "${BITWUZLA[@]}"
     PROFILE=session-transitions-binary64-integrated-bias
-    verify verify_session_integrated_bias "${OPTIONS[@]/--z3/--bitwuzla}"
+    verify verify_session_integrated_bias "${BITWUZLA[@]}"
     PROFILE=session-transitions-binary64-direct-vertical
-    verify verify_session_direct_vertical "${OPTIONS[@]/--z3/--bitwuzla}"
+    verify verify_session_direct_vertical "${BITWUZLA[@]}"
     PROFILE=session-transitions-binary64-integrated-vertical
-    verify verify_session_integrated_vertical "${OPTIONS[@]/--z3/--bitwuzla}"
+    verify verify_session_integrated_vertical "${BITWUZLA[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/lever_arm.cpp"
+    PROFILE=session-transitions-binary64-position-arm
+    verify verify_session_position_arm "${NATIVE_FP[@]}"
+    PROFILE=session-transitions-binary64-velocity-arm
+    verify verify_session_velocity_arm "${NATIVE_FP[@]}"
 }
 
 run_session_handoff_suite()

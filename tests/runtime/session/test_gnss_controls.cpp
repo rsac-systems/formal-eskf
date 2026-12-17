@@ -322,6 +322,29 @@ public:
                  p, "independent directions only; no ECEF translation");
         t.expect(linalg::max_abs(obs.model.H.template block<0, 3, 3, 3>() - A) < 6e-16, p,
                  "velocity Jacobian and per-axis measurement covariance stay in receiver axes");
+
+        // A one-metre forward lever at +2 rad/s yaw moves right at 2 m/s.
+        // The GNSS velocity and innovation must remove it in receiver axes.
+        auto const saved_state = s.m_state;
+        auto const saved_positions = s.m_sensor_positions;
+        s.m_state.q_nb = {};
+        s.m_state.b_g = Vector::from_row_major({0., 0., 1.});
+        s.m_sensor_positions.imu_b = Vector::from_row_major({1., 1., 0.});
+        s.m_sensor_positions.gnss_b = Vector::from_row_major({2., 1., 0.});
+        imu.angular_rate_b = Vector::from_row_major({0., 0., 3.});
+        auto const turn = s.gnss_velocity_observation(imu);
+        t.expect(succeeded(turn.status), p, "turning antenna measurement accepted");
+        for (std::size_t i = 0; i < 3; ++i)
+        {
+            double const corrected = s.m_gnss.input.sample.velocity_n(i) - 2. * A(i, 1);
+            double const residual = corrected - (A(i, 0) + 2. * A(i, 1) + 3. * A(i, 2));
+            t.expect(std::abs(turn.velocity_n(i) - corrected) < 1e-13, p,
+                     "subtract rightward velocity in receiver axes");
+            t.expect(std::abs(turn.model.innovation(i) - residual) < 1e-13, p, "position-independent innovation");
+        }
+        s.m_state = saved_state;
+        s.m_sensor_positions = saved_positions;
+
         // Keep attachment translation independent of the lever-arm oracle above.
         s.m_sensor_positions.gnss_b = {};
         // Add independent PSD rank-one couplings without invalidating heading confidence.

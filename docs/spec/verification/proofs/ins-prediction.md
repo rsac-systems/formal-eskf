@@ -428,8 +428,20 @@ lever-arm offset in the measurement axes. The noise floor is squared and its
 vertical multiplier affects the Down variance. Every covariance entry is checked,
 including IEEE nonfinite scaling of nominally zero off-diagonal entries. Model
 failure remains visible even though local noise/condition preparation continues.
-Frame construction, lever-arm rotation and frame-model producers retain their
-matching obligations; this does not establish the physical accuracy of GNSS.
+Frame construction and frame-model producers retain their own obligations.
+
+The session lever-arm checks run both real producers. The scalar-first
+quaternion oracle observes all three working-frame components at the
+current delayed prior. The displacement is antenna minus IMU in body
+axes. The angular rate minus gyro bias crosses that displacement before
+rotation. The velocity check therefore depends on the state at its own
+call, without assuming the same prior for subsequent corrections.
+
+The observation and attachment consumers own the next rotation and the
+subtractions in receiver axes. GNSS height adds the Down offset to MSL
+altitude. Frame failures and admission remain consumer obligations.
+These ordered floating-point expressions do not bound physical sensor
+or rotation errors.
 
 The `gnss-health` profile executes check-only velocity evidence handling. It calls
 the gate with the original state/P, observation and noise, without correction.
