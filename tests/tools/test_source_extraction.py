@@ -264,8 +264,8 @@ def check_output_step_extraction():
             pass
         else:
             raise AssertionError('missing or ambiguous method accepted')
-    if not check_source_binding(ROOT, RELATIVE, MODULE, 'requires review'):
-        return
+    # Current output suites require these pins. A stale binding must fail the test.
+    assert check_source_binding(ROOT, RELATIVE, MODULE, 'requires review')
     with tempfile.TemporaryDirectory(prefix='formal-eskf-output-steps-') as TEMP:
         FIXTURE = Path(TEMP) / 'repo'
         for NAME in [*MODULE.PINS, str(RELATIVE), "scripts/output_paths.py"]:
