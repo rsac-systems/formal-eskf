@@ -3024,6 +3024,7 @@ check_scalar_arguments()
 
 check_linalg_arguments()
 (
+    local -a SYMMETRY_ARGS=("${ESBMC_ARGUMENTS[@]}" --64 --tuple-node-flattener --z3)
     verify()
     {
         local FUNCTION_NAME="$1" BINARY64 BACKEND KIND SHAPE ROWS COLUMNS START_ROW START_COLUMN BLOCK_ROWS BLOCK_COLUMNS OTHER_COLUMNS PART
@@ -3064,7 +3065,8 @@ check_linalg_arguments()
             esac
         fi
         if [[ "${PROFILE}" == linalg-binary64-opaque-symmetry-15x15 ]]; then
-            EXPECTED+=(--64 --z3 --tuple-node-flattener --multi-property)
+            [[ "${ESBMC_ARGUMENTS[*]}" == "${SYMMETRY_ARGS[*]}" ]] || fail 'wrong shared symmetry solver arguments'
+            EXPECTED+=(--multi-property)
         fi
         if [[ -n "${PART}" ]]; then EXPECTED+=(-D "FORMAL_ESKF_PROOF_STORAGE_PART=${PART}"); fi
         [[ "${SOURCE_FILE}" == "${PROOF_DIR}/linalg.cpp" && "${FUNCTION_NAME}" == "verify_linalg_${KIND}" && "$*" == "${EXPECTED[*]}" ]] ||

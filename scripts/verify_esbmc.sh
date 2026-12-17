@@ -1635,7 +1635,7 @@ run_linalg_suite()
                     SOLVER_ARGUMENTS=()
                     if ((BINARY64 == 1 && BACKEND == 0 && ROWS == 15)); then
                         TIME_LIMIT=600s
-                        SOLVER_ARGUMENTS=(--64 --z3 --tuple-node-flattener --multi-property)
+                        SOLVER_ARGUMENTS=(--multi-property)
                     fi
                     verify verify_linalg_symmetry --proof-timeout "${TIME_LIMIT}" "${ARGUMENTS[@]}" \
                         -D "FORMAL_ESKF_PROOF_ROWS=${ROWS}" -D "FORMAL_ESKF_PROOF_PRODUCT_COLUMNS=${COLUMNS}" \
