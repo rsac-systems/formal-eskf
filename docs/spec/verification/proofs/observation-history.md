@@ -54,6 +54,21 @@ Every 16-slot observer block is required. Each includes the owner metadata
 and the corresponding physical cells of each ring up to its capacity.
 Only the observer changes across blocks. The active cursor stays symbolic.
 
+## Session receivers
+
+The direct binary64 session routes GNSS, magnetic and barometric inputs
+to channels 0, 1 and 2 respectively. The receiver checks observe the
+source stamp, full payload, arrival clock and one diagnostic per enabled
+input for arbitrary queue decisions, including replacement and rejection.
+They compose with the typed history and diagnostic owners at their calls.
+
+Supplied altitude and raw pressure each use their own converter once.
+The converter supplies an arbitrary value on success and preserves its
+destination on failure. Both outcomes reach the barometer history with
+the conversion status. The disabled layout makes neither conversion,
+history nor reporting calls. These checks do not establish pressure model
+accuracy or downstream fusion eligibility.
+
 ## Fusion clock
 
 The direct 250 Hz clock uses the same observer blocks. The seed and reset

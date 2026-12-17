@@ -6451,6 +6451,18 @@
           {
             "file": "formal/cpp/esbmc/power.cpp",
             "symbol": "void verify_power_backend("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_receive_barometer("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_receive_pressure("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_barometer_disabled("
           }
         ]
       }
@@ -11267,6 +11279,26 @@
           {
             "file": "formal/cpp/esbmc/session/observation_clock.cpp",
             "symbol": "void verify_session_observation_period("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_receive_gnss("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_receive_magnetic("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_receive_barometer("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_receive_pressure("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_barometer_disabled("
           }
         ]
       }
@@ -12265,6 +12297,26 @@
           {
             "file": "formal/cpp/esbmc/observation_slots.cpp",
             "symbol": "void verify_observation_alias("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_receive_gnss("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_receive_magnetic("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_receive_barometer("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_receive_pressure("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/receivers.cpp",
+            "symbol": "void verify_session_barometer_disabled("
           }
         ]
       }

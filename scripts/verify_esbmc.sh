@@ -3541,6 +3541,17 @@ run_session_transitions_suite()
         PROFILE="session-transitions-binary64-observation-clock-${BLOCK}"
         verify verify_session_observation_clock "${OPTIONS[@]/--z3/--bitwuzla}" -D "FORMAL_ESKF_PROOF_OBSERVATION_BLOCK=${BLOCK}"
     done
+    SOURCE_FILE="${PROOF_DIR}/session/receivers.cpp"
+    PROFILE=session-transitions-binary64-receive-gnss
+    verify verify_session_receive_gnss "${OPTIONS[@]}"
+    PROFILE=session-transitions-binary64-receive-magnetic
+    verify verify_session_receive_magnetic "${OPTIONS[@]}"
+    PROFILE=session-transitions-binary64-receive-barometer
+    verify verify_session_receive_barometer "${OPTIONS[@]}"
+    PROFILE=session-transitions-binary64-receive-pressure
+    verify verify_session_receive_pressure "${OPTIONS[@]}"
+    PROFILE=session-transitions-binary64-barometer-disabled
+    verify verify_session_barometer_disabled "${OPTIONS[@]}"
 }
 
 run_session_handoff_suite()
