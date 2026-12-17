@@ -11299,6 +11299,10 @@
           {
             "file": "formal/cpp/esbmc/session/receivers.cpp",
             "symbol": "void verify_session_barometer_disabled("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/fast_route.cpp",
+            "symbol": "void verify_session_fast_route("
           }
         ]
       }

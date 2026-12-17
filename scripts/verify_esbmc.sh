@@ -3552,6 +3552,9 @@ run_session_transitions_suite()
     verify verify_session_receive_pressure "${OPTIONS[@]}"
     PROFILE=session-transitions-binary64-barometer-disabled
     verify verify_session_barometer_disabled "${OPTIONS[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/fast_route.cpp"
+    PROFILE=session-transitions-binary64-fast-route
+    verify verify_session_fast_route "${OPTIONS[@]/--z3/--bitwuzla}"
 }
 
 run_session_handoff_suite()

@@ -1142,7 +1142,7 @@ check_plan()
     local PLAN SHARD SOURCE SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" all --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 10149 '^PLAN'
+    check_count 10150 '^PLAN'
     check_count 2 'aggregate-prediction-.*[[:space:]]verify_aggregate_nominal$'
     check_count 4 'aggregate-prediction-.*[[:space:]]verify_aggregate_covariance$'
     diff -u <(awk -F '\t' '$3 ~ /^aggregate-prediction-/' <<<"${PLAN}") <("${RUNNER}" aggregate-prediction --list)
@@ -1168,6 +1168,7 @@ check_plan()
     check_count 1 'session-transitions-binary64-receive-barometer[[:space:]]verify_session_receive_barometer$'
     check_count 1 'session-transitions-binary64-receive-pressure[[:space:]]verify_session_receive_pressure$'
     check_count 1 'session-transitions-binary64-barometer-disabled[[:space:]]verify_session_barometer_disabled$'
+    check_count 1 'session-transitions-binary64-fast-route[[:space:]]verify_session_fast_route$'
     diff -u <(awk -F '\t' '$3 ~ /^session-transitions-/' <<<"${PLAN}") <("${RUNNER}" session-transitions --list)
     check_count 2 'sensor-input-.*[[:space:]]verify_sensor_input$'
     check_count 2 'sensor-input-.*[[:space:]]verify_sensor_interval$'
@@ -1448,8 +1449,8 @@ check_plan()
             done
         done
     done
-    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 700 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10149 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 701 ]] || fail 'entry-point inventory changed'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10150 ]] || fail 'duplicate planned profile'
     # Every ledger entry has exactly one disposition. Guard the current scope
     # independently of the registration branches in the runner.
     diff -u <(awk -F '\t' '$3 !~ /^(module-flow-|delayed-observations-|height-owner-invariants-binary(32|64)-(selection|transaction)$)/' <<<"${PLAN}") \
@@ -6209,7 +6210,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (10149 profiles; 700 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (10150 profiles; 701 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

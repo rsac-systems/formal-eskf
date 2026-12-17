@@ -7,6 +7,19 @@ codegen are selected. Accumulated IMU is outside this scope; enabled ground-effe
 component and wiring profiles are allocated separately below. These source
 boundaries do not establish numerical accuracy or whole-session acceptance.
 
+## Initialized direct IMU input
+
+The fast-route check runs the initialized input branch, including the
+actual latest-slot accessor and fault handling. Admission supplies either
+a timing or bias failure, or a nonempty, fault-free post-push ring with
+valid cursors. The [history proofs](imu-history.md) own the slot contents.
+The caller must pass the newest physical interval by reference to context
+recording and then to direct output prediction, without an aggregate.
+A context failure leaves admission accepted but skips the predictor.
+Both downstream results are arbitrary. The check distinguishes attempted
+calls, rejected inputs, the committed context and first-failure diagnostics.
+It does not reprove child transactions or roll back an earlier commit.
+
 ## Actual selected-IMU handoff
 
 `session-handoff` executes the unmodified `InsSession::begin_fusion`,
