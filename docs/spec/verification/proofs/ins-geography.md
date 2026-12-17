@@ -27,6 +27,22 @@ Independent and owner-resident datum/frame inputs are checked separately.
 IEEE frame equality preserves signed zero and NaN classification, not NaN payload
 or padding bytes.
 
+## Fixed consumer map
+
+The spherical projection profiles execute origin setting and projection
+with the binary64 scalar backend's pi and absolute value. Trigonometric
+observers check arguments and return independent results. The origin
+check covers cache, reference epoch and degree accessors. Projection
+allows arbitrary cached values, including both sides of the dot-product
+clamp. The angle is in [0, π] and its sine must be positive for a positive
+angle. The zero-angle branch uses unit scale. Both oriented components
+are checked through final binary32 narrowing.
+
+The GNSS displacement and geographic output profiles supply the caller
+side of this contract. They use the previous fix and fixed publication
+reference respectively. These checks do not qualify the math library,
+prove geographic admissibility or bound projection distortion.
+
 ## Producer allocation
 
 Session-type profiles reuse the actual precision conversion, quaternion/frame

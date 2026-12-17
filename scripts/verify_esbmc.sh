@@ -3571,6 +3571,11 @@ run_session_transitions_suite()
     verify verify_session_position_arm "${NATIVE_FP[@]}"
     PROFILE=session-transitions-binary64-velocity-arm
     verify verify_session_velocity_arm "${NATIVE_FP[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/projection.cpp"
+    PROFILE=session-transitions-binary64-spherical-origin
+    verify verify_session_spherical_origin "${NATIVE_FP[@]}"
+    PROFILE=session-transitions-binary64-spherical-project
+    verify verify_session_spherical_project "${NATIVE_FP[@]}"
 }
 
 run_session_handoff_suite()

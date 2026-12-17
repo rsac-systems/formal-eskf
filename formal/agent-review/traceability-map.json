@@ -11359,6 +11359,14 @@
           {
             "file": "formal/cpp/esbmc/session/lever_arm.cpp",
             "symbol": "void verify_session_velocity_arm("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/projection.cpp",
+            "symbol": "void verify_session_spherical_origin("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/projection.cpp",
+            "symbol": "void verify_session_spherical_project("
           }
         ]
       }
@@ -13751,6 +13759,14 @@
           {
             "file": "formal/cpp/esbmc/session/frame_publication.cpp",
             "symbol": "verify_session_frame_publication("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/projection.cpp",
+            "symbol": "void verify_session_spherical_origin("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/projection.cpp",
+            "symbol": "void verify_session_spherical_project("
           }
         ]
       }
