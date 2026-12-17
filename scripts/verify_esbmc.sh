@@ -3534,6 +3534,13 @@ run_session_transitions_suite()
         PROFILE="session-transitions-binary64-record-context-${BLOCK}"
         verify verify_session_record_context "${OPTIONS[@]}" -D "FORMAL_ESKF_PROOF_OBSERVATION_BLOCK=${BLOCK}"
     done
+    SOURCE_FILE="${PROOF_DIR}/session/observation_clock.cpp"
+    PROFILE=session-transitions-binary64-observation-period
+    verify verify_session_observation_period "${OPTIONS[@]}" -D FORMAL_ESKF_PROOF_OBSERVATION_BLOCK=0
+    for BLOCK in {0..7}; do
+        PROFILE="session-transitions-binary64-observation-clock-${BLOCK}"
+        verify verify_session_observation_clock "${OPTIONS[@]/--z3/--bitwuzla}" -D "FORMAL_ESKF_PROOF_OBSERVATION_BLOCK=${BLOCK}"
+    done
 }
 
 run_session_handoff_suite()

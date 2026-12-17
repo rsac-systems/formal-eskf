@@ -8823,6 +8823,14 @@
           {
             "file": "formal/cpp/esbmc/observation_slots.cpp",
             "symbol": "void verify_observation_alias("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_clock.cpp",
+            "symbol": "void verify_session_observation_clock("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_clock.cpp",
+            "symbol": "void verify_session_observation_period("
           }
         ]
       }
@@ -11251,6 +11259,14 @@
           {
             "file": "formal/cpp/esbmc/observation_slots.cpp",
             "symbol": "void verify_observation_alias("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_clock.cpp",
+            "symbol": "void verify_session_observation_clock("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_clock.cpp",
+            "symbol": "void verify_session_observation_period("
           }
         ]
       }
@@ -15491,6 +15507,14 @@
           {
             "file": "formal/cpp/esbmc/observation_slots.cpp",
             "symbol": "void verify_observation_alias("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_clock.cpp",
+            "symbol": "void verify_session_observation_clock("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/observation_clock.cpp",
+            "symbol": "void verify_session_observation_period("
           }
         ]
       }

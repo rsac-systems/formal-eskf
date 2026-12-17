@@ -54,6 +54,22 @@ Every 16-slot observer block is required. Each includes the owner metadata
 and the corresponding physical cells of each ring up to its capacity.
 Only the observer changes across blocks. The active cursor stays symbolic.
 
+## Fusion clock
+
+The direct 250 Hz clock uses the same observer blocks. The seed and reset
+dependencies supply the initial 4,000 µs mean. Recording a real IMU endpoint
+advances only the latest clock and the context history. Prediction requests
+context at the candidate endpoint only when both integration periods and
+the lag are admissible. The lookup result is arbitrary at this boundary.
+The [selection producers](ins-selection.md) own its age and provenance rules.
+
+An accepted begin publishes the delayed endpoint, consumes the latest
+endpoint and updates the binary64 mean. Checking the committed clocks
+against arbitrary subsequent inputs excludes another advance until a new
+record arrives. A separate induction step bounds the mean in 3,800–4,200 µs
+and checks the half-period conversion consumed by admission. Neither the
+weights nor these bounds transfer to a different rate or accumulation mode.
+
 ## Composition obligations
 
 Acceptance composes the following obligations; neither a caller summary nor an
