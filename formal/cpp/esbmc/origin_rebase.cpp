@@ -182,10 +182,12 @@ template <> inline bool all_finite<rebase_proof::Linalg, 15, 15>(rebase_proof::C
 }
 
 template <>
-inline bool is_symmetric<rebase_proof::Linalg, 15>(rebase_proof::Covariance const & input,
-                                                   contract_proof::Scalar tolerance)
+inline bool detail::is_symmetric_finite<rebase_proof::Linalg, 15>(rebase_proof::Covariance const & input,
+                                                                  contract_proof::Scalar tolerance)
 {
     using namespace rebase_proof;
+    __ESBMC_assert(Classification::finite_calls == 1 && Classification::input_finite,
+                   "rebase: prior finiteness established before symmetry");
     __ESBMC_assert(Classification::symmetry_calls++ == 0, "rebase: one prior symmetry classification");
     Scalar values[225];
     covariance_oracle::flatten(input, values);

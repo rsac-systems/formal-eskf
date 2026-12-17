@@ -89,8 +89,9 @@ inline bool same_q(Quaternion const & a, Quaternion const & b)
 }
 
 inline Status validation(Quaternion const & q, Matrix const & P, Vector const & body, Vector const & reference,
-                         Scalar variance, Scalar horizontal, Scalar minimum)
+                         Scalar variance, Scalar horizontal, Scalar minimum, bool & expect_symmetry)
 {
+    expect_symmetry = false;
     if (!finite_matrix(q.coefficients()) || !finite_matrix(P) || !finite_matrix(body) || !finite_matrix(reference) ||
         !std::isfinite(variance) || !std::isfinite(horizontal) || !std::isfinite(minimum))
     {
@@ -103,6 +104,7 @@ inline Status validation(Quaternion const & q, Matrix const & P, Vector const & 
         return Status::domain_error;
     }
 
+    expect_symmetry = true;
     for (std::size_t i = 0; i < size; ++i)
     {
         if (P(i, i) < Scalar{0})
@@ -181,8 +183,9 @@ inline reset_flow_proof::Vector Matrix<reset_flow_proof::Linalg, 3U, 3U>::operat
 }
 
 template <>
-inline bool is_symmetric<reset_flow_proof::Linalg, reset_flow_proof::size>(reset_flow_proof::Matrix const & P,
-                                                                           reset_flow_proof::Scalar tolerance)
+inline bool
+detail::is_symmetric_finite<reset_flow_proof::Linalg, reset_flow_proof::size>(reset_flow_proof::Matrix const & P,
+                                                                              reset_flow_proof::Scalar tolerance)
 {
     using namespace reset_flow_proof;
     __ESBMC_assert(Calls::symmetries++ == 0U && finite_matrix(P) && tolerance == Scalar{0} && same_matrix(P, Calls::P),
@@ -421,7 +424,8 @@ void verify_magnetic_reset_flow(reset_flow_proof::Quaternion q, reset_flow_proof
     auto const old_P = P, old_covariance = covariance;
     auto const old_body = body, old_reference = reference;
     prepare(q, P, body, reference, variance, horizontal, minimum, replies);
-    Status wanted = validation(q, P, body, reference, variance, horizontal, minimum);
+    bool expect_symmetry;
+    Status wanted = validation(q, P, body, reference, variance, horizontal, minimum, expect_symmetry);
 #if FORMAL_ESKF_PROOF_RESET_VALUES
     // Complementary to the unconditional flow/frame profile. Producer-success
     // premises describe the path reaching the wrapped-angle/Exp request.
@@ -493,6 +497,8 @@ void verify_magnetic_reset_flow(reset_flow_proof::Quaternion q, reset_flow_proof
 
     auto const status = formal_eskf::runtime::detail::compute_magnetic_heading_reset<offset>(
         q, P, body, reference, variance, horizontal, minimum, attitude, covariance, delta);
+    __ESBMC_assert(Calls::symmetries == static_cast<unsigned>(expect_symmetry),
+                   "R-MAGNETOMETER-RESET: symmetry follows finite inputs and valid scalar bounds");
     __ESBMC_assert(status == wanted && Calls::rotations == rotations && Calls::products == (rotations ? 1U : 0U) &&
                        Calls::geometries == geometries && Calls::angles == angles && Calls::exps == exps &&
                        Calls::compositions == compositions && Calls::covariances == covariances,
