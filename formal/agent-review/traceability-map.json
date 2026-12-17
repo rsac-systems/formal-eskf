@@ -11805,6 +11805,10 @@
           {
             "file": "formal/cpp/esbmc/session/continuity_basis.cpp",
             "symbol": "void verify_session_continuity_basis("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/validity.cpp",
+            "symbol": "void verify_session_output_validity("
           }
         ]
       }
@@ -13779,6 +13783,10 @@
           {
             "file": "formal/cpp/esbmc/session/projection.cpp",
             "symbol": "void verify_session_spherical_project("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/validity.cpp",
+            "symbol": "void verify_session_output_validity("
           }
         ]
       }

@@ -3580,6 +3580,9 @@ run_session_transitions_suite()
     PROFILE=session-transitions-binary64-continuity-basis
     verify verify_session_continuity_basis --proof-unwind 320 --proof-timeout 180s --64 --array-flattener \
         --tuple-node-flattener --z3 --fp2bv -D FORMAL_ESKF_PROOF_BINARY64=1
+    SOURCE_FILE="${PROOF_DIR}/session/validity.cpp"
+    PROFILE=session-transitions-binary64-output-validity
+    verify verify_session_output_validity "${OPTIONS[@]}"
 }
 
 run_session_handoff_suite()

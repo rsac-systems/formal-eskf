@@ -153,3 +153,16 @@ when unattached or when either the domain or frame check fails. This
 connects the frame query to the continuity, capability and height callers
 that consume a supplied basis. Their subspace checks do not establish
 the accuracy of the geographic transformation.
+
+## Output validity
+
+The session control check binds the complete capability reply to the
+request time and evaluates actual output readiness, source generations,
+lifecycle state and aiding timestamps. A nonfuture output must be younger
+than the maximum age. Healthy output triggers both frame checks at its
+epoch. Velocity support can survive lost position axes. Dead reckoning
+uses the separate inclusive aid-age window at the delayed horizon.
+
+The check covers the validity flags and preserved capability metadata
+for arbitrary frame and capability decisions. Public channel masking,
+body preparation and delivery remain separate.
