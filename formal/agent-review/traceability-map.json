@@ -11367,6 +11367,10 @@
           {
             "file": "formal/cpp/esbmc/session/projection.cpp",
             "symbol": "void verify_session_spherical_project("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_basis.cpp",
+            "symbol": "void verify_session_continuity_basis("
           }
         ]
       }
@@ -11797,6 +11801,10 @@
           {
             "file": "formal/cpp/esbmc/session/output_report.cpp",
             "symbol": "verify_session_output_report("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_basis.cpp",
+            "symbol": "void verify_session_continuity_basis("
           }
         ]
       }
@@ -12019,6 +12027,10 @@
           {
             "file": "formal/cpp/esbmc/session/continuity_loop.cpp",
             "symbol": "verify_continuity_loop("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/continuity_basis.cpp",
+            "symbol": "void verify_session_continuity_basis("
           }
         ]
       }

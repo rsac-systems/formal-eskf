@@ -3576,6 +3576,10 @@ run_session_transitions_suite()
     verify verify_session_spherical_origin "${NATIVE_FP[@]}"
     PROFILE=session-transitions-binary64-spherical-project
     verify verify_session_spherical_project "${NATIVE_FP[@]}"
+    SOURCE_FILE="${PROOF_DIR}/session/continuity_basis.cpp"
+    PROFILE=session-transitions-binary64-continuity-basis
+    verify verify_session_continuity_basis --proof-unwind 320 --proof-timeout 180s --64 --array-flattener \
+        --tuple-node-flattener --z3 --fp2bv -D FORMAL_ESKF_PROOF_BINARY64=1
 }
 
 run_session_handoff_suite()

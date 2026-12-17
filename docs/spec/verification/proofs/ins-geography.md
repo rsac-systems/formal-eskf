@@ -143,3 +143,13 @@ actual PX4/replay invocation. Those require their own caller evidence, including
 all main/output participants, unchanged consumer reference and source epochs.
 Numerical bounds, repeated-step invariants, target execution and physical sensor
 validity remain separate acceptance obligations.
+
+## Continuity basis
+
+The direct session uses the delayed position and velocity with the
+current output time for frame admission. The basis check allows every
+admission reply and compares all nine coefficients. It requires identity
+when unattached or when either the domain or frame check fails. This
+connects the frame query to the continuity, capability and height callers
+that consume a supplied basis. Their subspace checks do not establish
+the accuracy of the geographic transformation.
