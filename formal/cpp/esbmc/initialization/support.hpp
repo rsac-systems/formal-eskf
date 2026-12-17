@@ -199,7 +199,12 @@ inline bool same_state(State const & a, State const & b)
 
 inline bool same_covariance_cell(Covariance const & a, Covariance const & b, unsigned coefficient)
 {
-    return same(a(coefficient / 15, coefficient % 15), b(coefficient / 15, coefficient % 15));
+    // Select the witness after traversing the named storage, avoiding two
+    // symbolic reference selections through the row and column switches.
+    Scalar left[225], right[225];
+    covariance_oracle::flatten(a, left);
+    covariance_oracle::flatten(b, right);
+    return same(left[coefficient], right[coefficient]);
 }
 
 // Capture fields without an implicit std::array copy in the oracle. Production

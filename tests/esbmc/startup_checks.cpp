@@ -81,6 +81,17 @@ void verify_startup_witness()
     state.p_n(0) = Scalar{9};
     produced.p_n(0) = Scalar{5};
     Covariance P, next;
+#if FORMAL_ESKF_TEST_NATIVE
+    // A mismatch at one physical coordinate must reach the same witness index.
+    for (unsigned index = 0; index < 225; ++index)
+    {
+        auto & cell = next(index / 15, index % 15);
+        __ESBMC_assert(same_covariance_cell(P, next, index), "Equal seed covariance cell");
+        cell = -Scalar{0};
+        __ESBMC_assert(!same_covariance_cell(P, next, index), "Seed covariance witness detects a signed-zero change");
+        cell = Scalar{0};
+    }
+#endif
     P(14, 0) = Scalar{17};
     next(2, 1) = Scalar{4};
     Quaternion q;
