@@ -2,7 +2,7 @@
 
 **ID:** `C-FAILURE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Checked numerical APIs and public ESKF transitions in their selected deployment/verification configurations.
 

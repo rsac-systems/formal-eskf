@@ -2,7 +2,7 @@
 
 **ID:** `R-RING-BUFFER`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable, single-owner runtime storage; payload and timestamp premises below.
 

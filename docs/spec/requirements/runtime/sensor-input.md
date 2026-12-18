@@ -2,7 +2,7 @@
 
 **ID:** `R-SENSOR-INPUT`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable INS input bindings for IMU, selected GNSS, magnetometer,
 barometer and flight/rest context. External pose/heading, GNSS blending and new

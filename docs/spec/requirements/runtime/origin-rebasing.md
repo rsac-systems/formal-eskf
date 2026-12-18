@@ -2,7 +2,7 @@
 
 **ID:** `R-ORIGIN-REBASE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable INS operation, binary32 or binary64 core arithmetic.
 

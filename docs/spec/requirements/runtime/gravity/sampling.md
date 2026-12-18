@@ -2,7 +2,7 @@
 
 **ID:** `R-ACCELEROMETER-SAMPLING`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable 10000 us sampler profile; replay and PX4 callers share the algorithm.
 

@@ -2,7 +2,7 @@
 
 **ID:** `E-STEP-PRED`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** INS/AHRS predict transaction.
 

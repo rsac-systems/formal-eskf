@@ -2,7 +2,7 @@
 
 **ID:** `R-IMU-PREDICTION`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable INS prediction in place; the caller supplies admitted
 IMU rates, duration, clipping bits and the preceding vertical-health verdict.

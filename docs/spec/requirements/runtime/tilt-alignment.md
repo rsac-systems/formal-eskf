@@ -2,7 +2,7 @@
 
 **ID:** `R-TILT-ALIGNMENT`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable `runtime::TiltAlignment` for INS and AHRS, independent
 of sensor fusion enablement, clocks and platform scheduling.

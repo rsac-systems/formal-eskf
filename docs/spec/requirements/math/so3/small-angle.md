@@ -2,7 +2,7 @@
 
 **ID:** `SO3-SMALL-ANGLE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Rotation vectors near zero and principal unit quaternions near identity, with q0 > 0 for the Log expansion.
 

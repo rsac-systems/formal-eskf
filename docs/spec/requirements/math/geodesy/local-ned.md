@@ -2,7 +2,7 @@
 
 **ID:** `F-GEO-NED`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable geodesy component; fixed-origin Cartesian
 positions and changes of vector basis, using IEEE-754 binary64.

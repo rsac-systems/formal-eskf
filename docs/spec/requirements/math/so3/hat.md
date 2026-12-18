@@ -2,7 +2,7 @@
 
 **ID:** `SO3-HAT`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Real three-vectors; no unit-quaternion premise.
 

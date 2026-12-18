@@ -2,7 +2,7 @@
 
 **ID:** `F-SCALAR`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Binary32/binary64 scalar frontends and their selected math backends.
 

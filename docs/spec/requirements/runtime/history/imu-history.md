@@ -2,7 +2,7 @@
 
 **ID:** `R-IMU-HISTORY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** A single-owner fixed-capacity history with caller-supplied
 monotonic microsecond timestamps and an explicit timing profile.

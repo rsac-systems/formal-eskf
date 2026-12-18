@@ -2,7 +2,7 @@
 
 **ID:** `E-PCOV`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Shared INS/AHRS core; binary32/binary64 under the selected build configuration.
 

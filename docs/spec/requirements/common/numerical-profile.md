@@ -2,7 +2,7 @@
 
 **ID:** `C-NUMERICAL-PROFILE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Numerical operations and their selected deployment/verification configurations.
 

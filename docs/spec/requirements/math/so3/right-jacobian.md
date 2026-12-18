@@ -2,7 +2,7 @@
 
 **ID:** `F-JR`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Checked SO(3) operation used by exact covariance reset; binary32/binary64.
 

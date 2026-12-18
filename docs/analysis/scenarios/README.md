@@ -39,9 +39,9 @@ changed-input review and the retained limitations. All candidate IDs remain open
 
 - The original enumeration read all **144 canonical requirement bodies**, their
   parent/Uses allocations and the three architecture inputs recorded in the
-  baseline. Scope includes shared math/core, runtime, PX4 and host replay. Every
-  requirement remains **Draft**. The informed review records its reread subset;
-  it does not claim a new reading of all bodies or independent discovery.
+  baseline. Scope includes shared math/core, runtime, PX4 and host replay.
+  The [portable requirement approval](baseline.md#portable-requirement-approval)
+  leaves the adapter reviews and all safety decisions open.
 - Start from requirements, then examine boundary assumptions and interactions.
   Consider startup, operation, degraded operation, source change, recovery,
   reset/rebase and shutdown where applicable. A hypothetical failure is not a

@@ -2,7 +2,7 @@
 
 **ID:** `E-STEP-INJECT-RESET`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** INS/AHRS inject_and_reset transaction.
 

@@ -2,7 +2,7 @@
 
 **ID:** `SW-IMU`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable INS runtime policies and their caller bindings; configuration, health provenance and timing are caller inputs.
 

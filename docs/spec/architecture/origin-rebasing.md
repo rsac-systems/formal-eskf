@@ -6,8 +6,8 @@ Allocate [R-ORIGIN-REBASE](../requirements/runtime/origin-rebasing.md),
 [R-HEIGHT-DATUM](../requirements/runtime/height-datum.md),
 [R-FRAME-OBSERVATIONS](../requirements/runtime/frame-observations.md) and
 [R-PX4-ORIGIN-REBASE](../requirements/integration/px4/origin-rebasing.md).
-These Draft contracts own behavior; this architecture owns the dependency and
-storage allocation. The [roadmap](../../roadmap.md#f-054-implementation-order)
+These contracts define behavior. This architecture assigns dependencies and
+storage. The [roadmap](../../roadmap.md#f-054-implementation-order)
 tracks implementation and acceptance separately.
 
 Preserve the Cartesian state and motion equations, body-local right attitude

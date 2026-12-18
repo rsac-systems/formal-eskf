@@ -2,7 +2,7 @@
 
 **ID:** `C-CPP-SUBSET`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Handwritten numerical core and portable runtime; backend/platform exceptions are explicit below.
 

@@ -2,7 +2,7 @@
 
 **ID:** `E-PRED-INS`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** INS nominal prediction; body-frame specific force, NED position/velocity.
 

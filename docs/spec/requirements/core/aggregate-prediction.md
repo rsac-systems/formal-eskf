@@ -2,7 +2,7 @@
 
 **ID:** `E-PRED-AGGREGATE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Optional INS prediction from one admitted aggregate; binary32 or
 binary64 under an explicitly configured profile. Native software checks exist;

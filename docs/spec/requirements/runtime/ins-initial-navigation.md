@@ -2,7 +2,7 @@
 
 **ID:** `R-INS-INITIAL-NAVIGATION`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Explicit first-input navigation initialization, allocated to the
 KITTI host replay only. Ordinary PX4 replay/module and application startup remain

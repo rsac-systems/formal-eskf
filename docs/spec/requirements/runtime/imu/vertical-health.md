@@ -2,7 +2,7 @@
 
 **ID:** `R-VERTICAL-ACCELERATION`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable runtime policy; integrations supply timestamps, metadata and deployment parameters.
 

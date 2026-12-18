@@ -2,7 +2,7 @@
 
 **ID:** `R-NAV-RATE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Complete direct-input INS session profiles: the existing binary64
 250 Hz default and candidate 400/500 Hz profiles. Aggregate-input propagation is
@@ -113,4 +113,4 @@ capacities, coefficient responses, noise-unit conversions/calibration, supported
 build combinations, tested board configurations and numerical/resource limits.
 Experimental software profiles and native/adapter bindings implement the
 configuration path. Physical noise/trajectory and board resource qualification
-remain pending. This Draft does not declare 400/500 Hz flight-supported.
+remain pending. The 400/500 Hz profiles remain experimental.

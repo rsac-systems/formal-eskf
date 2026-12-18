@@ -2,7 +2,7 @@
 
 **ID:** `R-NAV-OUTPUT`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable INS output views and explicit adapter bindings. The
 current binary64 session is the baseline; other precision/rate profiles require

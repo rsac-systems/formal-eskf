@@ -2,7 +2,7 @@
 
 **ID:** `R-ZUPT`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable INS session with a Kconfig-selectable ZUPT feature,
 ON by default when implemented. AHRS has no velocity state and is excluded.

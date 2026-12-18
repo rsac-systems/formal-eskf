@@ -267,8 +267,8 @@ addition. The component enclosure is a numerical bound for near-surface geometry
 not a flight range. Arbitrarily large finite Cartesian inputs, chained rebases,
 covariance transport and float casts do not inherit this micrometre result; use
 the generic affine error theorem with their own magnitudes and producer budgets.
-The NED allocations remain conditional support for the Draft requirement, not
-approval of a deployment profile. No rounding or libm axiom was added.
+The NED allocations remain conditional. Deployment profiles require separate
+qualification. No rounding or libm axiom was added.
 
 The [C++ harness](../../../../formal/cpp/esbmc/geodesy.cpp) executes the production
 headers with the actual fixed-array arithmetic/storage and StandardMath finite
@@ -310,7 +310,7 @@ or object padding. These results do not establish a Lean-to-C++ refinement,
 unconditional micrometre accuracy, target backend/compiler/ABI behavior, WCET/stack,
 replay datum correctness or coordinated estimator origin rebasing. Native
 reference comparisons and the separate caller requirements retain their own
-acceptance scopes. The requirement status remains Draft.
+acceptance scopes.
 
 ## Coordinate preparation and precision boundaries
 

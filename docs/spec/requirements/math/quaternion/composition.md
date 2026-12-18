@@ -2,7 +2,7 @@
 
 **ID:** `Q-ROT-COMPOSE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Unit real quaternions and checked finite-precision rotation composition.
 

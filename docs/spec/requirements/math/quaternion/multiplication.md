@@ -2,7 +2,7 @@
 
 **ID:** `Q-MUL`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Hamilton products of real quaternion coefficients; rotation interpretation additionally requires unit inputs.
 

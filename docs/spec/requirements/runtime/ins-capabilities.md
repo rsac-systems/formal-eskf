@@ -2,7 +2,7 @@
 
 **ID:** `R-INS-CAPABILITIES`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** The staged portable INS service and its PX4 adapter. This is a
 target contract. Current source bindings and remaining acceptance partitions are identified in the staged test matrix.
@@ -164,7 +164,7 @@ affect attitude/bias through cross-covariance even with zero residual; invalid
 position flags do not waive that effect. A smaller covariance shall not be used
 as the sole evidence that containment improved attitude accuracy.
 
-R-INS-CONTINUITY selects a Draft policy: soft zero-innovation regularization of
+R-INS-CONTINUITY specifies soft zero-innovation regularization of
 unavailable translation and unreferenced Down-axis rotation, with protected
 marginals, bounded nominal velocity and qualified real-source recovery. It does
 not add a second AHRS or assume a moving vehicle holds position/height. Numerical
@@ -203,7 +203,7 @@ Exercise sustained attitude service over the declared mission duration, includin
 numerical-containment activation and recovery. Measure attitude error, full
 state/P and bias effects; reporting-only tests are insufficient. Also inject real
 IMU/history faults and require withdrawal. Native, Monte Carlo/replay and formal
-results have separate claims; none is implied by this Draft or its source links.
+results require separate evidence beyond this requirement and its source links.
 
 For PX4, verify unchanged Commander/controller consumers: indoor manual attitude
 operation with unavailable heading, prohibited navigation modes without position,

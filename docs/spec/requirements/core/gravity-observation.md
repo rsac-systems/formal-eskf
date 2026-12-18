@@ -2,7 +2,7 @@
 
 **ID:** `E-OBS-ACCEL`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** INS/AHRS gravity observation; binary32/binary64.
 

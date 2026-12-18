@@ -2,7 +2,7 @@
 
 **ID:** `E-BIAS-RESET`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** INS, binary32/binary64; caller-selected accelerometer bias,
 gyroscope bias, or both. AHRS has no such bias states.

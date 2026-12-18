@@ -2,7 +2,7 @@
 
 **ID:** `R-MAGNETIC-REFERENCE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable magnetic runtime policy; caller bindings are specified separately.
 

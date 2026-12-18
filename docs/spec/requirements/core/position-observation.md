@@ -2,7 +2,7 @@
 
 **ID:** `E-OBS-POSITION`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** INS horizontal and vertical position correction.
 

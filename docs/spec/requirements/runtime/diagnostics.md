@@ -2,7 +2,7 @@
 
 **ID:** `R-INS-DIAGNOSTICS`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable INS session reporting, for both strict and staged service
 profiles. The current production implementation is the staged session; historical

@@ -2,7 +2,7 @@
 
 **ID:** `R-INS-INITIALIZATION`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Retained strict-bootstrap component and its historical evidence.
 The production session uses staged startup; this component does not gate it.

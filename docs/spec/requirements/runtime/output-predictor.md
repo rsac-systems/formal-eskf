@@ -2,7 +2,7 @@
 
 **ID:** `R-OUTPUT-PREDICTOR`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable single-owner INS output prediction with explicit
 parameters, fixed history capacity and a caller-provided monotonic timeline.

@@ -2,7 +2,7 @@
 
 **ID:** `E-PRED`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** One INS/AHRS predict_nominal call; binary32/binary64 and the selected attitude mode.
 

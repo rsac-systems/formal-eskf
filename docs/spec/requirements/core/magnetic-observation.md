@@ -2,7 +2,7 @@
 
 **ID:** `E-OBS-MAGNETIC`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** INS/AHRS full-vector magnetic correction with either tilt build mode.
 

@@ -2,7 +2,7 @@
 
 **ID:** `R-INS-CONTINUITY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Design selection:** Retain the protected translation and Down-axis gains below
 after the pinned PX4 comparison. This does not establish implementation,
@@ -334,6 +334,6 @@ marks its whole local basis direction, regardless of the gain's magnitude.
   small covariance as evidence of improved attitude or navigation accuracy.
 
 Source-level, finite-precision, physical-model and target-resource evidence remain
-distinct. This Draft selects a mechanism; it does not establish those results.
+distinct. Selecting this mechanism does not establish those results.
 The selected startup/gravity profile and R-INS-ATTACHMENT retain their separate
 acceptance dependencies; numerical regularization does not discharge them.

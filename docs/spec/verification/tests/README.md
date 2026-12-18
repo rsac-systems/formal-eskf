@@ -226,15 +226,14 @@ without mapped, reviewed bindings and a matching build/profile record.
 | Gap | Required action |
 |---|---|
 | Numerical criteria | Define bounded input/conditioning domains and error budgets for general libm, reductions, SO(3), covariance, solve, filter and repeated-operation cases. Exact fixtures/status/state-machine cases can proceed independently. |
-| Contract approval | Review the clarified [F-LINALG derived clauses](../../requirements/math/linalg/operations.md#shared-derived-operations) and [R-TILT-ALIGNMENT](../../requirements/runtime/tilt-alignment.md), alongside the other Draft requirements. Explicit ownership and passing bindings do not approve the contracts or close their general numerical budgets. |
 | Publicly unreachable failure inputs | Select a legitimate seam or scoped source proof for malformed private quaternion states and controlled producer failures. Do not fabricate objects through layout casts. |
 | Observation of call order | Select passive instrumentation/source evidence where output equality cannot prove a callee was skipped or which arguments it consumed. Actual body tests remain required. |
 | Supported instance/target limits | Bind capacities, generic sizes, FTZ/FMA behavior, dependencies and resource budgets to explicit profiles. Non-10000-us AccelerometerSample instantiations need an extended cadence contract. No universal maximum or host-to-target acceptance is implied. |
 | Profile acceptance | The runner reconciles configured case IDs and sources. Review required scalar, backend and macro selections against [profiles](profiles.md); registry completeness alone cannot establish profile completeness or numerical acceptance. |
 
-These decisions are not waivers. A case with an unresolved oracle/budget cannot
-be reported as passing that property. Requirements remain Draft until the owner
-approves their revision; a mechanically complete allocation does not approve them.
+A case with an unresolved oracle or budget cannot be reported as passing that
+property. [Test approval](../testing.md#shared-rules) applies to the reviewed case
+and profile independently of requirement approval.
 
 The [per-file action list](implementation.md) binds the implementation and review
 sequence to primary files.

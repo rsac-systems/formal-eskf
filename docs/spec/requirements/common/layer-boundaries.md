@@ -2,7 +2,7 @@
 
 **ID:** `C-LAYER-BOUNDARY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Shared numerical core, portable runtime and deployment adapters.
 

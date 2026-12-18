@@ -2,7 +2,7 @@
 
 **ID:** `Q-IDENTITY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Exact quaternion/SO(3) behavior; ESKF frame usage is defined by E-STATE.
 

@@ -2,7 +2,7 @@
 
 **ID:** `F-LINALG`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Compile-time dimensions, supported scalar/backend profiles and the shapes below.
 
@@ -257,5 +257,5 @@ scalar/backend/compiler profiles and independently justified error budgets under
 C-NUMERICAL-ACCEPTANCE. In particular, finite normalized coefficients alone do
 not discharge a unit-norm residual bound. The
 [test design](../../../verification/tests/math/scalar-linalg.md) identifies
-bounded fixtures and remaining evidence obligations; passing them does not
-approve this Draft or establish all-input numerical acceptance.
+bounded fixtures and remaining evidence obligations. Passing these fixtures
+does not establish all-input numerical acceptance.

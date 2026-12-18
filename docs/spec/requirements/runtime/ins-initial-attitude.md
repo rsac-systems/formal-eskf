@@ -2,7 +2,7 @@
 
 **ID:** `R-INS-INITIAL-ATTITUDE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Optional first-input initialization of the portable INS session.
 This is a one-time prior, not continuous external-attitude fusion or a PX4 adapter change.

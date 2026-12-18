@@ -2,7 +2,7 @@
 
 **ID:** `R-BARO-GROUND-EFFECT`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable single-writer INS runtime; optional no-terrain protection
 for barometer height corrections. This is a target, not current implementation evidence.

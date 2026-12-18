@@ -133,6 +133,5 @@ require later reconciliation and were not executed for this implementation.
 
 ## Review
 
-Pending owner approval of the identified requirement/test revision and subsequent
-implementation evidence. Commit permission and self-review do not approve this
-baseline or turn planned coverage into executed results.
+Owner review of this test design, the PX4 reporting contract and implementation
+evidence remains separate from approval of the portable requirements.

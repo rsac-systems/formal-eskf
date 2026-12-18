@@ -2,7 +2,7 @@
 
 **ID:** `F-GEO-ECEF`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable geodesy component, IEEE-754 binary64 only.
 This is not an ECEF estimator-state model or a flight operating envelope.
@@ -121,8 +121,8 @@ and establish its numerical adequacy over this domain before acceptance.
 
 ## Remaining qualification
 
-The domain and micrometre budget are owner-confirmed. This does not promote the
-complete requirement to Approved or establish execution evidence. The
-[architecture](../../../architecture/geodesy.md#execution-and-state) records the
-bounded inverse. Floating-point/libm acceptance cannot rely solely on matching
-GeographicLib or a conditional theorem with undisclosed primitive assumptions.
+The owner-confirmed domain and micrometre budget require separate execution
+evidence. The [architecture](../../../architecture/geodesy.md#execution-and-state)
+records the bounded inverse. Floating-point/libm acceptance cannot rely solely
+on matching GeographicLib or a conditional theorem with undisclosed primitive
+assumptions.

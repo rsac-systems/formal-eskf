@@ -2,7 +2,7 @@
 
 **ID:** `R-NAV-CONFIG`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable INS session configuration and its build, PX4 and replay
 bindings. This target does not establish implementation or deployment acceptance.

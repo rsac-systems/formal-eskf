@@ -2,7 +2,7 @@
 
 **ID:** `Q-NORMALIZE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Nonzero real quaternion coefficients; checked construction and normalization in the selected scalar/backend profile.
 

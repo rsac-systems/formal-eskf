@@ -2,7 +2,7 @@
 
 **ID:** `R-IMU-SOURCE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Initialized single-writer INS session, admitted source/calibration
 changes with unchanged body frame, installation and timing profile.

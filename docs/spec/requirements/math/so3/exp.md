@@ -2,7 +2,7 @@
 
 **ID:** `SO3-EXP`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Real rotation vectors in radians; checked C++ evaluation under the selected scalar/backend profile.
 

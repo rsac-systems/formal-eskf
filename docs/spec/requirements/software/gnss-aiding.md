@@ -2,7 +2,7 @@
 
 **ID:** `SW-GNSS`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable GNSS policies and their caller composition; the R-GNSS-FUSION lifecycle profile uses GNSS as its sole horizontal and height source.
 

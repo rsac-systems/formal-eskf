@@ -2,7 +2,7 @@
 
 **ID:** `SW-NAV`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** A concrete single-writer INS runtime, initially the existing
 binary64 geographic profile. AHRS/core operations remain independently callable.

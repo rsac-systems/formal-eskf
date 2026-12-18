@@ -2,7 +2,7 @@
 
 **ID:** `R-BIAS-STABILITY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Independent accelerometer and gyroscope monitors in portable INS
 runtime, with PX4 adapter reporting. Native and actual adapter/consumer test

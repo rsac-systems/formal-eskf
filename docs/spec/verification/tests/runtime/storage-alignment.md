@@ -43,7 +43,7 @@ the case tables identify executable bindings and remaining acceptance gaps.
 | `ring_buffer.hpp`: push, pop_first_older_than | `TC-R-RING-BUFFER-03` through `07`, `10` |
 | `ring_buffer.hpp`: get_oldest/get_newest, const/mutable operator[], get_oldest_index, entries/get_length, used/total byte queries | `TC-R-RING-BUFFER-08`, `09` |
 | `ring_buffer.hpp`: reset; bounded storage/work contract | `TC-R-RING-BUFFER-02`, `10`, `11` |
-| `tilt_alignment.hpp`: construction, update, aligned/variance and public tilt_limit | `TC-R-ACCELEROMETER-CONDITIONS-03` through `05`, blocked for requirement approval as described below |
+| `tilt_alignment.hpp`: construction, update, aligned/variance and public tilt_limit | `TC-R-ACCELEROMETER-CONDITIONS-03` through `05` under [R-TILT-ALIGNMENT](#tilt-alignment) |
 
 ## Retained IMU history
 
@@ -91,8 +91,7 @@ The current case binds binary64, the 250 Hz profile and fixed 64-slot history;
 producer's construction, projection, threshold, latch and failure behavior.
 The existing test IDs retain their R-ACCELEROMETER-CONDITIONS prefix for stable
 identity; their requirement owner is now explicit below. This does not expand
-the stateless gravity predicate or count these tests twice. The requirement
-remains Draft; native execution does not approve it.
+the stateless gravity predicate or count these tests twice.
 
 For TC-R-ACCELEROMETER-CONDITIONS-03 also project the rank-one covariance
 u uᵀ / 1024 rad² with u = (2, −1, 3) and q = (1, 2s, 2s, 0) / 3, s = ±1.
@@ -117,7 +116,7 @@ leaving margin for adding the two diagonals and evaluating the reference.
 
 ## Review Pending
 
-- Review the Draft R-TILT-ALIGNMENT contract and its numerical profile before
+- Review the R-TILT-ALIGNMENT numerical profile before
   accepting a deployment's alignment claim. A latched flag is not an accuracy bound.
 - Review the listed fixture/selector bindings and required profiles before
   accepting results; these documents record design and scope, not executions.

@@ -2,7 +2,7 @@
 
 **ID:** `E-MAG-TILT`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Shared core correction policy; configurations and limits specified below.
 

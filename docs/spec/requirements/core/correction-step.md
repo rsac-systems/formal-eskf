@@ -2,7 +2,7 @@
 
 **ID:** `E-STEP-CORRECT`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** INS/AHRS correct and magnetic correction transactions.
 

@@ -2,7 +2,7 @@
 
 **ID:** `SW-CORE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Caller-driven INS and rotation-only AHRS operations in the shared core; each child's configuration and input domain apply.
 

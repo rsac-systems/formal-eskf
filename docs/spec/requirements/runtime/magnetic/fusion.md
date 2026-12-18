@@ -2,7 +2,7 @@
 
 **ID:** `R-MAGNETOMETER-FUSION`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable magnetic runtime policy; caller bindings are specified separately.
 

@@ -2,7 +2,7 @@
 
 **ID:** `E-PRED-ATTITUDE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** INS and AHRS; the selected ESKF_QUAT_APPROX configuration.
 

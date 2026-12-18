@@ -2,7 +2,7 @@
 
 **ID:** `R-IMU-BIAS-INHIBITION`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable INS runtime policy; caller-established mode/fault conditions.
 

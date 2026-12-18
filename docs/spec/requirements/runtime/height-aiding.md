@@ -2,7 +2,7 @@
 
 **ID:** `R-HEIGHT-AIDING`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable, single-owner INS GNSS/barometer height aiding with
 explicit startup parameters. Geographic observations require binary64.

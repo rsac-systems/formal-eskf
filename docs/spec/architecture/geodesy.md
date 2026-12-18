@@ -13,8 +13,7 @@ requirements, not new children of the ESKF state model.
 This component provides a portable numerical utility for adapters. It does
 not change [E-STATE](../requirements/core/state.md), prediction/correction,
 sensor admission or PX4 module frames. Host replay adoption is specified by
-[R-REPLAY-GEODESY](../requirements/integration/replay/geodesy.md). The contracts
-remain Draft; implementation and tests do not constitute approval.
+[R-REPLAY-GEODESY](../requirements/integration/replay/geodesy.md).
 
 ## Responsibilities and interfaces
 

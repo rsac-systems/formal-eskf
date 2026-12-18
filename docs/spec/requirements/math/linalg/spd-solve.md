@@ -2,7 +2,7 @@
 
 **ID:** `F-SOLVE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Fixed-size linalg solves, supported dimensions and selected scalar/backend profile.
 

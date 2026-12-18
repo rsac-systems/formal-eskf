@@ -2,7 +2,7 @@
 
 **ID:** `SW-MAGNETIC`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable INS/AHRS magnetic policies and caller composition using a fixed navigation-frame observation reference and the selected tilt-protection mode.
 

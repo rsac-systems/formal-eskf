@@ -2,7 +2,7 @@
 
 **ID:** `R-BAROMETRIC-ALTITUDE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Optional portable barometric input, before height-reference or
 bias adjustment. Conversion, session ingress, compile-time exclusion and staged

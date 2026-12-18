@@ -76,9 +76,8 @@ not a requirement for tests named after every internal helper.
 ## Gaps and exclusions
 
 - F-LINALG owns the normalization, finite-inspection and symmetry contracts.
-  The requirement remains Draft pending owner review. Native bindings describe
-  the listed executable partitions, not requirement approval or a proof of all
-  inputs. Controlled normalization producers cover wrapper handling only.
+  Native bindings cover only the listed executable partitions. Controlled
+  normalization producers cover wrapper handling only.
 - General libm, reduction, normalization and solve accuracy budgets need bounded
   input/conditioning profiles. Exact fixtures and status tests can be implemented
   first; arbitrary epsilons or backend-to-backend agreement cannot close this gap.

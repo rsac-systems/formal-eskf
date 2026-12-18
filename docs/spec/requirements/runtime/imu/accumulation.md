@@ -2,7 +2,7 @@
 
 **ID:** `R-IMU-ACCUMULATION`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Optional portable increment accumulator and its session binding; direct mode remains the default.
 

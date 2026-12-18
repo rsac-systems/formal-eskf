@@ -2,7 +2,7 @@
 
 **ID:** `SO3-LOG`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Unit real quaternions for principal-rotation identities; checked C++ coefficient evaluation under the selected scalar/backend profile.
 

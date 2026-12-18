@@ -2,7 +2,7 @@
 
 **ID:** `R-MAGNETOMETER-RESET`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable magnetic runtime policy; caller bindings are specified separately.
 

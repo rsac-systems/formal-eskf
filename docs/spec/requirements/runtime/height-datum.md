@@ -2,7 +2,7 @@
 
 **ID:** `R-HEIGHT-DATUM`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable binary64 datum history consumed by geographic adapters.
 

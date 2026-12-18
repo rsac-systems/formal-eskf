@@ -2,7 +2,7 @@
 
 **ID:** `R-FRAME-OBSERVATIONS`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** INS observation preparation; fixed-size Cartesian estimator state.
 

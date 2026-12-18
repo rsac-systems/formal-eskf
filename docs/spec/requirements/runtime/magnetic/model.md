@@ -2,7 +2,7 @@
 
 **ID:** `R-MAGNETIC-MODEL`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable magnetic-reference coordination with copied startup
 settings and externally supplied model results.

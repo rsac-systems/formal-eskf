@@ -2,7 +2,7 @@
 
 **ID:** `E-OBS-VELOCITY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** INS horizontal and three-dimensional velocity correction.
 

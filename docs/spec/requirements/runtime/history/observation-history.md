@@ -2,7 +2,7 @@
 
 **ID:** `R-OBSERVATION-HISTORY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable single-owner delayed source/context history with explicit
 monotonic timestamps, timing settings and fixed backing capacities.

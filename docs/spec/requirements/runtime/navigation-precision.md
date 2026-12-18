@@ -2,7 +2,7 @@
 
 **ID:** `R-NAV-PRECISION`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Target portable INS session and its adapters; not yet a supported binary32 deployment profile.
 
@@ -81,5 +81,5 @@ The precision split and five behavioral principles have been reviewed. The
 owns the unresolved numerical bounds, supported build combinations and target
 resource limits. Freeze those criteria before acceptance runs. Missing criteria
 prevent adoption of a binary32 deployment; they do not change the existing
-binary64 default or justify an invented universal tolerance. This requirement
-remains Draft pending review of the completed profile and identified revision.
+binary64 default or justify an invented universal tolerance. Deployment requires
+separate review of the completed profile at an identified revision.

@@ -2,7 +2,7 @@
 
 **ID:** `R-INS-ATTACHMENT`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Staged binary64 Cartesian INS with a seeded local-level frame
 that has no geographic origin. The staged test matrix identifies current bindings and remaining composition acceptance.

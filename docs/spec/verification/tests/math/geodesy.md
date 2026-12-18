@@ -57,4 +57,3 @@ backend. Uniform floating-point/libm error bounds, machine-checked inverse
 convergence and target WCET/stack remain open. Runtime origin rebasing and
 PX4/replay adoption are outside this component suite. Two-frame construction has
 native coverage only; existing formal profiles do not cover its new source path.
-Passing rows do not approve the Draft contracts.

@@ -2,7 +2,7 @@
 
 **ID:** `R-INS-SESSION`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Single-writer binary64 INS session with fixed storage and explicit
 component settings. AHRS and standalone core operations retain their own APIs.

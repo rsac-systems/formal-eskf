@@ -2,7 +2,7 @@
 
 **ID:** `R-INS-STARTUP`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** The staged single-INS runtime target. Legacy strict initialization
 remains [R-INS-INITIALIZATION](ins-initialization.md); its evidence does not cover
