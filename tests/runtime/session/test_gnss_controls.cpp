@@ -102,6 +102,10 @@ public:
             auto c = controls(7);
             c.checks = {};
             t.expect(f.session.configure_gnss(c), p, "all optional checks disabled");
+            auto const valid = f.input.gnss;
+            auto const separation = valid.altitude_ellipsoid_m - valid.altitude_msl_m;
+            f.input.gnss.altitude_msl_m += 6;
+
             switch (invalid)
             {
             case Invalid::velocity:
@@ -127,6 +131,14 @@ public:
             auto const before = f.session.gnss_state().corrections;
             t.expect(f.run(120) && f.session.gnss_state().corrections == before, p,
                      "mandatory packet failure cannot become correction with quality mask zero");
+            auto const & datum = f.session.m_height_datum;
+            t.expect(datum.time_us() == valid.stamp.time_us && datum.separation_m() == separation, p,
+                     "invalid packets cannot refresh or shift the last complete height pair");
+
+            auto const cutoff = f.imu.time_us;
+            f.input.gnss = valid;
+            t.expect(f.run(100) && datum.time_us() > cutoff && datum.separation_m() == separation, p,
+                     "a fresh complete pair restores datum progress without retaining the rejected offset");
         }
 
         Fixture f;
