@@ -930,6 +930,35 @@ class CalibrationTests(unittest.TestCase):
         OUTPUT, _ = nees.read_trace(b"time fusion\n1216000 1004000")
         SELF.assertEqual(OUTPUT["fusion"].tolist(), [1004000])
 
+    def test_trace_identity_is_checked_before_float_rounding(SELF):
+        HEADER = b"time fusion\n"
+        OUTPUT = b"31212000 31000000\n"
+        FIELDS = [b"31000000"] * 3 + [b"31212000", b"1", b"3", b"1"]
+        DATA = [b"0"] * (nees.SNAPSHOT.itemsize // 8 - len(FIELDS))
+
+        def trace(IDENTITY):
+            return HEADER + OUTPUT + b"# " + b" ".join(IDENTITY + DATA)
+
+        NOW, ROWS = nees.read_trace(trace(FIELDS))
+        nees.check_epoch(ROWS[0], 31000000, NOW)
+        for I, VALUE in enumerate(FIELDS):
+            # Each changed token rounds to the original value in binary64.
+            BAD = VALUE + b".00000000000000001"
+            with SELF.subTest(field=I), SELF.assertRaises(ValueError):
+                nees.read_trace(trace(FIELDS[:I] + [BAD] + FIELDS[I + 1:]))
+        for VALUE in OUTPUT.split():
+            with SELF.subTest(clock=VALUE), SELF.assertRaises(ValueError):
+                nees.read_trace(trace(FIELDS).replace(VALUE, VALUE + b".0000000001", 1))
+
+        for BAD in (b"1.00000000000000001", b"1e-400", b"9007199254740993"):
+            with SELF.subTest(flag=BAD), SELF.assertRaises(ValueError):
+                nees.read_trace(b"time fusion hp\n31212000 31000000 " + BAD)
+
+    def test_high_finite_scores_still_report_a_decision(SELF):
+        RESULT = nees.compare([1e308] * TRIALS, 3)
+        SELF.assertEqual((RESULT["status"], RESULT["direction"]), ("review", "high"))
+        SELF.assertEqual(RESULT["mean_per_dimension"], 1e308 / 3)
+
     def test_joint_covariance_is_invariant_under_consistent_change_of_coordinates(SELF):
         ERROR = np.arange(1, 16, dtype=float)
         TRANSFORM = np.eye(15)

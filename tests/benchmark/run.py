@@ -14,7 +14,7 @@ sys.dont_write_bytecode = True
 import baseline
 import numpy as np
 import pyproj
-from score import assess, check_peaks, require
+from score import assess, check_peaks, read_output, require
 from trajectory import GAPS, LOSS_S, MOTIONS, START_US, inputs, motion
 
 HERE = Path(__file__).resolve().parent
@@ -107,7 +107,7 @@ def evaluate(PROGRAM, SOURCE, OUTPUT):
                 subprocess.run([PROGRAM], stdin=STREAM, stdout=DEST, cwd=PROGRAM.parent, check=True, timeout=60)
             TIME, GPS = np.loadtxt(TAPE, usecols=(0, 12), unpack=True)
             require(np.array_equal(TIME, TRUTH["time"]), f"Clock mismatch in {ID}")
-            RAW = np.genfromtxt(TRACE, names=True)
+            RAW = read_output(TRACE.read_bytes())
             CASES[ID] = assess(RAW, TRUTH, TIME[GPS == 1], GAP)
             CASES[ID]["trace_sha256"] = baseline.digest(TRACE)
             # Dropping a future fix cannot affect anything up to the last common one.

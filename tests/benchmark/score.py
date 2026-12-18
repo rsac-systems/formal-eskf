@@ -1,5 +1,7 @@
 """Compare current INS outputs with analytic truth at the same sample epochs."""
 
+import io
+
 import numpy as np
 from trajectory import (
     AXES,
@@ -21,6 +23,28 @@ PEAK_LIMITS = {"valid_position_m": 0.048, "valid_velocity_m_s": 0.0151}
 def require(CONDITION, MESSAGE):
     if not CONDITION:
         raise ValueError(MESSAGE)
+
+
+def trace_integer(TOKEN):
+    # The driver writes unsigned decimal identities. Parsing as float first
+    # could turn a fractional timestamp or flag into a valid match.
+    require(TOKEN.isdigit(), "Invalid trace identity")
+    VALUE = int(TOKEN)
+    require(VALUE < 2**53, "Indistinguishable trace identity")
+    return VALUE
+
+
+def read_output(DATA):
+    HEADER, _, BODY = DATA.partition(b"\n")
+    FIELDS = HEADER.decode().split()
+    require(FIELDS[:2] == ["time", "fusion"], "Missing trace header")
+    DTYPE = np.dtype([(FIELD, "f8") for FIELD in FIELDS])
+    if not BODY.strip():
+        return np.empty(0, dtype=DTYPE)
+
+    CONTINUOUS = {"lat", "lon", "height", "vn", "ve", "vd", "q0", "q1", "q2", "q3"}
+    ORDINALS = {I: trace_integer for I, FIELD in enumerate(FIELDS) if FIELD not in CONTINUOUS}
+    return np.loadtxt(io.BytesIO(BODY), dtype=DTYPE, ndmin=1, converters=ORDINALS)
 
 
 def check_peaks(CASES):

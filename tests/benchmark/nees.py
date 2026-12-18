@@ -2,7 +2,6 @@
 
 import argparse
 import hashlib
-import io
 import json
 import math
 import sys
@@ -19,7 +18,7 @@ from scipy.stats import chi2
 import baseline
 from monte_carlo import COLLECTORS, PROFILE, SCENARIOS, TRIALS, plan, trial_input
 from run import write
-from score import CAPABILITIES, assess, availability, errors, require, statistics
+from score import CAPABILITIES, assess, availability, errors, read_output, require, statistics, trace_integer
 from trajectory import AXES, HZ, ORIGIN, SCORE_S, START_US, TO_LLA, inputs, motion, ned_axes
 
 EPOCHS = (30, 36, 41, 55)
@@ -34,17 +33,12 @@ SNAPSHOT = np.dtype([
 
 
 def read_trace(DATA):
-    HEADER = DATA.partition(b"\n")[0].decode().split()
-    require(HEADER[:2] == ["time", "fusion"], "Missing trace header")
-    DTYPE = np.dtype([(FIELD, "f8") for FIELD in HEADER])
-    if not DATA.partition(b"\n")[2].strip():
-        return np.empty(0, dtype=DTYPE), np.empty(0, dtype=SNAPSHOT)
-
-    OUTPUT = np.loadtxt(io.BytesIO(DATA), skiprows=1, dtype=DTYPE, ndmin=1)
+    OUTPUT = read_output(DATA)
     LINES = [LINE[2:] for LINE in DATA.splitlines() if LINE.startswith(b"# ")]
     if not LINES:
         return OUTPUT, np.empty(0, dtype=SNAPSHOT)
-    ROWS = np.loadtxt(LINES, ndmin=2)
+    IDENTITIES = dict.fromkeys(range(SNAPSHOT.names.index("origin")), trace_integer)
+    ROWS = np.loadtxt(LINES, ndmin=2, converters=IDENTITIES)
     require(ROWS.shape[1] * ROWS.itemsize == SNAPSHOT.itemsize, "Invalid snapshot layout")
     return OUTPUT, ROWS.view(SNAPSHOT).ravel()
 
@@ -239,7 +233,12 @@ def compare(SCORES, DIMENSION):
         return dict(RESULT, status="incomplete")
     VALUES = np.asarray(SCORES)
     require(VALUES.shape == (TRIALS,) and np.isfinite(VALUES).all() and (VALUES >= 0).all(), "Invalid score")
-    A = math.fsum(VALUES) / (DIMENSION * TRIALS)
+    try:
+        A = math.fsum(VALUES) / (DIMENSION * TRIALS)
+    except OverflowError:
+        # A high finite score still needs a verdict. Scale by the fixed
+        # power-of-two trial count only if the unscaled sum overflows.
+        A = math.fsum(VALUES / TRIALS) / DIMENSION
     if LOWER <= A <= UPPER:
         return dict(RESULT, mean_per_dimension=A, status="inside")
     return dict(RESULT, mean_per_dimension=A, status="review", direction="low" if A < LOWER else "high")
