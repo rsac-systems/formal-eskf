@@ -36,12 +36,15 @@ converged are different facts. Reporting must not change fusion decisions.
   current body-point output, without predictor covariance propagation,
   installation uncertainty, lever-arm correlations or PX4's extra dead-reckoning
   residual inflation. They are not calibrated accuracy bounds. Odometry quality
-  remains zero (no percentage score) when frame/datum navigation is admitted.
-  Under the existing strict [origin profile](../../../profiles/px4-origin-rebasing.md),
-  unavailable geometry/datum clears position/velocity/height solution capabilities and local/
-  global validity; odometry position/velocity and their variances become NaN,
-  with quality -1. Keep numerical attitude health, sensor activity and numerical
-  fault history distinct. Restoring geometric admission cannot refresh aiding.
+  remains zero (no percentage score) for admitted geometry and -1 otherwise.
+  Require healthy output and in-domain, in-frame delayed and current estimates
+  for navigation. Map each odometry position and velocity component and its
+  variance from its own support, using NaN when unsupported. Withdrawal of the
+  MSL datum alone affects global altitude as specified in
+  [PX4-OUT](publication.md#navigation-output-binding). The local compatibility
+  flags allow a controller to consume both vertical states even when only one
+  has independent support. Keep numerical attitude health, sensor activity and
+  numerical fault history distinct. Restoring geometric admission cannot refresh aiding.
 - Bias validity requires a healthy estimator, a nonzero sensor ID, finite
   published bias/variance, nonnegative variance components and a variance-vector
   norm in `(0, 0.1]`, using the published float representation as PX4 does.

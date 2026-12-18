@@ -191,8 +191,12 @@ loss of heading and partial recovery. Inspect each service separately
 ([staged cases](../../tests/runtime/session/test_staged.cpp), 05.2–05.5, 15.1).
 The [PX4 binding](../../apps/px4/module/FormalEskfOutput.cpp) sets both local
 vertical flags from height **or** vertical velocity. Neither wire flag alone
-establishes independent speed support. [FMEA-A07](fmea/actions.md#fmea-a07)
-and [FHA-A02](fha/actions.md#fha-a02) need a mode-specific consumer decision.
+establishes independent speed support. [PX4.output_vertical_mapping](../../tests/integration/px4/ModuleTest.cpp)
+exercises the pinned position controller's state ingestion for all four
+combinations. It accepts both finite vertical states under either flag pair.
+Use independent capabilities for demands requiring separate support.
+[FMEA-A07](fmea/actions.md#fmea-a07) and [FHA-A02](fha/actions.md#fha-a02)
+still require mode and mission qualification beyond controller input binding.
 
 **Datum withdrawal.** [PX4-OUT](../spec/requirements/integration/px4/publication.md#navigation-output-binding)
 masks the current altitude even when the retained pair permits arithmetic.

@@ -2434,6 +2434,7 @@ public:
         auto const body = f.m_session.body_output();
         auto const variance = f.m_session.navigation_variances();
         auto const imu = FormalEskf::decode_imu(test.m_sample).mean_rates();
+        MulticopterPositionControl control;
         for (bool height : {false, true})
         {
             for (bool velocity : {false, true})
@@ -2450,8 +2451,18 @@ public:
                 vehicle_global_position_s global{};
                 orb_copy(ORB_ID(vehicle_odometry), test.m_outputs[3], &odometry);
                 orb_copy(ORB_ID(vehicle_global_position), test.m_outputs[2], &global);
-                expect(local.z_valid == (height || velocity) && local.v_z_valid == (height || velocity),
+                vehicle_local_position_s received{};
+                expect(orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &received) == 0 &&
+                           received.timestamp_sample == local.timestamp_sample,
+                       "read the published controller input");
+                bool const supported = height || velocity;
+                expect(received.z_valid == supported && received.v_z_valid == supported,
                        "local z/vz retain the explicit PX4 compatibility OR");
+                auto const states = control.set_vehicle_states(received, .004f);
+                expect(
+                    supported ? (states.position(2) == local.z && std::isfinite(states.velocity(2)))
+                              : (std::isnan(states.position(2)) && std::isnan(states.velocity(2))),
+                    "pinned position controller admits both local states with either support and neither without it");
                 expect((height ? std::isfinite(odometry.position[2]) : std::isnan(odometry.position[2])) &&
                            (height ? std::isfinite(odometry.position_variance[2])
                                    : std::isnan(odometry.position_variance[2])) &&
