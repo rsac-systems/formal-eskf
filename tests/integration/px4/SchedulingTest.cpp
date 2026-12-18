@@ -195,6 +195,7 @@ public:
         }
         ++m_tick;
         bool const published_land = m_land.publish(land);
+        record_publication_time();
         probe::publishing_imu = true;
         delivered &= published_land && m_imu.publish(imu);
         probe::publishing_imu = false;
@@ -210,14 +211,37 @@ public:
 
     unsigned ticks() const { return m_tick; }
 
-    Clock::duration max_lateness{};
+    Clock::duration max_lateness{}, max_publish_gap{};
+    std::uint64_t max_publish_age_us{};
+    unsigned short_intervals{}, future_samples{};
     unsigned max_lateness_sample{};
     vehicle_imu_s imu{};
     bool delivered = true;
     bool aiding{}, reject_gps{};
 
 private:
-    Clock::time_point m_next{Clock::now()};
+    void record_publication_time()
+    {
+        std::uint64_t const now = hrt_absolute_time();
+        if (now >= imu.timestamp_sample)
+        {
+            max_publish_age_us = std::max(max_publish_age_us, now - imu.timestamp_sample);
+        }
+        else
+        {
+            ++future_samples;
+        }
+        auto const publish = Clock::now();
+        if (m_tick > 1)
+        {
+            auto const interval = publish - m_last_publish;
+            max_publish_gap = std::max(max_publish_gap, interval);
+            short_intervals += interval < std::chrono::microseconds(profile::input_period_us / 2);
+        }
+        m_last_publish = publish;
+    }
+
+    Clock::time_point m_next{Clock::now()}, m_last_publish{};
     unsigned m_tick{};
     uORB::Publication<sensor_gps_s> m_gps{ORB_ID(vehicle_gps_position)};
     uORB::Publication<vehicle_magnetometer_s> m_mag{ORB_ID(vehicle_magnetometer)};
@@ -273,6 +297,47 @@ void check_imu_responses(Input const & input)
            "each consumed IMU has both response endpoints");
     std::printf("IMU responses: triggers=%u paired=%u unpaired=%lld\n", triggers, responses,
                 static_cast<long long>(triggers) - responses);
+}
+
+void stalled_delivery()
+{
+    start();
+    Input input;
+    input.advance(350);
+    FormalEskf::Diagnostics saved{}, current{};
+    expect(wait_for([&] { return snapshot(saved) && saved.output_time_us == input.imu.timestamp_sample; }),
+           "take the last healthy sample before the pause");
+    uORB::Subscription attitude{ORB_ID(vehicle_attitude)};
+    vehicle_attitude_s last{};
+    expect(attitude.copy(&last) && last.timestamp_sample == saved.output_time_us && !saved.fault,
+           "the independent subscriber has a current attitude");
+
+    // Hold the owner at the next backup dispatch. No IMU or estimator timestamp
+    // advances while the independent subscriber ages the retained output.
+    probe::hold_run = true;
+    expect(wait_for([] { return probe::entered.load(); }) && snapshot(saved), "hold the real backup writer");
+    constexpr auto pause_us = profile::output::maximum_age_us + profile::backup_interval_us;
+    expect(wait_for([&] { return hrt_absolute_time() > last.timestamp_sample + pause_us; }),
+           "the sample exceeds its maximum age on the subscriber clock");
+    expect(!attitude.updated() && snapshot(current) && current.sequence == saved.sequence &&
+               current.output_time_us == last.timestamp_sample,
+           "a blocked queue cannot refresh its own snapshot or the retained topic");
+
+    // Resume the original cadence, keeping the consumer held until all missed
+    // ticks have arrived. This constructs one reproducible supersession pattern.
+    constexpr unsigned burst = pause_us / profile::input_period_us;
+    input.advance(burst);
+    probe::release_run = true;
+    expect(wait_for([&] { return snapshot(current) && current.fault; }),
+           "an IMU gap outside the profile stops the session");
+    expect(current.session.failure_status == formal_eskf::Status::out_of_range &&
+               current.session.history_fault == formal_eskf::runtime::ImuHistoryFault::discontinuity,
+           "attribute the failure to a discontinuity in IMU history");
+    expect(input.delivered && current.generation_loss >= saved.generation_loss + burst - 1 &&
+               current.predictions == saved.predictions && current.output_time_us == saved.output_time_us &&
+               !attitude.updated(),
+           "the newest generation cannot stand in for missing motion or renew attitude");
+    stop();
 }
 
 void scheduling()
@@ -701,6 +766,39 @@ void report_timings(char const * name, probe::Measurements & samples, std::uint6
     std::printf("\n");
 }
 
+// Only the subscriber writes these observations. Read them after joining it.
+struct AttitudeTiming
+{
+    Clock::time_point previous_read{};
+    Clock::duration max_read_gap{};
+    unsigned received{}, missed{}, invalid{}, stale{};
+    std::uint64_t max_sample_to_stamp{}, max_stamp_to_read{}, max_age{};
+
+    void observe(vehicle_attitude_s const & msg, unsigned skipped)
+    {
+        auto const read = Clock::now();
+        std::uint64_t const now = hrt_absolute_time();
+        if (received != 0)
+        {
+            max_read_gap = std::max(max_read_gap, read - previous_read);
+        }
+        previous_read = read;
+        ++received;
+        missed += skipped;
+        if (msg.timestamp_sample == 0 || msg.timestamp_sample > msg.timestamp || msg.timestamp > now)
+        {
+            ++invalid;
+            return;
+        }
+
+        auto const age = now - msg.timestamp_sample;
+        max_sample_to_stamp = std::max(max_sample_to_stamp, msg.timestamp - msg.timestamp_sample);
+        max_stamp_to_read = std::max(max_stamp_to_read, now - msg.timestamp);
+        max_age = std::max(max_age, age);
+        stale += age >= profile::output::maximum_age_us;
+    }
+};
+
 void load()
 {
     using ::px4::logger::Logger;
@@ -746,7 +844,8 @@ void load()
         unsigned(before.position_resets), unsigned(before.quaternion_resets));
 
     std::atomic<bool> reading{true};
-    std::atomic<unsigned> reads{}, received{}, missed{}, dropped{};
+    AttitudeTiming timing;
+    unsigned reads = 0, dropped = 0;
     std::thread observer(
         [&]
         {
@@ -760,8 +859,7 @@ void load()
                 auto const previous = sub.get_last_generation();
                 if (sub.update(&attitude))
                 {
-                    ++received;
-                    missed += sub.get_last_generation() - previous - 1;
+                    timing.observe(attitude, sub.get_last_generation() - previous - 1);
                     if (started)
                     {
                         writer.lock();
@@ -816,7 +914,9 @@ void load()
         writer.stop_log_file(LogType::Full);
     }
     unlink(path);
-    expect(reads.load() > 100 && received.load() > 100 && iterations.load() != 0,
+    expect(input.future_samples == 0 && timing.invalid == 0,
+           "sample, publication stamp and independent read use ordered PX4 time");
+    expect(reads > 100 && timing.received > 100 && iterations.load() != 0,
            "reader, logger delivery and independent CPU load all execute");
     expect(probe::allocations.load() == 0 && probe::console_writes.load() == 0 && probe::file_operations.load() == 0 &&
                probe::network_writes.load() == 0 && probe::sleeps.load() == 0,
@@ -829,6 +929,16 @@ void load()
 
     std::printf("IMU publisher wakeup: max_late_us=%.3f sample=%u\n",
                 std::chrono::duration<double, std::micro>(input.max_lateness).count(), input.max_lateness_sample);
+    std::printf("Host delivery: max_imu_publish_gap_us=%.3f below_half_period=%u max_attitude_read_gap_us=%.3f\n",
+                std::chrono::duration<double, std::micro>(input.max_publish_gap).count(), input.short_intervals,
+                std::chrono::duration<double, std::micro>(timing.max_read_gap).count());
+    std::printf("IMU PX4 time us: max_sample_to_publish=%llu future_samples=%u\n",
+                static_cast<unsigned long long>(input.max_publish_age_us), input.future_samples);
+    std::printf("Attitude PX4 time us: reads=%u invalid=%u max_sample_to_stamp=%llu max_stamp_to_read=%llu "
+                "max_age=%llu stale_at_read=%u\n",
+                timing.received, timing.invalid, static_cast<unsigned long long>(timing.max_sample_to_stamp),
+                static_cast<unsigned long long>(timing.max_stamp_to_read),
+                static_cast<unsigned long long>(timing.max_age), timing.stale);
     std::printf("Rebase host wall us: %.3f\n", migration.duration_ns / 1000.);
     report_timings("Run", probe::run, profile::input_period_us / 2);
     report_timings("Queue wait (first coalesced admission)", probe::queued);
@@ -842,7 +952,7 @@ void load()
                 unsigned(profile::work_queue_stack_bytes), migration.stack_bytes);
     std::printf("Load accounting: input_loss=%llu observer_loss=%u logger_loss=%u diagnostics_skipped=%llu "
                 "max_lock_ns=%llu module_bytes=%zu retained=%zu reserved_history=%zu\n",
-                static_cast<unsigned long long>(after.generation_loss), missed.load(), dropped.load(),
+                static_cast<unsigned long long>(after.generation_loss), timing.missed, dropped,
                 static_cast<unsigned long long>(after.skipped),
                 static_cast<unsigned long long>(probe::longest_lock_ns.load()), sizeof(FormalEskf), migration.retained,
                 migration.history_length);
@@ -927,6 +1037,7 @@ int main(int argc, char ** argv)
     };
 
     std::array const cases{Case{"PX4.scheduler.callbacks", scheduling},
+                           Case{"PX4.scheduler.stalled_delivery", stalled_delivery},
                            Case{"PX4.scheduler.lifecycle", lifecycle},
                            Case{"PX4.scheduler.restart_overlap", restart_overlap},
                            Case{"PX4.scheduler.forced_stop", forced_stop},

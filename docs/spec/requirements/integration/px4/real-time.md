@@ -59,6 +59,14 @@ the cycle deadline must fit the supported minimum IMU inter-arrival interval.
 Measure the simultaneous-aiding, reset, outage and fault paths, not only the
 average prediction tick. The same work queue cannot preempt its own slow phase.
 
+Separate producer cadence and acquisition age from queue wait, execution,
+publication and receipt. Measure elapsed delivery gaps with a monotonic clock
+outside the estimator queue. Compare sample, publication and receipt timestamps
+only in a common time domain. Report lost generations and late reads separately.
+A backup dispatch on the same queue cannot attest to progress while that queue
+is blocked. Retained validity flags alone cannot establish current availability.
+Exercise the receiving consumer's own timeout without another estimator dispatch.
+
 Retain wall-clock response/CPU measurements, missed messages/deadlines, maximum
 output age, stack high-water and allocation/synchronization observations for
 the declared target and load. A measured maximum is an observed bound, not an

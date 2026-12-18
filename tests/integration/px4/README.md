@@ -231,6 +231,26 @@ wakeup delay against the planned IMU tick and its one-based sample number.
 This measures the sender before publication. It excludes the time spent in
 the callback and the queue.
 
+The independent reader measures the largest host interval between successful
+attitude reads. Compare it with the IMU publish-start gaps and the number of
+publish intervals below half the nominal period. A short spacing can indicate
+catch-up. It does not identify which component caused an observed loss.
+
+Capture IMU sample age just before publishing each input. Separately,
+for each delivered attitude, compare the IMU sample endpoint, message stamp
+and subscriber read in PX4 time. Count invalid orderings separately. Record
+the maximum age at the stamp, stamp-to-read delay, full age at receipt and
+number of reads at or beyond the output age limit. Maxima can refer to
+different samples. A stalled reader or publisher need not deliver a late
+sample. Check silent intervals as well.
+
+`PX4.scheduler.stalled_delivery` pauses the producer and holds the backup
+writer through one output-age limit plus one backup interval. An independent
+subscriber checks the retained topic. The original publisher catches up
+before release, forcing a gap in consumed IMU generations. Verify the
+terminal discontinuity and absence of fabricated progress. This combined
+fault does not attribute an uninstrumented miss to either participant.
+
 The load case reports whole `Run`, output, fusion and queue wait separately.
 To measure response, the fixture timestamps each synchronous work-queue request
 inside IMU publication. The active writer pairs the copied uORB generation with

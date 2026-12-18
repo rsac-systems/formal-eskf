@@ -416,6 +416,14 @@ simultaneous aiding, reset, gap and fault paths using wall time, not lockstep
 simulation time. A missed budget is a failed profile, not permission to silently
 drop work or change the main-filter period.
 
+[PX4-RT](../requirements/integration/px4/real-time.md) also requires a
+receiver check. Current output expires at a sample age of 100 ms. Pinned
+Commander checks retained attitude and local altitude using publication stamps
+older than one second. The two limits protect different interfaces. A valid
+Commander report during that interval cannot qualify an estimator deadline.
+[Consumer and scheduling cases](../verification/px4-integration-tests.md)
+exercise both clocks without changing the PX4 consumer.
+
 ## Review and implementation acceptance
 
 Acceptance of this profile requires evidence for:

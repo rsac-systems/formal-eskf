@@ -114,7 +114,7 @@ if(FORMAL_ESKF_MODULE_TESTS)
 			-fsanitize=${FORMAL_ESKF_SCHEDULER_SANITIZER} -fno-omit-frame-pointer -fno-merge-all-constants)
 		target_link_options(formal_eskf_scheduling_test PRIVATE -fsanitize=${FORMAL_ESKF_SCHEDULER_SANITIZER})
 	endif()
-	set(SCHEDULER_CASES callbacks lifecycle restart_overlap forced_stop timer_stop resources
+	set(SCHEDULER_CASES callbacks stalled_delivery lifecycle restart_overlap forced_stop timer_stop resources
 		timer timer_ordering timer_self_cancel lockstep_waits)
 	set(SCHEDULER_LOAD TRUE)
 	foreach(OPTION INPUT_250 WMM BAROMETER GRAVITY_AIDING ZUPT)

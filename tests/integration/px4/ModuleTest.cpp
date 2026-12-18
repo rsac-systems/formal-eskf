@@ -1040,7 +1040,14 @@ public:
             expect(test.m_filter.m_session.fault() && test.m_filter.m_session.fusion_time_us() == epoch,
                    "real input failure latches without a fabricated completed estimate");
             check(true); // Pinned consumer retains the last valid attitude/local messages until their age expires.
-            clock_us += 1000001;
+            // The consumer has its own publication-age timeout, even if the
+            // estimator work queue can no longer dispatch a backup callback.
+            uORB::Subscription attitude{ORB_ID(vehicle_attitude)};
+            vehicle_attitude_s retained{};
+            expect(attitude.copy(&retained) && retained.timestamp <= clock_us, "retain the last attitude stamp");
+            clock_us = retained.timestamp + 1000001;
+            check(false);
+            expect(!attitude.updated(), "Commander expires the retained attitude without a new estimator message");
             test.m_filter.Run();
             check(false);
             test.m_sample.delta_angle[0] = 0.f;

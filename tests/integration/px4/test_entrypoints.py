@@ -400,8 +400,8 @@ class SchedulingCommandTests(unittest.TestCase):
         SELF.assertEqual(RESULT.stderr, "")
         ENTRIES = [LINE.split() for LINE in RESULT.stdout.splitlines()]
         SELF.assertTrue(all(len(ENTRY) == 3 for ENTRY in ENTRIES))
-        REQUIRED = ("callbacks", "lifecycle", "restart_overlap", "forced_stop", "timer_stop", "resources",
-                    "timer", "timer_ordering", "timer_self_cancel", "lockstep_waits", "load")
+        REQUIRED = ("callbacks", "stalled_delivery", "lifecycle", "restart_overlap", "forced_stop", "timer_stop",
+                    "resources", "timer", "timer_ordering", "timer_self_cancel", "lockstep_waits", "load")
         SELF.assertCountEqual([NAME for NAME, _, _ in ENTRIES], ["PX4.scheduler." + NAME for NAME in REQUIRED])
         SELF.assertEqual(len({PROFILE for _, PROFILE, _ in ENTRIES}), 1)
         for NAME, PROFILE, ALLOCATION in ENTRIES:

@@ -291,6 +291,15 @@ The [load fixture](../../tests/integration/px4/README.md#real-scheduling-and-dep
 now starts the logger before the first tick and measures publisher lateness
 separately. A late publisher can still produce a burst.
 
+The [I-18 tests](../spec/verification/px4-integration-tests.md#i-18--actual-scheduling-concurrency-and-bounded-dependency-use)
+separate publisher gaps, writer response, delivery gaps and age at receipt.
+A controlled stall retains an unchanged snapshot beyond sample expiry.
+Coalescing the catch-up burst into one input then forces an IMU discontinuity.
+I-15 exercises Commander's own timeout without a further estimator dispatch.
+This leaves a window between sample expiry and consumer withdrawal. Do not
+credit the shared backup or the host observer as an independent flight watchdog.
+Require target-specific monitoring, response and fallback evidence for FMEA-A12.
+
 ### MC-16 · Effective profile
 
 **Configuration owner** · [R-NAV-CONFIG](../spec/requirements/runtime/navigation-configuration.md)
