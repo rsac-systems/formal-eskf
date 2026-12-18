@@ -171,7 +171,8 @@ public:
         t.expect(held.run(100) && datum.time_us() == epoch, p, "spoof report vetoes a matching pair");
         gps.spoofed = false;
         gps.altitude_msl_m += 5;
-        t.expect(held.run(100) && datum.time_us() > epoch && datum.separation_m() < 47, p,
+        auto const recovery_start = held.imu.time_us;
+        t.expect(held.run(100) && datum.time_us() > recovery_start && datum.separation_m() < 47, p,
                  "a pair exactly at the step limit resumes the filter");
 
         Fixture f;
