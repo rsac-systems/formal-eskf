@@ -26,7 +26,9 @@ settings. Nominal seconds are independently derived from integer microseconds.
 
 Case 16 checks sampled and bias-driving noise on every axis, inconsistent owners,
 invalid later-owner settings, signed delay extremes, widened arrival coverage,
-exact coverage equality and maximum retained lag. Additional zero weight/spacing
+exact coverage equality and maximum retained lag. For both the estimator and
+output predictor, check the shortest held segment and the longest IMU interval
+at equality and at adjacent binary64 values. Additional zero weight/spacing
 and period partitions retain the history component tests; physical noise and
 clock-error limits remain pending in the parent allocation.
 

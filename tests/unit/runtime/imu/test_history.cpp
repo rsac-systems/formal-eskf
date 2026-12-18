@@ -439,6 +439,23 @@ void lost_history_and_completion(Context & test)
 
 void lag_bounds(Context & test)
 {
+    // Fifty 4 ms spacings reach exactly 200 ms. The usual 3.8 ms
+    // minimum rounds the required span up to 53 spacings instead.
+    History exact;
+    auto timing = timing_250hz;
+    timing.minimum_period_us = 4000;
+    auto const seed = sample(1000000);
+    test.expect(exact.configure(parameters_250hz, timing) && exact.seed(seed, seed.time_us), "lag",
+                "configure a reachable minimum lag");
+    for (unsigned tick = 1; tick <= 51; ++tick)
+    {
+        auto const input = sample(seed.time_us + 4000 * tick);
+        test.expect(exact.push(input, input.time_us), "lag", "inclusive minimum lag admits the final interval");
+    }
+    auto const * oldest = exact.delayed();
+    test.expect(oldest != nullptr && oldest->time_us == 1004000 && exact.latest_time_us() == 1204000, "lag",
+                "the first pending endpoint is selectable at exactly 200 ms");
+
     for (std::uint32_t second_gap : {46000U, 46001U})
     {
         History history;

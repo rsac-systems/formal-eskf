@@ -225,6 +225,10 @@ public:
                      d.completed_fusion_us == d.covariance_time_us,
                  p, "original, frozen centered, prior and current clocks retain distinct meanings");
 
+        t.expect(d.lag_us == 212000 && d.imu_entries == d.imu_capacity && f.session.statistics().overflows == 0 &&
+                     f.session.statistics().max_fusion_age == 2000,
+                 p, "normal history rollover retains 53 IMU intervals and a half-period GNSS age with no loss");
+
         // One rejected sample with transport lag. At 4 ms cadence a raw
         // sample 21 ms old is centered at -23 ms and evaluated at -20 ms.
         f.send_gnss = false;
@@ -248,6 +252,8 @@ public:
                      evaluated.covariance_time_us == stamp.evaluation_time_us &&
                      evaluated.output_time_us == arrival + 192000,
                  p, "rejection belongs to the evaluated sample, independently of delivery and current output");
+        t.expect(f.session.statistics().max_fusion_age == 3000, p,
+                 "the evaluation is 3 ms after selection, independent of transport delay");
         t.expect(f.tick(), p, "advance without another GNSS observation");
         auto const next = snapshot(f);
         auto const & held = group(next, Group::gnss_velocity);
@@ -255,6 +261,10 @@ public:
                      held.counts.evaluations == before.evaluations + 1 &&
                      next.covariance_time_us > stamp.evaluation_time_us,
                  p, "a fresh IMU output must not relabel or count the rejection twice");
+        f.send_gnss = true;
+        t.expect(f.run(100) && snapshot(f).inputs[0].selected > next.inputs[0].selected &&
+                     f.session.statistics().max_fusion_age == 3000,
+                 p, "reads and younger samples preserve the maximum fusion age");
     }
 
     static void no_imu(Context & t, std::string_view p)
@@ -507,18 +517,29 @@ public:
 
     static void admission(Context & t, std::string_view p)
     {
+        using Admission = Session::observation_history_type::Admission;
         Fixture f;
+        f.send_gnss = false;
         t.expect(f.run(10), p, "seed history");
         auto sample = f.input.gnss;
         sample.stamp.time_us = f.imu.time_us;
-        auto before = snapshot(f);
+        auto const before = snapshot(f);
+
         f.session.receive_gnss(sample, sample.stamp.time_us);
+        auto const queued = snapshot(f);
+        auto const & first = queued.inputs[0];
+        t.expect(first.result.decision == Admission::queued && first.attempts == 1 && first.accepted == 1 &&
+                     first.rejected == 0 && queued.observation_entries[0] == 1,
+                 p, "one new fix increments only the accepted count and occupancy");
+
         f.session.receive_gnss(sample, sample.stamp.time_us);
-        auto after = snapshot(f);
-        t.expect(after.inputs[0].attempts == before.inputs[0].attempts + 2 &&
-                     after.inputs[0].accepted + after.inputs[0].rejected == after.inputs[0].attempts &&
+        auto const after = snapshot(f);
+        auto const & duplicate = after.inputs[0];
+        t.expect(duplicate.result.decision == Admission::out_of_order && duplicate.attempts == 2 &&
+                     duplicate.accepted == 1 && duplicate.rejected == 1 && after.observation_entries[0] == 1 &&
                      after.observation_entries[0] <= after.observation_capacity[0],
-                 p, "terminal record counts and bounded occupancy");
+                 p, "a repeated fix increments only the rejected count and keeps the queued fix");
+
         using Selection = Session::observation_history_type::Selection;
         f.session.record_selection(1, {Selection::selected, 3});
         f.session.record_selection(1, {Selection::empty, 2});

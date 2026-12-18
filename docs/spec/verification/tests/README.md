@@ -227,8 +227,8 @@ without mapped, reviewed bindings and a matching build/profile record.
 | Gap | Required action |
 |---|---|
 | Numerical criteria | Define bounded input/conditioning domains and error budgets for general libm, reductions, SO(3), covariance, solve, filter and repeated-operation cases. Exact fixtures/status/state-machine cases can proceed independently. |
-| Publicly unreachable failure inputs | Select a legitimate seam or scoped source proof for malformed private quaternion states and controlled producer failures. Do not fabricate objects through layout casts. |
-| Observation of call order | Select passive instrumentation/source evidence where output equality cannot prove a callee was skipped or which arguments it consumed. Actual body tests remain required. |
+| Publicly unreachable failure inputs | Use the [public multiplication sequence](math/quaternion-so3.md) for reachable nonfinite coefficients. Require scoped evidence for other private states. Do not infer reachability from valid estimator priors or fabricate objects through layout casts. |
+| Observation of call order | The [prediction transaction](core/propagation.md#gaps-and-exclusions) uses call summaries for order and arguments. Require actual body tests for numerical behavior and separate evidence for other callers. |
 | Supported instance/target limits | Bind capacities, generic sizes, FTZ/FMA behavior, dependencies and resource budgets to explicit profiles. Non-10000-us AccelerometerSample instantiations need an extended cadence contract. No universal maximum or host-to-target acceptance is implied. |
 | Profile acceptance | The runner reconciles configured case IDs and sources. Review required scalar, backend and macro selections against [profiles](profiles.md); registry completeness alone cannot establish profile completeness or numerical acceptance. |
 

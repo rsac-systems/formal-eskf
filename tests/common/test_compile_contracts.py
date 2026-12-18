@@ -24,7 +24,7 @@ struct Sample { std::uint64_t time_us{}; int value{}; };
 """
 
 
-def compile_source(ARGS, DIRECTORY, SOURCE, *, DEFINITIONS=(), EXPECT_SUCCESS=True, OPTIONS=(), DIAGNOSTIC=None):
+def compile_source(ARGS, DIRECTORY, SOURCE, *, DEFINITIONS=(), OPTIONS=(), DIAGNOSTIC=None):
     SOURCE_FILE = DIRECTORY / "fixture.cpp"
     SOURCE_FILE.write_text(SOURCE)
     COMMAND = [ARGS.compiler, *ARGS.compiler_arg, "-std=c++20", "-fno-exceptions", "-fno-rtti", "-fno-fast-math",
@@ -34,9 +34,9 @@ def compile_source(ARGS, DIRECTORY, SOURCE, *, DEFINITIONS=(), EXPECT_SUCCESS=Tr
     COMMAND += [f"-D{VALUE}" for VALUE in DEFINITIONS]
     COMMAND += list(OPTIONS or ("-fsyntax-only",)) + [str(SOURCE_FILE)]
     RESULT = subprocess.run(COMMAND, capture_output=True, text=True, timeout=120, check=False)
-    if (RESULT.returncode == 0) != EXPECT_SUCCESS:
+    if (RESULT.returncode == 0) != (DIAGNOSTIC is None):
         raise AssertionError(f"unexpected compile result ({RESULT.returncode}): {shlex.join(COMMAND)}\n{RESULT.stderr}")
-    if not EXPECT_SUCCESS and RESULT.returncode < 0:
+    if RESULT.returncode < 0:
         raise AssertionError("compiler termination is not an expected compile-time rejection")
     if DIAGNOSTIC and DIAGNOSTIC not in RESULT.stderr:
         raise AssertionError(f"missing expected diagnostic: {DIAGNOSTIC}\n{RESULT.stderr}")
@@ -49,25 +49,40 @@ def shapes(ARGS, DIRECTORY):
         (3, 3), (3, 15), (3, 16), (15, 3), (4, 3), (4, 4), (4, 15), (4, 16), (15, 4),
         (6, 3), (3, 6), (6, 6), (6, 15), (6, 16), (15, 6), (12, 12), (12, 15), (15, 12), (15, 15), (16, 15)]
     BODY = "\n".join(f"Matrix<{R},{C}> m{I}; (void)m{I};" for I, (R, C) in enumerate(SHAPES))
-    compile_source(ARGS, DIRECTORY, PREAMBLE + "int main(){" + BODY + "}")
+    MULTIPLICATION = """
+template <class A, class B>
+concept Multipliable = requires(A a, B b) { a * b; };
+static_assert(Multipliable<Matrix<2,3>, Matrix<3,2>>);
+static_assert(!Multipliable<Matrix<2,3>, Matrix<2,3>>);
+"""
+    compile_source(ARGS, DIRECTORY, PREAMBLE + MULTIPLICATION + "int main(){" + BODY + "}")
     # Compile each valid companion immediately before its prohibited operation.
     # A broken include/compiler setup cannot make a negative check pass.
     PAIRS = (
-        ("Matrix<1,1> m;", "Matrix<0,1> m;"),
-        ("Matrix<1,1> m;", "Matrix<1,0> m;"),
-        ("auto m=Matrix<3,3>::identity();", "auto m=Matrix<2,3>::identity();"),
-        ("Matrix<3,1> m; (void)m(0);", "Matrix<3,2> m; (void)m(0);"),
-        ("Matrix<2,3> a; Matrix<3,2> b; (void)(a*b);", "Matrix<2,3> a; Matrix<2,3> b; (void)(a*b);"),
-        ("Matrix<3,3> m; (void)m.block<1,1,2,2>();", "Matrix<3,3> m; (void)m.block<2,1,2,2>();"),
-        ("Matrix<3,3> m; (void)m.block<1,1,2,2>();", "Matrix<3,3> m; (void)m.block<1,2,2,2>();"),
-        ("Matrix<3,3> m; (void)m.block<0,0,1,1>();", "Matrix<3,3> m; (void)m.block<std::numeric_limits<std::size_t>::max(),0,2,1>();"),
-        ("Matrix<3,3> m; m.set_block<1,1>(Matrix<2,2>{});", "Matrix<3,3> m; m.set_block<2,2>(Matrix<2,2>{});"),
-        ("Matrix<3,1> m; (void)m.segment<1,2>();", "Matrix<3,1> m; (void)m.segment<2,2>();"),
-        ("Matrix<3,1> m; m.set_segment<1>(Matrix<2,1>{});", "Matrix<3,1> m; m.set_segment<2>(Matrix<2,1>{});"),
+        ("Matrix<1,1> m;", "Matrix<0,1> m;",
+         "static_assert(Rows > 0U)"),
+        ("Matrix<1,1> m;", "Matrix<1,0> m;",
+         "static_assert(Columns > 0U)"),
+        ("auto m=Matrix<3,3>::identity();", "auto m=Matrix<2,3>::identity();",
+         "static_assert(Rows == Columns)"),
+        ("Matrix<3,1> m; (void)m(0);", "Matrix<3,2> m; (void)m(0);",
+         "static_assert(Columns == 1U)"),
+        ("Matrix<3,3> m; (void)m.block<1,1,2,2>();", "Matrix<3,3> m; (void)m.block<2,1,2,2>();",
+         "block rows out of bounds"),
+        ("Matrix<3,3> m; (void)m.block<1,1,2,2>();", "Matrix<3,3> m; (void)m.block<1,2,2,2>();",
+         "block columns out of bounds"),
+        ("Matrix<3,3> m; (void)m.block<0,0,1,1>();", "Matrix<3,3> m; (void)m.block<std::numeric_limits<std::size_t>::max(),0,2,1>();",
+         "block rows out of bounds"),
+        ("Matrix<3,3> m; m.set_block<1,1>(Matrix<2,2>{});", "Matrix<3,3> m; m.set_block<2,2>(Matrix<2,2>{});",
+         "block rows out of bounds"),
+        ("Matrix<3,1> m; (void)m.segment<1,2>();", "Matrix<3,1> m; (void)m.segment<2,2>();",
+         "block rows out of bounds"),
+        ("Matrix<3,1> m; m.set_segment<1>(Matrix<2,1>{});", "Matrix<3,1> m; m.set_segment<2>(Matrix<2,1>{});",
+         "block rows out of bounds"),
     )
-    for VALID, INVALID in PAIRS:
+    for VALID, INVALID, REASON in PAIRS:
         compile_source(ARGS, DIRECTORY, PREAMBLE + "int main(){" + VALID + "}")
-        compile_source(ARGS, DIRECTORY, PREAMBLE + "int main(){" + INVALID + "}", EXPECT_SUCCESS=False)
+        compile_source(ARGS, DIRECTORY, PREAMBLE + "int main(){" + INVALID + "}", DIAGNOSTIC=REASON)
 
 
 def ring_capacity(ARGS, DIRECTORY):
@@ -78,7 +93,7 @@ def ring_capacity(ARGS, DIRECTORY):
 struct Sample {{ std::uint64_t time_us{{}}; }};
 formal_eskf::runtime::RingBuffer<Sample, {CAPACITY}> buffer(1);
 """
-        compile_source(ARGS, DIRECTORY, SOURCE, EXPECT_SUCCESS=CAPACITY > 0)
+        compile_source(ARGS, DIRECTORY, SOURCE, DIAGNOSTIC=None if CAPACITY else "static_assert(Capacity > 0)")
 
 
 def configuration(ARGS, DIRECTORY):
@@ -94,7 +109,7 @@ def configuration(ARGS, DIRECTORY):
             compile_source(ARGS, DIRECTORY, SOURCE + f"static_assert({NAME}=={VALUE});",
                            DEFINITIONS=[f"{NAME}={VALUE}"])
         for VALUE in (-1, 2):
-            compile_source(ARGS, DIRECTORY, SOURCE, DEFINITIONS=[f"{NAME}={VALUE}"], EXPECT_SUCCESS=False,
+            compile_source(ARGS, DIRECTORY, SOURCE, DEFINITIONS=[f"{NAME}={VALUE}"],
                            DIAGNOSTIC=f"{NAME} must be 0 or 1")
 
     for CAPACITY in (1, 65535):
@@ -103,7 +118,7 @@ def configuration(ARGS, DIRECTORY):
     for CAPACITY in (0, 65536):
         compile_source(ARGS, DIRECTORY, PREAMBLE +
                        f"formal_eskf::runtime::ImuAccumulator<Backend,{CAPACITY}> accumulator{{{{}}}};",
-                       EXPECT_SUCCESS=False, DIAGNOSTIC="static_assert")
+                       DIAGNOSTIC="MaximumSamples > 0 && MaximumSamples <= 65535")
 
 
 def dependencies(ARGS, DIRECTORY):
@@ -227,7 +242,7 @@ namespace geo = formal_eskf::geodesy;
     for OPERATION in OPERATIONS:
         for SCALAR in ("double", "float"):
             SOURCE = PREFIX + f"using B = formal_eskf::linalg::EigenBackend<{SCALAR}>;\nint main(){{{OPERATION}}}"
-            compile_source(ARGS, DIRECTORY, SOURCE, EXPECT_SUCCESS=SCALAR == "double",
+            compile_source(ARGS, DIRECTORY, SOURCE,
                            DIAGNOSTIC=None if SCALAR == "double" else "Geodesy requires IEEE-754 binary64 double")
 
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "session_fixture.hpp"
+#include <cmath>
 
 namespace
 {
@@ -7,8 +8,41 @@ using namespace ins_test;
 using formal_eskf::runtime::TimingConfiguration;
 using formal_eskf::runtime::TimingParameters;
 
+void interval_bounds(Context & test, std::string_view profile)
+{
+    // At 250 Hz the first held segment beyond the 200 us gap tolerance is 201 us.
+    // Both owners must also admit the longest IMU interval (50 ms).
+    constexpr double minimum = 0.000201;
+    constexpr double maximum = 0.05;
+    auto p = ins_test_profile::parameters<Session>();
+    auto const accepts = [&p]()
+    {
+        Session session{p};
+        return session.configure_timing(ins_test_profile::timing);
+    };
+
+    auto const check = [&](double & low, double & high)
+    {
+        low = minimum;
+        high = maximum;
+        test.expect(accepts(), profile, "both admitted step endpoints are inclusive");
+
+        low = std::nextafter(minimum, 1.);
+        test.expect(!accepts(), profile, "one step above the first held duration misses a required interval");
+        low = std::nextafter(minimum, 0.);
+        high = std::nextafter(maximum, 0.);
+        test.expect(!accepts(), profile, "one step below the longest duration misses a required interval");
+        high = std::nextafter(maximum, 1.);
+        test.expect(accepts(), profile, "wider coverage admits the complete interval");
+    };
+
+    check(p.estimator.dt_min, p.estimator.dt_max);
+    check(p.output.minimum_interval_s, p.output.maximum_interval_s);
+}
+
 void profile_validation(Context & test, std::string_view profile)
 {
+    interval_bounds(test, profile);
     auto const baseline = ins_test_profile::parameters<Session>();
     Session valid{baseline};
     test.expect(valid.configure_timing(ins_test_profile::timing), profile,
@@ -36,8 +70,6 @@ void profile_validation(Context & test, std::string_view profile)
         minimum_period,
         gravity,
         nominal_interval,
-        minimum_step,
-        maximum_step,
         weights,
         height_noise,
         magnetic_noise,
@@ -47,9 +79,8 @@ void profile_validation(Context & test, std::string_view profile)
         retention_sum
     };
     for (auto mismatch : {Mismatch::period, Mismatch::minimum_period, Mismatch::gravity, Mismatch::nominal_interval,
-                          Mismatch::minimum_step, Mismatch::maximum_step, Mismatch::weights, Mismatch::height_noise,
-                          Mismatch::magnetic_noise, Mismatch::gnss_noise, Mismatch::height_parameters,
-                          Mismatch::bias_learning, Mismatch::retention_sum})
+                          Mismatch::weights, Mismatch::height_noise, Mismatch::magnetic_noise, Mismatch::gnss_noise,
+                          Mismatch::height_parameters, Mismatch::bias_learning, Mismatch::retention_sum})
     {
         auto p = baseline;
         switch (mismatch)
@@ -65,12 +96,6 @@ void profile_validation(Context & test, std::string_view profile)
             break;
         case Mismatch::nominal_interval:
             p.settings.imu.nominal_interval_s = .008;
-            break;
-        case Mismatch::minimum_step:
-            p.estimator.dt_min = .004;
-            break;
-        case Mismatch::maximum_step:
-            p.estimator.dt_max = .004;
             break;
         case Mismatch::weights:
             p.settings.imu.interval_sample_weight = 0;

@@ -194,6 +194,78 @@ class ReplaySession(unittest.TestCase):
             self.assertAlmostEqual(LAT, 25, places=5)
             self.assertAlmostEqual(LON, 121, places=5)
 
+    def test_gnss_gate_uses_recorded_sigma(self):
+        LOG = stationary_log()
+        LOG.initial_parameters.update(EKF2_GPS_P_GATE=3, EKF2_GPS_V_GATE=3)
+        GPS = PX4.topic(LOG, "vehicle_gps_position")
+        T = 30000000
+        GPS["vel_n_m_s"][GPS["timestamp"].index(T)] = 12
+        self.run_session(LOG)
+        with (self.ROOT / "result/fusion.csv").open() as STREAM:
+            NORTH = {int(R["raw_time_us"]): R for R in csv.DictReader(STREAM)
+                     if R["group"] == "gnss_velocity" and R["action"] == "evaluation" and R["axis"] == "0"}
+
+        BEFORE, FAULT, AFTER = (NORTH[T + OFFSET] for OFFSET in (-200000, 0, 200000))
+        self.assertEqual(FAULT["gate_valid"], "1")
+        self.assertAlmostEqual(float(FAULT["innovation"]), 12.)
+        EXPECTED = 12.0**2 / (3.0**2 * float(FAULT["variance"]))
+        self.assertGreater(EXPECTED, 1.)
+        self.assertTrue(math.isclose(float(FAULT["test_ratio"]), EXPECTED, rel_tol=1e-12))
+        self.assertEqual(int(FAULT["rejected"]), int(BEFORE["rejected"]) + 1)
+        self.assertEqual(FAULT["corrected"], BEFORE["corrected"])
+        self.assertEqual(int(AFTER["corrected"]), int(FAULT["corrected"]) + 1)
+
+    def test_unequal_gnss_gates_fail_preparation(self):
+        LOG = stationary_log(SECONDS=2)
+        LOG.initial_parameters["EKF2_GPS_V_GATE"] = 3
+        with self.assertRaisesRegex(ValueError, "equal GNSS position/velocity gates"):
+            PX4.prepare(LOG, self.ROOT / "input", BINARY)
+        self.assertFalse((self.ROOT / "input").exists())
+
+    def test_height_pair_refusal_and_recovery(self):
+        LOG = stationary_log(SECONDS=50)
+        GPS = PX4.topic(LOG, "vehicle_gps_position")
+        # Only MSL moves. The resulting 46 m separation is plausible on its
+        # own but incompatible with the held 40 m reference.
+        START, END = 30000000, 40000000
+        GPS["alt"] = [74000 if START <= T < END else 80000 for T in GPS["timestamp"]]
+        _, STATUS, _ = self.run_session(LOG)
+        with (self.ROOT / "result/fusion.csv").open() as STREAM:
+            HEIGHT = [ROW for ROW in csv.DictReader(STREAM)
+                      if ROW["group"] == "gnss_height" and ROW["axis"] == "0"]
+
+        self.assertTrue(any(int(R["raw_time_us"]) < START and int(R["corrected"]) > 0 for R in HEIGHT))
+        self.assertFalse(any(START <= int(R["raw_time_us"]) < END for R in HEIGHT))
+        self.assertTrue(any(int(R["raw_time_us"]) >= END and R["gate_valid"] == "1" for R in HEIGHT))
+        # Inspect both capabilities away from the delayed entry and exit edges.
+        BY_TIME = {R["timestamp_us"]: R for R in STATUS}
+        for T, EXPECTED in ((START - 1000000, 1), (END - 1000000, 0), (END + 9000000, 1)):
+            self.assertEqual(BY_TIME[T]["gnss_qualified"], 1)
+            self.assertEqual(BY_TIME[T]["msl_altitude"], EXPECTED)
+
+    def test_gravity_gate_reports_force_and_recovery(self):
+        LOG = stationary_log(SECONDS=7, GPS=False, MAGNETIC=False)
+        IMU = PX4.topic(LOG, "sensor_combined")
+        IMU["accelerometer_m_s2[0]"] = [4 if 4000000 <= T < 5000000 else 0 for T in IMU["timestamp"]]
+        SUMMARY, _, _ = self.run_session(LOG)
+        with (self.ROOT / "result/fusion.csv").open() as STREAM:
+            X = [ROW for ROW in csv.DictReader(STREAM) if ROW["group"] == "gravity" and ROW["axis"] == "0"]
+
+        # Use only complete windows strictly inside the pulse.
+        PULSE = [ROW for ROW in X if 4100000 <= int(ROW["evaluation_time_us"]) < 4900000]
+        self.assertGreater(len(PULSE), 1)
+        self.assertGreater(int(PULSE[0]["corrected"]), 0)
+        for ROW in PULSE:
+            self.assertEqual(ROW["gate_valid"], "1")
+            self.assertAlmostEqual(float(ROW["innovation"]), 4.)
+            EXPECTED = 4.0**2 / (0.2**2 * float(ROW["variance"]))
+            self.assertGreater(EXPECTED, 1.)
+            self.assertTrue(math.isclose(float(ROW["test_ratio"]), EXPECTED, rel_tol=1e-12))
+            self.assertEqual(ROW["corrected"], PULSE[0]["corrected"])
+        self.assertEqual(int(PULSE[-1]["rejected"]) - int(PULSE[0]["rejected"]), len(PULSE) - 1)
+        self.assertGreater(int(X[-1]["corrected"]), int(PULSE[-1]["corrected"]))
+        self.assertEqual(int(X[-1]["corrected"]), SUMMARY["gravity_corrections"])
+        self.assertEqual(int(X[-1]["failed"]), 0)
 
     def test_gnss_outage_and_recovery(self):
         LOG = stationary_log(SECONDS=90)

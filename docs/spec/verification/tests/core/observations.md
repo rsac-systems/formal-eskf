@@ -86,10 +86,11 @@ Paths below are relative to `include/formal_eskf/eskf/`.
   Exact selector/axis fixtures, exact statuses and rollback remain separable from
   those unresolved numeric partitions. Dense/generated agreement alone cannot
   validate a shared model or supply the missing error bound.
-- Public malformed quaternion fixtures and some projection-overflow paths are
-  not constructible through the normal quaternion API. Use the scoped evidence
-  approach recorded in [propagation](propagation.md#gaps-and-exclusions); do not
-  mutate private storage or pretend helper-only tests establish caller reachability.
+- Use only publicly reachable quaternion states as in
+  [propagation](propagation.md#gaps-and-exclusions). A malformed state reachable
+  by raw multiplication does not establish that a valid estimator prior can
+  produce it. Internal projection-overflow checks establish helper behavior
+  only. Do not mutate private storage.
 - Same timestamp/origin, calibration, reference uncertainty, gravity applicability,
   prior/measurement independence and avoiding double-counting are caller premises.
   Core APIs cannot validate those physical facts from the supplied numbers. A

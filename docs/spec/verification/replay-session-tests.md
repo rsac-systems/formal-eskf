@@ -1,8 +1,8 @@
 # Recorded sensor session tests
 
 **Status:** Draft
-**Scope:** [R-REPLAY-SESSION](../requirements/integration/replay/session.md) and
-[R-REPLAY-GEODESY](../requirements/integration/replay/geodesy.md), excluding live hardware timing and navigation accuracy.
+**Scope:** [SW-REPLAY](../requirements/software/replay-aiding.md) and its
+[host contracts](../index/integration.md#replay), excluding live hardware timing and navigation accuracy.
 **Level / purpose:** Host adapter/session integration.
 **Profiles:** Binary64 Eigen and PX4 matrix host backends; current configured codegen/rotation variants.
 **Setup:** The [session fixture](../../../tests/replay/test_replay_session.py)
@@ -28,14 +28,22 @@ require the repository's optional replay dependencies.
 | TC-R-REPLAY-SESSION-07 | History fault | No fabricated gap filling / fault output | One-second IMU timestamp hole after startup | Nonzero exit, retained fault status with unavailable attitude, no successful summary | `ReplaySession.test_imu_history_fault_is_not_success` |
 | TC-R-REPLAY-SESSION-08 | Runtime model query | Model location/basis ownership | Controlled provider and stationary known location | Provider queried at the session-requested location; normal navigation succeeds; independent equator/90-degree basis oracle in geodesy family | `ReplaySession.test_model_requests_use_real_session_locations`; `ReplayGeodesy.test_magnetic_vector_uses_same_origin` |
 | TC-R-REPLAY-SESSION-09 | Missing enabled check input | Input provenance | Enable spoofing quality check without its logged report | Preparation fails before input publication; no healthy substitute | `ReplaySession.test_missing_requested_spoofing_check_is_rejected` |
+| TC-R-REPLAY-SESSION-10 | GNSS outage and recovery | R-REPLAY-GNSS-LIFECYCLE | Normal startup and aiding, then 15-second GNSS loss with IMU/magnetic input continuing | Navigation becomes unavailable; existing historical qualification is retained while current health must recover; navigation returns without fabricated gap inputs | `ReplaySession.test_gnss_outage_and_recovery` |
+| TC-R-REPLAY-SESSION-11 | Magnetic calibration replacement | R-REPLAY-MAGNETIC-LIFECYCLE | Change calibration revision after normal heading/navigation startup | New generation reaches real session diagnostics; it consumes only new-generation epochs, remains fault-free and restores usable heading | `ReplaySession.test_magnetic_calibration_change_reaches_session` |
+| TC-R-REPLAY-SESSION-12 | Reject an incompatible height pair | R-REPLAY-GEODESY, R-GNSS-CONTROL | In a stationary log, lower only MSL by 6 m for 10 s after attachment. | With quality retained, no height evaluation or reset consumes a refused epoch. MSL expires and recovers with new consistent pairs. | `ReplaySession.test_height_pair_refusal_and_recovery` |
+| TC-R-REPLAY-SESSION-13 | Distinguish gravity rejection from correction | R-REPLAY-GRAVITY-SAMPLING | With no GNSS or compass, add 4 m/s² along body X for one second after a level start. | Interior intervals report the SI residual and a ratio above one. Only rejection advances during the pulse. Real corrections resume and agree with the summary. | `ReplaySession.test_gravity_gate_reports_force_and_recovery` |
+| TC-R-REPLAY-SESSION-14 | Carry recorded gates to the session | R-REPLAY-GNSS-GATING | Set both gates to 3 and inject a single 12 m/s north error at 5 Hz. Separately supply unequal gates. | The rejected epoch uses the configured multiplier, retains the correction count and is followed by a correction. Unequal gates fail before publishing inputs. | `ReplaySession.test_gnss_gate_uses_recorded_sigma`, `ReplaySession.test_unequal_gnss_gates_fail_preparation` |
 | TC-R-REPLAY-KITTI-01 | Independent segment startup | R-REPLAY-KITTI / prior, gaps and qualification | Two identical stationary 15-second segments separated by a real outage | Fresh 10-second qualification in each, no gap outputs or synthetic IMU, lost prior heading does not prevent later GNSS, exact per-session/aggregate counts | `KittiSession.test_prior_qualification_and_gap_restart` |
 | TC-R-REPLAY-KITTI-02 | Short segment and invalid prior | Partial service and epoch binding | One-second segment; then mismatched prior timestamp | No invented navigation/correction; mismatched prior fails before result creation | `KittiSession.test_short_segment_and_invalid_prior` |
 | TC-R-REPLAY-KITTI-03 | Explicit scope | KITTI-only selection | Add a navigation-prior file to ordinary PX4 input | Standard mode rejects the prior instead of importing it or silently changing startup | `KittiSession.test_standard_mode_does_not_use_kitti_prior` |
 | TC-R-REPLAY-KITTI-04 | Packet meaning | Input signs, actual intervals and quality | Known FLU vectors, east-zero OXTS yaw, local Up velocity, isolated packet and bad navigation mode | Exact FRD/NED signs, isolated packet skipped, bad quality retained for runtime | `KittiSession.test_no_gap_filling_and_prior_frame_conversion` |
-
-| TC-R-REPLAY-SESSION-10 | GNSS outage and recovery | R-REPLAY-GNSS-LIFECYCLE | Normal startup and aiding, then 15-second GNSS loss with IMU/magnetic input continuing | Navigation becomes unavailable; existing historical qualification is retained while current health must recover; navigation returns without fabricated gap inputs | `ReplaySession.test_gnss_outage_and_recovery` |
-| TC-R-REPLAY-SESSION-11 | Magnetic calibration replacement | R-REPLAY-MAGNETIC-LIFECYCLE | Change calibration revision after normal heading/navigation startup | New generation reaches real session diagnostics; it consumes only new-generation epochs, remains fault-free and restores usable heading | `ReplaySession.test_magnetic_calibration_change_reaches_session` |
 | TC-R-REPLAY-KITTI-05 | Session-owned origin migration | R-REPLAY-GEODESY | Equatorial eastward 20 m/s fixture crosses the host origin trigger | Actual frame epoch advances; fixed display position does not return to zero; adjacent 10 ms display steps stay below 1 m (detects origin jumps, not an accuracy bound) | `KittiSession.test_session_rebase_keeps_display_frame` |
+
+Cases 13 and 14 independently reconstruct the ratio from the imposed
+residual, specified multiplier and reported variance. A relative tolerance
+of 1e-12 covers binary64 arithmetic and CSV round trips in these stationary
+fixtures. This checks scaling and delivery. The covariance model has its
+own [innovation tests](tests/core/observations.md).
 
 The [geodesy/host boundary family](../../../tests/replay/test_replay_geodesy.py)
 additionally preserves original bad fixes, dual height datums, nonfinite receiver

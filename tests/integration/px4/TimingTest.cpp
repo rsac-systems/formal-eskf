@@ -227,9 +227,9 @@ void timing_transport()
     auto const before = session.statistics().predictions;
     auto const losses = test.filter.m_generation_loss;
     auto const endpoint = test.imu.timestamp_sample;
-    // vehicle_imu's pinned queue has one slot: intermediate publications are
-    // transport losses, even when all timestamps are equal.
-    for (unsigned n = 0; n < 3; ++n)
+    // vehicle_imu's pinned queue has one slot: four publications at
+    // one timestamp lose three records without creating an IMU time gap.
+    for (unsigned n = 0; n < 4; ++n)
     {
         test.imu.timestamp_sample = endpoint + 4000;
         test.imu.timestamp = test.imu.timestamp_sample + 500;
@@ -238,12 +238,12 @@ void timing_transport()
     }
     clock_us = endpoint + 4700;
     test.filter.Run();
-    expect(!session.fault() && test.filter.m_generation_loss == losses + 2 &&
+    expect(!session.fault() && test.filter.m_generation_loss == losses + 3 &&
                session.statistics().predictions == before + 1 && session.statistics().gaps == 0 &&
-               session.imu_history().source().accelerometer_id == 53,
+               session.imu_history().source().accelerometer_id == 54,
            "one Run consumes the newest transport generation once, without inventing timestamp gaps");
     test.filter.Run();
-    expect(session.statistics().predictions == before + 1 && test.filter.m_generation_loss == losses + 2,
+    expect(session.statistics().predictions == before + 1 && test.filter.m_generation_loss == losses + 3,
            "timer dispatch does not redrain or recount the consumed uORB generation");
 }
 

@@ -48,6 +48,11 @@ template <typename Scalar> void numerical_profile(Context & test, std::string_vi
     test.expect(one + half_ulp == Scalar{1} && odd + half_ulp == Scalar{1} + Scalar{2} * limits::epsilon(), profile,
                 "opposite halfway ties both round to an even significand");
 
+    // (1 + epsilon)(1 - epsilon) rounds to 1 before subtraction.
+    // A fused multiply-add instead retains the nonzero term -epsilon^2.
+    volatile Scalar below = Scalar{1} - limits::epsilon();
+    test.expect(odd * below - Scalar{1} == Scalar{0}, profile, "multiplication rounds before subtraction");
+
     volatile Scalar minimum = limits::min();
     volatile Scalar subnormal = limits::denorm_min();
     test.expect(minimum * Scalar{0.5} > Scalar{0} &&
