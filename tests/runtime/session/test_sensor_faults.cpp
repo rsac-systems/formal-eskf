@@ -252,16 +252,87 @@ void gravity_gate(Context & t, std::string_view p)
         t.expect(f.run(7000) && tilt_degrees(f) > 3., p, "continued tilt drift is observable at 60 seconds");
     }
 }
+
+void gnss_time(Context & t, std::string_view p)
+{
+    constexpr unsigned samples_per_fix = 25;
+    for (unsigned lag : {samples_per_fix, 2 * samples_per_fix})
+    {
+        for (bool relabel : {false, true})
+        {
+            Fixture f;
+            t.expect(start_flight(f), p, "qualified stationary start");
+            // Own just the GNSS delivery clock. The vehicle accelerates north at
+            // 2 m/s² for ten seconds, then holds 20 m/s. The IMU clock is true.
+            f.send_gnss = false;
+            auto & s = f.session;
+            auto const before = s.diagnostics(f.imu.time_us).inputs[0];
+            unsigned sent = 0;
+            auto const age = lag * std::uint64_t{ins_test_profile::period_us};
+            std::uint64_t corrected = 0;
+            double peak = 0.;
+            bool available = true;
+            for (unsigned i = 1; i <= 5500; ++i)
+            {
+                f.imu.delta_velocity_b(0) = i <= 2500 ? 2. * dt : 0.;
+                t.expect(f.tick(), p, "straight northbound motion");
+                if (i > lag && i % samples_per_fix == 0)
+                {
+                    auto fix = f.input.gnss;
+                    double const elapsed = (i - lag) * dt;
+                    double const north = elapsed <= 10. ? elapsed * elapsed : 20. * (elapsed - 5.);
+                    fix.latitude_deg = latitude_deg + north / metres_per_degree;
+                    fix.velocity_n(0) = std::min(20., 2. * elapsed);
+                    fix.stamp.time_us = relabel ? f.imu.time_us : f.imu.time_us - age;
+                    s.receive_gnss(fix, f.imu.time_us);
+                    ++sent;
+                }
+                if (i == 3000)
+                {
+                    corrected = counts(f, Group::gnss_position).corrected;
+                }
+                if (i > 3000)
+                {
+                    double const truth = 20. * (i * dt - 5.);
+                    double const north = s.body_output().position_n(0);
+                    available &= s.output_validity(f.imu.time_us).gps_position && std::isfinite(north);
+                    peak = std::max(peak, std::abs(north - truth));
+                }
+            }
+
+            auto const report = s.diagnostics(f.imu.time_us);
+            auto const & input = report.inputs[0];
+            auto const valid = s.output_validity(f.imu.time_us);
+            auto const corrections = counts(f, Group::gnss_position).corrected - corrected;
+            t.expect(sent > 0 && input.attempts == before.attempts + sent, p,
+                     "each delivered fix has an admission result");
+            if (lag == 2 * samples_per_fix && !relabel)
+            {
+                t.expect(input.rejected == before.rejected + sent && corrections == 0 && !valid.gps_position, p,
+                         "honest 200 ms arrivals fail admission and position aiding expires");
+                continue;
+            }
+            auto const & epoch = report.gnss_quality_epoch;
+            t.expect(input.accepted == before.accepted + sent && available && corrections == 100, p,
+                     "all hundred steady-travel fixes correct the available position");
+            t.expect(epoch.arrival_time_us == epoch.raw_time_us + (relabel ? 0 : age) &&
+                         epoch.selection_time_us + ins_test_profile::period_us / 2 == epoch.raw_time_us,
+                     p, "receipt and raw epochs stay distinct and only one half-period is subtracted");
+            double const expected = relabel ? 20. * lag * dt : 0.;
+            t.expect(std::abs(peak - expected) < .1, p,
+                     "using receipt time as acquisition hides a speed-times-delay error");
+        }
+    }
+}
 } // namespace
 
 int main(int argc, char ** argv)
 {
     formal_eskf::test::configure_backend_test();
     formal_eskf::test::Case const cases[]{
-        {"TC-R-FAULT-01", "binary64", false_rest},
-        {"TC-R-FAULT-02", "binary64", gnss_drift},
-        {"TC-R-FAULT-03", "binary64", magnetic_rotation},
-        {"TC-R-FAULT-04", "binary64", gravity_gate},
+        {"TC-R-FAULT-01", "binary64", false_rest},        {"TC-R-FAULT-02", "binary64", gnss_drift},
+        {"TC-R-FAULT-03", "binary64", magnetic_rotation}, {"TC-R-FAULT-04", "binary64", gravity_gate},
+        {"TC-R-FAULT-05", "binary64", gnss_time},
     };
     return formal_eskf::test::run_cases(cases, argc, argv);
 }

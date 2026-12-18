@@ -491,6 +491,11 @@ the current output over ten seconds of steady travel.
   led to 100 corrections in the same comparison window, with a 4.02 m
   peak horizontal error while available.
 
+[TC-R-FAULT-05](../spec/verification/tests/runtime/sensor-faults.md) repeats
+the comparison after a qualified stationary start. In this variant a 200 ms
+truthful delay withdraws existing position aiding. The injected speed and
+delays are test points, not allowed synchronization errors.
+
 The fault was injected at the session input. The [PX4 adapter](../../apps/px4/module/FormalEskf.cpp)
 uses `timestamp_sample` with zero residual GNSS delay. Pinned EKF2 uses
 `timestamp` with its own [delay treatment](../spec/requirements/integration/px4/status.md#evidence-fields-and-time).

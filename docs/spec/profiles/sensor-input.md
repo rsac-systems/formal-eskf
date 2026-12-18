@@ -25,6 +25,13 @@ delay, not EKF2's `timestamp` minus its default GPS delay. Producer latency and
 publication age are not interchangeable. Keep the current frozen half-period
 offset; an unshifted input mode is outside this target.
 
+Verify the acquisition epoch against an independent time reference. A producer
+that stamps a delayed fix at receipt can satisfy both the age and selection
+checks. Do not subtract transport time a second time from a mapped acquisition
+stamp. [TC-R-FAULT-05](../verification/tests/runtime/sensor-faults.md) checks
+this distinction with matched delayed inputs. A board still needs measured
+clock offset, drift and latency bounds for its producer.
+
 Minimum source spacing is enforced on effective timestamps. A nominal 20 Hz GNSS
 stream is not guaranteed admission by a 50 ms spacing limit: an early sample or
 changed half-period offset can make its effective spacing shorter. Test equality
