@@ -51,10 +51,14 @@ def read_trace(DATA):
 
 def check_epoch(ROW, TIME, OUTPUT):
     require(ROW["fusion"] == ROW["completed"] == ROW["covariance"] == TIME, "Mismatched fusion clocks")
-    require(ROW["session"] == 1 and ROW["frame"] >= 0 and ROW["frame"].is_integer(), "Invalid session or frame")
+    # Integer fields are parsed as binary64. At 2**53 adjacent generations can alias.
+    FRAME = ROW["frame"]
+    require(ROW["session"] == 1 and 0 <= FRAME < 2**53 and FRAME.is_integer(), "Invalid session or frame")
+    require(ROW["located"] in (0, 1), "Invalid attachment flag")
     INDEX = OUTPUT["fusion"] == TIME
     require(
-        INDEX.sum() == 1 and OUTPUT["time"][INDEX][0] == ROW["output"] == TIME + 212000,
+        INDEX.sum() == 1 and OUTPUT["time"][INDEX][0] == ROW["output"] == TIME + 212000
+        and np.count_nonzero(OUTPUT["time"] == ROW["output"]) == 1,
         "No matching current output",
     )
 
@@ -88,11 +92,32 @@ def nees(ERROR, P):
     require(ERROR.ndim == 1 and ERROR.size > 0 and P.shape == (ERROR.size, ERROR.size), "Invalid NEES dimensions")
     require(np.isfinite(ERROR).all(), "Undefined state error")
     require(np.isfinite(P).all() and np.array_equal(P, P.T), "Invalid covariance")
+
+    # Scale the bordered matrix [P, e; e.T, 0] to integers. Each binary
+    # denominator divides the largest. Only the upper triangle is needed.
+    N = ERROR.size
+    RATIOS = [[X.as_integer_ratio() for X in [*ROW, E]] for ROW, E in zip(P.tolist(), ERROR.tolist())]
+    SCALE = max(D for ROW in RATIOS for _, D in ROW)
+    M = [[X * (SCALE // D) for X, D in ROW] for ROW in RATIOS]
+    M.append([0] * (N + 1))
+
+    # Bareiss elimination gives the exact leading minors of the scaled P.
+    # Strict positivity is necessary even when e lies in a singular P's range.
+    PREVIOUS = 1
+    for K in range(N):
+        ROW = M[K]
+        PIVOT = ROW[K]
+        require(PIVOT > 0, "Non-positive-definite covariance")
+        for I in range(K + 1, N + 1):
+            for J in range(I, N + 1):
+                M[I][J] = (PIVOT * M[I][J] - ROW[I] * ROW[J]) // PREVIOUS
+        PREVIOUS = PIVOT
+
+    # The final Schur complement is -SCALE * e.T * inv(P) * e.
     try:
-        WHITENED = np.linalg.solve(np.linalg.cholesky(P), ERROR)
-    except np.linalg.LinAlgError as EXC:
-        raise ValueError("Non-positive-definite covariance") from EXC
-    SCORE = float(WHITENED @ WHITENED)
+        SCORE = -M[N][N] / (PREVIOUS * SCALE)
+    except OverflowError as EXC:
+        raise ValueError("Non-finite NEES") from EXC
     require(np.isfinite(SCORE), "Non-finite NEES")
     require(SCORE > 0 or not ERROR.any(), "Underflow in NEES")
     return SCORE

@@ -894,6 +894,28 @@ class CalibrationTests(unittest.TestCase):
         ERROR[0] = np.nan
         SELF.assertIn("Undefined", nees.group_scores(ERROR, P)["position"])
 
+    def test_singular_covariance_cannot_gain_a_positive_pivot_from_rounding(SELF):
+        # Cholesky in binary64 can round 2 - (2 / sqrt(2))**2 to a positive value.
+        ERROR = np.ones(2)
+        P = np.full((2, 2), 2.)
+        for LAST in (2., np.nextafter(2., 0.)):
+            P[1, 1] = LAST
+            with SELF.subTest(last=LAST), SELF.assertRaisesRegex(ValueError, "positive-definite"):
+                nees.nees(ERROR, P)
+        P[1, 1] = np.nextafter(2., np.inf)
+        # The first column is twice ERROR. The exact solution is [1/2, 0].
+        SELF.assertEqual(nees.nees(ERROR, P), .5)
+        SELF.assertEqual(nees.nees(np.array([0., 1.]), P), 2.**51)
+
+        # The same defect across position and velocity leaves both marginals usable.
+        ERROR = np.zeros(15)
+        ERROR[[0, 3]] = 1
+        P = 2 * np.eye(15)
+        P[0, 3] = P[3, 0] = 2
+        RESULT = nees.group_scores(ERROR, P)
+        SELF.assertIn("positive-definite", RESULT["joint"])
+        SELF.assertEqual((RESULT["position"], RESULT["velocity"]), (.5, .5))
+
     def test_each_error_block_uses_its_own_three_coordinates(SELF):
         ERROR = np.repeat(np.arange(1., 6.), 3)
         SCORES = nees.group_scores(ERROR, np.eye(15))
@@ -966,6 +988,20 @@ class CalibrationTests(unittest.TestCase):
             SELF.assertIsInstance(RESULT[30]["joint"], str)
             SELF.assertEqual(RESULT[36], EXPECTED[36])
 
+        for FIELD, VALUE in (("located", 2), ("located", np.nan), ("frame", 2**53), ("frame", .5)):
+            BAD = ROWS.copy()
+            BAD[FIELD][0] = VALUE
+            RESULT = nees.snapshots(BAD, OUTPUT, TRUTH, BIAS)
+            SELF.assertTrue(all(isinstance(V, str) for V in RESULT[30].values()))
+            SELF.assertEqual(RESULT[36], EXPECTED[36])
+
+        # One matching fusion record does not make a duplicated current epoch unambiguous.
+        DUPLICATE = {"time": np.append(OUTPUT["time"], OUTPUT["time"][0]),
+                     "fusion": np.append(TIME, TIME[0] + 4000)}
+        RESULT = nees.snapshots(ROWS, DUPLICATE, TRUTH, BIAS)
+        SELF.assertIsInstance(RESULT[30]["joint"], str)
+        SELF.assertEqual(RESULT[36], EXPECTED[36])
+
         ROWS[1]["origin"] += AXES[2]
         SELF.assertIn("Frame", nees.snapshots(ROWS, OUTPUT, TRUTH, BIAS)[36]["joint"])
         ROWS[1:]["frame"] += 1
@@ -975,6 +1011,14 @@ class CalibrationTests(unittest.TestCase):
         RESULT = nees.snapshots(ROWS, OUTPUT, TRUTH, BIAS)
         for SECOND in (30, 36):
             SELF.assertIn("Missing or duplicate", RESULT[SECOND]["joint"])
+
+    def test_score_overflow_does_not_invalidate_independent_blocks(SELF):
+        ERROR = np.zeros(15)
+        ERROR[0] = 1e200
+        SCORES = nees.group_scores(ERROR, np.eye(15))
+        for GROUP in ("position", "joint"):
+            SELF.assertIn("Non-finite", SCORES[GROUP])
+        SELF.assertEqual(SCORES["velocity"], 0)
 
     def test_nonzero_error_does_not_score_as_perfect_after_underflow(SELF):
         ERROR = np.zeros(15)

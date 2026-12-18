@@ -113,8 +113,17 @@ as truth minus nominal for additive states. For attitude use the principal
 rotation vector of the inverse nominal rotation composed with the true rotation,
 in body coordinates. Equivalent quaternion signs shall give the same error.
 
+Require exactly one output at the matching fusion time and exactly one at
+the corresponding current time. Reject a malformed attachment flag and a frame
+generation that cannot be distinguished from its neighbours in the binary64 trace.
+
 Compute normalized estimation error squared (NEES) by solving `P x = e` and
 taking `eᵀ x`. Here `e` is the error being tested and `P` its covariance.
+The offline scorer scales the binary inputs to integers and eliminates
+`P` from the bordered matrix with rows `[P, e]` and `[eᵀ, 0]`. Each leading
+minor of `P` must be strictly positive. The negative Schur complement gives
+the score after undoing the scale. Only the final quotient rounds to binary64.
+This tests the recorded covariance and error, including any upstream rounding.
 
 - Test position, velocity, attitude, accelerometer bias and gyroscope bias
   separately using their respective 3 × 3 principal covariance blocks.
@@ -313,7 +322,7 @@ Resolve older results by document and revision before reuse.
 |---|---|---|
 | TC-TOOL-BENCHMARK-01 | Compare the six traces with analytic motion. Reject a missing epoch, early withdrawal or horizontal recovery before the corresponding [GNSS correction or reset](../requirements/runtime/gnss/lifecycle.md). | [Service and scoring](../../../tests/benchmark/score.py), `assess` via [freeze or compare](../../../tests/benchmark/run.py) |
 | TC-TOOL-BENCHMARK-02 | Exercise equality and one valid sample above each bound. Withdraw one component during permitted loss and verify that drift stays visible and the other quantity remains independently checked. | [Peak checks](../../../tests/benchmark/score.py), [SyntheticTests](../../../tests/tools/test_benchmark.py) |
-| TC-TOOL-BENCHMARK-03 | Use known correlated covariance and an independently constructed error to distinguish joint and marginal NEES. Check quaternion sign, a displaced epoch, a frame change and singular covariance. A nonzero error whose score underflows to zero leaves the affected groups inconclusive. | [Delayed snapshots](../../../tests/benchmark/ins.cpp), [group scores](../../../tests/benchmark/nees.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
+| TC-TOOL-BENCHMARK-03 | Use known correlated covariance and an independently constructed error to distinguish joint and marginal NEES. Check quaternion sign, a displaced or duplicate epoch, a frame change and malformed attachment. For two identical covariance rows of twos, reject equality and a one-step decrease in the final diagonal. A one-step increase must score 1/2 for error [1, 1]. A nonzero error whose score underflows to zero leaves the affected groups inconclusive. | [Delayed snapshots](../../../tests/benchmark/ins.cpp), [group scores](../../../tests/benchmark/nees.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-04 | Check both interval endpoints and excursions against independent quantiles. Detect missing or duplicate trials and time pooling. Report all 144 comparisons. | [Collection and scoring](../../../tests/benchmark/README.md#monte-carlo-covariance-assessment), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-05 | Recover marginal and increment variances from independent impulses, including both outage lengths. Check paired inputs, disjoint streams and rejection of mixed models. | [Generator](../../../tests/benchmark/monte_carlo.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-06 | Match the complete startup prefix and every non-position channel across the correlation pair. Check the last ramp fix, first independent fix and return after an outage. Reject swapped input digests and altered bias histories even when seed and label match. | [Trial generation](../../../tests/benchmark/monte_carlo.py), [trial checks](../../../tests/benchmark/nees.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
