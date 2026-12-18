@@ -29,7 +29,9 @@ own their own source, history and service decisions.
 | PX4 stop, scheduling and deployment settings | Follow the selected host build and its dependencies. Check stopped service separately from storage lifetime. The SITL object allowance cannot establish board headroom. |
 | Replay, test selectors and evidence tooling | Match input identity, profile, producer and observed property before reuse. Exclude uncommitted T-24 test edits from this baseline. Keep the high-load scheduling failure visible even when isolated runs pass. |
 
-Each MC entry identifies an implemented response within its stated scope,
+The [case review](case-applicability.md) connects each retained failure to the
+controls and limitations below. Each MC entry identifies an implemented
+response within its stated scope,
 a check that can challenge it and the remaining exposure. Test references locate
 assertions, not a release verdict. Numbers such as 08.4 identify
 [PX4 test bindings](../../tests/integration/px4/design-cases.tsv) on the pinned
@@ -191,10 +193,13 @@ internal origin motion from observable resets. For
 [FMEA-C062-01](fmea/cases/fmea-c062-01.md), compare the physical point,
 counter and composed delta against an external event ledger, including
 failed preparation, wrap and missed delivery (14.1–14.6, 15.3–15.4).
-A second genuine change can require a second count. An experimental direct
-250 Hz binary32 session using PX4 Matrix produced an extra attitude count
-on a velocity reset despite unchanged attitude coefficients. Preserve the
-true frame change that followed.
+A second genuine change can require a second count. In the earlier direct
+250 Hz binary32
+PX4 Matrix observation a velocity reset produced an extra attitude count.
+[Reset accounting](../../include/formal_eskf/runtime/session/ins_session_steps.hpp)
+now uses identity for equal or sign-opposite coefficients, avoiding the
+multiplication residual. An explicit attitude reset still counts. Check
+genuine rotation and lever-arm motion separately from this identity case.
 [FMEA-A03](fmea/actions.md#fmea-a03), [FMEA-A11](fmea/actions.md#fmea-a11)
 and [FHA-A05](fha/actions.md#fha-a05) require review of the affected profile,
 consumer compensation and datum. Local zero is not ground contact.
@@ -228,8 +233,10 @@ needs device-specific evidence through persistence and restart.
 
 **PX4 adapter** · [PX4-LIFE](../spec/requirements/integration/px4/lifecycle.md) governs stop
 and ownership. Challenge [FMEA-C064-01](fmea/cases/fmea-c064-01.md) with a
-pending callback, forced stop and overlapping restart (18.1–18.5). Check
-that no reader or callback retains access after destruction. A timer sharing
+pending callback, stop timeout and overlapping restart (18.1–18.5). Check
+that no reader or callback retains access after destruction. The
+[stop command](../../apps/px4/module/FormalEskf.cpp) retains the owner on
+timeout. Restart then depends on actual cleanup. A timer sharing
 the blocked queue may itself be late. [PX4-RT](../spec/requirements/integration/px4/real-time.md)
 and [FMEA-A12](fmea/actions.md#fmea-a12) still need an independent time
 observer, target loads, high-water marks and stale-service response.
