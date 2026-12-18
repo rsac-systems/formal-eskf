@@ -184,6 +184,26 @@ vertical flags from height **or** vertical velocity. Neither wire flag alone
 establishes independent speed support. [FMEA-A07](fmea/actions.md#fmea-a07)
 and [FHA-A02](fha/actions.md#fha-a02) need a mode-specific consumer decision.
 
+**Datum withdrawal needs a wire decision.** When extending the
+[publication fixture](../../tests/integration/px4/ModuleTest.cpp)
+(`PX4.output_missing_datum`), displace only the current point by 1,100 m,
+restore it, then displace only the delayed point. Either displacement
+withdraws global `alt_valid` while retaining local `z_valid`. The
+[body conversion](../../include/formal_eskf/runtime/session/ins_session_frames.hpp)
+can still compute a finite MSL value from initialized history. The adapter
+then publishes finite `alt`, `z_global=true` and the original `ref_alt`.
+Removing the datum object instead yields NaN altitude and no global Z reference.
+
+[PX4-OUT](../spec/requirements/integration/px4/publication.md#navigation-output-binding)
+requires NaN without an admitted datum. Resolve whether the same rule applies
+to retained but spatially unusable history, and separately whether the fixed
+origin remains a valid reference. The pinned
+[home receiver](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/commander/HomePosition.cpp#L123-L129)
+can take the reference altitude when setting altitude alone. That branch does
+not establish that it used the current aircraft altitude. Retain
+[FMEA-C051-01](fmea/cases/fmea-c051-01.md) and
+[FHA-C023-01](fha/cases/fha-c023-01.md) for this distinction.
+
 ### MC-12 · Frame and reset continuity
 
 **Output owner** · [R-NAV-OUTPUT](../spec/requirements/runtime/navigation-output.md) and
@@ -241,6 +261,19 @@ the blocked queue may itself be late. [PX4-RT](../spec/requirements/integration/
 and [FMEA-A12](fmea/actions.md#fmea-a12) still need an independent time
 observer, target loads, high-water marks and stale-service response.
 
+**Availability remains challenged.** The
+[host workload](../../tests/integration/px4/SchedulingTest.cpp) can lose
+IMU input and latch `out_of_range` before migration. A later inability
+to migrate a stopped session does not identify a frame calculation defect.
+This failure occurred even with short measured durations for the paired
+responses. Compare producer gaps, missed triggers, work-queue latency and
+output receipt separately. A successful repeat cannot clear a failed
+history or establish continuous delivery. The logger can drop records even
+when the estimator keeps up. In an isolated challenge, pausing the IMU
+producer for 120 ms after warmup made the fixed-period producer catch up
+in a burst and reproduced the loss and fault. This is a sufficient trigger.
+The original miss lacks a producer timestamp trace to establish its cause.
+
 ### MC-16 · Effective profile
 
 **Configuration owner** · [R-NAV-CONFIG](../spec/requirements/runtime/navigation-configuration.md)
@@ -295,21 +328,48 @@ mathematics, source models and unproved caller or platform behavior.
 | [16](#mc-16--effective-profile) | [R-NAV-CONFIG](../spec/requirements/runtime/navigation-configuration.md) | [TC-R-NAV-CONFIG-04](../../tests/runtime/session/test_navigation_configuration.cpp) | [verify_session_timing_formulas](../../formal/cpp/esbmc/session/timing_formulas.cpp) | Check effective settings and timing arithmetic. Compare translation units and the delivered package separately. |
 | [17](#mc-17--evidence-identity) | [C-NUMERICAL-ACCEPTANCE](../spec/requirements/common/numerical-acceptance.md) | [test_partial_review_cannot_be_promoted](../../tests/tools/test_release_evidence.py) | None for this response | Refuse promotion of incomplete evidence. No estimator proof can qualify its own evaluator or validate the physical oracle. |
 
+## Response checks
+
+The assessment uses the [test anchors](#verification-references) for local
+behavior on the pinned host. Native checks use Clang 14 Release on Eigen
+and PX4 Matrix. The default PX4 module and scheduler run under the installed
+host profile. Sensor experiments use GCC 11 and the PX4 Matrix session.
+The control assessments are limited to exercised paths. The following distinctions govern reuse across cases. A check
+on one side of a boundary cannot establish the other side.
+
+| Controls | Containment observed on the host | Remaining way to lose or misuse service |
+|---|---|---|
+| MC-01, 04 | Solver refusal preserves the immediate destination. A later session failure prevents further valid progress. | Inspect earlier successful writes and the last sample retained by the receiver. Repeating stale data can defeat containment. |
+| MC-02, 03 | Partial accumulation and ineligible observation time do not create an extra main prediction or make future context current. | A synchronized but wrong source clock can pass both checks. An expired sample may also remove real aiding. |
+| MC-05, 06, 07 | Known clipping can veto gravity despite incomplete metadata. Breaking rest stops new stationary updates. | A fresh false assertion can still change learning and attitude. Release cannot undo earlier corrections. |
+| MC-08, 09 | A poor fix or bad field can block new use without erasing all history. | Smooth correlated faults can be accepted. Conversely, a large recoverable step can cause prolonged refusal followed by reset. |
+| MC-10, 11 | Deadzone logic cannot release a raw gate rejection. Out-of-range datum support can be withdrawn separately from local height. | Accepted pressure can still be wrong. Verify the payload and reference fields as well as the availability flag. |
+| MC-12, 13 | Identity, explicit sign flip, true rotation, wrap and repeated reads exercise distinct changes. | Partial topic delivery can lose or repeat compensation. Receiver state and publication epochs matter. |
+| MC-14 | Source replacement or interruption can invalidate qualification while unaffected sensor history survives. | A previously retained candidate may still be used. Inspect the actual persistence boundary. |
+| MC-15 | A timed-out stop retains the live owner and denies an overlapping start. | Ownership protection can delay recovery. The host load failure remains adverse evidence. |
+| MC-16, 17 | Inconsistent settings, substituted artifacts and incomplete evidence can be rejected. | Correctly packaged but inappropriate models and mutually dependent oracles can still agree. |
+
 ## Shared sensor inputs
 
 These dependencies were observed with synthetic inputs to the direct 250 Hz
 binary64 session using PX4 Matrix and generated products. Their significance
 depends on the mission and actual receiver. Preserve the following contrasts
-when qualifying the sensors.
+when qualifying the sensors. The illustrative values below are from the
+[assessment profile](#assessment-boundary), with motion truth defined by
+the synthetic trajectory. They establish possible software responses,
+not physical limits, frequencies, release evidence or acceptable errors.
 
 - **False rest.** The pinned [PX4 land detector](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/land_detector/LandDetector.cpp#L149-L179)
   reports rest only when it also reports landed. During motion without GNSS,
   compare a false landing alone with the same landing plus false rest.
-  With ZUPT enabled, the latter changed velocity while it was unavailable.
-  Error remained visible after recovery. With ZUPT disabled, the extra rest
+  With ZUPT enabled in straight motion, two seconds of false rest during a 16 s GNSS
+  interruption produced five updates while velocity was unavailable.
+  Peak horizontal velocity error while available reached 0.94 m/s
+  versus 0.08 m/s with false landing alone. With ZUPT disabled, the extra rest
   signal still changed velocity through [bias permissions](#mc-06--accelerometer-bias-permissions)
   in straight motion and also through [gravity admission](#mc-05--gravity-admission)
-  in a turn. These are injected inputs at the session boundary. They do not
+  in a turn. The peak change from landing alone in the turn was 0.52 m/s.
+  These are injected inputs at the session boundary. They do not
   show that the detector itself will generate the fault.
   In [FTA-C003](fta/cases/fta-c003.md), distinguish the enabled update
   (`NAV-REST`) from these effects of other corrections (`NAV-PROP`).
@@ -318,18 +378,28 @@ when qualifying the sensors.
   displacement with consistent velocity. The poor fix prevented current use
   despite retained qualification. The step caused innovation rejections and a
   subsequent reset. The gradual error passed both checks while position remained
-  available, with either a physical receiver ID or a logical stream. Position
+  available, with either a physical receiver ID or a logical stream.
+  In the straight case, a smooth 6 m displacement over 30 s with matching
+  velocity produced 300 accepted position corrections and a 5.96 m peak
+  available position error. The step input produced 140 rejections and
+  one reset in that window. Position
   and velocity from that receiver cannot independently validate one another.
   Establishing `NAV-GNSS` requires an error limit. Establishing the top event
   also requires actual use of the affected component.
 - **Rotated field.** Doubling field strength blocked the affected observations.
   Rotating the horizontal component at unchanged strength and inclination
   allowed corrections to continue while the available heading diverged from
-  truth. For `HEAD-FIELD` in [FTA-C002](fta/cases/fta-c002.md), compare against
+  truth. In straight motion with GNSS, all 2,500 affected field samples
+  were corrected during the 30° rotation challenge. Peak available heading
+  error reached 33.04°. At twice the strength, none of the affected samples
+  was corrected. Count by selected sample, since older corrections can
+  finish inside the disturbance window. For `HEAD-FIELD` in [FTA-C002](fta/cases/fta-c002.md), compare against
   a heading reference independent of the field under test.
 - **Lateral acceleration.** During a GNSS interruption, a level trajectory
   with horizontal acceleration produced a larger tilt error with gravity
-  correction enabled than with it disabled. Tilt stayed available. For
+  correction enabled than with it disabled. With 6 m/s² peak lateral
+  acceleration the corresponding peaks were 2.57° and below 0.001°.
+  Tilt stayed available. For
   `ATT-GRAV` in [FTA-C001](fta/cases/fta-c001.md), check attitude against
   independent motion truth. A plausible force magnitude alone cannot
   establish alignment with gravity.
