@@ -306,17 +306,29 @@ when qualifying the sensors.
 
 ## Decisions outside the controls
 
-- **Deployment.** [FHA-A01](fha/actions.md#fha-a01) and
-  [FTA-A01](fta/actions.md#fta-a01) need the receiving function, phase, service
-  demand, error or outage limit and permitted response time. Distinguish
-  preflight refusal from airborne withdrawal. Keep severity Unassessed.
-- **Propagation.** [FTA-A02](fta/actions.md#fta-a02) and
-  [FTA-A03](fta/actions.md#fta-a03) require both contained and escaped cases.
-  Match the actual observation, event or time interval through the consumer.
-  A producer trace alone cannot demonstrate use, persistent calibration,
-  a missed deadline or vehicle harm.
-- **Dependence.** [FHA-A08](fha/actions.md#fha-a08) and
-  [FTA-A04](fta/actions.md#fta-a04) retain shared rest, IMU, receiver, frame,
-  clock, queue and verification inputs. A second flag derived from the same
-  source is not an independent fallback. Independent monitoring and response
-  remain uncredited pending a system allocation.
+Use one evidence package per shared question. Keep the linked owners and
+individual closure criteria. The rows allocate the open actions once each.
+A result can support multiple decisions only when the consumer, phase, input
+and profile match. A negative result remains part of the package. No row
+authorizes a release or assigns a severity.
+
+| Shared question | Actions | What would close it |
+|---|---|---|
+| What service is required? | [FHA-A01](fha/actions.md#fha-a01) [FTA-A01](fta/actions.md#fta-a01) [FMEA-A13](fmea/actions.md#fmea-a13) | Bind the actual binary and enabled features to a named receiver, operating phase and demanded component. Review each applicable effect and top event against justified error, outage and response limits. Record exclusions explicitly. |
+| What may continue? | [FHA-A02](fha/actions.md#fha-a02) [FMEA-A07](fmea/actions.md#fmea-a07) | Exercise each permitted mode before qualification, during loss and after restoration. Show that regularization cannot authorize use and healthy partial service is retained. Check actual interpretation of both local vertical flags. |
+| Which measurements are credible? | [FHA-A03](fha/actions.md#fha-a03) [FMEA-A04](fmea/actions.md#fmea-a04) [FMEA-A09](fmea/actions.md#fmea-a09) [FMEA-A10](fmea/actions.md#fmea-a10) | Compare admitted and refused inputs to independent motion, field and pressure truth at the selected rates. Bound missed faults, false refusals and retained effects through recovery, including enabled ground effect and shared rest. |
+| Which point and reference is controlled? | [FHA-A05](fha/actions.md#fha-a05) [FMEA-A03](fmea/actions.md#fmea-a03) [FMEA-A11](fmea/actions.md#fmea-a11) | Check independent landmarks and rotating offsets through attachment, datum loss, rebase and reset. Observe the real setpoint through wrap, missed publication and restart. Require separate terrain information for clearance claims. |
+| How much confidence is warranted? | [FHA-A06](fha/actions.md#fha-a06) [FMEA-A02](fmea/actions.md#fmea-a02) | Set per-profile conditioning, approximation and uncertainty budgets. Check stored-input error, failure preservation, uncertainty consistency and decisions on either side of each limit. Qualify the delayed variance proxy for its actual use. |
+| Who consumes a report? | [FHA-A07](fha/actions.md#fha-a07) [FMEA-A08](fmea/actions.md#fmea-a08) | Trace delayed health and bias reports to the selected operator or writer. Check stale, wrong-device and revoked candidates through recording, adoption and restart. Require a response limit and independent sensor reference. |
+| Can service arrive in time? | [FHA-A04](fha/actions.md#fha-a04) [FMEA-A05](fmea/actions.md#fmea-a05) [FMEA-A06](fmea/actions.md#fmea-a06) [FMEA-A12](fmea/actions.md#fmea-a12) [FTA-A03](fta/actions.md#fta-a03) | From a separate clock, reconstruct acquisition, selection, partial commits, publication and use. Bound actual target work, interference, memory and fallback delay under stalls, stop and recovery. Check overlapping intervals for timed conjunctions. |
+| What fails together? | [FHA-A08](fha/actions.md#fha-a08) [FTA-A04](fta/actions.md#fta-a04) | Identify the shared producer for each claimed monitor and fallback. Demonstrate surviving detection and timely response under one common disturbance, or remove independence credit and reassess the combined consequence. |
+| What does the evidence establish? | [FMEA-A14](fmea/actions.md#fmea-a14) [FTA-A02](fta/actions.md#fta-a02) | For each applicable minimal set, retain an admissible propagation witness or justified exclusion. Compare containment with escape. Verify property, artifact, tool, domain and oracle independence. Mark any missing support explicitly. |
+
+Start with the service definition. Use the resulting profile and budgets
+across all other rows. The last row checks the combined argument, including
+failures and exclusions. A consumer that never receives a sample can suffer
+loss of service without satisfying a wrong-use predicate.
+
+[FMEA-A01](fmea/actions.md#fmea-a01) remains resolved only for the clipping
+contract and software composition. The credibility of force measurements
+and the response to misleading sensor reports stay in the sensor assessment.
