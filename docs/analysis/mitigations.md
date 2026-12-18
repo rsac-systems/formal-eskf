@@ -399,7 +399,8 @@ not physical limits, frequencies, release evidence or acceptable errors.
   velocity produced 300 accepted position corrections and a 5.96 m peak
   available position error. The step input produced 140 rejections and
   one reset in that window. Position and velocity from that receiver
-  cannot independently validate one another.
+  cannot independently validate one another. [TC-R-FAULT-02](../spec/verification/tests/runtime/sensor-faults.md)
+  checks both gates against stationary truth.
   Establishing `NAV-GNSS` requires an error limit. Establishing the top event
   also requires actual use of the affected component.
 - **Rotated field.** Doubling field strength blocked the affected observations.

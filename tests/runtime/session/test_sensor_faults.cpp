@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
+#include <numbers>
 
 #include "session_fixture.hpp"
 
@@ -82,6 +83,63 @@ void false_rest(Context & t, std::string_view p)
                  "rest independently bypasses the magnitude band even with ZUPT disabled");
     }
 }
+
+using Group = ins_test::Session::Group;
+
+auto counts(Fixture const & f, Group group)
+{
+    return f.session.diagnostics(f.imu.time_us).groups[static_cast<std::size_t>(group)].counts;
+}
+
+void gnss_drift(Context & t, std::string_view p)
+{
+    enum class Error
+    {
+        none,
+        step,
+        gradual
+    };
+    for (auto const error : {Error::none, Error::step, Error::gradual})
+    {
+        Fixture f;
+        t.expect(start_flight(f) && f.run(250), p, "qualified hover before the fault");
+        // Drain prior samples at both ends so the counts cover the injected inputs only.
+        f.send_gnss = false;
+        t.expect(f.run(55), p, "drain healthy observations");
+        f.send_gnss = true;
+        auto const position = counts(f, Group::gnss_position);
+        auto const velocity = counts(f, Group::gnss_velocity);
+        // The IMU stays level and stationary. Only the receiver moves.
+        constexpr double omega = std::numbers::pi / 30.;
+        for (unsigned i = 0; i < 7500; ++i)
+        {
+            auto const phase = omega * i * dt;
+            double const offset = error == Error::gradual ? 3. * (1. - std::cos(phase))
+                                  : error == Error::step  ? 6.
+                                                          : 0.;
+            f.input.gnss.latitude_deg = latitude_deg + offset / metres_per_degree;
+            f.input.gnss.velocity_n(0) = error == Error::gradual ? 3. * omega * std::sin(phase) : 0.;
+            t.expect(f.tick(), p, "apply the receiver trace");
+        }
+        f.send_gnss = false;
+        t.expect(f.run(55), p, "consume the last injected pair");
+        auto const after = counts(f, Group::gnss_position);
+        if (error == Error::step)
+        {
+            t.expect(after.rejected > position.rejected, p, "a discontinuous six-metre step triggers the gate");
+            continue;
+        }
+        auto const speed = counts(f, Group::gnss_velocity);
+        auto const valid = f.session.output_validity(f.imu.time_us);
+        t.expect(valid.gps_position && valid.gps_velocity && after.corrected == position.corrected + 300 &&
+                     speed.corrected == velocity.corrected + 300 && after.rejected == position.rejected &&
+                     speed.rejected == velocity.rejected,
+                 p, "all thirty seconds pass both gates");
+        double const north = f.session.body_output().position_n(0);
+        t.expect(error == Error::none ? std::abs(north) < .1 : north > 5. && north < 7., p,
+                 "the gradual shared fault can yield available position far from hover truth");
+    }
+}
 } // namespace
 
 int main(int argc, char ** argv)
@@ -89,6 +147,7 @@ int main(int argc, char ** argv)
     formal_eskf::test::configure_backend_test();
     formal_eskf::test::Case const cases[]{
         {"TC-R-FAULT-01", "binary64", false_rest},
+        {"TC-R-FAULT-02", "binary64", gnss_drift},
     };
     return formal_eskf::test::run_cases(cases, argc, argv);
 }

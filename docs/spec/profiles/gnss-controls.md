@@ -79,3 +79,13 @@ These are engineering limits. Receiver uncertainty does not bound separation
 error. A plausible wrong initial pair, slow drift or a large genuine change
 after travel can evade the screen or block recovery. Qualify receiver and
 geographic limits before deployment.
+
+## Shared receiver errors
+
+Quality checks and independent innovation decisions cannot establish position
+integrity from one receiver. An internally consistent drift can affect both
+position and velocity while both services remain available.
+[TC-R-FAULT-02](../verification/tests/runtime/sensor-faults.md) contrasts this
+with a discontinuous step. A consumer requiring detection of such drift needs
+an independent motion reference. [T-61](../../roadmap.md#t-61) tracks external
+aiding, including timing and frame alignment.
