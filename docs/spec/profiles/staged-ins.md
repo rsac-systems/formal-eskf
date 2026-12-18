@@ -95,12 +95,16 @@ screen with an effective weight, not a Gaussian confidence claim.
 
 The [regression](../verification/tests/runtime/sensor-faults.md) exercises both
 axis and diagonal 6 m/s² transients and recovery from a 10 degree tilt error.
-The multiplier preserves that recovery while reducing peak tilt in both
-directions. In this fixture k = 0.25 did not reduce peak diagonal tilt. Using k = 0.10
+With the default ZUPT warmup the multiplier preserves that recovery while
+reducing peak tilt in both directions. In this fixture k = 0.25 did not reduce peak diagonal tilt. Using k = 0.10
 delayed tilt recovery. Even at 0.20 a smaller disturbance can leave more
 residual tilt than an ungated update. Weaker accelerations, slow
 bias drift and larger initial tilt errors remain qualification challenges.
-See [T-53](../../roadmap.md#t-53) before relying on a physical envelope.
+With ZUPT disabled during stationary warmup, the subsequent gyro disturbance
+can leave over 3° of tilt at 60 s even without gate rejection. The same drift
+occurs without the gate. This aided warmup followed by a gyro error differs
+from the unaided alignment test below. Qualify both priors under
+[T-53](../../roadmap.md#t-53) before relying on a physical envelope.
 
 The first development-test target uses no GNSS/magnetometer, known attitude
 truth, static/low-dynamics inputs, initial tilt error <= **10 deg** and unmodeled
