@@ -140,6 +140,50 @@ void gnss_drift(Context & t, std::string_view p)
                  "the gradual shared fault can yield available position far from hover truth");
     }
 }
+
+double heading(Fixture const & f)
+{
+    auto const q = f.session.body_output().q_nb.coefficients();
+    return std::atan2(2. * (q(0) * q(3) + q(1) * q(2)), 1. - 2. * (q(2) * q(2) + q(3) * q(3)));
+}
+
+void magnetic_rotation(Context & t, std::string_view p)
+{
+    for (bool rotated : {false, true})
+    {
+        Fixture f;
+        t.expect(start_flight(f) && f.run(250), p, "establish the undisturbed heading in hover");
+        auto & field = f.input.magnetic.field_gauss;
+        auto const original = field;
+        auto const & s = f.session;
+        t.expect(std::abs(heading(f)) < .01 && s.output_validity(f.imu.time_us).magnetic, p,
+                 "true north before disturbance");
+
+        // Wait out the previous samples. Count only evaluations at the affected horizon.
+        for (unsigned i = 0; i < 5500; ++i)
+        {
+            double const angle = (std::numbers::pi / 6.) * std::min(1., i * dt / 20.);
+            field = rotated ? ins_test::Vector::from_row_major({.2 * std::cos(angle), .2 * std::sin(angle), .4})
+                            : original * 2.;
+            t.expect(f.tick(), p, "apply magnetic disturbance");
+        }
+        auto const before = counts(f, Group::magnetic);
+        t.expect(f.run(500), p, "hold the disturbed field through another 100 observations");
+        auto const after = counts(f, Group::magnetic);
+        if (rotated)
+        {
+            auto const & monitor = s.magnetic_state().heading.state();
+            t.expect(after.corrected == before.corrected + 100 && s.output_validity(f.imu.time_us).magnetic &&
+                         monitor.consistent && !monitor.observable && std::abs(heading(f)) > .35,
+                     p, "usable and consistent in hover can still be wrong by over twenty degrees");
+        }
+        else
+        {
+            t.expect(after.corrected == before.corrected && !s.output_validity(f.imu.time_us).magnetic, p,
+                     "persistent double strength withdraws magnetic heading");
+        }
+    }
+}
 } // namespace
 
 int main(int argc, char ** argv)
@@ -148,6 +192,7 @@ int main(int argc, char ** argv)
     formal_eskf::test::Case const cases[]{
         {"TC-R-FAULT-01", "binary64", false_rest},
         {"TC-R-FAULT-02", "binary64", gnss_drift},
+        {"TC-R-FAULT-03", "binary64", magnetic_rotation},
     };
     return formal_eskf::test::run_cases(cases, argc, argv);
 }

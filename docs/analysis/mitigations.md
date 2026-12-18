@@ -412,6 +412,11 @@ not physical limits, frequencies, release evidence or acceptable errors.
   was corrected. Count by selected sample, since older corrections can
   finish inside the disturbance window. For `HEAD-FIELD` in [FTA-C002](fta/cases/fta-c002.md), compare against
   a heading reference independent of the field under test.
+  [TC-R-FAULT-03](../spec/verification/tests/runtime/sensor-faults.md) uses
+  stationary North as truth. Consistency can remain latched during hover.
+  Observability reports excitation, and availability reports service support.
+  None supplies a second heading reference. [T-60](../roadmap.md#t-60) tracks
+  independent observations.
 - **Lateral acceleration.** During a GNSS interruption, a level trajectory
   with horizontal acceleration produced a larger tilt error with gravity
   correction enabled than with it disabled. With 6 m/s² peak lateral
