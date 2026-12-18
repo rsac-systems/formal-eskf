@@ -695,6 +695,29 @@ class InnovationTests(unittest.TestCase):
         with SELF.assertRaisesRegex(ValueError, "variance"):
             nis.marginal(0, sys.float_info.min / 2, 0, 5)
 
+    def test_outcome_must_be_possible_even_if_counters_agree(SELF):
+        for BEFORE, AFTER in [
+            ("12 4 1.44", "10 4 1"),   # equality alone cannot reject position
+            ("6 1 4", "3 1 1"),         # nor magnetic field
+            ("0 1 0 5 1 1", "10 1 4 5 1 1"),  # horizontal velocity cannot be limited
+            ("-3 9 0.04", "30 9 4"),   # other axis exactly at gate forbids limiting
+        ]:
+            with SELF.subTest(AFTER=AFTER), SELF.assertRaisesRegex(ValueError, "outcome"):
+                nis.score(SELF.TAPE, SELF.TRACE.replace(BEFORE, AFTER, 1))
+
+        # Bad vertical acceleration can permit correction with a limited residual.
+        TRACE = SELF.TRACE.replace("-4 4 0.16", "-20 4 4").replace("5 1 1 -3 9 0.04", "0 1 0 30 9 4")
+        VELOCITY, _, HEIGHT, _ = nis.score(SELF.TAPE, TRACE)
+        SELF.assertEqual(VELOCITY["nis"], [0, 0, 100])
+        SELF.assertEqual(HEIGHT["nis"], [100])
+
+    def test_invalid_flags_even_outside_reported_events(SELF):
+        for FIELD in (1, 8, 12):
+            TAPE = SELF.TAPE.copy()
+            TAPE[2, FIELD] = 2
+            with SELF.subTest(FIELD=FIELD), SELF.assertRaisesRegex(ValueError, "flag"):
+                nis.score(TAPE, SELF.TRACE)
+
     def test_incomplete_or_inconsistent_evidence_cannot_score(SELF):
         for BEFORE, AFTER in [
             ("position 1 1", "position 1 2"), ("1004000 1216000", "1004000 1200000"),
@@ -952,6 +975,14 @@ class CalibrationTests(unittest.TestCase):
         RESULT = nees.snapshots(ROWS, OUTPUT, TRUTH, BIAS)
         for SECOND in (30, 36):
             SELF.assertIn("Missing or duplicate", RESULT[SECOND]["joint"])
+
+    def test_nonzero_error_does_not_score_as_perfect_after_underflow(SELF):
+        ERROR = np.zeros(15)
+        ERROR[0] = 1e-200
+        SCORES = nees.group_scores(ERROR, np.eye(15))
+        for GROUP in ("position", "joint"):
+            SELF.assertIn("Underflow", str(SCORES[GROUP]))
+        SELF.assertEqual(SCORES["velocity"], 0)
 
     def test_fixed_plan_rejects_duplicate_or_missing_seeds(SELF):
         JOBS = [list(JOB) for JOB in plan(False)]

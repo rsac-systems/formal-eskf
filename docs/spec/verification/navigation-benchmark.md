@@ -145,6 +145,12 @@ GNSS and 3 for the magnetic field) and reconcile cumulative counts at each
 tick. Match the sensor, source generation and delayed assessment epoch.
 On the aligned tape the raw and fusion times coincide.
 
+A rejected observation must exceed the gate on at least one axis. A corrected
+observation may exceed it only for [vertical limiting](../requirements/runtime/gnss/vertical-recovery.md).
+The trace can rule out impossible outcomes but cannot establish the vertical
+health condition that authorized limiting. A check without a correction
+attempt does not imply acceptance or rejection.
+
 The driver exposes no off-diagonal innovation covariance. Correlated axes
 cannot be combined into a joint statistic by summing their marginal scores.
 A valid trace alone establishes neither independence nor calibration.
@@ -307,7 +313,7 @@ Resolve older results by document and revision before reuse.
 |---|---|---|
 | TC-TOOL-BENCHMARK-01 | Compare the six traces with analytic motion. Reject a missing epoch, early withdrawal or horizontal recovery before the corresponding [GNSS correction or reset](../requirements/runtime/gnss/lifecycle.md). | [Service and scoring](../../../tests/benchmark/score.py), `assess` via [freeze or compare](../../../tests/benchmark/run.py) |
 | TC-TOOL-BENCHMARK-02 | Exercise equality and one valid sample above each bound. Withdraw one component during permitted loss and verify that drift stays visible and the other quantity remains independently checked. | [Peak checks](../../../tests/benchmark/score.py), [SyntheticTests](../../../tests/tools/test_benchmark.py) |
-| TC-TOOL-BENCHMARK-03 | Use known correlated covariance and an independently constructed error to distinguish joint and marginal NEES. Check quaternion sign, a displaced epoch, a frame change and singular covariance. | [Delayed snapshots](../../../tests/benchmark/ins.cpp), [group scores](../../../tests/benchmark/nees.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
+| TC-TOOL-BENCHMARK-03 | Use known correlated covariance and an independently constructed error to distinguish joint and marginal NEES. Check quaternion sign, a displaced epoch, a frame change and singular covariance. A nonzero error whose score underflows to zero leaves the affected groups inconclusive. | [Delayed snapshots](../../../tests/benchmark/ins.cpp), [group scores](../../../tests/benchmark/nees.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-04 | Check both interval endpoints and excursions against independent quantiles. Detect missing or duplicate trials and time pooling. Report all 144 comparisons. | [Collection and scoring](../../../tests/benchmark/README.md#monte-carlo-covariance-assessment), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-05 | Recover marginal and increment variances from independent impulses, including both outage lengths. Check paired inputs, disjoint streams and rejection of mixed models. | [Generator](../../../tests/benchmark/monte_carlo.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-06 | Match the complete startup prefix and every non-position channel across the correlation pair. Check the last ramp fix, first independent fix and return after an outage. Reject swapped input digests and altered bias histories even when seed and label match. | [Trial generation](../../../tests/benchmark/monte_carlo.py), [trial checks](../../../tests/benchmark/nees.py), [CalibrationTests](../../../tests/tools/test_benchmark.py) |
@@ -316,7 +322,7 @@ Resolve older results by document and revision before reuse.
 | TC-TOOL-BENCHMARK-09-SERVICE | Use the declared output grid and independent truth for each capability. Retain errors outside common service, account for loss on both sides, and reject shifts or omissions even if both traces omit the same epoch. | [Paired metrics](../../../tests/benchmark/service.py), [ServiceTests](../../../tests/tools/test_benchmark.py) |
 | TC-TOOL-BENCHMARK-11 | Check signed turn increments, arc displacements and injected sensor faults. Compare service and recovery across the paired runs. | [SyntheticTests](../../../tests/tools/test_benchmark.py), [turn experiment](../../../tests/benchmark/turns.py) |
 | TC-TOOL-BENCHMARK-12 | Falsify global validity, retained GNSS epochs and support at expiry. Reject early recovery and corrections during a magnetic fault. | [SyntheticTests](../../../tests/tools/test_benchmark.py), [clock and service checks](../../../tests/benchmark/score.py), [heading checks](../../../tests/benchmark/turns.py) |
-| TC-TOOL-BENCHMARK-14 | Preserve rejected observations and gate equality. For a residual of 12 and variance of 4 expect 36, even after rejection. Reject missing, stale, duplicated, malformed or miscounted records. | [Marginal NIS](../../../tests/benchmark/nis.py), [InnovationTests](../../../tests/tools/test_benchmark.py) |
+| TC-TOOL-BENCHMARK-14 | Preserve rejected observations and gate equality. For a residual of 12 and variance of 4 expect 36, even after rejection. Reject invalid flags and missing, stale, duplicated, malformed or miscounted records. Reject impossible gate outcomes even when counters agree. Allow a possible vertical override and score the original residual. | [Marginal NIS](../../../tests/benchmark/nis.py), [InnovationTests](../../../tests/tools/test_benchmark.py) |
 
 ## Gaps and review
 

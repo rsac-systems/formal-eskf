@@ -94,6 +94,7 @@ def nees(ERROR, P):
         raise ValueError("Non-positive-definite covariance") from EXC
     SCORE = float(WHITENED @ WHITENED)
     require(np.isfinite(SCORE), "Non-finite NEES")
+    require(SCORE > 0 or not ERROR.any(), "Underflow in NEES")
     return SCORE
 
 

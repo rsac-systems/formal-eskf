@@ -57,13 +57,24 @@ def event(ROW, TAPE):
     require(TAPE[INDEX, GATE.PRESENT] == 1, "No matching sensor sample")
     require(ROW[9] in ("corrected", "rejected", "checked") and ROW[10] == "1", "Incomplete gate")
     require(len(ROW) == 11 + 3 * GATE.AXES, "Incomplete gate axes")
-    VALUES = [marginal(*map(float, ROW[I:I+3]), GATE.SIGMA) for I in range(11, len(ROW), 3)]
+    AXES = [tuple(map(float, ROW[I:I+3])) for I in range(11, len(ROW), 3)]
+    VALUES = [marginal(*AXIS, GATE.SIGMA) for AXIS in AXES]
+    RATIOS = [RATIO for _, _, RATIO in AXES]
+    OVER = any(R > 1 for R in RATIOS)
+    if ROW[9] == "rejected":
+        require(OVER, "Rejected outcome without a gate crossing")
+    elif ROW[9] == "corrected" and OVER:
+        # The trace cannot attest vertical health. Only these groups can limit
+        # a down-axis residual, with horizontal velocity strictly inside.
+        MAY_LIMIT = NAME == "height" or (NAME == "velocity" and max(RATIOS[:2]) < 1)
+        require(MAY_LIMIT, "Corrected outcome contradicts the gate")
     return {"group": NAME, "fusion_us": FUSION, "frame": FRAME, "order": ORDER, "outcome": ROW[9], "nis": VALUES}
 
 
 def score(TAPE, TRACE):
     require(TAPE.shape == (END_S * HZ + 1, 19) and np.isfinite(TAPE).all(), "Invalid sensor tape")
     require(np.array_equal(TAPE[:, 0], START_US + PERIOD_US * np.arange(len(TAPE))), "Invalid input clock")
+    require(np.isin(TAPE[:, [1, 8, 12]], (0, 1)).all(), "Invalid rest or sensor flag")
     LINES = iter(TRACE.splitlines())
     require(next(LINES, "") == "gate-trace-v1", "Invalid gate trace")
     TOTALS = {NAME: [0, 0, 0, 0] for NAME in GATES}
