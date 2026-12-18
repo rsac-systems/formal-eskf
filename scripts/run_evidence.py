@@ -226,7 +226,6 @@ def check_native(RUN, *, SNAPSHOT=None, ORIGINAL=None, STATUS=0):
             raise ValueError(f"retained configuration differs from build: {NAME}")
     if not set(map(str, configured_tools(CACHE, DETACHED=DETACHED))) <= INPUTS.keys():
         raise ValueError("missing configured tool digest")
-    SETTINGS = native.build_options(CACHE.read_text())
     INVENTORY = json.loads((RUN / "ctest.json").read_text())
     if not DETACHED and not set(map(str, command_files(INVENTORY))) <= INPUTS.keys():
         raise ValueError("missing retained executable or script digest")
@@ -250,15 +249,16 @@ def check_native(RUN, *, SNAPSHOT=None, ORIGINAL=None, STATUS=0):
     DESIGN = native.read_plan(PLAN_DIR, ROOT_DIR)
     REGISTERED, ERRORS, OMITTED = native.collect_tests(
         INVENTORY, DESIGN, CONFIG, None, RUN, ARCHIVED=True, REGISTRATIONS=PLAN_DIR / "registrations.md")
-    WANTED = [(T["name"], T["id"], T["profile"]) for T in REGISTERED
-              if not ARGS.case or T["id"] in ARGS.case]
+    SELECTED = [T for T in REGISTERED if not ARGS.case or T["id"] in ARGS.case]
+    WANTED = [(T["name"], T["id"], T["profile"]) for T in SELECTED]
     if (ERRORS or WANTED != EXPECTED or ARGS.ctest != PLAN["ctest"]
             or set(ARGS.case) - {T[1] for T in WANTED}
             or REPORT["plan"] != DESIGN or REPORT["not_selected_sources"] != OMITTED):
         raise ValueError("retained selection differs from original request, design or registry")
 
-    BUILDS = {}
-    for NAME in {R["target"] for R in RESULTS}:
+    # Use the checked discovery metadata, including the compiler captured at registration.
+    BUILDS = {T["name"]: T["build"] for T in SELECTED}
+    for NAME in BUILDS:
         if NAME not in TARGETS:
             raise ValueError(f"missing configured target: {NAME}")
         TEST = TARGETS[NAME]
@@ -275,8 +275,6 @@ def check_native(RUN, *, SNAPSHOT=None, ORIGINAL=None, STATUS=0):
             BINARY = None
         if str(PROGRAM) not in INPUTS or (BINARY and digest(BINARY) != INPUTS[str(PROGRAM)]):
             raise ValueError(f"retained executable differs from configured target: {NAME}")
-        PROPERTIES = {P["name"]: P["value"] for P in TEST["properties"]}
-        BUILDS[NAME] = native.expected_build(NAME, PROPERTIES.get("LABELS", []), SETTINGS)
 
     OUTCOMES = []
     for R in RESULTS:

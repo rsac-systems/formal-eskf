@@ -178,7 +178,7 @@ def expected_build(NAME, LABELS, SETTINGS):
 
 
 def build_markers(LINES):
-    return sorted(LINE for LINE in LINES if LINE.startswith(("Backend: ", "ESKF_")))
+    return sorted(LINE for LINE in LINES if LINE.startswith(("Backend: ", "Compiler: ", "ESKF_")))
 
 
 def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR, *, SCOPE=None, ARCHIVED=False, REGISTRATIONS=None):
@@ -228,6 +228,12 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR, *, SCOPE=None, ARCHI
             ENTRIES = parse_registry(OUTPUT)
             BUILD = expected_build(NAME, PROPERTIES["LABELS"], SETTINGS)
             ACTUAL = build_markers(OUTPUT.splitlines())
+            if BUILD:
+                # The backend fixture prints __VERSION__. Bind that same value to each execution.
+                COMPILERS = [LINE for LINE in ACTUAL if LINE.startswith("Compiler: ")]
+                if len(COMPILERS) != 1 or not COMPILERS[0].removeprefix("Compiler: ").strip():
+                    raise ValueError("expected one compiler identification")
+                BUILD = sorted(BUILD + COMPILERS)
             if ACTUAL != BUILD:
                 raise ValueError(f"registry build mismatch: expected {BUILD}, got {ACTUAL}")
             EXPECTED = {ID for ID, CASE in EXECUTABLE_PLAN.items() if SOURCES[0] in CASE["sources"]}

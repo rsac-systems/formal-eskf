@@ -754,10 +754,12 @@ class TestPlan(unittest.TestCase):
         LABELS = TARGET["properties"][0]["value"]
         LABELS.append("plan-library:formal_eskf::linalg")
         CASE = f"{ID} binary64"
-        TESTS, ERRORS, _ = SELF.collect(f"Backend: CMSIS-DSP\n{CASE}")
+        TESTS, ERRORS, _ = SELF.collect(f"Backend: CMSIS-DSP\nCompiler: GCC\n{CASE}")
         SELF.assertFalse(ERRORS)
-        SELF.assertEqual([T["build"] for T in TESTS], [["Backend: CMSIS-DSP"]])
-        for WRONG in (CASE, f"Backend: PX4 matrix\n{CASE}"):
+        SELF.assertEqual([T["build"] for T in TESTS], [["Backend: CMSIS-DSP", "Compiler: GCC"]])
+        for WRONG in (CASE, f"Backend: PX4 matrix\nCompiler: GCC\n{CASE}", f"Backend: CMSIS-DSP\n{CASE}",
+                      f"Backend: CMSIS-DSP\nCompiler:  \n{CASE}",
+                      f"Backend: CMSIS-DSP\nCompiler: GCC\nCompiler: GCC\n{CASE}"):
             SELF.assertTrue(SELF.collect(WRONG)[1])
         LABELS.pop()
         SELF.assertTrue(SELF.collect(CASE)[1])
@@ -775,12 +777,18 @@ class TestPlan(unittest.TestCase):
         LABELS = TARGET["properties"][0]["value"]
         LABELS.append("plan-library:formal_eskf::runtime")
         CASE = f"{ID} binary64"
-        TESTS, ERRORS, _ = SELF.collect("\n".join(MARKERS + [CASE]))
+        HEADER = MARKERS + ["Compiler: GCC"]
+        TESTS, ERRORS, _ = SELF.collect("\n".join(HEADER + [CASE]))
         SELF.assertFalse(ERRORS)
+        LOG = "\n".join(HEADER + [f"RUN {CASE}", f"PASS {CASE}"])
+        for COMPILER in ("Compiler: Clang", "", "Compiler: GCC\nCompiler: GCC"):
+            with SELF.subTest(compiler=COMPILER), patch.object(
+                    RUNNER, "run_command", return_value=(0, LOG.replace("Compiler: GCC", COMPILER))):
+                SELF.assertFalse(RUNNER.execute_case(TESTS[0], 1, SELF.ROOT / "log")["passed"])
         for LINE in MARKERS:
             WRONG = "Backend: CMSIS-DSP" if LINE == MARKERS[0] else LINE[:-1] + str(1 - int(LINE[-1]))
             for REPLACE in (LINE, WRONG, "", LINE + "\n" + LINE):
-                TEXT = "\n".join(MARKERS).replace(LINE, REPLACE) + "\n"
+                TEXT = "\n".join(HEADER).replace(LINE, REPLACE) + "\n"
                 _, ERRORS, _ = SELF.collect(TEXT + CASE)
                 SELF.assertEqual(not ERRORS, LINE == REPLACE)
                 OUTPUT = TEXT + f"RUN {CASE}\nPASS {CASE}\n"
@@ -789,7 +797,7 @@ class TestPlan(unittest.TestCase):
                     SELF.assertEqual(RESULT["passed"], LINE == REPLACE)
 
         CACHE.write_text("FORMAL_ESKF_BUILD_PX4_MATRIX_BACKEND:BOOL=ON\n")
-        SELF.assertTrue(SELF.collect("\n".join(MARKERS + [CASE]))[1])
+        SELF.assertTrue(SELF.collect("\n".join(HEADER + [CASE]))[1])
         LABELS.pop()
         SELF.assertTrue(SELF.collect(CASE)[1])
 

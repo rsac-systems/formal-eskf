@@ -87,9 +87,13 @@ stationary updates and configuration checks. Repeat the stationary and
 configuration cases with ZUPT disabled. Other switches retain their defaults.
 
 Each fresh build reconciles the selected sources with the registration table,
-checks the actual switches on discovery and execution, and writes per-case logs
-and a report under `output/tests/`. Build intermediates are temporary. An omitted
-backend has no result. These targeted checks supplement the full native suite.
+checks the actual switches and writes per-case logs and a report under
+`output/tests/`. Backend tests must report one nonempty compiler version at
+discovery and repeat it at execution, including in archived evidence. This
+consistency check does not identify the toolchain binary. Build intermediates
+are temporary. An omitted backend has no result.
+
+These targeted checks supplement the full native suite.
 They do not establish numerical bounds, hardware support or release evidence.
 
 ## Fixtures and expected values

@@ -108,6 +108,11 @@ class ArchiveTests(unittest.TestCase):
             with SELF.assertRaises(ValueError):
                 SELF.inspect(EXPECTED)
 
+    def test_unregistered_compiler_in_result(SELF):
+        SELF.LOG.write_text("Compiler: Clang\n" + SELF.LOG.read_text())
+        with SELF.assertRaisesRegex(ValueError, "native log disagrees"):
+            SELF.seal()
+
     def test_substituted_build(SELF):
         (SELF.RUN / "build.json").write_text("[]")
         with SELF.assertRaisesRegex(ValueError, "build commands"):
