@@ -3385,16 +3385,27 @@ public:
 
         bool const eligible = scenario == GravityCase::eligible || scenario == GravityCase::rest_override ||
                               scenario == GravityCase::unaligned;
-        expect(!filter.m_session.m_fault && (filter.m_session.m_gravity.corrections > count) == eligible,
-               "production gravity conditions admit only eligible samples");
+        bool const corrected = eligible && scenario != GravityCase::rest_override;
+        auto const & report = filter.m_session.report(FormalEskf::session_type::Group::gravity);
+        expect(!filter.m_session.m_fault && (filter.m_session.m_gravity.corrections > count) == corrected &&
+                   filter.m_session.m_gravity_conditions.sample_eligible == eligible && report.gate_valid == eligible,
+               "only eligible intervals reach the gate, and only a pass corrects the estimate");
+
+        if (scenario == GravityCase::rest_override)
+        {
+            expect(report.outcome == formal_eskf::runtime::FusionDiagnostic::Outcome::rejected &&
+                       report.test_ratio[2] > 1. && report.counts.rejected > 0,
+                   "fresh rest bypasses the magnitude band but never authorizes a two-g observation");
+        }
 
         bool const active = eligible || scenario == GravityCase::clipped;
         expect(filter.m_session.m_gravity.active == active, "mode activity is distinct from clipped sample rejection");
 
-        if (!eligible)
+        if (!corrected)
         {
-            expect(same_bits(before, filter.m_session.m_covariance),
-                   "ineligible gravity observations leave covariance unchanged");
+            expect(same_bits(before, filter.m_session.m_covariance) &&
+                       same_bits(before_q, filter.m_session.m_state.q_nb.coefficients()),
+                   "both inhibition and gate rejection preserve the prior");
         }
 
         if (scenario == GravityCase::eligible)

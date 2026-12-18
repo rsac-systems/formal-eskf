@@ -79,6 +79,7 @@ Review scope changes against the case design before editing this table.
 | tests/runtime/session/test_continuity.cpp | ins_continuity.eigen | backend | release | TC-R-INS-CONTINUITY-08 | binary64-3600s |
 | tests/runtime/session/test_covariance_guard.cpp | covariance_guard.eigen | backend | any | * | binary64 |
 | tests/runtime/session/test_diagnostics.cpp | ins_diagnostics.eigen | backend | any | * | binary64 |
+| tests/runtime/session/test_sensor_faults.cpp | sensor_faults.eigen | backend | any | * | binary64 |
 | tests/runtime/session/test_gnss_controls.cpp | gnss_controls.eigen | backend | any | * | binary64 |
 | tests/runtime/session/test_ground_effect.cpp | ground_effect.eigen | backend | any | * | binary64 |
 | tests/runtime/session/test_initial_attitude.cpp | ins_initial_attitude.eigen | backend | any | * | binary64 |

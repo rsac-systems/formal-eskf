@@ -5079,7 +5079,7 @@
     },
     {
       "id": "R-ACCELEROMETER-FUSION",
-      "title": "Gravity fusion permits seeded pre-alignment refinement; native composition coverage, migrated formal binding and staged caller proofs deferred",
+      "title": "Component gravity correction and gated INS intervals. The caller summary excludes gate arithmetic.",
       "references": {
         "spec": [
           {
@@ -5127,6 +5127,10 @@
         ],
         "cpp": [
           {
+            "file": "include/formal_eskf/runtime/session/ins_session_attitude.hpp",
+            "symbol": "fuse_gravity_interval("
+          },
+          {
             "file": "include/formal_eskf/runtime/sensors/gravity/accelerometer.hpp",
             "symbol": "struct AccelerometerFusionResult"
           },
@@ -5164,6 +5168,10 @@
           }
         ],
         "esbmc": [
+          {
+            "file": "formal/cpp/esbmc/session/gravity_fusion.cpp",
+            "symbol": "void verify_session_gravity_fusion("
+          },
           {
             "file": "formal/cpp/esbmc/accelerometer_fusion.cpp",
             "symbol": "void verify_accelerometer_fusion("

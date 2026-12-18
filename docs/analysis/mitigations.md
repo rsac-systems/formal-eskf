@@ -113,7 +113,9 @@ vetoes the observation and preserves incomplete metadata ([FMEA-C043-01](fmea/ca
 [TC-R-SENSOR-INPUT-21 through 23](../../tests/runtime/session/test_input_metadata.cpp)).
 [FMEA-A01](fmea/actions.md#fmea-a01) resolves this software contract only.
 Under [R-ACCELEROMETER-CONDITIONS](../spec/requirements/runtime/gravity/conditions.md),
-rest can bypass the magnitude band. Sustained force can still mislead the filter.
+rest can bypass the magnitude band. Eligible intervals still face the
+[session gate](../spec/requirements/runtime/gravity/fusion.md#ins-session-gate).
+Sustained force can still mislead the filter.
 See [FHA-A03](fha/actions.md#fha-a03).
 
 ### MC-06 · Accelerometer bias permissions
@@ -417,7 +419,7 @@ not physical limits, frequencies, release evidence or acceptable errors.
   Observability reports excitation, and availability reports service support.
   None supplies a second heading reference. [T-60](../roadmap.md#t-60) tracks
   independent observations.
-- **Lateral acceleration.** During a GNSS interruption, a level trajectory
+- **Lateral acceleration before gating.** During a GNSS interruption, a level trajectory
   with horizontal acceleration produced a larger tilt error with gravity
   correction enabled than with it disabled. With 6 m/s² peak lateral
   acceleration the corresponding peaks were 2.57° and below 0.001°.
@@ -425,6 +427,10 @@ not physical limits, frequencies, release evidence or acceptable errors.
   `ATT-GRAV` in [FTA-C001](fta/cases/fta-c001.md), check attitude against
   independent motion truth. A plausible force magnitude alone cannot
   establish alignment with gravity.
+  [TC-R-FAULT-04](../spec/verification/tests/runtime/sensor-faults.md) checks
+  the gated path under separate level and tilt-error controls. Assess peak,
+  residual error after motion and rejection of genuine tilt information.
+  The same IMU feeds both prediction and correction.
 
 ### Paired heights and pressure
 

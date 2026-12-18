@@ -22,7 +22,8 @@ No synthetic end-of-log samples or outage filling shall force an observation.
 The host profile uses a nominal 10000 us gravity interval and SI-specific-force
 model with effective variance g² on each axis, g = 9.80665 m/s². These are explicit
 demo settings, not calibrated sensor noise or independent observations at each
-prediction. Runtime conditions still decide whether correction is allowed.
+prediction. The [INS session gate](../../runtime/gravity/fusion.md#ins-session-gate)
+uses the same delayed prior after eligibility checks.
 Count actual corrected observations separately from prediction and reception.
 
 ## Acceptance and verification

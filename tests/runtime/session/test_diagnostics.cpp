@@ -555,8 +555,20 @@ public:
         auto d = snapshot(f);
         auto const & g = group(d, Group::gravity);
         t.expect(g.epoch.interval_us == 8000 && g.epoch.raw_time_us == g.epoch.selection_time_us &&
-                     g.epoch.raw_time_us == g.epoch.evaluation_time_us && !g.gate_valid && g.counts.corrected > 0,
-                 p, "gravity uses completed real interval, no fictitious gate or half-period shift");
+                     g.epoch.raw_time_us == g.epoch.evaluation_time_us && g.gate_valid && g.dimension == 3 &&
+                     g.counts.corrected > 0 && g.outcome == Outcome::corrected,
+                 p, "gravity retains the actual interval and gate without a half-period shift");
+        f.imu.delta_velocity_b(1) = 4. * .004;
+        t.expect(f.run(150), p, "sustained lateral acceleration reaches the fusion horizon");
+        auto const rejected = group(snapshot(f), Group::gravity);
+        double const residual = rejected.innovation[1];
+        t.expect(std::abs(rejected.test_ratio[1] - residual * residual / (.04 * rejected.variance[1])) < 1e-12, p,
+                 "use the bias-corrected force residual and the delayed marginal variance");
+        t.expect(rejected.outcome == Outcome::rejected && rejected.gate_valid && rejected.test_ratio[1] > 1. &&
+                     rejected.innovation[1] > 0. && rejected.variance[1] > 96. && rejected.counts.rejected > 0 &&
+                     rejected.last_correction_us < rejected.epoch.evaluation_time_us && !f.session.fault(),
+                 p, "a rejected interval retains force residuals, variance and ratio without a correction or fault");
+        f.imu.delta_velocity_b(1) = 0.;
         f.imu.accelerometer_clipping = 7;
         t.expect(f.run(100), p, "clipped records drain to the gravity horizon");
         auto const attempts = group(snapshot(f), Group::gravity).counts.attempts;

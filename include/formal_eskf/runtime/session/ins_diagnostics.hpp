@@ -21,8 +21,8 @@ struct EvaluationEpoch
 };
 
 /** Last actual group evaluation plus independent reset evidence and lifetime counts.
- * Residuals use measurement - prediction. Only gate_valid permits reading S/ratios;
- * gravity has no gate. Counts wrap modulo 2^64 and are not reset by source changes.
+ * Residuals use measurement - prediction. Only gate_valid permits reading S/ratios.
+ * Counts wrap modulo 2^64 and are not reset by source changes.
  */
 struct FusionDiagnostic
 {

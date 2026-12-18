@@ -14,7 +14,7 @@ using namespace session_proof;
 static_assert(Layout::gravity_aiding);
 using Sampler = Session::gravity_sampler_type;
 using Tilt = formal_eskf::runtime::TiltAlignment<Backend>;
-using Fusion = formal_eskf::runtime::AccelerometerFusionResult;
+using Fusion = formal_eskf::runtime::detail::GravityUpdate<Backend>;
 using Conditions = formal_eskf::runtime::AccelerometerFusionConditions;
 using Imu = Session::imu_type;
 using Matrix3 = Session::matrix3_type;
@@ -122,19 +122,17 @@ session_gravity_proof::Sampler::update(ImuSample<session_proof::Backend> const &
 }
 
 template <>
-AccelerometerFusionResult fuse_accelerometer<session_proof::Backend>(
-    session_proof::State const & state, session_proof::Covariance const & covariance,
-    session_gravity_proof::Vector const & force, session_gravity_proof::Vector const & gravity,
-    session_gravity_proof::Matrix3 const & noise, AccelerometerFusionConditions const & conditions,
+detail::GravityUpdate<session_proof::Backend> detail::fuse_gravity_interval<session_proof::Backend>(
+    session_proof::State & state, session_proof::Covariance & covariance, session_gravity_proof::Vector const & force,
+    session_gravity_proof::Vector const & gravity, session_gravity_proof::Matrix3 const & noise,
+    AccelerometerFusionConditions const & conditions,
     AccelerometerMagnitude<session_proof::Backend>::Result const & magnitude, double minimum,
-    session_proof::State & state_output, session_proof::Covariance & covariance_output,
     configuration::Ins::BiasUpdate const & permissions)
 {
     using namespace session_gravity_proof;
     auto const & observation = supplied->observation;
     __ESBMC_assert(corrections++ == 0 && samples == 1 && observation.status == Status::success && observation.ready &&
-                       &state == &caller->m_state && &state_output == &state && &covariance == &caller->m_covariance &&
-                       &covariance_output == &covariance &&
+                       &state == &caller->m_state && &covariance == &caller->m_covariance &&
                        &permissions == &caller->m_bias_learning_result.bias_update &&
                        &gravity == &caller->m_parameters.gravity_n &&
                        frame_relation::same(minimum, caller->m_parameters.minimum_quaternion_norm) &&
@@ -170,16 +168,16 @@ AccelerometerFusionResult fuse_accelerometer<session_proof::Backend>(
                            "Gravity keeps the configured unnormalized gravity-squared observation weight");
         }
     }
-    state_output = supplied->corrected;
-    covariance_output = supplied->covariance;
+    state = supplied->corrected;
+    covariance = supplied->covariance;
     return supplied->fusion;
 }
 
 template <> Status limit_bias<session_proof::Backend>(session_proof::State & state, BiasLimits<double> bounds)
 {
     using namespace session_gravity_proof;
-    __ESBMC_assert(limits++ == 0 && corrections == 1 && supplied->fusion.status == Status::success &&
-                       supplied->fusion.decision == FusionDecision::fused && &state == &caller->m_state &&
+    __ESBMC_assert(limits++ == 0 && corrections == 1 && supplied->fusion.measurement.status == Status::success &&
+                       supplied->fusion.measurement.decision == FusionDecision::fused && &state == &caller->m_state &&
                        frame_relation::same_state(state, supplied->corrected) &&
                        frame_relation::same(bounds.accelerometer, caller->m_settings.bias_limits.accelerometer) &&
                        frame_relation::same(bounds.gyroscope, caller->m_settings.bias_limits.gyroscope),
@@ -218,10 +216,10 @@ void check(Session & owner, Input const & input, Imu const & imu, std::uint8_t c
     auto const tilt_ok = results.tilt_status == Status::success;
     auto const sampled = tilt_ok && results.observation.status == Status::success;
     auto const correct = sampled && results.observation.ready;
-    auto const fused = correct && results.fusion.status == Status::success &&
-                       results.fusion.decision == formal_eskf::runtime::FusionDecision::fused;
-    auto const finished =
-        correct && results.fusion.status == Status::success && (!fused || results.limit_status == Status::success);
+    auto const fused = correct && results.fusion.measurement.status == Status::success &&
+                       results.fusion.measurement.decision == formal_eskf::runtime::FusionDecision::fused;
+    auto const finished = correct && results.fusion.measurement.status == Status::success &&
+                          (!fused || results.limit_status == Status::success);
     auto const diagnostic_update = tilt_ok && (!sampled || correct);
     auto const clipping_available = gravity.clipping_available && input.accelerometer_clipping_available;
     auto const horizontal =
@@ -229,11 +227,12 @@ void check(Session & owner, Input const & input, Imu const & imu, std::uint8_t c
     auto const active = correct ? results.fusion.conditions.active
                         : sampled && (!owner.m_gravity_enabled || horizontal || !owner.m_initialized) ? false
                                                                                                       : gravity.active;
-    Status const status = !tilt_ok                                              ? results.tilt_status
-                          : !sampled                                            ? results.observation.status
-                          : correct && results.fusion.status != Status::success ? results.fusion.status
-                          : fused                                               ? results.limit_status
-                                                                                : Status::success;
+    Status const status = !tilt_ok   ? results.tilt_status
+                          : !sampled ? results.observation.status
+                          : correct && results.fusion.measurement.status != Status::success
+                              ? results.fusion.measurement.status
+                          : fused ? results.limit_status
+                                  : Status::success;
 
     auto expected_report = diagnostic;
     if (diagnostic_update)
@@ -248,14 +247,31 @@ void check(Session & owner, Input const & input, Imu const & imu, std::uint8_t c
         epoch.interval_us = sampled ? results.observation.interval_us : 0;
         epoch.device_id = input.source.accelerometer_id;
         epoch.calibration_count = input.source.accelerometer_calibration;
-        auto const outcome = !sampled                                     ? diagnostic_proof::Outcome::failed
-                             : !results.fusion.conditions.sample_eligible ? diagnostic_proof::Outcome::inhibited
-                             : results.fusion.decision == formal_eskf::runtime::FusionDecision::fused
-                                 ? diagnostic_proof::Outcome::corrected
-                                 : diagnostic_proof::Outcome::failed;
-        expected_report = diagnostic_proof::evaluation(diagnostic, epoch, outcome,
-                                                       sampled ? results.fusion.status : results.observation.status,
-                                                       sampled && results.fusion.conditions.sample_eligible);
+        auto const & result = results.fusion.measurement;
+        bool const attempted = sampled && results.fusion.conditions.sample_eligible;
+        auto const code = sampled ? result.status : results.observation.status;
+        using Outcome = diagnostic_proof::Outcome;
+        using Decision = formal_eskf::runtime::FusionDecision;
+        auto const outcome = !attempted ? (code == Status::success ? Outcome::inhibited : Outcome::failed)
+                             : result.decision == Decision::fused    ? Outcome::corrected
+                             : result.decision == Decision::rejected ? Outcome::rejected
+                                                                     : Outcome::failed;
+        expected_report = diagnostic_proof::evaluation(diagnostic, epoch, outcome, code, attempted);
+        if (attempted)
+        {
+            expected_report.dimension = 3;
+            expected_report.gate_valid = result.diagnostics_valid;
+            if (result.diagnostics_valid)
+            {
+                for (unsigned axis = 0; axis < 3; ++axis)
+                {
+                    expected_report.innovation[axis] = result.innovation(axis);
+                    expected_report.fusion_innovation[axis] = result.innovation(axis);
+                    expected_report.variance[axis] = result.innovation_variance(axis);
+                    expected_report.test_ratio[axis] = result.test_ratio(axis);
+                }
+            }
+        }
     }
 
     owner.fuse_gravity(input, imu, clipping);

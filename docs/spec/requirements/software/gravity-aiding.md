@@ -2,7 +2,7 @@
 
 **ID:** `SW-GRAVITY`
 
-**Status:** Approved
+**Status:** Draft
 
 **Applies to:** Portable INS/AHRS gravity-aiding components and their composition using the specified 10000 us sampler profile.
 
@@ -51,5 +51,6 @@ transaction; a band check or eligible flag alone is not success.
   eligibility/failure outcome. Verify actual caller cadence and context separately
   from component arithmetic and control-flow evidence.
 - Passing the band test does not establish physical gravity-only motion or
-  independence from prediction noise. Innovation gating remains deferred under
-  the existing child contracts; this parent does not add it.
+  independence from prediction noise. The INS session shall separately gate
+  eligible intervals under R-ACCELEROMETER-FUSION. Direct AHRS and INS component
+  calls retain their caller-owned innovation policy.

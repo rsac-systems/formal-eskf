@@ -76,14 +76,31 @@ configuration, not duplicate independent constants. The 3.5 m height scale is
 the project's barometer setting; PX4's default is 2 m. These numerical priors
 cannot qualify unavailable outputs or replace real-source reset uncertainty.
 
+### Gravity innovation screen
+
 Gravity refinement retains the magnitude-preserving model and effective
-measurement covariance **V = g^2 I**, with no new innovation gate. This is an
+measurement covariance **V = g^2 I**. This is an
 effective weight, not a calibrated 1g sensor-noise claim. It matches PX4's default
 normalized weight only in local tangential information near gravity-dominated
 small errors, not in full model/gating behavior. Keep rotation-aware,
 non-overlapping sampling with a nominal **10 ms** target. Whole-sample timing can
 differ from 100 Hz; timing and information-rate qualification shall use actual
 emitted intervals rather than an assumed rate.
+
+Use **k = 0.20** per body axis for the [INS session](../requirements/runtime/gravity/fusion.md#ins-session-gate).
+Near zero attitude variance the cutoff approaches 0.20 g (1.96 m/s²).
+At level with gravity 9.80665 m/s² and attitude variance 0.01 rad², the
+horizontal cutoff is 0.20 g times the square root of 1.01. This is a residual
+screen with an effective weight, not a Gaussian confidence claim.
+
+The [regression](../verification/tests/runtime/sensor-faults.md) exercises both
+axis and diagonal 6 m/s² transients and recovery from a 10 degree tilt error.
+The multiplier preserves that recovery while reducing peak tilt in both
+directions. In this fixture k = 0.25 did not reduce peak diagonal tilt. Using k = 0.10
+delayed tilt recovery. Even at 0.20 a smaller disturbance can leave more
+residual tilt than an ungated update. Weaker accelerations, slow
+bias drift and larger initial tilt errors remain qualification challenges.
+See [T-53](../../roadmap.md#t-53) before relying on a physical envelope.
 
 The first development-test target uses no GNSS/magnetometer, known attitude
 truth, static/low-dynamics inputs, initial tilt error <= **10 deg** and unmodeled

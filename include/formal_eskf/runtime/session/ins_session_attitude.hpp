@@ -6,6 +6,45 @@
 namespace formal_eskf::runtime
 {
 
+namespace detail
+{
+template <typename Linalg> struct GravityUpdate
+{
+    AccelerometerFusionCheck conditions{};
+    FusionResult<Linalg, 3> measurement{};
+};
+
+template <typename Linalg>
+[[nodiscard]] GravityUpdate<Linalg>
+fuse_gravity_interval(configuration::Ins::NominalState<Linalg> & state, linalg::Matrix<Linalg, 15, 15> & covariance,
+                      linalg::Vector<Linalg, 3> const & force, linalg::Vector<Linalg, 3> const & gravity,
+                      linalg::Matrix<Linalg, 3, 3> const & V, AccelerometerFusionConditions const & conditions,
+                      typename AccelerometerMagnitude<Linalg>::Result const & magnitude,
+                      typename Linalg::value_type minimum, configuration::Ins::BiasUpdate const & permissions)
+{
+    GravityUpdate<Linalg> result;
+    result.conditions = check_accelerometer_fusion_conditions<Linalg>(conditions, magnitude);
+    if (!result.conditions.sample_eligible)
+    {
+        result.measurement.status = result.conditions.status;
+        result.measurement.decision =
+            succeeded(result.measurement.status) ? FusionDecision::rejected : FusionDecision::failed;
+        return result;
+    }
+
+    // E-OBS-ACCEL in force units. Apply the marginal gate to a single delayed prior.
+    // Session profile with V = |g|^2 I. This multiplier is specific to unnormalized observations.
+    constexpr auto gate_sigma = static_cast<typename Linalg::value_type>(0.20);
+    auto const prediction = -so3::inverse_rotate(state.q_nb, gravity);
+    auto const residual = (force - state.b_a) - prediction;
+    linalg::Matrix<Linalg, 3, 15> H;
+    H.template set_block<0, 6>(so3::hat<Linalg>(prediction));
+    result.measurement = fuse_measurement<Linalg, 3, formal_eskf::detail::CorrectionModel::body_vector>(
+        state, covariance, residual, H, V, minimum, gate_sigma, state, covariance, permissions);
+    return result;
+}
+} // namespace detail
+
 template <typename Linalg, typename Layout> void InsSession<Linalg, Layout>::Gravity::reset_samples()
 {
     sampler.reset();
@@ -68,20 +107,26 @@ void InsSession<Linalg, Layout>::fuse_gravity(ImuInput const & sample, imu_type 
         return;
     }
 
-    // Existing unnormalized observation weight, not calibrated sensor noise.
     auto const V = matrix3_type::identity() * formal_eskf::linalg::dot(m_parameters.gravity_n, m_parameters.gravity_n);
-    auto const result = formal_eskf::runtime::fuse_accelerometer(
+    auto const update = detail::fuse_gravity_interval(
         m_state, m_covariance, observation.specific_force_b, m_parameters.gravity_n, V, conditions,
-        observation.magnitude, m_parameters.minimum_quaternion_norm, m_state, m_covariance,
-        m_bias_learning_result.bias_update);
-    m_gravity.active = result.conditions.active;
-    m_gravity_conditions = result.conditions;
-    auto const outcome = !result.conditions.sample_eligible         ? FusionDiagnostic::Outcome::inhibited
-                         : result.decision == FusionDecision::fused ? FusionDiagnostic::Outcome::corrected
-                                                                    : FusionDiagnostic::Outcome::failed;
-    report(Group::gravity)
-        .evaluate(gravity_epoch(sample, observation.interval_us, clipping_available), outcome, result.status,
-                  result.conditions.sample_eligible);
+        observation.magnitude, m_parameters.minimum_quaternion_norm, m_bias_learning_result.bias_update);
+    m_gravity.active = update.conditions.active;
+    m_gravity_conditions = update.conditions;
+    auto const & result = update.measurement;
+    auto const epoch = gravity_epoch(sample, observation.interval_us, clipping_available);
+    auto & diagnostic = report(Group::gravity);
+    if (update.conditions.sample_eligible)
+    {
+        diagnostic.record(epoch, result);
+    }
+    else
+    {
+        diagnostic.evaluate(
+            epoch, succeeded(result.status) ? FusionDiagnostic::Outcome::inhibited : FusionDiagnostic::Outcome::failed,
+            result.status, false);
+    }
+
     if (!check(result.status))
     {
         return;

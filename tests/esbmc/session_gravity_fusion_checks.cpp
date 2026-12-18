@@ -84,9 +84,14 @@ int main()
             results.observation.interval_us = 12000;
             results.observation.specific_force_b = Session::vector3(3., 2., -8.);
             results.observation.magnitude = {Status::success, bool(mode & 2), 77.};
-            results.fusion.status = failure == 4 ? Status::non_finite_result : Status::success;
-            results.fusion.decision = failure == 6 ? formal_eskf::runtime::FusionDecision::rejected
-                                                   : formal_eskf::runtime::FusionDecision::fused;
+            auto & measurement = results.fusion.measurement;
+            measurement.status = failure == 4 ? Status::non_finite_result : Status::success;
+            measurement.decision = failure == 6 ? formal_eskf::runtime::FusionDecision::rejected
+                                                : formal_eskf::runtime::FusionDecision::fused;
+            measurement.diagnostics_valid = mode & 16;
+            measurement.innovation = Session::vector3(-.4, 2., -3.);
+            measurement.innovation_variance = Session::vector3(10., 21., 32.);
+            measurement.test_ratio = Session::vector3(.4, 1.1, .05);
             results.fusion.conditions = {Status::success, bool(mode & 4), bool(mode & 8)};
             results.corrected.p_n = Session::vector3(31., 32., NAN);
             results.corrected.b_a(1) = -0.;

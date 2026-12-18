@@ -34,12 +34,13 @@ eligibility/correction path, not unconditional fusion. When gravity aiding is
 compiled in, disabling this startup parameter still updates the sampler/LPF.
 Build exclusion under PX4-CONFIG omits sampling and correction but retains tilt
 alignment. Use g=9.80665 m/s² and V=g² I in raw force units at the delayed horizon,
-without an innovation gate. Each successful correction applies the shared bias limits;
+with the [session gate](../../runtime/gravity/fusion.md#ins-session-gate).
+Each successful correction applies the shared bias limits;
 rejection preserves state/P. Status distinguishes emitted samples from successful
 corrections and publishes the latest emission interval and gravity mode. Mode is
 not a successful-fusion count. The pinned PX4 gravity controller supplies the
-condition reference; its normalized sequential/gated update remains a declared
-difference. Native scenarios and formal source claims remain distinct.
+condition reference. Its normalized sequential update uses a 0.25 multiplier.
+The session uses unnormalized SI observations and a joint gated correction. Native scenarios and formal source claims remain distinct.
 
 The adapter consumes tilt history before sampling, and a completed interval/LPF
 update before correction. A later failure does not roll back those earlier
@@ -49,7 +50,7 @@ horizontally aided or unseeded contexts clear active mode even on partial
 intervals; otherwise it is held until an emission. The module admits only known
 0–7 clipping masks and valid integration periods before this private phase;
 unsupported metadata rejects the IMU and resets observation history. The shared
-sampler still supports unknown metadata for replay, where it blocks correction.
+sampler preserves unavailable clipping metadata for replay. Absence alone does not veto correction.
 Known clipping preserves an otherwise active mode while rejecting the sample.
 
 ## Acceptance and verification

@@ -385,6 +385,11 @@ gravity disablement does not skip tilt or sample maintenance in this layout.
 A partial interval cannot reach correction. The declared observation weight
 remains unnormalized gravity squared; this check does not qualify its tuning.
 
+The current caller checks per-axis gate records and distinguishes rejection
+from inhibition and numerical failure. Its interval summary abstracts the
+actual eligibility, Jacobian, innovation and correction arithmetic. Earlier
+ungated evidence does not cover the new binding.
+
 Tilt, sampler, correction and bias-limit summaries admit arbitrary outcomes and
 writes to their respective participants on either success or failure. The parent
 must retain an earlier correction when later bias limiting fails; it must not

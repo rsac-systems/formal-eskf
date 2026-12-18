@@ -184,6 +184,59 @@ void magnetic_rotation(Context & t, std::string_view p)
         }
     }
 }
+
+double tilt_degrees(Fixture const & f)
+{
+    auto const q = f.session.body_output().q_nb.coefficients();
+    // Angle between the true and estimated Down directions. The rig stays level.
+    return 2. * std::asin(std::hypot(q(1), q(2))) * 180. / std::numbers::pi;
+}
+
+void gravity_gate(Context & t, std::string_view p)
+{
+    for (bool diagonal : {false, true})
+    {
+        Fixture f;
+        t.expect(start_flight(f), p, "level hover");
+        f.send_gnss = false;
+        t.expect(f.run(3000), p, "gravity available after loss of GNSS");
+        auto const start = counts(f, Group::gravity);
+        // Differentiate a sin^4 displacement, then difference exact velocities.
+        constexpr double omega = std::numbers::pi / 16.;
+        double previous = 0.;
+        double peak = 0.;
+        for (unsigned i = 1; i <= 4000; ++i)
+        {
+            double const phase = i * dt * omega;
+            double const speed = 6. / omega * std::pow(std::sin(phase), 3) * std::cos(phase);
+            double const change = speed - previous;
+            f.imu.delta_velocity_b(0) = diagonal ? change / std::numbers::sqrt2 : 0.;
+            f.imu.delta_velocity_b(1) = diagonal ? change / std::numbers::sqrt2 : change;
+            previous = speed;
+            t.expect(f.tick(), p, "apply lateral force without rotation");
+            peak = std::max(peak, tilt_degrees(f));
+        }
+        auto const end = counts(f, Group::gravity);
+        t.expect(end.rejected > start.rejected && end.corrected > start.corrected && peak < (diagonal ? 1.3 : .8), p,
+                 "gate large residuals and retain small ones in both directions");
+        f.imu.delta_velocity_b(0) = f.imu.delta_velocity_b(1) = 0.;
+        t.expect(f.run(1000) && tilt_degrees(f) < 1. && counts(f, Group::gravity).corrected > end.corrected, p,
+                 "gravity updates resume after acceleration ends");
+    }
+
+    Fixture f;
+    t.expect(start_flight(f), p, "known level prior");
+    f.send_magnetic = false;
+    f.imu.delta_angle_b(0) = dt * std::numbers::pi / 18.;
+    t.expect(f.run(250) && tilt_degrees(f) > 8., p, "one second of erroneous gyro motion creates tilt error");
+    f.imu.delta_angle_b(0) = 0.;
+    f.send_gnss = false;
+    auto const before = counts(f, Group::gravity);
+    t.expect(f.run(8000), p, "level accelerometer without magnetic or GNSS aiding");
+    auto const after = counts(f, Group::gravity);
+    t.expect(after.rejected == before.rejected && after.corrected > before.corrected && tilt_degrees(f) < 1., p,
+             "a real ten-degree estimation error remains correctable");
+}
 } // namespace
 
 int main(int argc, char ** argv)
@@ -193,6 +246,7 @@ int main(int argc, char ** argv)
         {"TC-R-FAULT-01", "binary64", false_rest},
         {"TC-R-FAULT-02", "binary64", gnss_drift},
         {"TC-R-FAULT-03", "binary64", magnetic_rotation},
+        {"TC-R-FAULT-04", "binary64", gravity_gate},
     };
     return formal_eskf::test::run_cases(cases, argc, argv);
 }
