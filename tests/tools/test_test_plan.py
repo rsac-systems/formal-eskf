@@ -518,7 +518,12 @@ class TestPlan(unittest.TestCase):
             ("test_navigation_configuration", ("ZUPT",)),
             ("test_zero_velocity", ("ZUPT",)),
             ("test_ins_zero_velocity", ("ZUPT",)),
-            ("test_ins_precision", ()),
+            ("test_ins_continuity", ("ZUPT",)),
+            ("test_sensor_faults", ("ZUPT",)),
+            ("test_navigation_output", ("ZUPT",)),
+            ("test_ins_precision", ("CODEGEN",)),
+            ("test_ins_diagnostics", ("CODEGEN",)),
+            ("test_gnss_controls", ("CODEGEN",)),
             *((f"test_navigation_rate_{RATE}", ()) for RATE in (250, 400, 500)),
         ):
             with SELF.subTest(target=NAME):

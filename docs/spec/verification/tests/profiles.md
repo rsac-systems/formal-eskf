@@ -82,9 +82,16 @@ Prediction and accumulation vary codegen and attitude. Injection and correction
 vary codegen and reset. This includes [vertical recovery](runtime/gnss-navigation.md#limit-failure-controls)
 because velocity and height fusion can reach correction and reset after
 limiting the Down residual. Magnetic updates additionally vary tilt protection.
-The default configuration also covers session precision, 250/400/500 Hz,
-stationary updates and configuration checks. Repeat the stationary and
-configuration cases with ZUPT disabled. Other switches retain their defaults.
+Run session precision, GNSS control and diagnostics with both generated and
+dense arithmetic. This exercises reset reporting, attachment and loss of
+service at the session boundary. Keep attitude prediction, covariance reset
+and magnetic tilt protection at their defaults for this comparison.
+
+Run the direct-rate cases at 250/400/500 Hz with the default switches.
+Repeat stationary updates, configuration, continuity, navigation output and
+sensor faults with ZUPT enabled and disabled. Removing stationary aiding can
+change tilt convergence, heading availability and the response to false rest.
+Use the same sensor inputs and the specified startup windows for each mode.
 
 Each fresh build reconciles the selected sources with the registration table,
 checks the actual switches and writes per-case logs and a report under

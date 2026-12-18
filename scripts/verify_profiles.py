@@ -37,12 +37,20 @@ def profiles():
                                test_navigation_measurement="tests/runtime/gnss/test_measurement.cpp")
         OPTIONS = dict(ESKF_CODEGEN=CODEGEN, ESKF_QUAT_APPROX=QUAT,
                        ESKF_RESET_APPROX=RESET, ESKF_MAG_TILT=TILT, ESKF_ZUPT=1)
-        if CODEGEN and not QUAT and not RESET and TILT:
-            SESSION = dict(test_zero_velocity="tests/runtime/fusion/test_zero_velocity.cpp",
+        SESSION_DEFAULTS = not QUAT and not RESET and TILT
+        if SESSION_DEFAULTS:
+            TARGETS.update(test_ins_precision="tests/runtime/session/test_precision.cpp",
+                           test_ins_diagnostics="tests/runtime/session/test_diagnostics.cpp",
+                           test_gnss_controls="tests/runtime/session/test_gnss_controls.cpp")
+        if CODEGEN and SESSION_DEFAULTS:
+            SESSION = dict(test_ins_continuity="tests/runtime/session/test_continuity.cpp",
+                           test_sensor_faults="tests/runtime/session/test_sensor_faults.cpp",
+                           test_navigation_output="tests/runtime/session/test_navigation_output.cpp",
+                           test_zero_velocity="tests/runtime/fusion/test_zero_velocity.cpp",
                            test_ins_zero_velocity="tests/runtime/session/test_zero_velocity.cpp",
                            test_navigation_configuration="tests/runtime/session/test_navigation_configuration.cpp")
             yield dict(OPTIONS, ESKF_ZUPT=0), SESSION
-            TARGETS.update(SESSION, test_ins_precision="tests/runtime/session/test_precision.cpp")
+            TARGETS.update(SESSION)
             for RATE in (250, 400, 500):
                 TARGETS[f"test_navigation_rate_{RATE}"] = "tests/runtime/session/test_navigation_rate.cpp"
         yield OPTIONS, TARGETS
