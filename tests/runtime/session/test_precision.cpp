@@ -64,6 +64,24 @@ public:
                      report.velocity_count == 2 && report.height_count == 1 && report.vertical_velocity_count == 1 &&
                      report.odometry_count == 3,
                  profile, "a real frame rotation at the same epoch still resets the offset point");
+
+        // A position reset may also move the reported velocity. Only the represented delta is observable.
+        before.velocity_n(0) = 1;
+        after = before;
+        after.velocity_n(0) = Scalar(1. + 0x1p-30);
+        s.m_time_us = 200;
+        s.record_output_reset(before, after, {.horizontal_position = true}, true);
+        if constexpr (std::is_same_v<Scalar, float>)
+        {
+            t.expect(report.velocity_count == 2 && report.velocity_time_us == 100, profile,
+                     "a sub-ULP velocity change rounded away in binary32 leaves the previous report intact");
+        }
+        else
+        {
+            t.expect(report.velocity_count == 3 && report.velocity_time_us == 200 &&
+                         report.velocity_delta(0) == 0x1p-30,
+                     profile, "the same change exceeds the velocity reporting resolution in binary64");
+        }
     }
 
     template <typename Runtime> static typename Runtime::BodyOutput height_output_overflow(Runtime const & session)
@@ -144,6 +162,16 @@ template <typename Scalar> void conversion(Context & test, std::string_view prof
                             Status::out_of_range &&
                         output == 7,
                     profile, "finite destination range is checked before casting");
+
+        // Exact midpoints below a 2 km displacement, an 11 km height difference and a unit coefficient.
+        auto const budget = parameters<Scalar>().geographic_precision;
+        test.expect(rt::convert_scalar(2000. - 0x1p-14, budget.position_m, output) == Status::success && output == 2000,
+                    profile, "half a local position ULP fits the synthetic profile");
+        test.expect(rt::convert_scalar(-11000. + 0x1p-11, budget.position_m, output) == Status::success &&
+                        output == -11000,
+                    profile, "half a height difference ULP fits the synthetic profile");
+        test.expect(rt::convert_scalar(1. - 0x1p-25, budget.rotation, output) == Status::success && output == 1,
+                    profile, "half a rotation coefficient ULP fits the synthetic profile");
     }
     test.expect(rt::convert_scalar(-0., 0., output) == Status::success && std::signbit(output), profile,
                 "negative zero survives conversion");
