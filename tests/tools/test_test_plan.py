@@ -517,6 +517,10 @@ class TestPlan(unittest.TestCase):
         MAGNETIC = {(C, 0, R, T, 1) for C, R, T in itertools.product((0, 1), repeat=3)}
         SELF.assertCountEqual(selected("test_codegen"), PREDICTION | MAGNETIC)
 
+        STATIONARY = {(C, 0, R, 1, 1) for C, R in itertools.product((0, 1), repeat=2)}
+        for NAME in ("test_zero_velocity", "test_ins_zero_velocity"):
+            SELF.assertCountEqual(selected(NAME), STATIONARY | {(1, 0, 0, 1, 0)})
+
         for NAME, SWITCHES in (
             ("test_eskf_sequence", ("CODEGEN", "QUAT_APPROX", "RESET_APPROX", "MAG_TILT")),
             ("test_attitude_regression", ("QUAT_APPROX", "MAG_TILT")),
@@ -530,8 +534,6 @@ class TestPlan(unittest.TestCase):
             ("test_eskf_magnetometer", ("CODEGEN", "RESET_APPROX", "MAG_TILT")),
             ("test_magnetometer_fusion", ("CODEGEN", "RESET_APPROX", "MAG_TILT")),
             ("test_navigation_configuration", ("ZUPT",)),
-            ("test_zero_velocity", ("ZUPT",)),
-            ("test_ins_zero_velocity", ("ZUPT",)),
             ("test_ins_continuity", ("ZUPT",)),
             ("test_sensor_faults", ("ZUPT",)),
             ("test_navigation_output", ("ZUPT",)),

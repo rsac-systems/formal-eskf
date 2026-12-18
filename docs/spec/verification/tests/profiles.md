@@ -87,6 +87,15 @@ dense arithmetic. This exercises reset reporting, attachment and loss of
 service at the session boundary. Keep attitude prediction, covariance reset
 and magnetic tilt protection at their defaults for this comparison.
 
+For enabled stationary updates, cross generated/dense arithmetic with both
+covariance reset maps in the component and session fixtures. The correlated
+velocity correction in [TC-R-ZUPT-03](runtime/zero-velocity.md) injects an
+attitude error through cross-covariance. Check the posterior against the
+independent reference for the selected reset. Hold attitude prediction and
+magnetic projection fixed because neither selects this correction. One
+disabled session profile at the defaults checks removal of the call. The
+standalone correction remains available in that build.
+
 Run the direct-rate cases at 250/400/500 Hz with the default switches.
 Repeat stationary updates, configuration, continuity, navigation output and
 sensor faults with ZUPT enabled and disabled. Removing stationary aiding can

@@ -15,6 +15,8 @@ import verify_tests as native
 def profiles():
     # Keep every four-way interaction for composition. Hold unrelated switches
     # at their defaults for each smaller family, including runtime-only ZUPT.
+    STATIONARY = dict(test_zero_velocity="tests/runtime/fusion/test_zero_velocity.cpp",
+                      test_ins_zero_velocity="tests/runtime/session/test_zero_velocity.cpp")
     for CODEGEN, QUAT, RESET, TILT in itertools.product((1, 0), (0, 1), (0, 1), (1, 0)):
         TARGETS = {"test_eskf_sequence": "tests/core/test_sequence.cpp"}
         # Dispatch checks cover prediction (codegen x attitude) and magnetic
@@ -32,6 +34,7 @@ def profiles():
             TARGETS.update(test_eskf_magnetometer="tests/core/test_magnetometer.cpp",
                            test_magnetometer_fusion="tests/runtime/magnetic/test_fusion.cpp")
             if TILT:
+                TARGETS.update(STATIONARY)
                 TARGETS.update(test_eskf_injection="tests/core/test_injection_reset.cpp",
                                test_eskf_correction="tests/core/test_correction.cpp",
                                test_navigation_measurement="tests/runtime/gnss/test_measurement.cpp")
@@ -46,10 +49,8 @@ def profiles():
             SESSION = dict(test_ins_continuity="tests/runtime/session/test_continuity.cpp",
                            test_sensor_faults="tests/runtime/session/test_sensor_faults.cpp",
                            test_navigation_output="tests/runtime/session/test_navigation_output.cpp",
-                           test_zero_velocity="tests/runtime/fusion/test_zero_velocity.cpp",
-                           test_ins_zero_velocity="tests/runtime/session/test_zero_velocity.cpp",
                            test_navigation_configuration="tests/runtime/session/test_navigation_configuration.cpp")
-            yield dict(OPTIONS, ESKF_ZUPT=0), SESSION
+            yield dict(OPTIONS, ESKF_ZUPT=0), SESSION | STATIONARY
             TARGETS.update(SESSION)
             for RATE in (250, 400, 500):
                 TARGETS[f"test_navigation_rate_{RATE}"] = "tests/runtime/session/test_navigation_rate.cpp"
