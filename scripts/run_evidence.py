@@ -66,8 +66,12 @@ def begin(NAME, COMMAND, KIND="native"):
         for FILE in FILES:
             ARCHIVE.add(FILE, arcname=FILE.relative_to(ROOT), recursive=False)
     HEAD = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    write(RUN / "source.json", {"command": COMMAND, "files": HASHES, "head": HEAD,
-                                "kind": KIND, "host": host_profile(), "start_monotonic_ns": START})
+    SOURCE = {"command": COMMAND, "files": HASHES, "head": HEAD, "kind": KIND,
+              "host": host_profile(), "start_monotonic_ns": START}
+    if KIND == "review":
+        SOURCE["agent"] = {"requested_model": os.getenv("FORMAL_ESKF_REVIEW_MODEL") or None,
+                           "reasoning": os.getenv("REASONING_LEVEL") or "high"}
+    write(RUN / "source.json", SOURCE)
     return RUN
 
 
@@ -78,6 +82,12 @@ def selected_tools(KIND):
         COMMANDS.update({NAME: NAME for NAME in ("cmake", "ctest", "ninja", "ldd")})
     elif KIND == "review":
         ELAN = Path(os.getenv("FORMAL_ESKF_ELAN_HOME") or ROOT / "tools/elan")
+        COMMANDS["cxx"] = os.getenv("CXX") or "c++"
+        PIN = ROOT / "formal/lean/lean-toolchain"
+        if PIN.is_file():
+            VERSION = PIN.read_text().strip().replace("/", "--").replace(":", "---")
+            for TOOL in ("lake", "lean"):
+                COMMANDS["pinned_" + TOOL] = str(ELAN / "toolchains" / VERSION / "bin" / TOOL)
         for NAME, VARIABLE, LOCAL in (
                 ("esbmc", "FORMAL_ESKF_ESBMC", ROOT / "tools/esbmc-8.4.0/bin/esbmc"),
                 ("cppcheck", "FORMAL_ESKF_CPPCHECK", ROOT / "tools/cppcheck-2.21.0/source/cppcheck"),
@@ -97,14 +107,14 @@ def selected_tools(KIND):
     return TOOLS
 
 
-def configured_tools(CACHE):
-    PROGRAMS = {Path(sys.executable)}
+def configured_tools(CACHE, *, DETACHED=False):
+    PROGRAMS = set() if DETACHED else {Path(sys.executable)}
     TEXT = CACHE.read_text()
     for KEY in ("CMAKE_CXX_COMPILER", "CMAKE_MAKE_PROGRAM", "CMAKE_COMMAND", "CMAKE_CTEST_COMMAND"):
         MATCH = re.search(rf"^{KEY}:[^=]+=(.+)$", TEXT, re.MULTILINE)
         if not MATCH:
             raise ValueError(f"missing tool {KEY}")
-        TOOL = shutil.which(MATCH[1])
+        TOOL = MATCH[1] if DETACHED else shutil.which(MATCH[1])
         if not TOOL:
             raise ValueError(f"missing tool {MATCH[1]}")
         PROGRAMS.add(Path(TOOL))
@@ -186,10 +196,14 @@ def outputs(RUN):
     return HASHES
 
 
-def check_native(RUN):
+def check_native(RUN, *, SNAPSHOT=None, ORIGINAL=None, STATUS=0):
     """Reconcile raw execution records with the pre-run inventory and build."""
     import verify_tests as native
 
+    DETACHED = SNAPSHOT is not None
+    ORIGINAL = ORIGINAL or RUN
+    ROOT_DIR = SNAPSHOT or native.REPO_DIR
+    PLAN_DIR = ROOT_DIR / "docs/spec/verification/tests" if DETACHED else native.PLAN_DIR
     PLAN = json.loads((RUN / "selection.json").read_text())
     REPORT = json.loads((RUN / "report.json").read_text())
     RESULTS = REPORT["results"]
@@ -204,15 +218,17 @@ def check_native(RUN):
     INPUTS = json.loads((RUN / "native.json").read_text())
     BUILD = Path(REPORT["build_dir"])
     CACHE = RUN / "configuration/CMakeCache.txt"
-    for ORIGINAL in configuration_files(BUILD):
-        COPY = RUN / "configuration" / ORIGINAL.relative_to(BUILD)
-        if not COPY.is_file() or INPUTS.get(str(ORIGINAL)) != digest(COPY):
-            raise ValueError(f"retained configuration differs from build: {COPY.name}")
-    if not set(map(str, configured_tools(CACHE))) <= INPUTS.keys():
+    CONFIG = RUN / "configuration"
+    for FILE in configuration_files(CONFIG if DETACHED else BUILD):
+        NAME = FILE.relative_to(CONFIG if DETACHED else BUILD)
+        COPY = CONFIG / NAME
+        if not COPY.is_file() or INPUTS.get(str(BUILD / NAME)) != digest(COPY):
+            raise ValueError(f"retained configuration differs from build: {NAME}")
+    if not set(map(str, configured_tools(CACHE, DETACHED=DETACHED))) <= INPUTS.keys():
         raise ValueError("missing configured tool digest")
     SETTINGS = native.build_options(CACHE.read_text())
     INVENTORY = json.loads((RUN / "ctest.json").read_text())
-    if not set(map(str, command_files(INVENTORY))) <= INPUTS.keys():
+    if not DETACHED and not set(map(str, command_files(INVENTORY))) <= INPUTS.keys():
         raise ValueError("missing retained executable or script digest")
     TESTS = INVENTORY["tests"]
     TARGETS = {T["name"]: T for T in TESTS}
@@ -231,9 +247,9 @@ def check_native(RUN):
         raise ValueError("invalid retained test request") from ERROR
     if ARGS.list or ARGS.no_build or (ARGS.case and ARGS.ctest):
         raise ValueError("invalid retained test request")
-    DESIGN = native.read_plan(native.PLAN_DIR, native.REPO_DIR)
+    DESIGN = native.read_plan(PLAN_DIR, ROOT_DIR)
     REGISTERED, ERRORS, OMITTED = native.collect_tests(
-        INVENTORY, DESIGN, RUN / "configuration", None, RUN, ARCHIVED=True)
+        INVENTORY, DESIGN, CONFIG, None, RUN, ARCHIVED=True, REGISTRATIONS=PLAN_DIR / "registrations.md")
     WANTED = [(T["name"], T["id"], T["profile"]) for T in REGISTERED
               if not ARGS.case or T["id"] in ARGS.case]
     if (ERRORS or WANTED != EXPECTED or ARGS.ctest != PLAN["ctest"]
@@ -249,33 +265,50 @@ def check_native(RUN):
         PROGRAM = Path(TEST["command"][0])
         # Compiled targets have archived copies. A script-driven target
         # uses its recorded host interpreter and the original command.
-        BINARY = RUN / "executables" / PROGRAM.relative_to(BUILD) if PROGRAM.is_relative_to(BUILD) else PROGRAM
-        if digest(BINARY) != INPUTS.get(str(PROGRAM)):
+        BINARY = PROGRAM
+        if PROGRAM.is_relative_to(BUILD):
+            RELATIVE = PROGRAM.relative_to(BUILD)
+            if ".." in RELATIVE.parts:
+                raise ValueError("invalid executable path")
+            BINARY = RUN / "executables" / RELATIVE
+        elif DETACHED:
+            BINARY = None
+        if str(PROGRAM) not in INPUTS or (BINARY and digest(BINARY) != INPUTS[str(PROGRAM)]):
             raise ValueError(f"retained executable differs from configured target: {NAME}")
         PROPERTIES = {P["name"]: P["value"] for P in TEST["properties"]}
         BUILDS[NAME] = native.expected_build(NAME, PROPERTIES.get("LABELS", []), SETTINGS)
 
+    OUTCOMES = []
     for R in RESULTS:
         NAME, ID, PROFILE = R["target"], R["id"], R["profile"]
         COMMAND = TARGETS[NAME]["command"] + ["--case", ID, "--profile", PROFILE]
-        LOG = Path(R["log"])
-        if (R["passed"] is not True or R["exit_code"] != 0 or R["command"] != COMMAND
-                or LOG.parent != RUN or digest(LOG) != R["log_sha256"]):
+        LOG = RUN / Path(R["log"]).name
+        if (R["command"] != COMMAND or Path(R["log"]).parent != ORIGINAL
+                or digest(LOG) != R["log_sha256"]):
             raise ValueError(f"invalid native result: {ID}")
         OUTPUT = LOG.read_text()
-        if (not native.case_passed(OUTPUT, ID, PROFILE)
-                or native.build_markers(OUTPUT.splitlines()) != BUILDS[NAME]):
+        CODE = R["exit_code"]
+        PASSED = (CODE == 0 and native.case_passed(OUTPUT, ID, PROFILE)
+                  and native.build_markers(OUTPUT.splitlines()) == BUILDS[NAME])
+        if type(CODE) is not int or PASSED is not R["passed"] or (not STATUS and not PASSED):
             raise ValueError(f"native log disagrees with selection or build: {ID}")
+        # A process failure or timeout alone does not establish a failed assertion.
+        FAILED = (CODE == 1 and native.case_result(OUTPUT, ID, PROFILE, "FAIL")
+                  and native.build_markers(OUTPUT.splitlines()) == BUILDS[NAME])
+        OUTCOMES.append("pass" if PASSED else "fail" if FAILED else "incomplete")
 
     EXTRA = REPORT["additional_ctest"]
     if PLAN["ctest"]:
         REMAINING = sorted(TARGETS.keys() - BUILDS.keys())
-        if (not REMAINING or not EXTRA or EXTRA["exit_code"] != 0 or EXTRA["targets"] != REMAINING
-                or EXTRA["log"] != str(RUN / "ctest.log") or not (RUN / "ctest.log").is_file()):
+        if (not REMAINING or not EXTRA or type(EXTRA["exit_code"]) is not int
+                or (EXTRA["exit_code"] and not STATUS) or EXTRA["targets"] != REMAINING
+                or EXTRA["log"] != str(ORIGINAL / "ctest.log") or not (RUN / "ctest.log").is_file()):
             raise ValueError("inconsistent supplemental CTest selection")
-        native.check_ctest_results(RUN / "ctest.xml", REMAINING)
+        if not EXTRA["exit_code"]:
+            native.check_ctest_results(RUN / "ctest.xml", REMAINING)
     elif EXTRA is not None:
         raise ValueError("unexpected supplemental CTest result")
+    return OUTCOMES
 
 
 def check_review_executions(RUN):
@@ -306,12 +339,12 @@ def check_review_executions(RUN):
         raise ValueError("ESBMC results differ from the retained execution inventory")
 
 
-def check_review(RUN):
+def check_review(RUN, SNAPSHOT=None):
     """Reconcile retained results with the runner-owned scope and original audit."""
     check_review_executions(RUN)
     REVIEW = json.loads((RUN / "review.json").read_text())
     AUDIT = json.loads((RUN / "audit.json").read_text())
-    MAP = json.loads((ROOT / "formal/agent-review/traceability-map.json").read_text())
+    MAP = json.loads(((SNAPSHOT or ROOT) / "formal/agent-review/traceability-map.json").read_text())
     OUTSIDE = MAP["outside_review"]
     IDS = [R["id"] for R in MAP["requirements"]]
     SCOPE = {"canonical": len(IDS) + sum(len(G) for G in OUTSIDE.values()),
@@ -331,8 +364,7 @@ def check_review(RUN):
         raise ValueError("review differs from the recorded audit")
 
 
-def check_result(RUN, KIND):
-    """Check completeness before sealing. Each runner owns its semantic verdict."""
+def require_artifacts(RUN, KIND):
     REQUIRED = {"source.tar", "source.json", "tools.json"}
     if KIND == "native":
         REQUIRED.update(("native.json", "selection.json", "report.json", "ctest.json", "build.json",
@@ -346,6 +378,11 @@ def check_result(RUN, KIND):
     for NAME in sorted(REQUIRED):
         if not (RUN / NAME).is_file():
             raise ValueError(f"missing required artifact: {NAME}")
+
+
+def check_result(RUN, KIND):
+    """Check completeness before sealing. Each runner owns its semantic verdict."""
+    require_artifacts(RUN, KIND)
     if KIND == "native":
         check_native(RUN)
     else:

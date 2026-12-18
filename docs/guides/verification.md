@@ -195,3 +195,52 @@ toolchain packages and dynamically loaded plugins separately. Pre/post checks
 do not detect transient changes restored between observations. The local check
 does not approve a release, establish correctness or substitute for per-tool
 scope and provenance review.
+
+## Exchange a retained run
+
+Use a clean checkout and trusted tools. Select the release profile and case IDs
+before execution. Keep the manifest digest from the runner in a separate,
+authenticated record. Package the named run before deleting its build directory.
+
+```bash
+python3 scripts/release_evidence.py pack native-01 "$RECORDED_SHA256" output/bundle-01
+python3 scripts/release_evidence.py check output/bundle-01 "$INDEX_SHA256"
+```
+
+Save the digest printed by `pack` as `INDEX_SHA256` outside the bundle. Transfer
+the entire directory. The index binds the run manifest, which covers the source
+archive, tooling and all raw files. The reader reconstructs the index and native
+selection without using the original checkout, running archived programs or
+installing files from the archive. Check the digest against a trusted channel.
+Replacing the evidence and the trusted digest together defeats this check.
+
+For a reproduction, restore the corresponding clean Git revision on a separate
+host or in a fresh checkout. Match its tracked files to the archived source,
+provision the recorded compiler and dependencies, then rerun the recorded
+selection under a new name with a fresh build directory. Package this run too.
+
+```bash
+python3 scripts/release_evidence.py compare output/bundle-01 "$INDEX_SHA256" \
+    output/bundle-02 "$REPLAY_INDEX_SHA256"
+```
+
+Compare requires distinct native manifests, matching source revision and bytes,
+host and tool identities, external input hashes, normalized compiler commands,
+options, selections and outcomes. Retain both binaries, commands, raw results
+and durations. Build locations, elapsed times and binary bytes can differ.
+A match alone cannot establish who ran the experiments or their independence.
+
+Packing preserves a recorded failure. For check and compare, exit 0 means a
+consistent passing record, 2 a consistent failed or incomplete run, and 1 an
+invalid record or mismatch. An explicit case failure needs the matching run
+and failure markers, profile and build. Timeouts, interrupted builds and missing
+execution records cannot yield a pass. A missing artifact named in the manifest
+invalidates the bundle. Do not convert an incomplete result into a failed assertion.
+
+For reviews set `FORMAL_ESKF_REVIEW_MODEL` explicitly and install the pinned
+Lean toolchain before capture. Keep the source wrappers, ESBMC executable
+and solver selection, stage commands, durations, exit codes, prompt, reasoning
+setting and audit together. Rechecking passing reviews needs a trusted checkout
+with the same proof plan. Individual tool exits, semantic findings and the
+overall verdict remain separate. A review bundle is not a native reproduction.
+Keep these bundles access-controlled. Paths, source, logs and prompts may be private.

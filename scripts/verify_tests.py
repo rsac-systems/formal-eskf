@@ -181,7 +181,7 @@ def build_markers(LINES):
     return sorted(LINE for LINE in LINES if LINE.startswith(("Backend: ", "ESKF_")))
 
 
-def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR, *, SCOPE=None, ARCHIVED=False):
+def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR, *, SCOPE=None, ARCHIVED=False, REGISTRATIONS=None):
     TESTS, ERRORS, NOT_SELECTED = [], [], []
     CACHE_FILE = BUILD_DIR / "CMakeCache.txt"
     SETTINGS = build_options(CACHE_FILE.read_text()) if CACHE_FILE.is_file() else {}
@@ -213,6 +213,8 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR, *, SCOPE=None, ARCHI
         for SETTING in PROPERTIES.get("ENVIRONMENT", []):
             KEY, VALUE = SETTING.split("=", 1)
             ENVIRONMENT[KEY] = VALUE
+        if not NAME or Path(NAME).name != NAME:
+            raise ValueError("invalid CTest name")
         LISTING = LOG_DIR / f"{NAME}.list.log"
         if ARCHIVED:
             # Reconcile the exact original discovery output without executing a retained command.
@@ -253,26 +255,33 @@ def collect_tests(CTEST, PLAN, BUILD_DIR, TIMEOUT, LOG_DIR, *, SCOPE=None, ARCHI
         elif CASE["kind"] not in ("Native", "Partial", "Analysis", "Delegated"):
             ERRORS.append(f"{ID}: unresolved binding: {CASE['binding']}")
     if not ERRORS and EXECUTABLE_PLAN:
-        ERRORS.extend(profile_gaps(TESTS, EXECUTABLE_PLAN, SETTINGS, PLAN_DIR / "registrations.md", SCOPE))
+        ERRORS.extend(profile_gaps(TESTS, EXECUTABLE_PLAN, SETTINGS, REGISTRATIONS or PLAN_DIR / "registrations.md", SCOPE))
     return TESTS, ERRORS, NOT_SELECTED
 
 
-def case_passed(OUTPUT, ID, PROFILE):
+def case_result(OUTPUT, ID, PROFILE, EXPECTED):
     # A successful process without the selected case's assertion-bearing result
     # is not a pass. The C++ runner independently rejects zero assertions.
     SUFFIX = ID + " " + PROFILE
     LINES = OUTPUT.splitlines()
-    MARKERS = [LINE for LINE in LINES if LINE.startswith(("RUN ", "PASS ", "FAIL "))]
-    return (MARKERS == ["RUN " + SUFFIX, "PASS " + SUFFIX] and
+    MARKERS = [LINE for LINE in LINES if LINE.startswith(("RUN ", "PASS ", "FAIL "))
+               and not (EXPECTED == "FAIL" and LINE.startswith(f"FAIL [{PROFILE}]: "))]
+    return (MARKERS == ["RUN " + SUFFIX, EXPECTED + " " + SUFFIX] and
             not any(LINE.startswith("ERROR:") for LINE in LINES))
 
 
+def case_passed(OUTPUT, ID, PROFILE):
+    return case_result(OUTPUT, ID, PROFILE, "PASS")
+
+
 def execute_case(TEST, TIMEOUT, LOG_FILE):
+    START = time.monotonic_ns()
     CODE, OUTPUT = run_command(TEST["command"], TEST["directory"], TIMEOUT, TEST["environment"])
+    DURATION = time.monotonic_ns() - START
     LOG_FILE.write_text(OUTPUT)
     PASSED = CODE == 0 and case_passed(OUTPUT, TEST["id"], TEST["profile"])
     RESULT = {"id": TEST["id"], "profile": TEST["profile"], "target": TEST["name"],
-              "passed": PASSED, "exit_code": CODE, "log": str(LOG_FILE)}
+              "passed": PASSED, "exit_code": CODE, "log": str(LOG_FILE), "elapsed_ns": DURATION}
     if build_markers(OUTPUT.splitlines()) != TEST.get("build", []):
         RESULT["expected_build"] = TEST.get("build", [])
         RESULT["passed"] = False
@@ -403,6 +412,14 @@ def main():
         return 2
 
 
+def build_commands(ROOT, BUILD, JOBS, RETAIN):
+    CONFIGURE = ["cmake", "-S", str(ROOT), "-B", str(BUILD), "-DBUILD_TESTING=ON",
+                 "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]
+    if RETAIN:
+        CONFIGURE.extend(["-G", "Ninja"])
+    return [[CONFIGURE, "configure"], [["cmake", "--build", str(BUILD), "--parallel", str(JOBS)], "build"]]
+
+
 def run_tests(ARGS, BUILD_DIR, LOG_DIR):
     START = time.monotonic()
     try:
@@ -417,11 +434,8 @@ def run_tests(ARGS, BUILD_DIR, LOG_DIR):
                 raise ValueError(f"requested cases require separate review:\n{OWNERS}")
             print(OWNERS)
         if not ARGS.no_build:
-            COMMANDS = [(["cmake", "-S", str(REPO_DIR), "-B", str(BUILD_DIR), "-DBUILD_TESTING=ON",
-                          "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"], "configure"),
-                        (["cmake", "--build", str(BUILD_DIR), "--parallel", str(ARGS.jobs)], "build")]
+            COMMANDS = build_commands(REPO_DIR, BUILD_DIR, ARGS.jobs, ARGS.retain)
             if ARGS.retain:
-                COMMANDS[0][0].extend(["-G", "Ninja"])
                 (LOG_DIR / "build.json").write_text(json.dumps(COMMANDS, indent=2))
             for COMMAND, NAME in COMMANDS:
                 print(f"{NAME.capitalize()} tests...", flush=True)

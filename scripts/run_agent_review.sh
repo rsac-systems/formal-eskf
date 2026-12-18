@@ -183,12 +183,22 @@ validate_traceability_map()
     done <"${REFERENCE_LIST_FILE}"
 }
 
-record_command()
+run_stage()
 {
+    local LOG_FILE="$1"
+    shift
+    local START="${SECONDS}" STATUS=0
+    "$@" >"${LOG_FILE}" 2>&1 || STATUS=$?
+
     if [[ -n "${RETAIN_RUN}" ]]; then
-        printf '%q ' "$@" >>"${REVIEW_WORK_DIR}/commands.log"
-        printf '\n' >>"${REVIEW_WORK_DIR}/commands.log"
+        printf '%q ' "$@" >>"${REVIEW_WORK_DIR}/commands.log" || fail "cannot retain command"
+        printf '\n' >>"${REVIEW_WORK_DIR}/commands.log" || fail "cannot retain command"
+        jq -cn --arg log "${LOG_FILE##*/}" --argjson status "${STATUS}" \
+            --argjson duration "$((SECONDS - START))" --args \
+            '{log: $log, exit_code: $status, elapsed_seconds: $duration, command: $ARGS.positional}' \
+            -- "$@" >>"${REVIEW_WORK_DIR}/steps.jsonl" || fail "cannot retain stage"
     fi
+    return "${STATUS}"
 }
 
 run_verifier()
@@ -199,9 +209,8 @@ run_verifier()
     shift 3
 
     printf '[%s/5] %s\n' "${STEP}" "${NAME}" >&2
-    record_command "$@"
-    "$@" >"${LOG_FILE}" 2>&1
-    local STATUS=$?
+    local STATUS=0
+    run_stage "${LOG_FILE}" "$@" || STATUS=$?
 
     if [[ ${STATUS} -eq 0 ]]; then
         printf '%b%s: pass%b\n' "${PASS_COLOR}" "${NAME}" "${NO_COLOR}" >&2
@@ -370,8 +379,7 @@ run_codex_review()
     write_review_prompt "${PROMPT_FILE}"
 
     printf '[5/5] Codex semantic audit\n' >&2
-    record_command "${CODEX_COMMAND}" "${CODEX_ARGUMENTS[@]}" -
-    if ! "${CODEX_COMMAND}" "${CODEX_ARGUMENTS[@]}" - <"${PROMPT_FILE}" >"${CODEX_LOG}" 2>&1; then
+    if ! run_stage "${CODEX_LOG}" "${CODEX_COMMAND}" "${CODEX_ARGUMENTS[@]}" - <"${PROMPT_FILE}"; then
         echo "Codex audit log tail:" >&2
         tail -n 80 "${CODEX_LOG}" >&2
         fail "Codex formal review failed"

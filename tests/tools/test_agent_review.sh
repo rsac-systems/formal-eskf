@@ -475,6 +475,8 @@ check_agent_invocation()
     prepare_proof_logs
     run_codex_review
     grep -Fq -- "--model fixture-audit" "${REVIEW_WORK_DIR}/commands.log" || return 1
+    jq -e '.log == "codex.log" and .exit_code == 0 and .elapsed_seconds >= 0 and
+        (.command | index("fixture-audit") != null)' "${REVIEW_WORK_DIR}/steps.jsonl" >/dev/null || return 1
     diff -u "${REVIEW_WORK_DIR}/prompt.txt" "${TEST_ROOT}/agent-input.txt" || return 1
     check_assembled_audit
 }
