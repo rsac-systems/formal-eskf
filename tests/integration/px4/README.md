@@ -221,7 +221,15 @@ history, and adds a concurrent snapshot reader, actual logger file backend and
 one CPU worker. An explicit displacement fixture invokes the real rebase
 transaction on the sole writer; it is not a simulated long-range flight or a test
 of automatic rebase eligibility. Logger delivery uses topic payloads, not a full
-ULog. Temporary logger files are removed on normal completion.
+ULog. The fixture opens the file and starts the writer before the first
+IMU tick. Concurrent delivery starts after aiding qualification. Temporary
+logger files are removed on normal completion.
+
+The publisher keeps its original cadence after a late wakeup. A stalled
+publisher can therefore send a burst. The load case records the largest
+wakeup delay against the planned IMU tick and its one-based sample number.
+This measures the sender before publication. It excludes the time spent in
+the callback and the queue.
 
 The load case reports whole `Run`, output, fusion and queue wait separately.
 To measure response, the fixture timestamps each synchronous work-queue request

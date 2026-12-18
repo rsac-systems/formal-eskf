@@ -145,6 +145,13 @@ public:
     {
         m_next += std::chrono::microseconds(profile::input_period_us);
         std::this_thread::sleep_until(m_next);
+        auto const late = Clock::now() - m_next;
+        if (late > max_lateness)
+        {
+            max_lateness = late;
+            max_lateness_sample = m_tick + 1;
+        }
+
         imu.timestamp_sample += profile::input_period_us;
         imu.timestamp = hrt_absolute_time();
         vehicle_land_detected_s land{};
@@ -203,6 +210,8 @@ public:
 
     unsigned ticks() const { return m_tick; }
 
+    Clock::duration max_lateness{};
+    unsigned max_lateness_sample{};
     vehicle_imu_s imu{};
     bool delivered = true;
     bool aiding{}, reject_gps{};
@@ -701,6 +710,23 @@ void load()
     expect(param_set_no_notification(param_find("FESKF_DELAY_MS"), &delay) == 0,
            "exercise the default profile's maximum admitted history span");
     start();
+
+    // File and thread setup must not stall a running IMU publisher.
+    Logger logger(LogWriter::BackendFile, 8192, 4000, nullptr, Logger::LogMode::while_armed, false, 1.f);
+    char path[] = "/tmp/formal-eskf-scheduling-XXXXXX";
+    int const file = mkstemp(path);
+    expect(file >= 0, "create isolated real logger output");
+    if (file < 0)
+    {
+        stop();
+        return;
+    }
+    close(file);
+    auto & writer = logger._writer;
+    bool const opened = writer.start_log_file(LogType::Full, path);
+    bool const started = opened && writer._log_writer_file->thread_start() == 0;
+    expect(started, "the actual logger disk thread runs concurrently with the estimator");
+
     probe::audit = true;
     Input input;
     input.aiding = true;
@@ -718,21 +744,7 @@ void load()
         static_cast<unsigned long long>(before.mag_updates), static_cast<unsigned long long>(before.baro_updates),
         before.gps_position_active, before.gps_velocity_active, before.magnetic_active, before.barometer_active,
         unsigned(before.position_resets), unsigned(before.quaternion_resets));
-    Logger logger(LogWriter::BackendFile, 8192, 4000, nullptr, Logger::LogMode::while_armed, false, 1.f);
-    char path[] = "/tmp/formal-eskf-scheduling-XXXXXX";
-    int const file = mkstemp(path);
-    expect(file >= 0, "create isolated real logger output");
-    if (file < 0)
-    {
-        probe::audit = false;
-        stop();
-        return;
-    }
-    close(file);
-    auto & writer = logger._writer;
-    bool const opened = writer.start_log_file(LogType::Full, path);
-    bool const started = opened && writer._log_writer_file->thread_start() == 0;
-    expect(started, "the actual logger disk thread runs concurrently with the estimator");
+
     std::atomic<bool> reading{true};
     std::atomic<unsigned> reads{}, received{}, missed{}, dropped{};
     std::thread observer(
@@ -815,6 +827,8 @@ void load()
     expect(probe::output_phase.count > 1000, "IMU timings cover sustained operation");
     expect(probe::run.count > 1000 && probe::run.count == probe::completed, "all completed Runs have timings");
 
+    std::printf("IMU publisher wakeup: max_late_us=%.3f sample=%u\n",
+                std::chrono::duration<double, std::micro>(input.max_lateness).count(), input.max_lateness_sample);
     std::printf("Rebase host wall us: %.3f\n", migration.duration_ns / 1000.);
     report_timings("Run", probe::run, profile::input_period_us / 2);
     report_timings("Queue wait (first coalesced admission)", probe::queued);
