@@ -63,11 +63,55 @@ margin allows 10 s. A 1 s dwell/retry plus 300 ms maximum lag fits both margins
 under the speed/domain premises. A measurement reset can jump across a limit;
 the owner must assess it immediately rather than assume continuous motion.
 
-For geoid separation with an externally established spatial slope bound G,
-speed v and receiver separation error e, a first-order steady-ramp estimate of
-the held/filter error is `e + G * (10 s * v + held distance)`. Age/distance limits
-alone do not establish G or e. Deployment must qualify its receiver/geoid source
-and altitude budget; there is no claimed globally valid numerical geoid bound.
+### Held datum
+
+Let `G` bound separation change per metre of ECEF chord, `v` bound receiver
+speed, and `e` bound each accepted separation error in metres. These must
+hold across the entire retained history, including receiver changes. With
+time constant `τ = 10 s` and elapsed time `dt`, the [filter](../requirements/runtime/height-datum.md)
+weights the old value by `τ/(τ+dt)`. If its previous error was at most
+`e + G τ v`, the next error is bounded by
+
+~~~text
+τ/(τ+dt) × (e + G τ v + G v dt) + dt/(τ+dt) × e = e + G τ v.
+~~~
+
+The first fix satisfies the bound. At a query point another `d` metres from
+the retained fix, add `G d`. For a 50 m/s receiver and a 1,000 m hold,
+the separation budget must therefore cover `e + 1,500 m × G`, plus rounding
+and any uncertainty in the distances. Age and distance gates alone establish
+neither the physical slope nor the receiver error.
+
+### Fixed horizontal map
+
+For a WGS84 constant-height surface, let `b` and `t` bound both principal
+radii including height, and let `R = 6,371,000 m` be the map sphere radius.
+Local metric scales from the ellipsoid to the sphere lie in `[R/t, R/b]`.
+Comparing lengths along both shortest paths bounds the horizontal **range**
+difference by `D s`, where `D` bounds surface distance from the reference and
+`s = max(|R/t − 1|, |R/b − 1|)`. This does not bound bearing error.
+
+For horizontal speed at most `v`, take `c = D/b` radians and latitude limit
+`L` in radians. Along the shortest spherical arc, absolute latitude is at
+most `L + c`. When this stays below the pole, integrating the local North
+rotation `sin(latitude) d(longitude)` bounds convergence by
+`a = c tan(L + c)`. The azimuthal equidistant map preserves radial scale
+and stretches transverse motion by at most `c/sin(c)`. For `a ≤ π`, a
+conservative difference between continuous map velocity and local N/E
+velocity is
+
+~~~text
+v × [s + (R/b) × (2 sin(a/2) + c/sin(c) − 1)].
+~~~
+
+Use the continuous limit at zero. For `|latitude| ≤ 60°`, heights from
+−500 to 5,000 m, `D = 10 km` and `v = 50 m/s`, using the equatorial meridional
+and polar prime vertical radii adjusted by the height extremes gives
+**56.93 m** in range and **0.423 m/s** in velocity as conservative upper
+bounds. These are model differences before binary32 publication. Differencing
+rounded messages adds quantization error divided by elapsed time. Compare
+each term with the consumer's allocation before admitting an operating
+range. An internal rebase leaves the map reference fixed.
 
 ## Independent numerical checks
 
