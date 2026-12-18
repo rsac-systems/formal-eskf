@@ -10,7 +10,7 @@ import numpy as np
 import baseline
 import run
 from nees import check_epoch, read_trace
-from score import CAPABILITIES, attitude_errors, availability, require, statistics
+from score import CAPABILITIES, attitude_errors, availability, mapping_mask, require, statistics
 from trajectory import END_S, GAPS, HZ, LOSS_S, PERIOD_US, SCORE_S, START_US, TO_ECEF, inputs
 
 A = 6378137.0
@@ -127,19 +127,19 @@ def measure(DATA, TAPE, FIX, YAW):
     for FIELD, CLOCK in (("accepted", TIME), ("selected", NOW["fusion"])):
         require(np.array_equal(NOW[FIELD], np.searchsorted(FIXES, CLOCK, side="right")), f"Bad {FIELD} count")
 
-    require(np.isin(NOW["geographic"], [0, 1]).all(), "Invalid geographic status")
-    MASK = NOW["geographic"] == 1
-    require(not np.any(~MASK & (NOW["global"] == 1)), "Global output without a geographic point")
+    MASK = mapping_mask(NOW)
     RESULT = {"service": {K: availability(TIME, NOW[K]) for K in CAPABILITIES}}
+    RESULT["mapping"] = availability(TIME, MASK)
     RESULT["missing_geographic"] = int((~MASK).sum())
     if MASK.any():
         RESULT.update(geographic_errors(NOW[MASK], FIX[START:][MASK], YAW[START:][MASK]))
 
     SAMPLES = ROWS[ROWS["fusion"] >= TIME[0]]
     require(np.array_equal(SAMPLES["fusion"], TIME[:-1:HZ]), "Missing fusion snapshots")
+    PREVIOUS = None
     for ROW in SAMPLES:
-        check_epoch(ROW, ROW["fusion"], NOW)
-    require(np.all(np.diff(SAMPLES["frame"]) >= 0), "Frame generation regressed")
+        check_epoch(ROW, ROW["fusion"], NOW, PREVIOUS)
+        PREVIOUS = ROW
     RESULT["frame_changes"] = int(SAMPLES["frame"][-1] - SAMPLES["frame"][0])
     # True biases are zero. Retain the delayed epochs separately from current output.
     for NAME, PART in (("bias_m_s2", slice(3)), ("bias_rad_s", slice(3, 6))):

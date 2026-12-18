@@ -254,6 +254,42 @@ class EnvelopeTests(unittest.TestCase):
         with SELF.assertRaises(ValueError):
             envelope.parallel("equator", "unknown")
 
+    def test_inconsistent_mapping_and_silent_origin_change_are_rejected(SELF):
+        # Two complete delayed snapshots and their matching current outputs.
+        IMU, FIX, YAW = envelope.parallel("equator", "transport")
+        END = (envelope.SCORE_S + 2) * HZ + 1
+        TAPE = inputs(IMU, FIX, 0)[:END]
+        START = envelope.SCORE_S * HZ
+        TIME = TAPE[START:, 0].astype(int)
+        HEADER = ("time fusion geographic lat lon height vn ve vd q0 q1 q2 q3 "
+                  "tilt heading hp vp hv vv global accepted selected")
+
+        def snapshot(T, FRAME, DOWN):
+            DATA = np.zeros((), dtype=nees.SNAPSHOT)
+            DATA["origin"], DATA["axes"] = ORIGIN + DOWN * AXES[2], AXES
+            DATA["q"][0], DATA["P"] = 1, np.eye(15)
+            PAYLOAD = np.frombuffer(DATA, dtype=float)[7:]
+            return f"# {T} {T} {T} {T + 212000} 1 {FRAME} 1 " + " ".join(map(str, PAYLOAD))
+
+        def measure(FRAME, DOWN, LAST_HP=1, MAPPED=1):
+            LINES = [HEADER]
+            for T in TIME:
+                COUNT = (T - START_US) // 100000
+                SELECTED = (T - START_US - 212000) // 100000
+                HP, GEO = (LAST_HP, MAPPED) if T == TIME[-1] else (1, 1)
+                LINES.append(f"{T} {T - 212000} {GEO} 0 0 0 0 0 0 1 0 0 0 1 1 {HP} 1 1 1 {GEO} {COUNT} {SELECTED}")
+            LINES.extend([snapshot(TIME[0], 1, 0), snapshot(TIME[HZ], FRAME, DOWN)])
+            return envelope.measure("\n".join(LINES).encode(), TAPE, FIX[:END], YAW[:END])[0]
+
+        SELF.assertEqual(measure(2, 1)["frame_changes"], 1)
+        with SELF.assertRaisesRegex(ValueError, "Frame geometry"):
+            measure(1, 1)
+        with SELF.assertRaisesRegex(ValueError, "Global position without horizontal"):
+            measure(1, 0, LAST_HP=0)
+        LOSS = measure(1, 0, LAST_HP=0, MAPPED=0)
+        SELF.assertEqual(LOSS["mapping"]["first_loss_us"], TIME[-1])
+        SELF.assertEqual(LOSS["missing_geographic"], 1)
+
     def test_withdrawn_position_is_not_a_valid_error(SELF):
         FIELDS = "time lon lat height vn ve vd q0 q1 q2 q3 hp vp hv vv tilt heading"
         ROW = np.zeros(2, dtype=[(K, float) for K in FIELDS.split()])

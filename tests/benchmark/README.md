@@ -284,8 +284,10 @@ routes use the combined model to separate latitude, height and speed limits
 from an interior control. Compare service, ECEF distance, local velocity,
 attitude, estimated biases and working-frame changes in `scores.json`.
 Bias and frame samples use completed fusion seconds. Other quantities use
-current output. Count fallback epochs but exclude their axes from geographic
-comparisons. Keep raw and valid-only errors separate. A missing score means
+current output. Compare `mapping` with `service.global`. The first tracks
+whether geographic coordinates can be computed. The second tracks whether
+the estimator grants global position. Count fallback epochs but exclude their
+axes from geographic comparisons. Keep raw and valid-only errors separate. A missing score means
 no comparable sample. Success checks execution, common prefixes, GNSS
 admission/selection and clock integrity. The noiseless regression limits do
 not apply to these different motions. Preserve the printed manifest digest.

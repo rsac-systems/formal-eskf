@@ -43,7 +43,7 @@ def read_trace(DATA):
     return OUTPUT, ROWS.view(SNAPSHOT).ravel()
 
 
-def check_epoch(ROW, TIME, OUTPUT):
+def check_epoch(ROW, TIME, OUTPUT, PREVIOUS=None):
     require(ROW["fusion"] == ROW["completed"] == ROW["covariance"] == TIME, "Mismatched fusion clocks")
     # Integer fields are parsed as binary64. At 2**53 adjacent generations can alias.
     FRAME = ROW["frame"]
@@ -55,6 +55,13 @@ def check_epoch(ROW, TIME, OUTPUT):
         and np.count_nonzero(OUTPUT["time"] == ROW["output"]) == 1,
         "No matching current output",
     )
+    if PREVIOUS is not None:
+        require(FRAME >= PREVIOUS["frame"], "Reversed frame epoch")
+        if FRAME == PREVIOUS["frame"]:
+            require(
+                all(np.array_equal(ROW[K], PREVIOUS[K]) for K in ("located", "origin", "axes")),
+                "Frame geometry changed without a new epoch",
+            )
 
 
 def state_error(ROW, TRUTH, BIAS, INDEX):
@@ -138,14 +145,7 @@ def snapshots(ROWS, OUTPUT, TRUTH, BIAS):
             MATCH = ROWS[ROWS["fusion"] == TIME]
             require(len(MATCH) == 1, "Missing or duplicate snapshot")
             ROW = MATCH[0]
-            check_epoch(ROW, TIME, OUTPUT)
-            if LAST is not None:
-                require(ROW["frame"] >= LAST["frame"], "Reversed frame epoch")
-                if ROW["frame"] == LAST["frame"]:
-                    require(
-                        all(np.array_equal(ROW[K], LAST[K]) for K in ("located", "origin", "axes")),
-                        "Frame geometry changed without a new epoch",
-                    )
+            check_epoch(ROW, TIME, OUTPUT, LAST)
             LAST = ROW
             INDEX = SECOND * HZ
             require(TRUTH["time"][INDEX] == TIME, "Wrong truth epoch")

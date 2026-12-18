@@ -157,6 +157,14 @@ def corrections(OUTPUT, FIXES, GROUP, RETURN, LOSS=START_US + LOSS_S * 1_000_000
     return EVENTS
 
 
+def mapping_mask(OUTPUT):
+    require(np.isin(OUTPUT["geographic"], (0, 1)).all(), "Invalid geographic status")
+    MAPPED = OUTPUT["geographic"] == 1
+    require((OUTPUT["global"] <= MAPPED).all(), "Global output without a geographic point")
+    require((OUTPUT["global"] <= OUTPUT["hp"]).all(), "Global position without horizontal position")
+    return MAPPED
+
+
 def aligned_output(RAW, TRUTH, FIXES):
     TIME = RAW["time"]
     require(np.all(np.diff(TIME) == PERIOD_US), "Missing, duplicated or shifted output")
@@ -165,8 +173,7 @@ def aligned_output(RAW, TRUTH, FIXES):
     TIME = REF["time"]
     require(np.array_equal(OUTPUT["time"], TIME), "Output does not cover the scoring grid")
     require(all(np.isfinite(OUTPUT[K]).all() for K in OUTPUT.dtype.names), "Non-finite navigation output")
-    require((OUTPUT["geographic"] == 1).all(), "Missing geographic mapping")
-    require((OUTPUT["global"] <= OUTPUT["hp"]).all(), "Global position without horizontal position")
+    require(mapping_mask(OUTPUT).all(), "Missing geographic mapping")
     # The pinned SIH 250 Hz profile has a 53-interval lag on a jitter-free input.
     require(np.array_equal(OUTPUT["fusion"], TIME - 212_000), "Invalid delayed fusion time")
     require(not OUTPUT["rejected"].any(), "GNSS admission rejection")
