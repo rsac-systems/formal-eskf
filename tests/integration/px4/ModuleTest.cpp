@@ -2374,6 +2374,18 @@ public:
                "out-of-range current datum invalidates MSL without losing horizontal or relative position");
 
         expect(session.m_output.apply_reset({}, {}, -offset), "restore the output predictor");
+        // The current point has returned, but the delayed estimate is still outside.
+        auto const position = session.m_state.p_n;
+        session.m_state.p_n = position + offset;
+        publish();
+        expect(!global.alt_valid && global.lat_lon_valid && local.z_valid && std::isfinite(local.z),
+               "the delayed endpoint independently vetoes MSL while local height remains usable");
+
+        session.m_state.p_n = position;
+        publish();
+        expect(global.alt_valid && std::isfinite(global.alt) && local.z_valid,
+               "both endpoints back in range restore MSL without a new fix");
+
         session.m_height_datum = {}; // Publication-boundary loss, not synthetic sensor qualification.
         publish();
         expect(local.timestamp == clock_us && local.xy_global && !local.z_global && local.ref_timestamp != 0 &&

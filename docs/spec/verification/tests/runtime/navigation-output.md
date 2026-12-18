@@ -57,6 +57,17 @@ withdraw MSL availability and aiding with an unreferenced reason. Attitude
 and aided relative height remain available. Queue one fresh paired fix.
 Require recovery after the 212 ms delay, with no recovery on receipt alone.
 
+Using that fix as the new datum, continue east at 50 m/s for 20 s from
+its sample time. Apply −12.5 m/s² eastward acceleration for 8 s, then
+coast west for 100 ms. The reversal has zero net displacement. From the
+prescribed motion the current point is 995 m east of the fix and the point
+212 ms earlier is about 1,005.5 m east. Keep MSL unavailable with relative
+height still aided. After 53 more ticks both points are back in range.
+Require MSL recovery without another fix, availability at a current age of
+30 s and withdrawal on the next 4 ms tick while the delayed age is still
+below 30 s. No position accuracy or flight envelope is inferred from this
+admission test.
+
 ## Oracle and evidence limits
 
 Event counts, admission partitions and integer epoch comparisons are exact within

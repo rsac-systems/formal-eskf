@@ -12,7 +12,16 @@ class InsSessionTest
     using Vector = ins_test::Vector;
     using Context = test::Context;
 
-public:
+    static constexpr double dt = 0.004;
+    static constexpr unsigned lag_ticks = 53;
+
+    static void equatorial_imu(Fixture & f, double radius, double midpoint_speed, double acceleration)
+    {
+        f.imu.delta_angle_b(0) = midpoint_speed * dt / radius;
+        f.imu.delta_velocity_b(1) = acceleration * dt;
+        f.imu.delta_velocity_b(2) = (midpoint_speed * midpoint_speed / radius - ins_test_profile::gravity) * dt;
+    }
+
     static void equatorial_travel(Context & t, std::string_view p)
     {
         Fixture f;
@@ -34,7 +43,6 @@ public:
 
         // East along the equator at constant ellipsoid height. The local
         // axes turn about North. The centre of curvature lies along Down.
-        constexpr double dt = 0.004;
         double const radius = 6378137 + gps.altitude_ellipsoid_m;
         for (unsigned i = 1; i <= 12500; ++i)
         {
@@ -46,9 +54,7 @@ public:
             double const midpoint = speed - acceleration * dt / 2;
             gps.longitude_deg = std::remainder(179.99 + angle * 180 / std::numbers::pi, 360.);
             gps.velocity_n(1) = speed;
-            f.imu.delta_angle_b(0) = midpoint * dt / radius;
-            f.imu.delta_velocity_b(1) = acceleration * dt;
-            f.imu.delta_velocity_b(2) = (midpoint * midpoint / radius - ins_test_profile::gravity) * dt;
+            equatorial_imu(f, radius, midpoint, acceleration);
 
             if (!f.tick())
             {
@@ -106,11 +112,64 @@ public:
 
         auto const recovery_time = gps.stamp.time_us;
         f.send_gnss = false;
-        t.expect(f.run(53) && s.fusion_time_us() == recovery_time &&
+        t.expect(f.run(lag_ticks) && s.fusion_time_us() == recovery_time &&
                      s.capabilities(f.imu.time_us).msl_altitude.available,
                  p, "the paired fix restores MSL when the delayed estimator reaches it");
+
+        datum_return(f, t, p, radius);
     }
 
+    static void datum_return(Fixture & f, Context & t, std::string_view p, double radius)
+    {
+        constexpr unsigned braking_ticks = 2000;
+        constexpr unsigned return_ticks = 25;
+        constexpr unsigned coast_ticks = 5000;
+        constexpr unsigned lifetime_ticks = 7500;
+
+        auto const & s = f.session;
+        auto const fix_time = s.fusion_time_us();
+        t.expect(f.run(coast_ticks - lag_ticks), p, "second coast reaches the held datum boundary");
+
+        // Reverse East velocity from +50 to -50 m/s over 8 s. Net travel is zero.
+        // Another 100 ms west puts current East at 995 m and delayed East at 1005.5 m.
+        for (unsigned i = 0; i < braking_ticks + return_ticks; ++i)
+        {
+            double const speed = i < braking_ticks ? 50 - 12.5 * (i + 0.5) * dt : -50;
+            equatorial_imu(f, radius, speed, i < braking_ticks ? -12.5 : 0);
+
+            if (!f.tick())
+            {
+                t.expect(false, p, "return across the datum boundary");
+                return;
+            }
+        }
+
+        auto const returning = s.capabilities(f.imu.time_us);
+        t.expect(returning.output_time_us - fix_time == 28100000 && s.fusion_time_us() - fix_time == 27888000, p,
+                 "current estimate has returned while delayed estimate remains outside");
+        t.expect(returning.attitude.available && returning.vertical_position.available &&
+                     returning.vertical_position.aided && !returning.msl_altitude.available &&
+                     !returning.msl_altitude.aided &&
+                     returning.msl_altitude.reasons == runtime::InsCapabilities::unreferenced,
+                 p, "delayed position alone can still withhold MSL");
+
+        t.expect(f.run(lag_ticks) && s.capabilities(f.imu.time_us).msl_altitude.available, p,
+                 "both estimates return inside the range before the held datum expires");
+
+        constexpr unsigned elapsed_ticks = coast_ticks + braking_ticks + return_ticks + lag_ticks;
+        t.expect(f.run(lifetime_ticks - elapsed_ticks) && f.imu.time_us - fix_time == 30000000 &&
+                     s.capabilities(f.imu.time_us).msl_altitude.available,
+                 p, "datum age limit is inclusive at the current output epoch");
+
+        t.expect(f.tick(), p, "step beyond the datum lifetime");
+        auto const expired = s.capabilities(f.imu.time_us);
+        t.expect(expired.vertical_position.available && expired.vertical_position.aided &&
+                     !expired.msl_altitude.available && !expired.msl_altitude.aided &&
+                     expired.msl_altitude.reasons == runtime::InsCapabilities::unreferenced,
+                 p, "current age expiry withdraws MSL before the delayed clock reaches the limit");
+    }
+
+public:
     static void identity(Context & t, std::string_view p)
     {
         equatorial_travel(t, p);
