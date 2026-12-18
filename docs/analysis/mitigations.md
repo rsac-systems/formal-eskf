@@ -3,12 +3,31 @@
 **Status:** Draft. The layer named in each entry owns the software response.
 The linked action owners qualify its use. No residual risk has been accepted.
 
-This [informed assessment](safety-input-policy.md) covers existing actions at
-`98522994ee2290751a521ea2c5d69f30df3fdca3`. Prior cases, implementation and
-results were visible. Read the original [FHA](fha/README.md) consequences,
-[FMEA](fmea/README.md) findings and [FTA](fta/README.md) predicates at their
-recorded baselines. This review is not independent discovery. It changes no
-severity assignments or requirements.
+## Assessment boundary
+
+The [portable baseline](scenarios/baseline.md#portable-requirement-approval)
+at `8c2d44a0e19b3f20252c357abd047828af56ba6e` is the input to this
+[informed update](safety-input-policy.md). The same reviewer had access to
+prior analyses, implementations, test results and adverse observations.
+The pre-existing [FHA effects](fha/README.md), [FMEA paths](fmea/README.md)
+and [FTA predicates](fta/README.md) at that revision define the starting
+hypotheses. Their original manifests and the control observations at
+`98522994ee2290751a521ea2c5d69f30df3fdca3` remain historical.
+
+The reference is a staged INS session with delayed fusion and current output.
+Use direct 250 Hz, binary64, generated products and PX4 Matrix on the host
+unless a check identifies another selection. Examine startup, operation,
+loss, recovery and shutdown. PX4 is a reference consumer. Replay is an
+assurance input. Neither supplies independent physical truth. AHRS callers
+own their own source, history and service decisions.
+
+| Change from the original inputs | Reuse boundary |
+|---|---|
+| Requirement approval and relocated files | Preserve the [inventory dispositions](scenarios/baseline.md#change-impact-review). Resolve moves by content. Compare changed callers and dependencies even when the local requirement is unchanged. |
+| Current and delayed datum checks, rotation identity on reset | Recheck both endpoints and actual reset delivery. Earlier single-position and arithmetic checks cannot establish either composition. |
+| Metadata, sensor selection and bias controls | Follow known clipping through the whole interval, and distinguish an estimate from authority to learn, publish or persist it. |
+| PX4 stop, scheduling and deployment settings | Follow the selected host build and its dependencies. Check stopped service separately from storage lifetime. The SITL object allowance cannot establish board headroom. |
+| Replay, test selectors and evidence tooling | Match input identity, profile, producer and observed property before reuse. Exclude uncommitted T-24 test edits from this baseline. Keep the high-load scheduling failure visible even when isolated runs pass. |
 
 Each MC entry identifies an implemented response within its stated scope,
 a check that can challenge it and the remaining exposure. Test references locate
