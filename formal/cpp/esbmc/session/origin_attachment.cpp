@@ -26,7 +26,6 @@ enum class Stage : unsigned
     offset,
     ecef,
     inverse,
-    datum_update,
     msl,
     destination,
     destination_axes,
@@ -52,14 +51,14 @@ constexpr unsigned count = unsigned(Stage::count);
 #ifndef FORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT
 #define FORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT -1
 #endif
-static_assert(unsigned(Stage::output_commit) == 21, "The checkpoint inventory must cover every pre-commit participant");
+static_assert(unsigned(Stage::output_commit) == 20, "The checkpoint inventory must cover every pre-commit participant");
 #if !FORMAL_ESKF_TEST_NATIVE
 static_assert(FORMAL_ESKF_PROOF_ATTACHMENT_PART == 1 || FORMAL_ESKF_PROOF_ATTACHMENT_PART == 2);
 static_assert((FORMAL_ESKF_PROOF_ORIGIN_FRAME == 0 &&
                ((FORMAL_ESKF_PROOF_ATTACHMENT_PART == 1 && FORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT >= 0 &&
-                 FORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT < 13) ||
-                (FORMAL_ESKF_PROOF_ATTACHMENT_PART == 2 && FORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT >= 13 &&
-                 FORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT < 21))) ||
+                 FORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT < 12) ||
+                (FORMAL_ESKF_PROOF_ATTACHMENT_PART == 2 && FORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT >= 12 &&
+                 FORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT < 20))) ||
                   (FORMAL_ESKF_PROOF_ORIGIN_FRAME > 0 && FORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT == -2),
               "Preparation and publication cover every checkpoint and retained-owner frame");
 #endif
@@ -76,7 +75,6 @@ struct Replies
     Position origin;
     Ned antenna, destination;
     Matrix axes, destination_axes;
-    Datum datum;
     double msl, down;
     Candidate candidate;
     Frame::transform_type reference;
@@ -249,7 +247,6 @@ void plan()
     selected_msl = 0.;
     anchor = prior->state.p_n;
 #if FORMAL_ESKF_PROOF_ATTACHMENT_PART == 2
-    selected_datum = replies->datum;
     selected_msl = replies->msl;
     anchor = replies->offset;
     plan_publication();
@@ -290,15 +287,6 @@ void plan()
     if (!append(Stage::ecef) || !append(Stage::inverse))
     {
         return;
-    }
-    auto const & gps = owner->m_gnss.input.sample;
-    if (gps.stamp.time_us > prior->datum.time_us() && std::isfinite(gps.altitude_msl_m))
-    {
-        selected_datum = replies->datum;
-        if (!append(Stage::datum_update))
-        {
-            return;
-        }
     }
     if (selected_datum.initialized())
     {
@@ -477,19 +465,6 @@ Status NavigationFrame<session_proof::Backend>::directions_to(frame_type const &
         "Attachment preserves an existing direction reference without inventing a translation anchor");
     axes = first ? replies->axes : replies->destination_axes;
     return status(stage);
-}
-
-template <> Status HeightDatum<session_proof::Backend>::update(std::uint64_t time, double ellipsoid, double msl)
-{
-    using namespace origin_attachment_proof;
-    visit<Stage::datum_update>();
-    auto const & gps = owner->m_gnss.input.sample;
-    __ESBMC_assert(this != &owner->m_height_datum && same_datum(*this, prior->datum) && time == gps.stamp.time_us &&
-                       geographic_frame_proof::same(ellipsoid, gps.altitude_ellipsoid_m) &&
-                       geographic_frame_proof::same(msl, gps.altitude_msl_m),
-                   "Attachment updates a copied datum from one paired raw GNSS epoch");
-    *this = replies->datum;
-    return status(Stage::datum_update);
 }
 
 template <> Status HeightDatum<session_proof::Backend>::to_msl(double ellipsoid, double & msl) const
@@ -757,7 +732,7 @@ void check_publication(bool final_success)
         __ESBMC_assert(
             same_origin(session.m_origin, publication) &&
                 origin_participants_proof::same_origin_frame(session.m_origin_control.datum_frame,
-                                                             outcomes.candidate.frame) &&
+                                                             before.control.datum_frame) &&
                 geographic_frame_proof::same(session.m_origin_control.relative_height_ellipsoid_m,
                                              outcomes.origin.height_ellipsoid_m) &&
                 frame_relation::same_matrix(session.m_origin_control.output_axes, outcomes.after.rotation) &&

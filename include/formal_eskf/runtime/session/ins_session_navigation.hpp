@@ -110,7 +110,17 @@ template <typename Linalg, typename Layout> void InsSession<Linalg, Layout>::upd
                           gps.horizontal_accuracy_m >= 0 && std::isfinite(gps.vertical_accuracy_m) &&
                           gps.vertical_accuracy_m >= 0 && std::isfinite(gps.speed_accuracy_m_s) &&
                           gps.speed_accuracy_m_s >= 0;
-    if (complete && m_initialized && gps.stamp.time_us > m_height_datum.time_us() && std::isfinite(gps.altitude_msl_m))
+    // Screen the raw height pair before filtering. EPV alone cannot catch a
+    // receiver changing only its MSL field. These limits are independent of
+    // the optional fusion mask and of the age of the held separation.
+    constexpr double maximum_separation_m = 120.;
+    constexpr double maximum_separation_step_m = 5.;
+    double const separation = gps.altitude_ellipsoid_m - gps.altitude_msl_m;
+    if (complete && m_initialized && gps.stamp.time_us > m_height_datum.time_us() && !gps.spoofed &&
+        gps.vertical_accuracy_m <= m_gnss.quality_parameters.maximum_vertical_accuracy &&
+        std::abs(separation) <= maximum_separation_m &&
+        (!m_height_datum.initialized() ||
+         std::abs(separation - m_height_datum.separation_m()) <= maximum_separation_step_m))
     {
         if (!update_height_datum(gps.stamp.time_us, {gps.latitude_deg, gps.longitude_deg, gps.altitude_ellipsoid_m},
                                  gps.altitude_msl_m))
@@ -719,8 +729,8 @@ void InsSession<Linalg, Layout>::fuse_height(ObservationReceipt const & baromete
                                                  m_barometer.generation};
     typename height_type::Sample gnss;
     bool const horizontal_reference = m_navigation_frame.initialized() || m_gnss.reference_stamp.time_us != 0;
-    if (horizontal_reference && m_gnss.sample.time_us != 0 && m_gnss.metadata_valid &&
-        std::isfinite(gps.altitude_msl_m))
+    if (horizontal_reference && m_gnss.sample.time_us != 0 && m_gnss.metadata_valid && m_height_datum.initialized() &&
+        gps.stamp.time_us == m_height_datum.time_us() && std::isfinite(gps.altitude_msl_m))
     {
         formal_eskf::geodesy::NedTransform<backend_type> frame;
         if (m_navigation_frame.initialized() && !check(gnss_frame(frame)))

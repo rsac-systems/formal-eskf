@@ -31,9 +31,9 @@ MUTATIONS = (
     ('prefix-lever-arm', 1, 'geographic_matrix<geographic_backend_type>(-(axes * owner.gnss_position_offset()))',
      'geographic_matrix<geographic_backend_type>(axes * owner.gnss_position_offset())',
      'Attachment subtracts the rotated GNSS lever arm'),
-    ('prefix-datum-epoch', 1, 'datum.update(gps.stamp.time_us, gps.altitude_ellipsoid_m, gps.altitude_msl_m)',
-     'datum.update(owner.m_time_us, gps.altitude_ellipsoid_m, gps.altitude_msl_m)',
-     'Attachment updates a copied datum from one paired raw GNSS epoch'),
+    ('prefix-datum-epoch', 1, 'auto const & datum = owner.m_height_datum;',
+     'owner.m_height_datum.reset(); auto const & datum = owner.m_height_datum;',
+     'Attachment retains every live estimate'),
     ('suffix-generation', 2, 'continuity.rebase(candidate.transform.rotation, owner.m_navigation_frame.generation());',
      'continuity.rebase(candidate.transform.rotation, owner.m_navigation_frame.generation() + 1);',
      'First attachment preserves the initial generation'),
@@ -93,8 +93,8 @@ def run(WORK, GENERATED, NAME, PART, COMPILER='g++-11', OPTIMIZATION='-O2', EXTR
 def partitions(WORK, GENERATED):
     COUNT = 0
     for COMPILER in ('g++-11', 'clang++-18'):
-        for CHECKPOINT in range(21):
-            PART = 1 if CHECKPOINT < 13 else 2
+        for CHECKPOINT in range(20):
+            PART = 1 if CHECKPOINT < 12 else 2
             NAME = f'{COMPILER}-checkpoint-{CHECKPOINT}'
             CODE, TEXT = run(WORK, GENERATED, NAME, PART, COMPILER,
                              EXTRA=[f'-DFORMAL_ESKF_PROOF_ATTACHMENT_CHECKPOINT={CHECKPOINT}'])

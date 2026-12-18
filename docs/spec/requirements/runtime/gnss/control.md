@@ -2,7 +2,7 @@
 
 **ID:** `R-GNSS-CONTROL`
 
-**Status:** Approved
+**Status:** Draft
 
 **Applies to:** Portable INS session composition and its PX4 binding.
 Native composition evidence is scoped by the acceptance allocation; new formal
@@ -84,7 +84,16 @@ Height-source bias/reference management and ellipsoid/MSL separation are distinc
 or reset permission. Disabling all fusion groups shall not itself prohibit an
 independent admitted datum update under that owner's contract. That path requires
 mandatory packet admission and compatible paired heights, not the fusion health
-latch; it shall not manufacture qualification progress.
+latch. It shall not manufacture qualification progress.
+
+The session shall screen each raw pair against the [datum limits](../../../profiles/gnss-controls.md#datum-admission)
+before smoothing, even at startup and with optional checks disabled. Rejected
+pairs shall preserve the separation, epoch and spatial anchor. They shall not
+initialize or correct MSL height. Continue evaluating other enabled groups under
+their own rules. First geographic attachment shall consume the held datum without
+replaying a raw pair or relocating its anchor. A later eligible pair resumes the
+normal recurrence. A separately trusted initial navigation prior remains governed
+by its own input contract.
 
 ### 5. Independent startup and capabilities
 

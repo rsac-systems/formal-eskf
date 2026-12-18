@@ -10,6 +10,14 @@ including the recorded exposure to pending R-INS-SESSION/SW-NAV extensions.
 
 ## Change impact review
 
+### Informed control changes after the portable approval
+
+R-GNSS-CONTROL returns to Draft for independent pair screening. Retain the
+attachment, GNSS and vertical exposure cases including FMEA-C051-01 and
+FHA-C023. Recheck both missed inconsistencies and loss of valid height after
+a false refusal. The historical admission, height and attachment caller results
+do not cover the revised path.
+
 ### Portable requirement approval
 
 On 2026-12-18 the project owner approved the behavior of 106 requirements at
@@ -313,7 +321,7 @@ Architecture and procedure fingerprints for the current inventory:
 | [R-BAROMETRIC-ALTITUDE](../../spec/requirements/runtime/barometric-altitude.md) | b64ba227c660959bb2e01a955714a7fdd21302ece5f4c6e184479a4155ecd3a7 | [FHA-C008](fha.md#fha-c008) | [FMEA-C050](fmea.md#fmea-c050) | [FTA-C004](fta.md#fta-c004) |
 | [R-INS-DIAGNOSTICS](../../spec/requirements/runtime/diagnostics.md) | 8139b28ca1f67a5636dd1044eb644a5b10fd67fe5c8482b519a1a59aa254f823 | [FHA-C013](fha.md#fha-c013), [FHA-C016](fha.md#fha-c016), [FHA-C024](fha.md#fha-c024) | [FMEA-C060](fmea.md#fmea-c060) | [FTA-C005](fta.md#fta-c005), [FTA-C008](fta.md#fta-c008), [FTA-C012](fta.md#fta-c012) |
 | [R-FRAME-OBSERVATIONS](../../spec/requirements/runtime/frame-observations.md) | 323fd4273100a87dfde6acd28e0fdff6a50ae37ae804b32c7b7970550bb3c2ec | [FHA-C006](fha.md#fha-c006), [FHA-C007](fha.md#fha-c007), [FHA-C008](fha.md#fha-c008), [FHA-C012](fha.md#fha-c012) | [FMEA-C017](fmea.md#fmea-c017), [FMEA-C050](fmea.md#fmea-c050) | [FTA-C003](fta.md#fta-c003), [FTA-C004](fta.md#fta-c004), [FTA-C008](fta.md#fta-c008) |
-| [R-GNSS-CONTROL](../../spec/requirements/runtime/gnss/control.md) | 113480d2ad5004599b36459376df4658dcb80c3933d6a1a4e1ed7da865717b1f | [FHA-C005](fha.md#fha-c005), [FHA-C006](fha.md#fha-c006), [FHA-C011](fha.md#fha-c011), [FHA-C016](fha.md#fha-c016), [FHA-C021](fha.md#fha-c021), [FHA-C023](fha.md#fha-c023) | [FMEA-C020](fmea.md#fmea-c020), [FMEA-C045](fmea.md#fmea-c045), [FMEA-C046](fmea.md#fmea-c046), [FMEA-C047](fmea.md#fmea-c047) | [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008) |
+| [R-GNSS-CONTROL](../../spec/requirements/runtime/gnss/control.md) | 0921e4227ac46f1fe683851ee3852a13c43045c599c4464aa5af370649dc5e03 | [FHA-C005](fha.md#fha-c005), [FHA-C006](fha.md#fha-c006), [FHA-C011](fha.md#fha-c011), [FHA-C016](fha.md#fha-c016), [FHA-C021](fha.md#fha-c021), [FHA-C023](fha.md#fha-c023) | [FMEA-C020](fmea.md#fmea-c020), [FMEA-C045](fmea.md#fmea-c045), [FMEA-C046](fmea.md#fmea-c046), [FMEA-C047](fmea.md#fmea-c047) | [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008) |
 | [R-GNSS-FUSION](../../spec/requirements/runtime/gnss/lifecycle.md) | c61415bf33ba7a8cf7da62b3b58abd7487b4c3e8195ea0889bebe1b30ffca066 | [FHA-C005](fha.md#fha-c005), [FHA-C011](fha.md#fha-c011), [FHA-C012](fha.md#fha-c012), [FHA-C016](fha.md#fha-c016) | [FMEA-C046](fmea.md#fmea-c046), [FMEA-C048](fmea.md#fmea-c048) | [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008) |
 | [R-GNSS-QUALITY](../../spec/requirements/runtime/gnss/quality.md) | 12dc74632816a8e4e2d9818de0f98b4bda718a2f800441e3cb2b4b09e2d7350d | [FHA-C005](fha.md#fha-c005), [FHA-C006](fha.md#fha-c006) | [FMEA-C045](fmea.md#fmea-c045) | [FTA-C003](fta.md#fta-c003), [FTA-C005](fta.md#fta-c005) |
 | [R-GNSS-RESET](../../spec/requirements/runtime/gnss/reset.md) | 2e4724fea00407b3e63629b33c46cd0149b963455d446f04184418e3aa4c89b8 | [FHA-C005](fha.md#fha-c005), [FHA-C011](fha.md#fha-c011), [FHA-C012](fha.md#fha-c012) | [FMEA-C048](fmea.md#fmea-c048) | [FTA-C003](fta.md#fta-c003), [FTA-C007](fta.md#fta-c007), [FTA-C008](fta.md#fta-c008) |

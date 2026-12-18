@@ -59,11 +59,11 @@ check_session_origin_arguments()
             EXPECTED_PART=1
             [[ "${EXPECTED_KIND}" != attachment-publish ]] || EXPECTED_PART=2
             if [[ "${EXPECTED_FRAME}" == 0 ]]; then
-                [[ -n "${EXPECTED_GROUP}" && "${EXPECTED_GROUP}" -ge 0 && "${EXPECTED_GROUP}" -lt 21 ]] || fail 'attachment checkpoint partition missing'
+                [[ -n "${EXPECTED_GROUP}" && "${EXPECTED_GROUP}" -ge 0 && "${EXPECTED_GROUP}" -lt 20 ]] || fail 'attachment checkpoint partition missing'
                 if [[ "${EXPECTED_PART}" == 1 ]]; then
-                    [[ "${EXPECTED_GROUP}" -lt 13 ]] || fail 'preparation checkpoint belongs to publication'
+                    [[ "${EXPECTED_GROUP}" -lt 12 ]] || fail 'preparation checkpoint belongs to publication'
                 else
-                    [[ "${EXPECTED_GROUP}" -ge 13 ]] || fail 'publication checkpoint belongs to preparation'
+                    [[ "${EXPECTED_GROUP}" -ge 12 ]] || fail 'publication checkpoint belongs to preparation'
                 fi
             else
                 [[ -z "${EXPECTED_GROUP}" ]] || fail 'retained frame repeats functional checkpoint partitions'
@@ -101,7 +101,7 @@ check_session_origin_arguments()
         COUNT=$((COUNT + 1))
     }
     run_session_origin_suite
-    [[ "${COUNT}" == 58 && "${#VISITED[@]}" == 58 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]}" ]] || fail 'origin scope missing or leaked'
+    [[ "${COUNT}" == 57 && "${#VISITED[@]}" == 57 && "${ESBMC_ARGUMENTS[*]}" == "${ORIGINAL_ARGS[*]}" ]] || fail 'origin scope missing or leaked'
 )
 
 check_session_frames_arguments()
@@ -1142,7 +1142,7 @@ check_plan()
     local PLAN SHARD SOURCE SHARDED='' BINARY64 APPROX COEFFICIENT ALIAS TAYLOR BASE_PROFILE CONFIGURATION SIZE COLUMNS COLUMN SHAPE REGION ROW
     PLAN="$("${RUNNER}" all --list)"
     check_count 64 'session-handoff-binary64-'
-    check_count 10177 '^PLAN'
+    check_count 10176 '^PLAN'
     check_count 2 'aggregate-prediction-.*[[:space:]]verify_aggregate_nominal$'
     check_count 4 'aggregate-prediction-.*[[:space:]]verify_aggregate_covariance$'
     diff -u <(awk -F '\t' '$3 ~ /^aggregate-prediction-/' <<<"${PLAN}") <("${RUNNER}" aggregate-prediction --list)
@@ -1477,7 +1477,7 @@ check_plan()
         done
     done
     [[ "$(printf '%s\n' "${PLAN}" | cut -f 2,4 | sort -u | wc -l)" == 728 ]] || fail 'entry-point inventory changed'
-    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10177 ]] || fail 'duplicate planned profile'
+    [[ "$(printf '%s\n' "${PLAN}" | sort -u | wc -l)" == 10176 ]] || fail 'duplicate planned profile'
     # Every ledger entry has exactly one disposition. Guard the current scope
     # independently of the registration branches in the runner.
     diff -u <(awk -F '\t' '$3 !~ /^(module-flow-|delayed-observations-|height-owner-invariants-binary(32|64)-(selection|transaction)$)/' <<<"${PLAN}") \
@@ -1507,7 +1507,7 @@ check_plan()
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^bias-stability-/') <("${RUNNER}" bias-stability --list)
     [[ "$("${RUNNER}" session-handoff --list | wc -l)" == 64 ]] || fail 'handoff selection changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-handoff-/') <("${RUNNER}" session-handoff --list)
-    [[ "$("${RUNNER}" session-origin --list | wc -l)" == 58 ]] || fail 'origin inventory changed'
+    [[ "$("${RUNNER}" session-origin --list | wc -l)" == 57 ]] || fail 'origin inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-origin-/') <("${RUNNER}" session-origin --list)
     [[ "$("${RUNNER}" session-frames --list | wc -l)" == 46 ]] || fail 'frame inventory changed'
     diff -u <(printf '%s\n' "${PLAN}" | awk '$3 ~ /^session-frames-/') <("${RUNNER}" session-frames --list)
@@ -6237,7 +6237,7 @@ check_temporary_preflight
 check_frame_preflight
 check_initialization_preflight
 check_lambda_preflight
-printf 'ESBMC inventory tests: pass (10177 profiles; 728 entry points; all shards)\n'
+printf 'ESBMC inventory tests: pass (10176 profiles; 728 entry points; all shards)\n'
 if ((RUN_SOLVER)); then
     check_runtime_input_regressions
     check_ring_buffer_regressions

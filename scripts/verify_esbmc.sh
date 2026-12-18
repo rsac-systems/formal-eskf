@@ -3684,7 +3684,7 @@ run_session_origin_suite()
                 PART=1
                 [[ "${KIND}" != attachment-publish ]] || PART=2
                 if [[ "${FRAME}" == 0 ]]; then
-                    if [[ "${PART}" == 1 ]]; then CHECKPOINT_IDS=({0..12}); else CHECKPOINT_IDS=({13..20}); fi
+                    if [[ "${PART}" == 1 ]]; then CHECKPOINT_IDS=({0..11}); else CHECKPOINT_IDS=({12..19}); fi
                 fi
             fi
             for GROUP in "${CHECKPOINT_IDS[@]}"; do

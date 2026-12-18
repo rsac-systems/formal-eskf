@@ -191,12 +191,8 @@ template <typename Linalg, typename Layout> bool InsSession<Linalg, Layout>::att
         status = geodesy::ecef_to_geodetic<geographic_backend_type>(ecef, origin);
     }
 
-    auto datum = m_height_datum;
-    if (succeeded(status) && gps.stamp.time_us > datum.time_us() && std::isfinite(gps.altitude_msl_m))
-    {
-        status = datum.update(gps.stamp.time_us, gps.altitude_ellipsoid_m, gps.altitude_msl_m);
-    }
-
+    // Only the selected GNSS event owns pair admission and its spatial anchor.
+    auto const & datum = m_height_datum;
     double origin_msl{};
     if (succeeded(status) && datum.initialized())
     {
@@ -274,11 +270,9 @@ template <typename Linalg, typename Layout> bool InsSession<Linalg, Layout>::att
     ++m_frame_epoch;
     m_output.commit_rebase();
     m_height_aiding = height;
-    m_height_datum = datum;
     m_magnetic.heading = heading;
     m_tilt_alignment = tilt;
     m_continuity = continuity;
-    m_origin_control.datum_frame = candidate.frame;
     m_origin_control.relative_height_ellipsoid_m = origin.height_ellipsoid_m;
     m_origin_control.output_axes = after.rotation;
     m_origin = publication;

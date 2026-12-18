@@ -350,6 +350,8 @@ void check(Session & owner, Receipt const & input, Results const & results)
     bool const admitted = !attached || (results.admission.within_domain && results.admission.within_frame);
     bool const altitude = admitted && (attached || owner.m_gnss.reference_stamp.time_us != 0) &&
                           owner.m_gnss.sample.time_us != 0 && owner.m_gnss.metadata_valid &&
+                          owner.m_height_datum.time_us() != 0 &&
+                          owner.m_gnss.input.sample.stamp.time_us == owner.m_height_datum.time_us() &&
                           std::isfinite(owner.m_gnss.input.sample.altitude_msl_m);
     bool const prepared = admitted && (!altitude || !attached || results.frame_status == Status::success);
     bool const sample = altitude && prepared;

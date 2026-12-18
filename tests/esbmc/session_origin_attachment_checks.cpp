@@ -101,8 +101,6 @@ int main()
             outcomes.destination = navigation_fixture::ned(3., true);
             outcomes.axes = Matrix::from_row_major({0., -1., 0., 1., 0., 0., 0., 0., 1.});
             outcomes.destination_axes = outcomes.after.rotation;
-            outcomes.datum.m_separation = 22.1;
-            outcomes.datum.m_time_us = 95;
             outcomes.msl = 200.8;
             outcomes.down = -5.2;
             auto prepared = navigation_fixture::frame(100.);

@@ -15,7 +15,7 @@ sys.path.insert(0, str(REPO_DIR / "scripts"))
 from output_paths import check_outputs
 
 SOURCE = 'include/formal_eskf/runtime/session/ins_session_frames.hpp'
-SOURCE_SHA = '4ae2f9728e00bb4f2a898e7bcda059fa28d5cccb6d9751c349b345355d4eadb6'
+SOURCE_SHA = '0fb1e61063e26e90a0d5994c6e9899aaa3f95681d8cdbe686e35e2daaadb0380'
 HEADER = """// Verification-only extracted source; production methods are unchanged.
 #pragma once
 #include "session/support.hpp"

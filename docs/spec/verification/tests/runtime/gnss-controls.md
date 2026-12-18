@@ -50,8 +50,11 @@ For TC-R-GNSS-CONTROL-02, raise only the MSL field by 6 m alongside each
 mandatory fault with optional checks off. Drain earlier queued fixes. The last
 complete pair must retain its original sample time and exact separation
 (535 − 488 = 47 m). Fresh complete fixes must advance that time without
-retaining any rejected offset. This check does not require rejection of
-complete pairs that fail only an optional fusion check.
+retaining any rejected offset. With checks masked off, challenge poor vertical accuracy before
+attachment, implausible first separation, a 6 m step for 10 s and a flagged
+receiver. Verify attachment cannot retry a refused pair, the held epoch and
+separation stay fixed and both inclusive 5 m limits permit recovery. A failure
+of an unrelated optional fusion check alone does not block conversion.
 
 These cases allocate normal, boundary, missing/invalid, rejection, numerical-failure
 and recovery partitions; eight case IDs are not eight exhaustive executions.

@@ -12,7 +12,7 @@ matching follow the [composition plan](../runtime-composition.md).
 |---|---|
 | Selection | Evaluate delayed and current points at the prescribed epoch, distinguish output-axis refresh from a rebase attempt, apply domain/trigger/cadence conditions and count failed attempts without claiming success. |
 | Rebase | Establish admission, prepare navigation state/P, check distance and rotation, stage magnetic heading, tilt and continuity, then prepare output history. Publish the navigation state/generation, frame epoch and output in the declared order only after all fallible preparation succeeds. |
-| First attachment | Use the qualified geographic anchor and real heading, stage height/datum and navigation participants and publish the common coordinate state only after complete preparation. Keep position and direction-only support distinct. |
+| First attachment | Use the qualified geographic anchor and real heading, consume the held datum and preserve its original epoch and anchor, stage height and navigation participants and publish the common coordinate state only after complete preparation. Keep position and direction-only support distinct. |
 | Failure | Preserve visible state/P and participant publications when preparation fails. Permit scratch changes where the callee contract allows them; preserve earlier independent selection/output-axis work instead of asserting whole-call rollback. |
 | Fixed consumer reference | Retain the established consumer origin during ordinary rebasing. Distinguish initial attachment from moving the working Cartesian frame; do not report coordinate bookkeeping as a physical state reset. |
 
@@ -53,7 +53,7 @@ established at the split. [Native controls](../../../../tests/tools/attachment_p
 the extracted composition and both segments against the independent oracle.
 This is reviewed source correspondence, not a C++ transformation theorem.
 
-The union of preparation checkpoints 0–12 and publication checkpoints 13–20
+The union of preparation checkpoints 0–11 and publication checkpoints 12–19
 protects every pre-commit boundary. Each segment also checks every retained-owner
 frame independently. These properties are not multiplied together. Every query
 retains its segment's complete failure domain, final state and frame obligations.

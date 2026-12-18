@@ -76,6 +76,7 @@ int main()
                 owner.m_origin.height_ellipsoid_m = 300.;
                 owner.m_origin.altitude_msl_m = 250.;
                 owner.m_origin_control.relative_height_ellipsoid_m = 80.;
+                owner.m_height_datum.m_time_us = 810;
                 owner.m_height_datum.m_separation = 50.;
                 owner.m_statistics.baro_updates = owner.m_statistics.rejections = UINT64_MAX;
                 owner.m_gnss.corrections = UINT64_MAX;

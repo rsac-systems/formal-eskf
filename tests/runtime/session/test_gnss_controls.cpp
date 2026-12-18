@@ -141,6 +141,39 @@ public:
                      "a fresh complete pair restores datum progress without retaining the rejected offset");
         }
 
+        Fixture held;
+        auto no_checks = controls(7);
+        no_checks.checks = {};
+        auto & gps = held.input.gnss;
+        auto const & datum = held.session.m_height_datum;
+        gps.vertical_accuracy_m = 99;
+        t.expect(held.session.configure_gnss(no_checks) && held.run(8500) &&
+                     held.session.navigation_frame().initialized() && !datum.initialized() &&
+                     !held.session.body_output().msl_available && !held.session.fault(),
+                 p, "disabled checks allow horizontal attachment but cannot create a poor datum");
+
+        gps.vertical_accuracy_m = 5;
+        gps.altitude_msl_m = 400;
+        t.expect(held.run(100) && !datum.initialized(), p, "reject implausible first separation");
+        gps.altitude_msl_m = 488;
+        t.expect(held.run(200) && datum.initialized() && datum.separation_m() == 47, p,
+                 "the vertical accuracy limit is inclusive and the first valid pair restores conversion");
+
+        held.send_gnss = false;
+        t.expect(held.run(100), p, "drain admitted fixes before challenging the held datum");
+        auto const epoch = datum.time_us();
+        held.send_gnss = true;
+        gps.altitude_msl_m += 6;
+        t.expect(held.run(2500) && datum.time_us() == epoch && datum.separation_m() == 47, p,
+                 "ten seconds of inconsistent pairs cannot shift or refresh the held datum");
+        gps.altitude_msl_m = 488;
+        gps.spoofed = true;
+        t.expect(held.run(100) && datum.time_us() == epoch, p, "spoof report vetoes a matching pair");
+        gps.spoofed = false;
+        gps.altitude_msl_m += 5;
+        t.expect(held.run(100) && datum.time_us() > epoch && datum.separation_m() < 47, p,
+                 "a pair exactly at the step limit resumes the filter");
+
         Fixture f;
         warm(f, t, p);
         f.input.gnss.satellites = 0;

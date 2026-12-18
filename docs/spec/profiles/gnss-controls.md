@@ -62,3 +62,20 @@ initialization is governed by R-GNSS-CONTROL clause 4.
 
 Sources and deliberate project differences are recorded in the
 [pinned comparison](../architecture/gnss-control.md#pinned-px4-comparison).
+
+## Datum admission
+
+Require an unflagged receiver (no reported spoofing), reported vertical
+uncertainty at most the configured vertical accuracy limit (default 5 m) and
+a finite ellipsoid-minus-MSL separation within ±120 m. Once initialized,
+require the raw separation to be within 5 m of the held filtered value.
+All endpoints are inclusive. Neither optional fusion masks nor expiry bypass
+these checks. A change of geoid model requires compatible reinitialization.
+
+The absolute limit screens gross unit or reference errors in this profile.
+The separate 5 m continuity screen excludes the 6 m inconsistency in
+[the paired-height challenge](../../analysis/mitigations.md#paired-heights-and-pressure).
+These are engineering limits. Receiver uncertainty does not bound separation
+error. A plausible wrong initial pair, slow drift or a large genuine change
+after travel can evade the screen or block recovery. Qualify receiver and
+geographic limits before deployment.

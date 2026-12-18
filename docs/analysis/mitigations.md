@@ -430,10 +430,15 @@ packet checks from fusion quality. With optional checks disabled,
 challenges six mandatory faults. A rejected packet must preserve both the
 separation and the epoch of the last complete pair. A fresh complete pair
 must advance that epoch. Under [R-GNSS-CONTROL](../spec/requirements/runtime/gnss/control.md)
-a complete pair can update the datum even if ordinary aiding is refused.
+an independently screened pair can update the datum even if ordinary aiding is refused.
 Pinned [EKF2](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/ekf2/EKF2.cpp#L2407-L2464)
 also filters the separation without waiting for a successful correction.
 Its input checks differ from the [session's checks](../../include/formal_eskf/runtime/session/ins_session_navigation.hpp).
+
+The following table preserves the pre-screening counterexample at
+`9929db2`. The current [pair screen](../spec/profiles/gnss-controls.md#datum-admission)
+rejects these raw steps before smoothing. This does not establish the accuracy
+of a plausible initial separation or prevent gradual common drift.
 
 On a synthetic straight trajectory, add 6 m to the receiver's MSL field
 for 100 consecutive 10 Hz fixes. Leave ellipsoid height and all other

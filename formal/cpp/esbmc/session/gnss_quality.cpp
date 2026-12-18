@@ -217,8 +217,13 @@ void check(Session & owner, Results results)
                           covariance_oracle::finite_matrix(results.sample.position_delta_n) && gps.fix_type >= 3 &&
                           covariance_oracle::finite_matrix(gps.velocity_n) && nonnegative(gps.horizontal_accuracy_m) &&
                           nonnegative(gps.vertical_accuracy_m) && nonnegative(gps.speed_accuracy_m_s);
-    bool const datum = conversion && complete && owner.m_initialized &&
-                       gps.stamp.time_us > owner.m_height_datum.time_us() && std::isfinite(gps.altitude_msl_m);
+    double const separation = gps.altitude_ellipsoid_m - gps.altitude_msl_m;
+    double const change = separation - owner.m_height_datum.separation_m();
+    bool const datum = conversion && complete && owner.m_initialized && !gps.spoofed &&
+                       gps.stamp.time_us > owner.m_height_datum.time_us() &&
+                       gps.vertical_accuracy_m <= before.quality_parameters.maximum_vertical_accuracy &&
+                       separation >= -120. && separation <= 120. &&
+                       (!owner.m_height_datum.initialized() || (change >= -5. && change <= 5.));
     bool const admitted = conversion && (!datum || results.datum);
     bool const enabled =
         owner.m_gnss_fusion.horizontal_position || owner.m_gnss_fusion.height || owner.m_gnss_fusion.velocity;
