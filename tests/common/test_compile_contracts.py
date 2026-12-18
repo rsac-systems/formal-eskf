@@ -141,9 +141,12 @@ def dependencies(ARGS, DIRECTORY):
         if ENTRY not in BY_ENTRY:
             SOURCE = f"#include <{ENTRY}>\nint main() {{}}\n"
             DEPFILE = DIRECTORY / f"fixture-{len(BY_ENTRY)}.d"
+            # Platform SDKs may use -isystem. Keep their paths in the dependency graph.
             compile_source(ARGS, DIRECTORY, SOURCE,
-                           OPTIONS=("-fsyntax-only", "-MMD", "-MF", str(DEPFILE), "-MT", "fixture"))
-            BY_ENTRY[ENTRY] = shlex.split(DEPFILE.read_text().replace("\\\n", " "))[1:]
+                           OPTIONS=("-fsyntax-only", "-MD", "-MF", str(DEPFILE), "-MT", "fixture"))
+            PATHS = shlex.split(DEPFILE.read_text().replace("\\\n", " "))[1:]
+            # Check both the include spelling and the owner reached via .. or a symlink.
+            BY_ENTRY[ENTRY] = sorted(set(PATHS) | {str(Path(PATH).resolve()) for PATH in PATHS})
         TOKENS = BY_ENTRY[ENTRY]
         if ENTRY != NAME and str(HEADER) not in TOKENS:
             raise AssertionError(f"{NAME} is not included by its owning header {ENTRY}")
