@@ -8,9 +8,10 @@ BUILD_JOBS="${BUILD_JOBS:-2}"
 
 usage()
 {
-    printf 'Usage: %s [all|format|scripts|cppcheck|build|test|asan]\n' "${0##*/}"
+    printf 'Usage: %s [all|format|scripts|cppcheck|build|test|asan|exchange]\n' "${0##*/}"
     printf 'Run the same non-proof checks locally and in GitHub CI (default: all).\n'
     printf 'all stops at the first failure; it does not run Lean or ESBMC.\n'
+    printf 'exchange is opt-in and requires SPDX_MODEL, the pinned Python dependencies and a clean checkout.\n'
     printf 'Build profile: CXX=g++-11, BUILD_TYPE=Release, QUAT_APPROX=OFF,\n'
     printf 'RESET_APPROX=OFF, MAG_TILT=ON, CODEGEN=ON, ZUPT=ON; override via environment.\n'
     printf 'BUILD_DIR selects the native build; BUILD_JOBS defaults to 2.\n'
@@ -56,6 +57,31 @@ build()
     cmake --build "${BUILD_DIR}" --parallel "${BUILD_JOBS}"
 }
 
+check_exchange()
+{
+    local MODEL="${SPDX_MODEL:?set SPDX_MODEL to the pinned SPDX 3.1-RC1 Turtle file}"
+    local RUN_NAME=spdx-ci DEST=output/spdx-ci
+    local DIGEST INDEX CREATED
+    [[ -f "${MODEL}" && ! -L output ]] || { echo 'Invalid model or output directory' >&2; return 1; }
+    mkdir -p output
+    mkdir -m 700 "${DEST}"
+
+    CXX="${CXX:-g++-11}" python3 scripts/verify_tests.py --retain "${RUN_NAME}" \
+        --build-dir build/spdx-ci --jobs "${BUILD_JOBS}" --case TC-E-PRED-time-domain \
+        2>&1 | tee "${DEST}/runner.log"
+    DIGEST="$(awk '/^Manifest SHA-256: / {print $3}' "${DEST}/runner.log")"
+    INDEX="$(python3 scripts/release_evidence.py pack "${RUN_NAME}" "${DIGEST}" "${DEST}/bundle")"
+    CREATED="$(date -u +%FT%TZ)"
+    printf 'Archive index SHA-256: %s\nDocument time: %s\n' "${INDEX}" "${CREATED}"
+
+    python3 tests/tools/check_spdx.py "${RUN_NAME}" "${DIGEST}" "${MODEL}" "${CREATED}"
+    local -a INPUTS=("${DEST}/bundle" "${INDEX}" "${MODEL}" "${CREATED}")
+    python3 scripts/exchange_spdx.py "${INPUTS[@]}" >"${DEST}/exchange.nt"
+    python3 tests/tools/check_exchange.py "${INPUTS[@]}"
+    python3 scripts/exchange_spdx.py "${INPUTS[@]}" --check "${DEST}/exchange.nt"
+    sha256sum "${DEST}/exchange.nt"
+}
+
 run_check()
 {
     local CHECK="$1"
@@ -63,6 +89,7 @@ run_check()
     case "${CHECK}" in
         format) ./scripts/format_cpp.sh --check ;;
         scripts) check_scripts ;;
+        exchange) check_exchange ;;
         cppcheck) ./scripts/verify_cppcheck.sh ;;
         build) build ;;
         test) ./scripts/verify_tests.py --build-dir "${BUILD_DIR}" --no-build --ctest ;;
@@ -81,7 +108,7 @@ main()
     local CHECK="${1:-all}"
     case "${CHECK}" in
         --help|-h) usage; return ;;
-        all|format|scripts|cppcheck|build|test|asan) ;;
+        all|format|scripts|cppcheck|build|test|asan|exchange) ;;
         *) usage >&2; exit 2 ;;
     esac
     cd -- "${REPO_DIR}"

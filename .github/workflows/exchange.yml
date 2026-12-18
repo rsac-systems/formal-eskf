@@ -1,0 +1,32 @@
+name: SPDX exchange
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  exchange:
+    name: Verify retained evidence and SPDX exchange
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install exchange dependencies
+        run: |
+          ./scripts/install_ci_deps.sh exchange
+          python3 -m venv "$RUNNER_TEMP/exchange"
+          "$RUNNER_TEMP/exchange/bin/python3" -m pip install rdflib==7.6.0 pyshacl==0.40.2
+          echo "$RUNNER_TEMP/exchange/bin" >> "$GITHUB_PATH"
+          curl -fsSL https://spdx.github.io/spdx-spec/v3.1-RC1/rdf/spdx-model.ttl -o "$RUNNER_TEMP/model.ttl"
+      - name: Build and verify the selected exchange
+        run: SPDX_MODEL="$RUNNER_TEMP/model.ttl" ./scripts/verify_ci.sh exchange
+      - name: Retain the public graph only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spdx-exchange
+          path: output/spdx-ci/exchange.nt
+          if-no-files-found: error
+          retention-days: 14

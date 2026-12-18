@@ -201,6 +201,48 @@ These checks do not refresh historical inputs, evaluate control effectiveness
 or accept residual risks. Keep the Boolean model and assessments authoritative.
 Do not supply this informed graph to a blinded discovery pass.
 
+### Verify a delivery
+
+Use the [official release list](https://github.com/spdx/spdx-spec/releases)
+when deciding compatibility. This reader requires 3.1-RC1 for FunctionalSafety.
+It does not downgrade to 3.0.1 or claim compatibility with a future final 3.1.
+Reject a different model digest. Preserve the exporting revision and pinned
+Python environment for comparison.
+
+Use the model and dependencies from [Run the pilot](#run-the-pilot). For a new,
+clean Linux checkout the opt-in [workflow](../../.github/workflows/exchange.yml)
+runs the following command after installing its dependencies.
+
+```bash
+SPDX_MODEL=output/spdx/model.ttl ./scripts/verify_ci.sh exchange
+```
+
+This builds a fresh E-PRED run. The CI reader checks every observed profile,
+reconciles the archive graph with the original inputs and exercises rejection
+controls on private copies. The workflow retains only the graph for 14 days.
+It does not publish the archive, binaries, audit prompts or raw logs. Use a
+separate trusted store for a release. The workflow is independent of ordinary
+push and pull request checks.
+
+For an existing bundle, take the index SHA-256 and document time from the
+trusted delivery record. On first export set the time in UTC and record it
+with the exporter revision and resulting graph digest. Use a fresh output path.
+
+```bash
+python3 scripts/exchange_spdx.py "$BUNDLE" "$INDEX_SHA256" "$MODEL" "$CREATED" > exchange.nt
+python3 scripts/exchange_spdx.py "$BUNDLE" "$INDEX_SHA256" "$MODEL" "$CREATED" --check exchange.nt
+```
+
+The recipient uses the second command with the delivered bytes. It validates
+the archive, regenerates the graph under the pinned shapes and compares the
+canonical bytes. This needs the original bundle and a trusted reader, not a
+build directory or new solver runs. Export can succeed for a negative record.
+Check exits 0 for a matched passing run, 2 for a matched failed or incomplete
+run and 1 for an invalid exchange. Even two reproducible runs have distinct
+identities. Never substitute one run's graph for another. The
+[release decision](../roadmap.md#t-51) still requires independent review of
+applicability, missing obligations and authority.
+
 ## Work packages and acceptance
 
 | Order | Work package | Completion boundary |
@@ -211,10 +253,9 @@ Do not supply this informed graph to a blinded discovery pass.
 | 4 | Connect results and safety records | Preserve separate claims, failed/inconclusive outcomes, premises, original analysis baselines and complete referenced artifacts |
 | 5 | Add CI and release exchange | Validate schema/graph/project rules, deterministic export and artifact retrieval; provide release bundles without rerunning unchanged proofs just to export |
 
-Each package is a separate review/commit unit after authorization. Existing
-runners and authoring formats remain usable during the pilot. Retire a reader or
-duplicate mapping only after every consumer has a tested replacement. Runtime
-and ESKF equations require no change for this work.
+Keep both the original profile reader and the archive reader until each
+consumer has a tested replacement. The exchange does not change runtime
+behavior or ESKF equations.
 
 Test missing/duplicate IDs, reversed derivation, stale source or configuration,
 modified/missing evidence, wrong-profile results, absent verification and timeout

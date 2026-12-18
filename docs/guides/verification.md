@@ -244,3 +244,5 @@ setting and audit together. Rechecking passing reviews needs a trusted checkout
 with the same proof plan. Individual tool exits, semantic findings and the
 overall verdict remain separate. A review bundle is not a native reproduction.
 Keep these bundles access-controlled. Paths, source, logs and prompts may be private.
+The optional [SPDX exchange](../analysis/spdx-adoption.md#verify-a-delivery)
+projects a verified archive into a graph for informed review.
