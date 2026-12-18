@@ -1470,6 +1470,17 @@ public:
         f.m_session.m_gnss.input = {f.m_gps.timestamp_sample, 0, 0, 0, FormalEskf::decode_gnss(f.m_gps)};
         // Direct owner cases below intentionally exercise a raw receiver binding.
         f.m_session.m_gnss.input.sample.stamp.source.logical_stream_id = 0;
+        // These owner tests inject quality decisions downstream of pair screening.
+        // Supply the corresponding admitted pair once, including for quality loss.
+        auto const & gps = f.m_session.m_gnss.input.sample;
+        if (f.m_session.m_gnss.sample.time_us != 0 && std::isfinite(gps.latitude_deg) &&
+            gps.stamp.time_us > f.m_session.m_height_datum.time_us())
+        {
+            expect(f.m_session.update_height_datum(gps.stamp.time_us,
+                                                   {gps.latitude_deg, gps.longitude_deg, gps.altitude_ellipsoid_m},
+                                                   gps.altitude_msl_m),
+                   "provide the paired heights for this selected observation");
+        }
         f.m_session.m_context = {f.land_state(), f.vehicle_state()};
         f.m_session.m_gnss.context = f.m_session.startup_context(f.m_session.m_gnss.input.time_us, 3000000U);
         f.m_session.m_barometer = {f.m_baro.timestamp_sample, 0, 0, 0, FormalEskf::decode_barometer(f.m_baro)};
@@ -1712,6 +1723,7 @@ public:
                    !f.m_session.gps_velocity_valid(formal_eskf::px4::profile::gnss::maximum_aiding_age_us),
                "seven-second GNSS stop");
 
+        f.m_gps.altitude_ellipsoid_m += 5.;
         f.m_gps.altitude_msl_m += 5.;
         test.navigation_tick();
         expect(!f.m_session.m_fault && f.m_session.m_resets.height_count == std::uint8_t(resets + 1U) &&
@@ -1870,6 +1882,7 @@ public:
         session.m_gnss.quality_result.decision = formal_eskf::runtime::GnssQualityDecision::accepted;
         f.m_gps.timestamp_sample = f.m_baro.timestamp_sample = clock_us;
         f.m_gps.vel_n_m_s = .01f;
+        f.m_gps.altitude_ellipsoid_m += 3.;
         f.m_gps.altitude_msl_m += 3.;
         test.select_navigation_inputs();
         auto const preceding_velocity = session.state().v_n;
@@ -1987,6 +2000,7 @@ public:
         auto const position = f.m_session.m_state.p_n(2);
         auto const height_resets = f.m_session.m_resets.height_count;
         auto const vertical_resets = f.m_session.m_resets.vertical_velocity_count;
+        f.m_gps.altitude_ellipsoid_m += 3.;
         f.m_gps.altitude_msl_m += 3.;
         f.m_session.m_gnss.quality_result.decision = formal_eskf::runtime::GnssQualityDecision::accepted;
         test.navigation_tick();

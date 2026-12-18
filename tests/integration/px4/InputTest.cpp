@@ -116,8 +116,20 @@ void input_gnss()
                quality.speed_accuracy == .5 && quality.spoofed,
            "the actual selected sample supplies hypot PDOP and standard deviations, not variances");
     expect(session.m_gnss_quality_evaluated && session.gnss_state().quality_result.failures.pdop &&
-               session.gnss_state().quality_result.failures.spoofed && session.m_height_datum.separation_m() == 47.,
-           "real quality evaluation sees both failure causes and height datum uses ellipsoid minus MSL");
+               session.gnss_state().quality_result.failures.spoofed && !session.m_height_datum.initialized(),
+           "both failures remain visible and a spoof report vetoes datum initialization");
+
+    gps.timestamp_sample = test.imu.timestamp_sample + 4000;
+    gps.timestamp = gps.timestamp_sample + 300;
+    gps.spoofing_state = sensor_gps_s::SPOOFING_STATE_NONE;
+    expect(publication.publish(gps), "publish the same pair without a spoof report");
+    for (unsigned i = 0; i < 54; ++i)
+    {
+        test.step();
+    }
+    expect(session.gnss_state().quality_result.failures.pdop && session.m_height_datum.separation_m() == 47. &&
+               session.m_height_datum.time_us() == gps.timestamp_sample,
+           "the admitted pair establishes ellipsoid minus MSL independently of horizontal qualification");
 
     // Velocity validity must stop quality admission; other spoof states are not MULTIPLE.
     gps.timestamp_sample = test.imu.timestamp_sample + 4000;
