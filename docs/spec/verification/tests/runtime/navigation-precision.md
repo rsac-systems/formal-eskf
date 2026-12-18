@@ -44,6 +44,31 @@ feature layouts, including paths not selected by a stationary fixture. Enabled l
 | 04 | Moving initial-navigation prior, full wrapped histories, failed conversion, retry/rebase and subsequent feedback versus a no-failure control. Nontrivial frame rotation and dense correlated P are compared with long-double full J P J-transpose (absolute coefficient error below 1e-5); recentering/geographic-position error below 1 mm. Late height-offset conversion failure preserves owner/state/P and permits same-epoch retry. With a nonzero IMU offset, a velocity reset at unchanged attitude changes only velocity and odometry counts. An explicit sign-only attitude reset reports identity once. A small real rotation at the same epoch still reports its delta and resets the offset point. At 1 m/s, an incidental 2^-30 m/s increment during a position reset exceeds the 1e-10 m/s reporting threshold in binary64 and rounds away in binary32. |
 | 05 | Sub-millimetre residual from subtraction of absolute heights; computed overflow preserves status/output. One external value just outside a gate rounds to equality in binary32: expected acceptance differs from binary64 without changing the gate. Existing binary64 session cases retain tighter baseline stationary criteria. |
 
+### Exact controls for case 05
+
+For a predicted height of 10,000 m, use signed Down residuals of `±2s`
+with `s` equal to 2⁻¹³, 1/4 and 2 m. Compute the difference before narrowing.
+In SI units the numerical Down position/velocity covariance block is
+`s² [[3, 1], [1, 1]]`. With measurement variance `s²`, the innovation variance
+is `4s²`. A gate one representable step below one sigma rejects the update.
+At equality the gain is `[3/4, 1/4]ᵀ` and the posterior block is
+`s² [[3/4, 1/4], [1/4, 3/4]]`. All other covariance entries remain unchanged.
+
+For the ungated horizontal correction set `a = 2⁻²²` in binary32 and
+`a = 2⁻⁵⁰` in binary64. Choose the prior so that measurement covariance
+`V = diag(a, a/2)` yields `S = [[1, 1/2], [1/2, 1/4 + a]]`. The second
+Cholesky pivot before the square root is `a`. Two unit residuals recover
+the columns of `K = I − V S⁻¹ = [[3/4 − a, 1/2], [1/4, 1/2]]`. In the
+failure control use the rank-one prior `[[1, 1/2], [1/2, 1/4]]` and
+`V = diag(ε/8, ε/16)` with ε the spacing above one. Both positive increments
+round away. Require a non-positive-definite result with position and
+covariance preserved.
+
+These particular innovations, pivot roots, gain columns and height posterior
+coefficients are exactly representable. Equality is specific to the fixtures.
+
+### Conversion and motion bounds
+
 The synthetic float profile allows 1 mm per geographic position coefficient and
 2^-24 per rotation coefficient. The following test inputs are exact midpoints
 just below the indicated magnitudes. Round-to-nearest-even selects the endpoint.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <type_traits>
 
+#include <formal_eskf/eskf/position.hpp>
+
 #include "session_fixture.hpp"
 #include "turntable.hpp"
 
@@ -518,8 +520,103 @@ template <typename Scalar> void history_transaction(Context & test, std::string_
                 profile, "subsequent real feedback exposes hidden partial history writes");
 }
 
+template <typename Scalar> void height_update(Context & test, std::string_view profile)
+{
+    using Backend = f::test::Backend<Scalar>;
+    using State = typename Session<Scalar>::state_type;
+    using Covariance = typename Session<Scalar>::covariance_type;
+    rt::HeightPrediction<Backend, double> prediction;
+    prediction.altitude = 10000.;
+    prediction.H(0, 2) = 1;
+
+    // Down position and velocity have prior block [[3, 1], [1, 1]] * variance.
+    // With measurement variance equal to variance, K = [3/4, 1/4].
+    for (Scalar scale : {Scalar{0x1p-13}, Scalar{0.25}, Scalar{2}})
+    {
+        Scalar const variance = scale * scale;
+        auto prior = Covariance::identity();
+        prior(2, 2) = 3 * variance;
+        prior(2, 5) = prior(5, 2) = prior(5, 5) = variance;
+        auto expected = prior;
+        expected(2, 2) = expected(5, 5) = Scalar{0.75} * variance;
+        expected(2, 5) = expected(5, 2) = Scalar{0.25} * variance;
+
+        for (Scalar residual : {-2 * scale, 2 * scale})
+        {
+            auto const measured = prediction.altitude - residual;
+            rt::FrameObservation<Backend, 1> observation;
+            test.expect(rt::prepare_height_observation(prediction, measured, Scalar{0}, observation) ==
+                                Status::success &&
+                            observation.innovation(0) == residual,
+                        profile, "subtract absolute heights before narrowing the signed Down residual");
+
+            State state;
+            auto P = prior;
+            auto const outside = std::nextafter(Scalar{1}, Scalar{0});
+            auto const rejected =
+                rt::fuse_frame_height(state, P, observation, variance, Scalar(1e-6), outside, false, state, P);
+            test.expect(rejected.fusion.decision == rt::FusionDecision::rejected && same_bits(P, prior) &&
+                            state.p_n(2) == 0 && state.v_n(2) == 0,
+                        profile, "one step below the gate leaves the prior intact for retry");
+
+            auto const result =
+                rt::fuse_frame_height(state, P, observation, variance, Scalar(1e-6), Scalar{1}, false, state, P);
+            test.expect(result.fusion.decision == rt::FusionDecision::fused && result.fusion.diagnostics_valid &&
+                            result.fusion.innovation_variance(0) == 4 * variance && result.fusion.test_ratio(0) == 1,
+                        profile, "one sigma includes equality at each scale");
+            test.expect(state.p_n(2) == Scalar{0.75} * residual && state.v_n(2) == Scalar{0.25} * residual &&
+                            f::linalg::max_abs(P - expected) == 0,
+                        profile, "exact dyadic gain, coupled velocity and posterior covariance");
+        }
+    }
+}
+
+template <typename Scalar> void horizontal_solve(Context & test, std::string_view profile)
+{
+    using Backend = f::test::Backend<Scalar>;
+    using Covariance = typename Session<Scalar>::covariance_type;
+    using Vector = f::linalg::Vector<Backend, 2>;
+    using Matrix = f::linalg::Matrix<Backend, 2, 2>;
+    using State = typename Session<Scalar>::state_type;
+
+    // S = [[1, 1/2], [1/2, 1/4 + a]]. The second pivot a is small
+    // and its square root and the two gain columns are exactly representable.
+    constexpr Scalar a = std::is_same_v<Scalar, float> ? Scalar{0x1p-22} : Scalar{0x1p-50};
+    auto P = Covariance::identity();
+    P(0, 0) = 1 - a;
+    P(0, 1) = P(1, 0) = Scalar{0.5};
+    P(1, 1) = Scalar{0.25} + a / 2;
+    auto const V = Matrix::from_row_major({a, 0, 0, a / 2});
+    auto const K = Matrix::from_row_major({Scalar{0.75} - a, Scalar{0.5}, Scalar{0.25}, Scalar{0.5}});
+    for (std::size_t axis = 0; axis < 2; ++axis)
+    {
+        State state;
+        Covariance posterior;
+        Vector z;
+        z(axis) = 1;
+        auto const status = f::correct_horizontal_position(state, P, z, V, Scalar(1e-6), state, posterior);
+        test.expect(status == Status::success && state.p_n(0) == K(0, axis) && state.p_n(1) == K(1, axis), profile,
+                    "each basis residual recovers the corresponding gain column at a small positive pivot");
+    }
+
+    // Both positive variances round away on this rank-one prior.
+    P(0, 0) = 1;
+    P(1, 1) = Scalar{0.25};
+    auto const saved = P;
+    auto const tiny = std::numeric_limits<Scalar>::epsilon() / 8;
+    auto const noise = Matrix::from_row_major({tiny, 0, 0, tiny / 2});
+    State state;
+    auto const status =
+        f::correct_horizontal_position(state, P, Vector::from_row_major({1, 0}), noise, Scalar(1e-6), state, P);
+    test.expect(status == Status::not_positive_definite && same_bits(saved, P) && f::linalg::max_abs(state.p_n) == 0,
+                profile, "zero represented pivot rejects the update without changing position or covariance");
+}
+
 template <typename Scalar> void residual(Context & test, std::string_view profile)
 {
+    height_update<Scalar>(test, profile);
+    horizontal_solve<Scalar>(test, profile);
+
     using Backend = f::test::Backend<Scalar>;
     rt::HeightPrediction<Backend, double> prediction;
     prediction.altitude = 10000. + 0x1p-12;
