@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "session_fixture.hpp"
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <numbers>
 
 namespace formal_eskf::testing
@@ -14,6 +16,91 @@ class InsSessionTest
 
     static constexpr double dt = 0.004;
     static constexpr unsigned lag_ticks = 53;
+
+    static double adjacent(double value, int side)
+    {
+        if (side == 0)
+        {
+            return value;
+        }
+        auto const inf = std::numeric_limits<double>::infinity();
+        return std::nextafter(value, side < 0 ? -inf : inf);
+    }
+
+    static void equatorial_limits(Context & t, std::string_view p)
+    {
+        Session s(ins_test_profile::parameters<Session>());
+        constexpr std::uint64_t stamp = 100;
+        t.expect(succeeded(s.m_navigation_frame.initialize({0, 0, 0})) && s.update_height_datum(stamp, {0, 0, 0}, 0), p,
+                 "coincident equatorial frame and datum");
+
+        // At zero latitude and longitude, local East is exactly ECEF Y.
+        auto const east = [](double distance) { return Vector::from_row_major({0, distance, 0}); };
+        for (int side : {-1, 0, 1})
+        {
+            auto const at_trigger = s.frame_admission(east(adjacent(1000, side)), {}, stamp);
+            t.expect(at_trigger.request == (side >= 0) && at_trigger.datum_usable == (side <= 0), p,
+                     "the 1 km trigger and held datum both include equality");
+            t.expect(s.frame_admission(east(adjacent(2000, side)), {}, stamp).within_frame == (side <= 0), p,
+                     "horizontal working displacement admits 2 km");
+            t.expect(s.frame_admission({}, east(adjacent(100, side)), stamp).within_domain == (side <= 0), p,
+                     "speed admits 100 m/s");
+
+            // Move ECEF X by one representable step. A step in local Down
+            // alone would disappear when added to the Earth radius.
+            constexpr double radius = 6378137;
+            for (double height : {-1000., 10000.})
+            {
+                auto const down = radius - adjacent(radius + height, side);
+                auto const point = Vector::from_row_major({0, 0, down});
+                t.expect(s.frame_admission(point, {}, stamp).within_domain == (height < 0 ? side >= 0 : side <= 0), p,
+                         "ellipsoid height includes both endpoints");
+            }
+        }
+        for (auto age : {29999999U, 30000000U, 30000001U})
+        {
+            t.expect(s.frame_admission({}, {}, stamp + age).datum_usable == (age <= 30000000U), p,
+                     "held datum expires after 30 seconds");
+        }
+        t.expect(!s.frame_admission({}, {}, stamp - 1).datum_usable, p, "a future datum has no support");
+    }
+
+    static void meridian_convergence(Context & t, std::string_view p)
+    {
+        for (double latitude : {-85., 85.})
+        {
+            Session s(ins_test_profile::parameters<Session>());
+            t.expect(succeeded(s.m_navigation_frame.initialize({latitude, 0, 0})), p, "latitude boundary origin");
+            auto const measured = std::abs(s.frame_admission({}, {}, 1).frame.point.latitude_deg);
+            t.expect(std::abs(measured - 85) < 1e-12, p, "recover the absolute latitude at the geographic limit");
+            for (int side : {-1, 0, 1})
+            {
+                s.m_settings.origin.maximum_latitude_deg = adjacent(measured, side);
+                t.expect(s.frame_admission({}, {}, 1).within_domain == (side >= 0), p,
+                         "latitude limit includes the represented endpoint in each hemisphere");
+            }
+        }
+
+        Session s(ins_test_profile::parameters<Session>());
+        t.expect(succeeded(s.m_navigation_frame.initialize({84, 0, 0})), p, "high-latitude origin");
+        auto const east = [&s](double m) { return s.frame_admission(Vector::from_row_major({0, m, 0}), {}, 1); };
+        t.expect(!east(570).request && east(600).request && east(1150).within_frame && !east(1200).within_frame, p,
+                 "meridian convergence reaches both angle thresholds before the distance thresholds");
+
+        // Keep the geometry fixed to isolate the two inclusive comparisons.
+        auto const angle = Session::frame_angle(east(600).frame.rotation);
+        auto & policy = s.m_settings.origin;
+        auto const limits = policy;
+        for (int side : {-1, 0, 1})
+        {
+            policy.trigger_angle_rad = adjacent(angle, side);
+            t.expect(east(600).request == (side <= 0), p, "rotation trigger includes equality");
+            policy = limits;
+            policy.maximum_angle_rad = adjacent(angle, side);
+            t.expect(east(600).within_frame == (side >= 0), p, "maximum rotation includes equality");
+            policy = limits;
+        }
+    }
 
     static void equatorial_imu(Fixture & f, double radius, double midpoint_speed, double acceleration)
     {
@@ -172,6 +259,8 @@ class InsSessionTest
 public:
     static void identity(Context & t, std::string_view p)
     {
+        equatorial_limits(t, p);
+        meridian_convergence(t, p);
         equatorial_travel(t, p);
 
         auto parameters = ins_test_profile::parameters<Session>();

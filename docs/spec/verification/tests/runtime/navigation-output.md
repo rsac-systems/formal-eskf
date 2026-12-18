@@ -37,6 +37,21 @@ PX4 consumer fixtures run through their existing integration targets.
 | TC-R-NAV-OUTPUT-03 | Delayed uncertainty provenance | R-NAV-OUTPUT 2; R-PX4-FRAME-OUTPUT | Correlated delayed P with distinct current attitude/position; mounting offset; frame rotation/rebase; unavailable fields; delayed/current time skew | Independently rotate full delayed 3x3 blocks with matching delayed state, then extract specified variances. Check body-local odometry orientation and navigation-frame heading/tilt proxies. Portable output identifies covariance epoch/point/limits; PX4 retains existing wire fields. No current/full-body covariance, invented zero uncertainty or datum-error claim. | Partial: [session](../../../../../tests/runtime/session/test_navigation_output.cpp); actual PX4 [module](../../../../../tests/integration/px4/ModuleTest.cpp) and replay fixtures below. |
 | TC-R-NAV-OUTPUT-04 | Partial service and real consumers | R-NAV-OUTPUT 4, 5; PX4-OUT | Tilt-only, heading, relative height, reference before alignment, first attachment, source loss/recovery at existing timeout boundaries, history/numerical fault and restart; publication failure; actual Commander/controller inputs | Independent capability/phase table and owner contracts. Supported attitude/height continue; no premature global publication or false North/MSL. Absent-origin metadata follows PX4. Vertical compatibility flags do not promote portable/global capability. Real consumers enforce mode/freshness/reset rules. Earlier valid publications retain their epochs; stale values do not acquire false new progress. Restart cannot claim uninterrupted motion. Failed delivery is observable; reads/publication cause no duplicate fusion/reset. | Partial: [session](../../../../../tests/runtime/session/test_navigation_output.cpp); actual PX4 [module](../../../../../tests/integration/px4/ModuleTest.cpp) and replay fixtures below. |
 
+For the admission checks in TC-R-NAV-OUTPUT-01 use the
+[origin profile](../../../profiles/px4-origin-rebasing.md). At the equator
+and zero longitude, East equals the ECEF Y displacement. Check both adjacent
+values and equality at 1 km (trigger and datum), 2 km (frame) and 100 m/s
+(speed). Check datum expiry at 30 s with one microsecond on either side
+and reject a future datum. For both height limits perturb the ECEF radius
+by one binary64 step before computing Down.
+
+At 84° latitude, 1° of longitude spans about 11.7 km. East offsets of
+570/600 m and 1,150/1,200 m straddle the two rotation thresholds before
+the distance thresholds. Check each inclusive comparison separately by
+moving its cutoff one binary64 step around the represented angle. Repeat
+the comparison check at both latitude limits. The cutoff tests isolate
+branch decisions. The physical offsets check the default policy.
+
 The moving partition of TC-R-NAV-OUTPUT-01 starts on the equator at
 179.99° E and 535 m ellipsoid height. Accelerate east at 10 m/s² for 5 s,
 then coast at 50 m/s for 45 s. Divide analytic distance by the equatorial
