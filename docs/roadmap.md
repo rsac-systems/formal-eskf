@@ -1,10 +1,10 @@
 # Unified Project Plan
 
-The [execution order](#execution-order) covers **15 main items**, including
+The [execution order](#execution-order) covers **14 main items**, including
 one blocked target. Another item is paused.
 [14 deferred items and nine decisions](#deferred-features-and-pending-decisions)
-are outside the current queue. Across T-01 through T-77 this leaves **39 open**,
-[26 complete within scope](#completed-work) and
+are outside the current queue. Across T-01 through T-77 this leaves **38 open**,
+[27 complete within scope](#completed-work) and
 [12 consolidated](#consolidated-implementation-items). These counts describe work items only.
 
 ## Inventory and closure rules
@@ -35,11 +35,11 @@ claims that depend on it. Retain prior results when their inputs still match.
 
 | Order | Work | Start with | Needs an external input or decision |
 |---|---|---|---|
-| 1 | [T-24](#t-24), [T-25](#t-25) | Resolve remaining test obligations and apply approved limits to session and caller builds. | Owner disposition of Draft behavior, numerical limits and the T-06 reset discrepancy. |
+| 1 | [T-24](#t-24), [T-25](#t-25) | Resolve remaining test obligations and apply approved limits to session and caller builds. | Owner disposition of Draft behavior and numerical limits. |
 | 2 | [T-12](#t-12) | Check scorer decisions on known inputs and faults. | Reviewed statistical domains and criteria. |
 | 3 | [T-49](#t-49), [T-50](#t-50) | Set budgets, establish flight-image fit, then measure the linked target. | Board, service set, load and HIL access. |
 | 4 | [T-09](#t-09), [T-10](#t-10), [T-11](#t-11) | Freeze the operating envelope, producer parameters and admission criteria. | Calibrated sensors, independent truth and a protected split. |
-| 5 | [T-01](#t-01), [T-06](#t-06) | Establish precision limits and resolve the binary32 reset discrepancy. | Approved error budgets and reset disposition. |
+| 5 | [T-01](#t-01) | Establish precision limits for the selected profiles. | Approved error budgets. |
 | 6 | [T-14](#t-14), [T-17](#t-17), [T-18](#t-18) | Run the required independent trials. Reuse admitted height records for both height decisions. | Admitted recordings, truth uncertainty and predeclared limits. |
 | 7 | [T-22](#t-22), [T-51](#t-51) | Assess affected controls throughout development. Assemble the selected release last. | Safety owners and release authority. |
 
@@ -76,7 +76,7 @@ after deployment changes. Preserve T-77 output protections.
 | ID | Status | Completion condition | Legacy references |
 |---|---|---|---|
 | <a id="t-12"></a>T-12 | Open | **Statistical scoring and false-pass controls.** Retain the [pinned benchmarks](../tests/benchmark/README.md) and [service controls](spec/verification/navigation-benchmark.md#checks-shared-by-both-experiments). For each claimed profile, justify startup, independence, sensor correlation and distribution assumptions. Use independent trials with matching epochs and frames for [joint and block NEES](spec/verification/navigation-benchmark.md#delayed-state-and-covariance) and pre-gate NIS where defined, including rejected observations. Reconcile covariance discrepancies against independent controls. Require known-answer, stale, missing and inconsistent inputs to produce the expected decisions. Require agreement with the declared reference results within reviewed tolerances. T-10 and T-14 own physical calibration and validation. | F-07.1 step 2 |
-| <a id="t-25"></a>T-25 | Open | **Configuration coverage.** The [host regression matrix](spec/verification/tests/profiles.md#cross-build-regression) covers both compilers, three adapters, scalar variants, kernels, rate, accumulation and ZUPT selections. Preserve [registration and execution identity](spec/verification/tests/profiles.md#scope-and-configurations) for every required case and reject unsupported builds. Justify the interactions and exclusions for each platform. For each proposed supported build, apply [T-01 limits](#t-01-remaining-qualification-work) to full sessions and callers with independent oracles. Resolve [T-06](#t-06) before accepting the affected float reset path. Cite T-31 only for covered proofs. | V-02 step 2 |
+| <a id="t-25"></a>T-25 | Open | **Configuration coverage.** The [host regression matrix](spec/verification/tests/profiles.md#cross-build-regression) covers both compilers, three adapters, scalar variants, kernels, rate, accumulation and ZUPT selections. Preserve [registration and execution identity](spec/verification/tests/profiles.md#scope-and-configurations) for every required case and reject unsupported builds. Justify the interactions and exclusions for each platform. For each proposed supported build, apply [T-01 limits](#t-01-remaining-qualification-work) to full sessions and callers with independent oracles. Include the [T-06 reset regression](#t-06) in affected profiles. Cite T-31 only for covered proofs. | V-02 step 2 |
 
 ## Functional specification and implementation
 
@@ -87,7 +87,6 @@ Mixed precision, accumulation and higher rates retain their qualification limits
 | ID | Status | Completion condition | Legacy references |
 |---|---|---|---|
 | <a id="t-01"></a>T-01 | Open | **Mixed precision.** Local binary32 and binary64 paths exist. Complete the [precision cases](spec/verification/tests/runtime/navigation-precision.md) against the reviewed limits below. Report pass or exclusion for each proposed combination and retain binary64 geography. A core build alone cannot qualify a session. | A-01.13 |
-| <a id="t-06"></a>T-06 | Open | **Reset accuracy.** Local and global outputs and reset deltas exist. Reproduce the extra binary32 attitude notification on a velocity-only reset. Review the fix before adoption. Require zero spurious attitude resets with unchanged orientation and preserve genuine attitude and frame changes. Check [outputs](spec/verification/tests/runtime/navigation-output.md), epochs, counters, deltas, consumers and affected proof bindings. Use T-09 and T-48–T-50 for geographic, numerical and resource claims. Current covariance and independent odometry are outside this scope. | N6; N6-A1-A7 |
 | <a id="t-14"></a>T-14 | Open | **Independent navigation trials.** Apply the frozen T-11 masks and limits to the [held-out campaign](#independent-campaign-under-t-14). Report every required capability and trial, including accuracy, availability, false rejection, recovery time, wrong-but-valid output, unsuccessful recovery, failures and exclusions. Resolve failures or restrict the supported claim through explicit review. Require both absolute and regression criteria for each accepted claim. | F-07.1 step 4; F-01/F-02 physical acceptance |
 | <a id="t-17"></a>T-17 | Open | **Barometric height.** Compare pressure conversion, bias, drift, mounting and datum error against independent height truth. Test separate and concurrent GNSS and barometer input, relative startup, loss of each and both, reference recovery and attachment. Require bounded offsets and output jumps with GNSS preferred. Keep the existing QNH and lever-arm scope. | A-04.5 |
 | <a id="t-18"></a>T-18 | Open | **Ground effect.** Evaluate frozen on/off settings on matched takeoff, hover, descent and landing records with independent height truth outside tuning data. Check PX4 requests, false activation, fixed-wing and landed clearing and the reference profile's 10 s hold. Report benefit and harm against declared limits and record the enablement decision. Keep the default off without evidence and approval. Terrain remains T-57. | F-03.2; NB-G4 |
@@ -200,6 +199,7 @@ Do not schedule their completed scope again merely to refresh counts.
 
 | ID | Status | Work and completion boundary | Legacy references |
 |---|---|---|---|
+| <a id="t-06"></a>T-06 | Complete (reset reporting) | **Reset accuracy.** Equal or sign-reversed quaternions yield an identity delta. [TC-R-NAV-PRECISION-04](spec/verification/tests/runtime/navigation-precision.md) distinguishes velocity-only resets, explicit attitude requests and real frame rotations in both scalar formats. [Output consumers](spec/verification/tests/runtime/navigation-output.md) and [binary64 report policy](spec/verification/proofs/ins-feedback.md) retain separate scopes. Profile qualification stays with [T-01](#t-01) and [T-25](#t-25). | N6; N6-A1-A7 |
 | <a id="t-74"></a>T-74 | Complete (pinned RC1 exchange) | **SPDX exchange.** The [archive mapping and delivery checks](analysis/spdx-adoption.md#archive-mapping) reconcile canonical requirements, bindings, safety baselines, scoped outcomes and hashed artifacts. The opt-in CI runner and receiving checkout check the selected host exchange, including negative controls. This grants no release, assessment or later-version approval. | SPDX adoption request |
 | <a id="t-28"></a>T-28 | Complete (selected host run) | **Release evidence and rejection.** [Bundle checks](guides/verification.md#exchange-a-retained-run) reproduce the E-PRED time-domain selection in a fresh build, reconcile dependencies, profiles and outcomes, and reject substitutions. Retain failures, missing executions and separate tool and audit outcomes. This scope excludes target qualification, unrecorded dependencies and approval of a release. | V-02 step 3 |
 | <a id="t-13"></a>T-13 | Complete | **Synthetic regression baseline.** [AHRS and INS core cases](../tests/benchmark/README.md#core-attitude-regression) cover reversal, compass loss, drift and reacquisition. [Six INS cases](../tests/benchmark/README.md#portable-ins-regression), [paired GNSS controls](spec/verification/navigation-benchmark.md#isolating-gnss-position-correlation) and [turn recovery](../tests/benchmark/README.md#recovery-during-sustained-turns) separate outages, disturbance and recovery windows. See `e6654b3`, `7d4fc87` and `c17e526`. T-10 owns measured noise, T-12 covariance discrepancies and T-14 independent validation before any T-53 change. | F-07.1 step 3 |

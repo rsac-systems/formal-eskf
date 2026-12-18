@@ -13081,6 +13081,10 @@
           {
             "file": "tests/runtime/session/test_precision.cpp",
             "symbol": "void history_transaction("
+          },
+          {
+            "file": "tests/runtime/session/test_precision.cpp",
+            "symbol": "static void reset_reporting("
           }
         ],
         "esbmc": [
@@ -13869,6 +13873,10 @@
           {
             "file": "include/formal_eskf/runtime/session/ins_session_frames.hpp",
             "symbol": "::output_healthy("
+          },
+          {
+            "file": "include/formal_eskf/runtime/session/ins_session_steps.hpp",
+            "symbol": "InsSession<Linalg, Layout>::record_output_reset("
           }
         ],
         "esbmc": [
@@ -13899,6 +13907,10 @@
           {
             "file": "formal/cpp/esbmc/session/validity.cpp",
             "symbol": "void verify_session_output_validity("
+          },
+          {
+            "file": "formal/cpp/esbmc/session/output_report.cpp",
+            "symbol": "verify_session_output_report("
           }
         ]
       }

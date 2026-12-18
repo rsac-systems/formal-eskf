@@ -169,11 +169,15 @@ void InsSession<Linalg, Layout>::record_output_reset(BodyOutput const & before, 
 {
     auto const position = after.position_n - before.position_n;
     auto const velocity = after.velocity_n - before.velocity_n;
-    auto const attitude = after.q_nb * before.q_nb.inverse();
-    bool const rotated_point = current_output &&
-                               formal_eskf::linalg::max_abs(attitude.coefficients().template segment<1, 3>()) >
-                                   m_settings.output.attitude_reset_resolution &&
-                               formal_eskf::linalg::squared_norm(m_sensor_positions.imu_b) > 0.;
+    // q and -q represent the same attitude. Multiplication by the inverse can leave a rounding residual.
+    bool const unchanged =
+        so3::same_coefficients(after.q_nb, before.q_nb) || so3::same_coefficients(after.q_nb, -before.q_nb);
+    auto const attitude = unchanged ? quaternion_type::identity() : after.q_nb * before.q_nb.inverse();
+    bool const rotated =
+        current_output && formal_eskf::linalg::max_abs(attitude.coefficients().template segment<1, 3>()) >
+                              m_settings.output.attitude_reset_resolution;
+    bool const rotated_point = rotated && formal_eskf::linalg::squared_norm(m_sensor_positions.imu_b) > 0.;
+
     // Ignore representation noise in unrelated axes, not an estimator innovation.
     if (request.horizontal_position || rotated_point ||
         (current_output && math_type::hypot(position(0), position(1)) > m_settings.output.position_reset_resolution_m))
@@ -200,9 +204,7 @@ void InsSession<Linalg, Layout>::record_output_reset(BodyOutput const & before, 
         m_resets.record_vertical_velocity(m_time_us, velocity(2));
     }
 
-    if (request.attitude ||
-        (current_output && formal_eskf::linalg::max_abs(attitude.coefficients().template segment<1, 3>()) >
-                               m_settings.output.attitude_reset_resolution))
+    if (request.attitude || rotated)
     {
         m_resets.record_attitude(m_time_us, attitude);
     }

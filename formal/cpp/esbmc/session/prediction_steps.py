@@ -21,7 +21,7 @@ NAVIGATION = 'include/formal_eskf/runtime/session/ins_session_navigation.hpp'
 PINS = {
     'include/formal_eskf/runtime/session/ins_session_navigation.hpp': 'e504c988ef06d5fc52802fb83fe7acb5bb0f67729e35f9e10d9615717d78c4a9',
     HEADER: '3d165c76915055155695812619029e5377642fe95fa320b685524876b54ad0a4',
-    STEPS: 'e6eda7fb2aee71eb2e96f57277f1ee220347bdc4870627d04fde27a761614556',
+    STEPS: 'e877cb3b7ea031bb2ddf23800fce1d77453228be9810ea402e0598158dd342f3',
 }
 
 

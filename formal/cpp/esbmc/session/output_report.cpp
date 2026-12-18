@@ -20,7 +20,12 @@ void check_session_output_report(session_proof::Session & session, session_proof
     auto const previous_after = after;
     auto const position = after.position_n - before.position_n;
     auto const velocity = after.velocity_n - before.velocity_n;
-    auto const rotation = after.q_nb * before.q_nb.inverse();
+    // Compare both full coefficient tuples independently of the production predicate.
+    auto const & a = before.q_nb;
+    auto const & b = after.q_nb;
+    bool const equal = b.q0() == a.q0() && b.q1() == a.q1() && b.q2() == a.q2() && b.q3() == a.q3();
+    bool const opposite = b.q0() == -a.q0() && b.q1() == -a.q1() && b.q2() == -a.q2() && b.q3() == -a.q3();
+    auto const rotation = (equal || opposite) ? Quaternion::identity() : b * a.inverse();
     auto const imaginary = rotation.coefficients().template segment<1, 3>();
     // Numerical producer contracts own quaternion multiplication and max_abs.
     // This policy check does not assert a norm or rotation error bound.

@@ -24,6 +24,15 @@ int main()
     startup_proof::Math::sqrt = {std::sqrt(2.), 0., 0., 0., 0};
     __ESBMC_assert(Quaternion::from_coefficients(1., 1., 0., 0., 1e-9, rotation) == Status::success,
                    "Output-report fixture constructs a nonidentity rotation");
+    for (bool flip : {false, true})
+    {
+        Session session{session_proof::profile::session_parameters<Session>()};
+        Body before, after;
+        before.q_nb = rotation;
+        after.q_nb = flip ? -rotation : rotation;
+        check_session_output_report(session, before, after, {.attitude = true}, true, 0., 0.);
+    }
+
     double const values[]{0., -0., 0.5, 0.5000000000000001, -2., INFINITY, -INFINITY, NAN};
     unsigned cases = 0;
     for (unsigned flags = 0; flags < 128; ++flags)

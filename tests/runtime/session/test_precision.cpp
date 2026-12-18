@@ -29,6 +29,43 @@ namespace formal_eskf::testing
 class InsSessionTest
 {
 public:
+    template <typename Runtime> static void reset_reporting(Runtime & s, test::Context & t, std::string_view profile)
+    {
+        using Quaternion = typename Runtime::quaternion_type;
+        using Scalar = typename Runtime::value_type;
+        typename Runtime::BodyOutput before;
+        t.expect(succeeded(Quaternion::from_coefficients(5, 1, 4, 1, Scalar(1e-6), before.q_nb)), profile,
+                 "non-axis-aligned attitude for velocity reset");
+        s.m_sensor_positions.imu_b(0) = 1;
+        s.m_time_us = 100;
+        auto after = before;
+        after.velocity_n(0) = 2;
+        s.record_output_reset(before, after, {.velocity = true}, true);
+        auto const & report = s.resets();
+        t.expect(report.velocity_count == 1 && report.velocity_time_us == 100 && report.velocity_delta(0) == 2 &&
+                     report.odometry_count == 1 && report.attitude_count == 0 && report.attitude_time_us == 0 &&
+                     report.position_count == 0 && report.height_count == 0 && report.vertical_velocity_count == 0,
+                 profile, "unchanged attitude cannot turn a velocity reset into a lever-arm reset");
+
+        before = after;
+        after.q_nb = -before.q_nb;
+        s.record_output_reset(before, after, {.attitude = true}, true);
+        t.expect(report.attitude_count == 1 && report.attitude_time_us == 100 &&
+                     so3::same_coefficients(report.attitude_delta, Quaternion::identity()) &&
+                     report.position_count == 0 && report.velocity_count == 1 && report.odometry_count == 2,
+                 profile, "explicit reset across a quaternion sign flip reports the identity once");
+
+        before.q_nb = Quaternion::identity();
+        t.expect(succeeded(Quaternion::from_coefficients(1, 0, Scalar(1e-8), 0, Scalar(1e-6), after.q_nb)), profile,
+                 "small frame rotation above the reporting resolution");
+        s.record_output_reset(before, after, {.horizontal_position = true}, true);
+        t.expect(report.attitude_count == 2 && report.attitude_time_us == 100 &&
+                     so3::same_coefficients(report.attitude_delta, after.q_nb) && report.position_count == 1 &&
+                     report.velocity_count == 2 && report.height_count == 1 && report.vertical_velocity_count == 1 &&
+                     report.odometry_count == 3,
+                 profile, "a real frame rotation at the same epoch still resets the offset point");
+    }
+
     template <typename Runtime> static typename Runtime::BodyOutput height_output_overflow(Runtime const & session)
     {
         typename Runtime::height_datum_type datum;
@@ -323,6 +360,9 @@ template <typename Scalar> void transaction(Context & test, std::string_view pro
     using Backend = typename Runtime::backend_type;
     using Vector = typename Runtime::vector3_type;
     auto const p = parameters<Scalar>();
+    Runtime reset_session{p};
+    f::testing::InsSessionTest::reset_reporting(reset_session, test, profile);
+
     rt::NavigationFrame<Backend> frame;
     test.expect(frame.initialize({47.397742, 8.545594, 535}) == Status::success, profile, "nontrivial Earth frame");
     typename Runtime::state_type state;

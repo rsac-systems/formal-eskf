@@ -22,7 +22,7 @@ instrumented session backend across the whole loop or deployed-libm accuracy.
 
 | Owner | Required property |
 |---|---|
-| Reset reporting | Compare the before/after body estimates, accumulate same-epoch changes, distinguish attitude and translation resets, and retain unrelated report groups. Unsigned counters use C++ wraparound. |
+| Reset reporting | Equal or exactly opposite quaternion tuples give an identity delta. An explicit attitude request still counts. Otherwise only a resolved current-output rotation can trigger an attitude notification or the rotation-dependent lever-arm path. Accumulate same-epoch changes and retain unrelated report groups. Unsigned counters use C++ wraparound. |
 | Output reset routing | Select requested attitude, position and velocity changes; prepare the current/history owner before publishing the matching reset report. A child failure cannot be reported as a successful reset. |
 | Heading reset | Preserve admission and producer order, including unattached local-gauge rotation and realignment. Stage main state/P, heading, tilt and continuity before publication. Keep lifecycle completion and output failure distinct from main-state preparation. |
 | Numerical continuity | Apply translation/heading guards and velocity limiting in their declared order. Preserve earlier committed interventions when a later independent operation fails. Numerical regularization must not become evidence of real sensor recovery. |
