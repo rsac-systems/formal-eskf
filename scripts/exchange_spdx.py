@@ -120,7 +120,115 @@ def test_design(DOC, ROOT, TEXTS, IDS):
     return PLAN
 
 
-def exchange(ROOT, INDEX, DIGEST, CREATED):
+def fault_tree_inputs(ROOT, BASE, BASELINE, CASES):
+    EVALUATOR = ".agents/skills/analyze-fta/scripts/check_fta.py"
+    MODEL = BASE + "/model.json"
+    REPORT = BASE + "/evaluation.json"
+    TREES = archive.read(ROOT / MODEL)
+    EVALUATION = archive.read(ROOT / REPORT)
+    IDS = [TREE["id"] for TREE in TREES["trees"]]
+    if (TREES["baseline_commit"] != BASELINE or sorted(IDS) != sorted(CASES)
+            or EVALUATION["trees"].keys() != CASES or EVALUATION["truncated"] is not False
+            or EVALUATION["model_sha256"] != run_evidence.digest(ROOT / MODEL)
+            or EVALUATION["evaluator_sha256"] != run_evidence.digest(ROOT / EVALUATOR)):
+        raise ValueError("fault tree evaluation differs from model, evaluator, cases or baseline")
+    return [MODEL, REPORT, EVALUATOR]
+
+
+def safety_records(DOC, ROOT, TEXTS, IDS):
+    # Link explicit case references only. Family membership gives no mitigation credit.
+    BY_PATH = {PATH: ID for ID, PATH in IDS.items()}
+    for GROUP in ("fha", "fmea", "fta"):
+        BASE = "docs/analysis/" + GROUP
+        INVENTORY = "docs/analysis/scenarios/" + GROUP + ".md"
+        INPUTS = BASE + "/inputs.json"
+        ACTIONS = BASE + "/actions.md"
+        BASELINE = archive.read(ROOT / INPUTS)["baseline_commit"]
+        if not re.fullmatch("[0-9a-f]{40}", BASELINE):
+            raise ValueError(f"invalid {GROUP} assessment baseline")
+        PATHS = [P for P in TEXTS if P.startswith(BASE + "/cases/")]
+        CASES = {Path(PATH).stem.upper(): PATH for PATH in PATHS}
+        if len(CASES) != len(PATHS):
+            raise ValueError(f"duplicate {GROUP} case")
+        SHARED = [BASE + "/README.md", INPUTS, ACTIONS, INVENTORY, "docs/analysis/scenarios/baseline.md"]
+        if GROUP == "fta":
+            SHARED.extend(fault_tree_inputs(ROOT, BASE, BASELINE, CASES.keys()))
+        RECORDS = [source(DOC, ROOT, PATH) for PATH in SHARED]
+        FAMILIES = set(re.findall(r'<a id="(' + GROUP + r'-c\d+)">', TEXTS[INVENTORY]))
+        COVERED = set()
+        for ID, PATH in sorted(CASES.items()):
+            TEXT = TEXTS[PATH]
+            LINKS = [verify_docs.destination(PATH, L) for L in verify_docs.links(TEXT)]
+            REFS = {BY_PATH[P] for P, _ in LINKS if P in BY_PATH}
+            TASKS = {A for P, A in LINKS if P == ACTIONS and A}
+            MATCH = re.fullmatch("(" + GROUP + r"-c[0-9]+)(?:-[0-9]+)?", ID.lower())
+            if not MATCH:
+                raise ValueError(f"invalid {GROUP} case: {ID}")
+            FAMILY = MATCH[1]
+            STATUS = re.search(r"^\*\*Status:\*\* (.+)$", TEXT, re.M)
+            if (not TEXT.startswith("# " + ID + ":") or not STATUS or not REFS or not TASKS
+                    or not TASKS <= verify_docs.anchors(TEXTS[ACTIONS])
+                    or (INVENTORY, FAMILY) not in LINKS):
+                raise ValueError(f"missing or inconsistent safety lineage: {ID}")
+            COVERED.add(FAMILY)
+            CASE = source(DOC, ROOT, PATH)
+            NOTE = f"{ID} at assessment baseline {BASELINE}. {STATUS[1]} Actions: {', '.join(sorted(TASKS))}"
+            DOC.graph.add((CASE, CORE.comment, Literal(NOTE)))
+            DOC.link(CASE, "hasDocumentation", *RECORDS)
+            for REQ in REFS:
+                DOC.link(DOC.node[REQ], "hasDocumentation", CASE)
+        if not FAMILIES or COVERED != FAMILIES:
+            raise ValueError(f"inconsistent {GROUP} case families")
+
+
+def observations(DOC, ARCHIVE, INDEX, DIGEST, PLAN):
+    RUN = ARCHIVE / "run"
+    HASHES = archive.read(RUN / "manifest.json")["artifacts"]
+
+    def artifact(NAME):
+        return DOC.artifact("run/" + NAME, HASHES[NAME])
+
+    RECORD = DOC.artifact("index.json", DIGEST)
+    MANIFEST = DOC.artifact("run/manifest.json", INDEX["manifest"])
+    DOC.link(DOC.doc, "hasDocumentation", RECORD)
+    DOC.graph.add((RECORD, CORE.comment, Literal(
+        f"Recorded {INDEX['kind']} run: {INDEX['result']}, exit {INDEX['exit_code']}, {INDEX['elapsed_ns']} ns.")))
+    COMMON = [RECORD, MANIFEST, artifact("source.json"), artifact("tools.json")]
+    DOC.link(RECORD, "hasDocumentation", *COMMON[1:])
+    if INDEX["kind"] == "review":
+        for STEP in INDEX["stages"]:
+            LOG = artifact(STEP["log"])
+            DOC.link(RECORD, "hasDocumentation", LOG)
+            DOC.graph.add((LOG, CORE.comment, Literal(f"Exit {STEP['exit_code']}, {STEP['elapsed_seconds']} s.")))
+        for NAME in ("steps.jsonl", "audit.json", "review.json", "expected-executions.tsv", "actual-executions.tsv"):
+            if NAME in HASHES:
+                DOC.link(RECORD, "hasDocumentation", artifact(NAME))
+        return
+    if "cases" not in INDEX:
+        return
+
+    REPORT = archive.read(RUN / "report.json")
+    COMMON.extend(artifact(K) for K in ("native.json", "report.json", "selection.json", "ctest.json",
+                                        "build.json", "configuration/CMakeCache.txt", "configuration/compile_commands.json"))
+    if REPORT["additional_ctest"]:
+        for NAME in ("ctest.log", "ctest.xml"):
+            if NAME in HASHES:
+                DOC.link(RECORD, "hasDocumentation", artifact(NAME))
+    for N, (ROW, OUTCOME) in enumerate(zip(REPORT["results"], INDEX["cases"], strict=True)):
+        ID = ROW["id"]
+        if ID not in PLAN or PLAN[ID]["kind"] not in ("Native", "Partial"):
+            raise ValueError(f"no executable definition: {ID}")
+        NAME = f"{ID} {ROW['target']} {ROW['profile']}"
+        NODE = DOC.element("result/" + str(N), SAFETY.EvaluationResult, NAME)
+        VALUE = {"pass": "pass", "fail": "fail", "incomplete": "inconclusive"}[OUTCOME]
+        DOC.graph.add((NODE, SAFETY.evaluationBasedOn, DOC.node["definition/" + ID]))
+        DOC.graph.add((NODE, SAFETY.evaluation, SAFETY["EvaluationResultType/" + VALUE]))
+        DETAIL = f"Native case only. Recorded {OUTCOME}, exit {ROW['exit_code']}. See case log and profile."
+        DOC.graph.add((NODE, SAFETY.evaluationRationale, Literal(DETAIL)))
+        DOC.link(NODE, "hasEvidence", *COMMON, artifact(Path(ROW["log"]).name))
+
+
+def exchange(ARCHIVE, ROOT, INDEX, DIGEST, CREATED):
     EXPORTER = archive.fingerprint({NAME: run_evidence.digest(Path(__file__).with_name(NAME))
                                     for NAME in ("exchange_spdx.py", "export_spdx.py", "verify_docs.py",
                                                  "release_evidence.py", "run_evidence.py", "verify_tests.py")})
@@ -129,8 +237,16 @@ def exchange(ROOT, INDEX, DIGEST, CREATED):
     DOC.graph.add((DOC.doc, CORE.comment, Literal("Source revision " + INDEX["revision"])))
     TEXTS = {F.relative_to(ROOT).as_posix(): F.read_text() for F in ROOT.rglob("*.md")}
     IDS = requirements(DOC, ROOT, TEXTS)
-    test_design(DOC, ROOT, TEXTS, IDS)
+    PLAN = test_design(DOC, ROOT, TEXTS, IDS)
+    safety_records(DOC, ROOT, TEXTS, IDS)
+    observations(DOC, ARCHIVE, INDEX, DIGEST, PLAN)
     return DOC.graph
+
+
+def compare(EXPECTED, RECEIVED, INDEX):
+    if EXPECTED != RECEIVED:
+        raise ValueError("exchange differs from verified archive")
+    return 0 if INDEX["result"] == "pass" else 2
 
 
 def main():
@@ -142,12 +258,12 @@ def main():
     PARSER.add_argument("--check", type=Path)
     ARGS = PARSER.parse_args()
     with archive.verified(ARGS.archive, ARGS.digest) as (INDEX, ROOT):
-        GRAPH = exchange(ROOT, INDEX, ARGS.digest, ARGS.created)
+        GRAPH = exchange(ARGS.archive, ROOT, INDEX, ARGS.digest, ARGS.created)
     DATA = serialize(GRAPH, ARGS.model)
     if ARGS.check:
-        if DATA != ARGS.check.read_bytes():
-            raise ValueError("exchange differs from verified archive")
-        print("Exchange matches the archived definitions and pinned model.")
+        STATUS = compare(DATA, ARGS.check.read_bytes(), INDEX)
+        print(f"Exchange matches the verified archive. Recorded result: {INDEX['result']}")
+        sys.exit(STATUS)
     else:
         sys.stdout.buffer.write(DATA)
 

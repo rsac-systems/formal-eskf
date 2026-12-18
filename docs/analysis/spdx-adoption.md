@@ -184,6 +184,23 @@ versions, and document timestamp. The input is the archived source snapshot.
   Keep the original clause, binding limits, inputs and expected observations.
   An allocation, symbol match or definition alone supplies no result.
 
+### Results and assessments
+
+Each observed native target, case and profile has a separate evaluation.
+An explicit failure maps to `fail`. An interrupted or indeterminate execution
+maps to `inconclusive`. A missing execution gets no result. Keep the whole-run
+status on the index artifact, including any supplemental test failure.
+A review bundle references the separate tool logs, inventory and audit when
+available. It does not assign a proof result to every referenced symbol.
+
+Link FHA, FMEA and FTA case files to the requirements explicitly cited in them,
+with assessment status, family, open action references and the original
+assessment baseline. Preserve the scenario ledger separately. Check the FTA
+case set and evaluation against the recorded model and evaluator hashes.
+These checks do not refresh historical inputs, evaluate control effectiveness
+or accept residual risks. Keep the Boolean model and assessments authoritative.
+Do not supply this informed graph to a blinded discovery pass.
+
 ## Work packages and acceptance
 
 | Order | Work package | Completion boundary |
