@@ -55,19 +55,21 @@ and linalg contracts. INS/AHRS and numerical modes are explicit configurations.
 [C-INPUT-DOMAIN](../requirements/common/input-domain.md),
 [C-NUMERICAL-PROFILE](../requirements/common/numerical-profile.md) and
 [C-NUMERICAL-ACCEPTANCE](../requirements/common/numerical-acceptance.md) own the
-required domains and residual policy. T-48 in the [roadmap](../../roadmap.md#t-48)
-owns their unresolved numerical/dependency evidence. The following allocation
-does not add a runtime check, tolerance, repair policy or supported deployment.
+required domains and residual policy. The [T-48 host profile](../verification/numerical-host.md)
+bounds covariance roundoff over a finite trace and checks the stored matrices
+separately. A bounded negative direction cannot satisfy a caller requiring PSD.
+The [certificates](../verification/proofs/math.md#finite-precision-certificates)
+add no runtime check, tolerance, repair policy or supported deployment.
 
 | Property | What the implementation establishes | Remaining premise / evidence owner |
 |---|---|---|
 | Finite values and failure frames | Each checked operation validates its consumed inputs and results, with its documented failure/alias boundary. Unchecked arithmetic and read-only views have different contracts. | Actual source profiles establish these checks and frames, including non-finite/overflow paths. A caller may use only the postconditions proved for that operation. |
-| Symmetric PSD covariance | Prediction/correction/reset use the specified real-algebra transforms; finite checks and symmetry cleanup do not establish PSD in floating point. Positive diagonals alone are insufficient. | Seed and each subsequent writer must establish the next consumer's domain. Exact PSD theorems remain conditional on PSD inputs; T-48 must supply the floating invariant or an explicitly reviewed alternative policy before a repeated-step PSD claim. |
+| Symmetric PSD covariance | Prediction/correction/reset use the specified real-algebra transforms; finite checks and symmetry cleanup do not establish PSD in floating point. Positive diagonals alone are insufficient. | Seed and each subsequent writer must establish the next consumer's domain. A singular prior can yield a negative direction after rounding. Repeated PSD claims require a margin or direct evidence at each step. |
 | Unit attitude | Prediction checks its prior squared-norm residual; checked normalization validates its own domain/results. These are different obligations. | SO(3) numerical evidence must establish the required post-normalization residual for the selected domain/format and its preservation through each writer. Finite coefficients alone cannot close the next prior check's premise. |
-| SPD solve and conditioning | The shared solve checks finite inputs, exact symmetry, factorization status and finite output; no condition-number or pivot-size cutoff is imposed. | A numerical claim needs admitted matrix scales, conditioning and residual/forward-error bounds for the actual backend. T-48 owns this policy/evidence; a failed factorization remains an ordinary status path in source proofs. |
+| SPD solve and conditioning | The shared solve checks finite inputs, exact symmetry, factorization status and finite output; no condition-number or pivot-size cutoff is imposed. | A numerical claim needs admitted matrix scales, conditioning and residual/forward-error bounds for the actual backend. A failed factorization remains an ordinary status path in source proofs. |
 | Scalar/libm results | Existing wrappers check and forward results; proof summaries admit the outcomes allowed by their qualified contracts. | Target libm accuracy/range bounds and compiler/FPU semantics need identified dependencies. Arbitrary-return source proofs establish routing/frames, not trigonometric/root accuracy. |
 | Rounding and subnormals | Current IEEE source profiles model per-operator round-to-nearest/even and preserved subnormals. | The embedding build establishes flags/environment. FTZ/DAZ, contraction and portability without subnormal dependence require separate evidence; normal-range input limits alone do not bound every intermediate. |
-| Geographic conversion and output | Checked conversions preserve failure outputs and enforce their declared cast allowance; frame and history transactions retain their own boundaries. | T-47 owns inverse convergence and geographic numerical bounds. T-09/T-48 own applicable model/output error budgets. A cast allowance does not bound preceding geodesy, fixed-map distortion or current-output covariance error. |
+| Geographic conversion and output | Checked conversions preserve failure outputs and enforce their declared cast allowance; frame and history transactions retain their own boundaries. | T-47 owns inverse convergence and geographic numerical bounds. T-09 owns the operating envelope. T-48 checks host samples. A cast allowance does not bound preceding geodesy, fixed-map distortion or current-output covariance error. |
 | Sensor/noise validity | Runtime checks declared timing, source and eligibility rules. E-NOISE retains its per-sample and density units. | Adapters/profiles establish physical units, bandwidth, correlation, timing and model validity under T-10/T-14. Software eligibility is not independent evidence of rest, gravity-only force or calibrated noise. |
 
 For every proposed claim, choose its actual dependency boundary before execution:

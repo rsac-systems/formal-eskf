@@ -49,8 +49,7 @@ terrain/rangefinder, optical flow, external vision, airspeed, magnetic-bias/3D
 estimation, fixed-wing navigation qualification and new binary32 PX4 deployment.
 Upstream selected/blended GNSS metadata and fixed-wing ground-effect inhibition
 are still in scope. Missing capabilities must remain unavailable in outputs.
-Lean/ESBMC and the paused T-48 numerical work are not execution prerequisites for
-this test-design task and are not resumed by this plan.
+Lean, ESBMC and T-48 numerical qualification are independent of this test plan.
 
 ## Existing bindings and retained gaps
 
@@ -1011,7 +1010,7 @@ There is no requirement to fly the entire compile-option matrix in SIH.
 | ID | Required work | Prerequisite / owner |
 |---|---|---|
 | Q-01 | Production board build; full call-chain stack/high-water, RAM, steady allocations, response including queue wait, missed inputs/deadlines, logging/readers and normal/forced stop. Compare default proposed 3.8 ms callback budget against measured real load. | T-49/T-50: selected board/compiler/profile/load and equipment. Existing 60 KiB host stack execution and object sizes are not target acceptance or WCET. |
-| Q-02 | Geographic operating envelope, fixed PX4 map distortion, datum age/separation uncertainty, high-latitude/long-range motion and accumulated/rebased output error. | T-09/T-48/T-50: approved domains/error criteria and independent reference. Native grid/analytic tests can proceed; do not resume paused T-48 or infer unlimited range from rebase success. |
+| Q-02 | Geographic operating envelope, fixed PX4 map distortion, datum age/separation uncertainty, high-latitude/long-range motion and accumulated/rebased output error. | T-09/T-48/T-50: approved domains/error criteria and independent reference. Native grid and analytic tests do not establish unlimited range from rebase success. |
 | Q-03 | Real sensor timing/noise/bandwidth, IMU handoff, magnetic/WMM/calibration disturbance, baro weather/mounting/ground effect, ZUPT false-rest and recovery accuracy; matched ON/OFF held-out data where applicable. | T-10/T-11/T-14/T-17/T-50: calibrated truth, predefined acceptance and representative data. SIH's simplified sensors/ground contact cannot substitute. |
 
 These are retained obligations, not blockers for the deterministic software cases.

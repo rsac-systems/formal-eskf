@@ -505,6 +505,10 @@
           {
             "file": "formal/lean/FormalESKF/Quaternion.lean",
             "symbol": "theorem hasUnitNorm_normalize"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NumericalNormalization.lean",
+            "symbol": "theorem normalization_prior"
           }
         ],
         "cpp": [
@@ -2017,6 +2021,18 @@
           {
             "file": "formal/lean/FormalESKF/codegen/Properties.lean",
             "symbol": "theorem generatedMatrix_posSemidef"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NumericalCovariance.lean",
+            "symbol": "theorem repeated_lowerBound"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NumericalCovariance.lean",
+            "symbol": "theorem roundedPredictedBlock_not_posSemidef"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NumericalCovariance.lean",
+            "symbol": "theorem roundedPredictedBlock_lower"
           }
         ],
         "cpp": [
@@ -2251,6 +2267,10 @@
           {
             "file": "formal/lean/FormalESKF/codegen/products/InsResetEntries.lean",
             "symbol": "theorem generatedMatrix_posSemidef"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NumericalCovariance.lean",
+            "symbol": "theorem transform_lowerBound"
           }
         ],
         "cpp": [
@@ -3005,6 +3025,14 @@
           {
             "file": "formal/lean/FormalESKF/Cholesky.lean",
             "symbol": "theorem choleskySolve_unique"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NumericalCovariance.lean",
+            "symbol": "theorem pivot_positive"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NumericalCovariance.lean",
+            "symbol": "theorem solve_error"
           }
         ],
         "cpp": [
@@ -3275,6 +3303,14 @@
           {
             "file": "formal/lean/FormalESKF/codegen/products/Composition.lean",
             "symbol": "theorem ins_body_vector_joseph_composition"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NumericalCovariance.lean",
+            "symbol": "theorem innovation_margin"
+          },
+          {
+            "file": "formal/lean/FormalESKF/NumericalCovariance.lean",
+            "symbol": "theorem transform_lowerBound"
           }
         ],
         "cpp": [
@@ -9397,6 +9433,26 @@
           {
             "file": "formal/lean/FormalESKF/GeodesyAccuracy.lean",
             "symbol": "theorem polar_cartesian_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyConstants.lean",
+            "symbol": "theorem eccentricity_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyConstants.lean",
+            "symbol": "theorem one_minus_eccentricity_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyConstants.lean",
+            "symbol": "theorem semi_minor_error"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyConstants.lean",
+            "symbol": "theorem degree_sin_cos_budget"
+          },
+          {
+            "file": "formal/lean/FormalESKF/GeodesyConstants.lean",
+            "symbol": "theorem radians_to_degrees_error"
           }
         ],
         "cpp": [

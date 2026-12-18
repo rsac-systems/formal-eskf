@@ -13,7 +13,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from generate import SPEC_FILES, build_manifest, main, read_verified_header, tool_fingerprints
+from generate import PINNED_HEADER, SPEC_FILES, build_manifest, main, read_verified_header, tool_fingerprints
 from ins.prediction_cpp import render
 from ins.formatting import format_cpp
 from ins.verify.algebra import verify_identities
@@ -118,6 +118,40 @@ class NumericalTests(unittest.TestCase):
                     round_ieee(power_of_two(128 if BITS == 32 else 1024), BITS)
         with self.assertRaises(ValueError):
             round_ieee(power_of_two(0), 16)
+
+    def test_rank_one_prediction_certificate(self):
+        """Bind the Lean binary64 witness to the pinned generated expression order."""
+        RECORD = self.zero_record(64)
+
+        def set_entry(NAME, ROW, COLUMN, VALUE):
+            SIZE = 3 if NAME == 'R' else 15
+            RECORD[NAME][ROW * SIZE + COLUMN] = struct.unpack('<Q', struct.pack('<d', VALUE))[0]
+
+        DT = 0.004
+        for AXIS in range(3):
+            set_entry('F', AXIS, AXIS + 3, DT)
+            set_entry('F', AXIS + 3, AXIS + 9, -DT)
+            set_entry('F', AXIS + 6, AXIS + 12, -DT)
+            set_entry('R', AXIS, AXIS, 1)
+
+        # North position and velocity alone have nonzero covariance.
+        # NumericalCovariance.lean embeds these dyadics.
+        POSITION = 4612334536773729 / 2**52
+        CROSS = 6836464234348413 / 2**51
+        for NAME, VARIANCE, COVARIANCE in [('P', 1, 3), ('output', POSITION, CROSS)]:
+            set_entry(NAME, 0, 0, VARIANCE)
+            set_entry(NAME, 0, 3, COVARIANCE)
+            set_entry(NAME, 3, 0, COVARIANCE)
+            set_entry(NAME, 3, 3, 9)
+
+        PINNED = parse((ROOT.parent / PINNED_HEADER).read_text())
+        self.assertEqual(PINNED, self.PROGRAM)
+        RESULT = check_record(RECORD, PINNED)
+        self.assertLessEqual(RESULT['max_absolute_error'], 1e-16)
+
+        RECORD['output'][0] += 1
+        with self.assertRaisesRegex(ValueError, 'IEEE simulation mismatch at 0,0'):
+            check_record(RECORD, self.PROGRAM)
 
     def test_records_and_numeric_failures(self):
         for BITS in (32, 64):

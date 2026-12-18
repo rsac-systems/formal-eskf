@@ -22,6 +22,84 @@ boundary's token renaming to prevent an intrinsic from bypassing the observed
 production forwarding body. It does not establish a correctly rounded power,
 strictly positive floating-point results or target library resource bounds.
 
+## Finite-precision certificates
+
+The [numerical profile](../../requirements/common/numerical-profile.md)
+and [residual policy](../../requirements/common/numerical-acceptance.md)
+apply. Use finite real embeddings of the actual stored operands. Establish
+rounding, operator formation, matching time and state, scaling and numerical
+domain separately for each configuration. These are sufficient conditions
+for checking a trace or a bounded domain. The [host qualification](../numerical-host.md)
+exercises one such trace. The bounds introduce no runtime tolerance.
+
+### Covariance and solve
+
+[NumericalCovariance.lean](../../../../formal/lean/FormalESKF/NumericalCovariance.lean)
+uses the following bounds in fixed coordinates. For mixed units, specify
+state and measurement scaling before interpreting the margins. Express the
+map, covariance, noise and residual in those same coordinates.
+
+- Each stored update has the form `A P A^T + Q + E`. Use the stored transition
+  or reset matrix, or `I - K H` with the final constrained gain for Joseph.
+  Include rounding of the formed map in `E` when comparing against its exact
+  expression. The exact noise term `Q` must be PSD. It can be zero.
+- If every entry of `E` has magnitude at most `e` in dimension `n`, the
+  quadratic error in direction `x` is at most `n e ||x||²`. With a prior
+  floor `x^T P x ≥ -d ||x||²` and squared amplification
+  `||A^T x||² ≤ g ||x||²`, the next deficit is bounded by `g d + n e`.
+  The finite induction requires a seed certificate and every transition
+  through the claimed horizon. Symmetry and positive diagonals alone do not
+  establish the floor. A negative floor cannot discharge a strict PSD premise.
+- For an innovation of dimension `m`, use `A = H` and a measurement noise
+  floor `r`. Symmetry and `r > g d + m e` give a positive margin on the
+  **stored** system. For each leading block, subtract the outer products
+  of earlier computed factor columns and the candidate pivot on the last
+  diagonal. The maximum absolute remainder times the block size must be
+  below that block's margin. A direction with last coordinate one orthogonal
+  to the previous columns then proves the computed pivot positive. The
+  square root, divisions and remaining finite results still need evidence.
+- For each column of `S X = B`, a positive lower bound `b` on the quadratic
+  form of `S` gives `||x_computed - x_exact||₂ ≤ ||S x_computed - rhs||₂ / b`.
+  Use the exact residual of stored values. For the gain, transpose the right
+  solve first. Error in forming `S` or the right hand side is separate.
+
+The [rank-one control](../../../../codegen/tests/test_codegen.py) binds the
+generated binary64 prediction to the Lean witness. The north position and
+velocity prior is the outer product of `[1, 3]`, with all other entries and
+process noise zero. With identity attitude, zero corrected IMU and the
+binary64 encoding of 4 ms, the exact block is PSD. Its rounded entries have
+absolute errors below or equal to `1e-16` in their respective units, yet
+the stored block has a negative direction. The test checks this expression
+order against the rational simulator. Revising that order requires reviewing
+the witness. It is not a requirement to reproduce a negative result on other
+backends. No diagonal loading, clipping or change to the caller contract follows.
+
+### Quaternion and geography
+
+[NumericalNormalization.lean](../../../../formal/lean/FormalESKF/NumericalNormalization.lean)
+models the two sequential four-term dot products in PX4 Matrix and direct
+coefficient division. For each finite product, sum, square root and quotient
+with stored value `z`, require absolute error at most `2⁻⁵² |z| + 1e-30`.
+The relative term covers a full binary64 spacing for normal results. The
+absolute term covers subnormal rounding. It contributes at most `1e-16`
+relative to the squared norm when the computed norm is at least `1e-7`.
+Each product and prefix of the nonnegative sum must lie in magnitude below
+or at the final dot value. Check the reduction order and rounding profile.
+
+With these premises and a computed norm of at least `1e-7`, the normalized
+squared norm differs from one by at most `3e-14`, and its recomputed dot
+by at most `4e-14`. The reference binary64 configuration uses a minimum
+norm of `1e-6` and a prior tolerance of `1e-10`. This covers the next check
+when the coefficients are unchanged. It gives no angle accuracy guarantee.
+
+[GeodesyConstants.lean](../../../../formal/lean/FormalESKF/GeodesyConstants.lean)
+bounds exact dyadic embeddings of the WGS84 and angle constants. The non-cardinal
+degree conversion includes coefficient error, multiplication error up to
+`3e-16 rad` and sine/cosine error up to `5e-16` at the rounded argument.
+Together these supply the `1e-15` trigonometric allocation in [Geodesy](#geodesy).
+Bind the encodings to the build, verify cardinal branches separately and
+retain the other inverse, projection and library premises.
+
 ## Constructive exact Cholesky
 
 [Cholesky.lean](../../../../formal/lean/FormalESKF/Cholesky.lean) constructs an LLT
@@ -235,8 +313,8 @@ bound over that shell.
 propagates explicit primitive and arithmetic allocations to uniform error bounds.
 Actual values are real embeddings of finite computed values; the theorem does
 not assert that a particular `std::sin`, compiler or matrix backend meets them.
-The owner accepted this conditional T-47 boundary; T-48 owns qualification of
-the deployed constants, arithmetic, angle conversion and libm premises.
+T-48 supplies exact constant bounds and host checks. Uniform arithmetic,
+angle conversion and libm accuracy remain premises of the T-47 result.
 
 | Producer allocation | Absolute error premise | Derived consequence |
 |---|---|---|
@@ -451,8 +529,7 @@ including zero and pi; emission preserves the accumulated rotation. These are
 exact discrete relations, not continuous-motion or sensor-noise claims. Taylor
 and rounding errors, metadata/admission, source-event policy, emission scheduling
 and the optional aggregate C++ profile remain their allocated source/numerical
-obligations under T-25/T-48; direct-profile acceptance is not extended by these
-mathematical results.
+obligations under T-25. The direct T-48 host trace excludes this mode.
 
 ## Session numerical producer composition
 

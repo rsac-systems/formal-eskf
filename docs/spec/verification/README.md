@@ -24,6 +24,7 @@ this index does not duplicate completion status.
 
 | Subject | Acceptance design |
 |---|---|
+| Binary64 host numerics | [Conditional bounds, finite trace and math library checks](numerical-host.md) |
 | Runtime proof composition | [Producer/caller allocation](runtime-composition.md) |
 | PX4 integration | [Module, producer/consumer and profile allocation](px4-integration-tests.md) |
 | Staged and partial INS | [Portable service](staged-ins-tests.md), [PX4 consumers](px4-staged-ins-tests.md) |
