@@ -64,7 +64,17 @@ failure control use the rank-one prior `[[1, 1/2], [1/2, 1/4]]` and
 round away. Require a non-positive-definite result with position and
 covariance preserved.
 
-These particular innovations, pivot roots, gain columns and height posterior
+For a correlated observation, use scales `s = 2⁻⁸, 1, 32`. In SI units,
+set the North position, East position and North velocity prior block to
+`s² [[3,1,1],[1,3,0],[1,0,2]]`. All other states have independent unit
+variance. The observed position noise is `s² [[1,1],[1,2]]`.
+The innovation covariance is `s² [[4,2],[2,5]]`. Solving for the gain gives
+`[[13,−2],[−1,10],[5,−2]] / 16`. For residual `[s,−s]`, the state increment
+is `s [15,−11,7] / 16`. Compute the reference posterior by subtracting
+the gain times the first two prior rows from the prior. Require
+`s² [[11,9,3],[9,19,1],[3,1,27]] / 16` and no other covariance changes.
+
+These particular innovations, pivot roots, gain columns and posterior
 coefficients are exactly representable. Equality is specific to the fixtures.
 
 ### Conversion and motion bounds
@@ -79,7 +89,11 @@ just below the indicated magnitudes. Round-to-nearest-even selects the endpoint.
 | Difference of two heights | 11 km | 2^-11 m (0.4883 mm rounded up) |
 | Rotation coefficient | 1 | 2^-25 |
 
-Checks compare actual conversion error against the supplied allowance.
+At each magnitude, use the two adjacent binary32 intervals immediately
+below the endpoint. For each sign, check each midpoint and its two binary64
+neighbours. The even endpoint changes sides between the two intervals.
+Require the nearest value within the fixture allowance and no store at
+the binary64 budget just below the exact rounding error.
 These are conversion allowances, not physical sensor accuracy or accumulated
 filter-error bounds. Exact dyadic test values use zero allowance.
 

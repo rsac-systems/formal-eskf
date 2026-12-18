@@ -145,6 +145,35 @@ typename rt::InsSession<f::test::Backend<Scalar>, Layout>::Parameters parameters
     return p;
 }
 
+// The top endpoint is even. The next interval down reverses the tie winner.
+void check_rounding(Context & test, std::string_view profile, double top, double half_step, double allowance)
+{
+    for (double sign : {-1., 1.})
+    {
+        for (int interval : {0, 1})
+        {
+            double const high = top - 2 * interval * half_step;
+            double const low = high - 2 * half_step;
+            double const midpoint = high - half_step;
+            for (double sample : {std::nextafter(midpoint, low), midpoint, std::nextafter(midpoint, high)})
+            {
+                bool const up = sample > midpoint || (sample == midpoint && interval == 0);
+                double const expected = up ? high : low;
+                float output{};
+                test.expect(rt::convert_scalar(sign * sample, allowance, output) == Status::success &&
+                                output == sign * expected,
+                            profile, "nearest float on both sides of a tie, with ties to even");
+
+                double const error = std::abs(sample - expected);
+                output = 7;
+                auto const status = rt::convert_scalar(sign * sample, std::nextafter(error, 0.), output);
+                test.expect(status == Status::out_of_range && output == 7, profile,
+                            "one step below the actual conversion error preserves the destination");
+            }
+        }
+    }
+}
+
 template <typename Scalar> void conversion(Context & test, std::string_view profile)
 {
     using Backend = f::test::Backend<Scalar>;
@@ -165,15 +194,10 @@ template <typename Scalar> void conversion(Context & test, std::string_view prof
                         output == 7,
                     profile, "finite destination range is checked before casting");
 
-        // Exact midpoints below a 2 km displacement, an 11 km height difference and a unit coefficient.
         auto const budget = parameters<Scalar>().geographic_precision;
-        test.expect(rt::convert_scalar(2000. - 0x1p-14, budget.position_m, output) == Status::success && output == 2000,
-                    profile, "half a local position ULP fits the synthetic profile");
-        test.expect(rt::convert_scalar(-11000. + 0x1p-11, budget.position_m, output) == Status::success &&
-                        output == -11000,
-                    profile, "half a height difference ULP fits the synthetic profile");
-        test.expect(rt::convert_scalar(1. - 0x1p-25, budget.rotation, output) == Status::success && output == 1,
-                    profile, "half a rotation coefficient ULP fits the synthetic profile");
+        check_rounding(test, profile, 2000., 0x1p-14, budget.position_m);
+        check_rounding(test, profile, 11000., 0x1p-11, budget.position_m);
+        check_rounding(test, profile, 1., 0x1p-25, budget.rotation);
     }
     test.expect(rt::convert_scalar(-0., 0., output) == Status::success && std::signbit(output), profile,
                 "negative zero survives conversion");
@@ -571,6 +595,44 @@ template <typename Scalar> void height_update(Context & test, std::string_view p
     }
 }
 
+template <typename Scalar> void correlated_position(Context & test, std::string_view profile)
+{
+    using Backend = f::test::Backend<Scalar>;
+    using Covariance = typename Session<Scalar>::covariance_type;
+    using Vector = f::linalg::Vector<Backend, 2>;
+    using Matrix = f::linalg::Matrix<Backend, 2, 2>;
+
+    // The affected block is North position, East position and North velocity.
+    // Its independent closed-form posterior is specified in TC-R-NAV-PRECISION-05.
+    for (Scalar scale : {Scalar{0x1p-8}, Scalar{1}, Scalar{32}})
+    {
+        Scalar const variance = scale * scale;
+        auto P = Covariance::identity();
+        P(0, 0) = P(1, 1) = 3 * variance;
+        P(3, 3) = 2 * variance;
+        P(0, 1) = P(1, 0) = P(0, 3) = P(3, 0) = variance;
+        auto const V = Matrix::from_row_major({variance, variance, variance, 2 * variance});
+
+        auto expected = Covariance::identity();
+        Scalar const unit = variance / 16;
+        expected(0, 0) = 11 * unit;
+        expected(1, 1) = 19 * unit;
+        expected(3, 3) = 27 * unit;
+        expected(0, 1) = expected(1, 0) = 9 * unit;
+        expected(0, 3) = expected(3, 0) = 3 * unit;
+        expected(1, 3) = expected(3, 1) = unit;
+
+        typename Session<Scalar>::state_type state;
+        auto const z = Vector::from_row_major({scale, -scale});
+        auto const status = f::correct_horizontal_position(state, P, z, V, Scalar(1e-6), state, P);
+        test.expect(status == Status::success && state.p_n(0) == 15 * scale / 16 && state.p_n(1) == -11 * scale / 16 &&
+                        state.v_n(0) == 7 * scale / 16,
+                    profile, "correlated horizontal observation also corrects North velocity");
+        test.expect(f::linalg::max_abs(P - expected) == 0, profile,
+                    "correlated correction preserves the exact full posterior");
+    }
+}
+
 template <typename Scalar> void horizontal_solve(Context & test, std::string_view profile)
 {
     using Backend = f::test::Backend<Scalar>;
@@ -616,6 +678,7 @@ template <typename Scalar> void residual(Context & test, std::string_view profil
 {
     height_update<Scalar>(test, profile);
     horizontal_solve<Scalar>(test, profile);
+    correlated_position<Scalar>(test, profile);
 
     using Backend = f::test::Backend<Scalar>;
     rt::HeightPrediction<Backend, double> prediction;
