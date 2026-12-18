@@ -21,22 +21,32 @@ loss, recovery and shutdown. PX4 is a reference consumer. Replay is an
 assurance input. Neither supplies independent physical truth. AHRS callers
 own their own source, history and service decisions.
 
+The [FHA](fha/inputs.json), [FMEA](fmea/inputs.json) and [FTA](fta/inputs.json)
+manifests contain 285 repository input references, counting repeated uses.
+At the assessed revision, 138 match at the original path, 7 match after a
+move, 19 differ only by approval status and 121 have other content changes.
+The 11 local FMEA hypothesis snapshots remain separate historical inputs.
+No matching hash establishes that a caller, physical premise or consumer
+has remained valid. Use the approved R-INS-SESSION and SW-NAV contracts
+for the current review. Earlier exclusions of pending versions apply only
+to the original records.
+
 | Change from the original inputs | Reuse boundary |
 |---|---|
 | Requirement approval and relocated files | Preserve the [inventory dispositions](scenarios/baseline.md#change-impact-review). Resolve moves by content. Compare changed callers and dependencies even when the local requirement is unchanged. |
 | Current and delayed datum checks, rotation identity on reset | Recheck both endpoints and actual reset delivery. Earlier single-position and arithmetic checks cannot establish either composition. |
 | Metadata, sensor selection and bias controls | Follow known clipping through the whole interval, and distinguish an estimate from authority to learn, publish or persist it. |
 | PX4 stop, scheduling and deployment settings | Follow the selected host build and its dependencies. Check stopped service separately from storage lifetime. The SITL object allowance cannot establish board headroom. |
-| Replay, test selectors and evidence tooling | Match input identity, profile, producer and observed property before reuse. Exclude uncommitted T-24 test edits from this baseline. Keep the high-load scheduling failure visible even when isolated runs pass. |
+| Replay, test selectors and evidence tooling | Match input identity, profile, producer and observed property before reuse. Bind execution to committed inputs and the identified test changes. Keep the high-load scheduling failure visible even when isolated runs pass. |
 
 The [case review](case-applicability.md) connects each retained failure to the
 controls and limitations below. Each MC entry identifies an implemented
-response within its stated scope,
-a check that can challenge it and the remaining exposure. Test references locate
-assertions, not a release verdict. Numbers such as 08.4 identify
-[PX4 test bindings](../../tests/integration/px4/design-cases.tsv) on the pinned
-host integration. The [sensor challenges](#shared-sensor-inputs) describe
-observed dependencies. An individual check covers only its stated conditions.
+response within its stated scope, a check that can challenge it and the remaining
+exposure. Test references locate individual assertions. Numbers such as
+08.4 identify [PX4 test bindings](../../tests/integration/px4/design-cases.tsv) on the pinned
+host integration. Use the [sensor challenges](#shared-sensor-inputs) and
+[shared causes](#shared-causes) to check for dependent responses before
+deciding [what remains open](#decisions-outside-the-controls).
 
 ## Arithmetic and time
 
@@ -184,7 +194,7 @@ vertical flags from height **or** vertical velocity. Neither wire flag alone
 establishes independent speed support. [FMEA-A07](fmea/actions.md#fmea-a07)
 and [FHA-A02](fha/actions.md#fha-a02) need a mode-specific consumer decision.
 
-**Datum withdrawal needs a wire decision.** When extending the
+**Datum withdrawal needs a wire decision.** In the
 [publication fixture](../../tests/integration/px4/ModuleTest.cpp)
 (`PX4.output_missing_datum`), displace only the current point by 1,100 m,
 restore it, then displace only the delayed point. Either displacement
@@ -197,7 +207,12 @@ Removing the datum object instead yields NaN altitude and no global Z reference.
 [PX4-OUT](../spec/requirements/integration/px4/publication.md#navigation-output-binding)
 requires NaN without an admitted datum. Resolve whether the same rule applies
 to retained but spatially unusable history, and separately whether the fixed
-origin remains a valid reference. The pinned
+origin remains a valid reference. Pinned EKF2 writes the
+[altitude and flag separately](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/ekf2/EKF2.cpp#L1176-L1183)
+and binds [local references to the origin](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/ekf2/EKF2.cpp#L1570-L1588).
+Its [commander check](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/commander/HealthAndArmingChecks/checks/estimatorCheck.cpp#L695-L699)
+requires both global flags. Withdrawal of altitude can therefore affect
+global mode admission even when horizontal position remains available. The
 [home receiver](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/commander/HomePosition.cpp#L123-L129)
 can take the reference altitude when setting altitude alone. That branch does
 not establish that it used the current aircraft altitude. Retain
@@ -272,7 +287,10 @@ history or establish continuous delivery. The logger can drop records even
 when the estimator keeps up. In an isolated challenge, pausing the IMU
 producer for 120 ms after warmup made the fixed-period producer catch up
 in a burst and reproduced the loss and fault. This is a sufficient trigger.
-The original miss lacks a producer timestamp trace to establish its cause.
+The original miss lacks the producer timing needed to establish its cause.
+The [load fixture](../../tests/integration/px4/README.md#real-scheduling-and-dependency-checks)
+now starts the logger before the first tick and measures publisher lateness
+separately. A late publisher can still produce a burst.
 
 ### MC-16 · Effective profile
 
@@ -382,8 +400,8 @@ not physical limits, frequencies, release evidence or acceptable errors.
   In the straight case, a smooth 6 m displacement over 30 s with matching
   velocity produced 300 accepted position corrections and a 5.96 m peak
   available position error. The step input produced 140 rejections and
-  one reset in that window. Position
-  and velocity from that receiver cannot independently validate one another.
+  one reset in that window. Position and velocity from that receiver
+  cannot independently validate one another.
   Establishing `NAV-GNSS` requires an error limit. Establishing the top event
   also requires actual use of the affected component.
 - **Rotated field.** Doubling field strength blocked the affected observations.
@@ -403,6 +421,87 @@ not physical limits, frequencies, release evidence or acceptable errors.
   `ATT-GRAV` in [FTA-C001](fta/cases/fta-c001.md), check attitude against
   independent motion truth. A plausible force magnitude alone cannot
   establish alignment with gravity.
+
+### Paired heights and pressure
+
+For [FMEA-C051-01](fmea/cases/fmea-c051-01.md), separate the mandatory
+packet checks from fusion quality. With optional checks disabled,
+[TC-R-GNSS-CONTROL-02](../../tests/runtime/session/test_gnss_controls.cpp)
+challenges six mandatory faults. A rejected packet must preserve both the
+separation and the epoch of the last complete pair. A fresh complete pair
+must advance that epoch. Under [R-GNSS-CONTROL](../spec/requirements/runtime/gnss/control.md)
+a complete pair can update the datum even if ordinary aiding is refused.
+Pinned [EKF2](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/ekf2/EKF2.cpp#L2407-L2464)
+also filters the separation without waiting for a successful correction.
+Its input checks differ from the [session's checks](../../include/formal_eskf/runtime/session/ins_session_navigation.hpp).
+
+On a synthetic straight trajectory, add 6 m to the receiver's MSL field
+for 100 consecutive 10 Hz fixes. Leave ellipsoid height and all other
+inputs identical to the control run for that row. Count corrections between
+selection of the first and last affected fix, inclusive. Compare local Down
+at the body point only when both runs report local height and MSL available.
+
+| Fix and reported vertical accuracy | Pressure | GNSS height corrections | Change in filtered separation at fix 100 | Peak Down difference |
+|---|---|---:|---:|---:|
+| 2D, 1 m | On | 0 | 0 m | 0 m |
+| 3D, 1 m | On | 84 | −3.78 m | 6.10 m |
+| 3D, 99 m | On | 0 | −3.78 m | 1.09 m |
+| 3D, 99 m | Off | 0 | −3.78 m | 2.32 m |
+
+The [datum recurrence](../spec/requirements/runtime/height-datum.md)
+predicts a separation change of −6 × (1 − (10 / 10.1)¹⁰⁰) m for 100 admitted
+pairs. After 100 clean pairs, 1.40 m of that change remains. The separation
+is only one term in the [output conversion](../../include/formal_eskf/runtime/session/ins_session_frames.hpp).
+With pressure the two 99 m runs retained both services throughout the selected
+interval. Without pressure they lost availability partway through it, so
+the peaks cover different durations. These values cannot rank the sensors.
+The injected inconsistency challenges a receiver premise. Verify the pair
+independently before crediting a fallback that shares this reference.
+
+### Acquisition versus arrival
+
+In [FTA-C006](fta/cases/fta-c006.md), a single timestamp error can affect
+both the freshness check and selection for fusion. Delay the entire GNSS
+stream, leaving IMU time correct. For each delay, compare identical reports
+delivered at identical times. Change only the reported sample time from
+acquisition to arrival. Use prescribed straight motion at 20 m/s to check
+the current output over ten seconds of steady travel.
+
+- At 100 ms delay, both runs corrected all 100 corresponding positions.
+  With acquisition time the peak horizontal error stayed below 1 mm.
+  With arrival time it reached 2.01 m, consistent with 2 m of travel.
+- At 200 ms, truthful timestamps failed the
+  [profile's 150 ms arrival limit](../../apps/px4/module/DeploymentProfile.hpp).
+  No horizontal position became available. Substituting arrival time
+  led to 100 corrections in the same comparison window, with a 4.02 m
+  peak horizontal error while available.
+
+The fault was injected at the session input. The [PX4 adapter](../../apps/px4/module/FormalEskf.cpp)
+uses `timestamp_sample` with zero residual GNSS delay. Pinned EKF2 uses
+`timestamp` with its own [delay treatment](../spec/requirements/integration/px4/status.md#evidence-fields-and-time).
+Neither field name establishes physical acquisition time. Check the
+[producer clock mapping](../roadmap.md#t-10) and allowable skew before
+judging `TIME-COMMON`. The selection record and its diagnostic share a clock.
+
+## Shared causes
+
+Read these dependencies alongside the [fault trees](fta/README.md) and the
+[case review](case-applicability.md). The same physical event can enter
+several trees. No probability, independent monitor or independent fallback
+is credited. A containment check requires the same affected sample, frame,
+consumer and response interval as the failure.
+
+| Shared producer and affected controls | What can fail together | Evidence still needed for separation |
+|---|---|---|
+| IMU increments, clipping report and rest context · MC-02, 05–07, 14 | The predictor and delayed filter integrate the same motion. False rest can influence gravity, learning and stationary correction together. `ATT-GRAV` and `NAV-REST` can share an onset. | Compare with independent motion and contact truth through loss and return. Check the retained error after the indication clears. |
+| GNSS receiver, geographic reference and field model · MC-08–10 | A displaced fix can affect navigation, the position used to request a magnetic model and a height reference. Field magnitude alone cannot detect a rotated field. | Check model inputs against independent location and direction. Separate `HEAD-REF` from a local `HEAD-FIELD` disturbance. |
+| Height coordinator, paired datum and learned offsets · MC-08, 10–12 | Pressure and GNSS share a vertical state. A wrong available height can contribute to `VERT-GNSS` or `VERT-PRESS`. Loss of MSL alone does not establish `HEIGHT-COMMON-LOST`. | For `HEIGHT-DUAL`, show that either route can actually support the demanded service. Check both at the same outage deadline. Separate shared loss from two source losses. |
+| Sample clock, delay settings and output time · MC-02–04, 13 | Selection, propagation and status can agree on the wrong epoch. `TIME-COMMON` requires both a real error and its acceptance. | Use an acquisition and receiver clock outside the suspect time base. Compare age on arrival and on use, including backlog and restart. |
+| Frame, lever arm, history and reset record · MC-04, 11–13 | The state, delta and consumer setpoint can all follow a wrong frame. A partial delivery can also break compensation for a correct reset. | Check the physical point and command against independent landmarks. Separate a wrong delta from `RESET-RECEIVER` by recording what arrived and what was applied. |
+| Posterior, regularization and capability report · MC-01, 06, 11, 13 | The same `REG-AS-AID` error can drive both confidence and readiness. Agreement between diagnostics and the originating flags adds no independent evidence. | Trace real support to the operation admitted by the consumer. Check `USE-CONFIDENCE` and `USE-READY` separately against the actual decision. |
+| Device identity, calibration generation and persistence · MC-03, 14 | A receiver can retain an old candidate after local qualification clears. `CAL-RETAINED` needs `CAL-ADOPT` for the same candidate. | Compare generation, stored value and first use after restart against an independent device reference. |
+| Writer, queue, backup wakeup and host workload · MC-04, 15, 16 | One stall can suppress output, delay expiry and prevent recovery. Loss at a receiver does not identify `RT-BLOCK` or `RT-INTERFERENCE` by itself. | Observe delivery and fallback outside that queue. Separate producer gaps from response time. Board resource, power and transport independence remain unverified. |
+| Profile, model, generator and comparison oracle · MC-01, 16, 17 | Dense and generated products can share a formulation error. A test and a proof can share an incomplete premise. | Independently derive the property and qualify the artifact and inputs. `ASSURE-ORACLE` needs reliance through `ASSURE-ACCEPT` for the assurance event. |
 
 ## Decisions outside the controls
 
