@@ -2,7 +2,7 @@
 
 **ID:** `R-PX4-BARO-GROUND-EFFECT`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Optional PX4 INS no-terrain protection; staged/strict service keep
 their own output admission. This binding replaces the prior unshifted-context,

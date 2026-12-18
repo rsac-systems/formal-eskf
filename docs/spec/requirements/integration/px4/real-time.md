@@ -2,7 +2,7 @@
 
 **ID:** `PX4-RT`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Single-instance PX4 INS module; linked deployment profile bounds apply.
 

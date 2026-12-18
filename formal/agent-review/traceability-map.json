@@ -3995,7 +3995,7 @@
     },
     {
       "id": "R-MAGNETIC-REFERENCE",
-      "title": "Reference adoption, module model scheduling and exact NED frame algebra verified; C++ frame conversion, raw libm accuracy and host wiring remain separate; staged candidate-position lookup remains a Draft target without implementation evidence",
+      "title": "Reference adoption, module model scheduling and exact NED frame algebra. I-10 tests cover candidate-position lookup separately. C++ frame conversion, libm accuracy and host wiring require separate evidence.",
       "references": {
         "spec": [
           {

@@ -2,7 +2,7 @@
 
 **ID:** `R-PX4-ORIGIN-REBASE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Single-owner Cartesian INS PX4 module with admitted geodesy,
 datum and operating/resource profile.

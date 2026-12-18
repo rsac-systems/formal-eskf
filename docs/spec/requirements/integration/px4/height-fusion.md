@@ -2,7 +2,7 @@
 
 **ID:** `R-HEIGHT-FUSION`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Single-owner PX4 INS module and its active deployment profile.
 

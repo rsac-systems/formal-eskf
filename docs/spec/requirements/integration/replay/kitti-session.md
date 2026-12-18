@@ -2,7 +2,7 @@
 
 **ID:** `R-REPLAY-KITTI`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** KITTI Raw unsynced OXTS host replay only. PX4 replay/module startup
 and ordinary application defaults are unchanged.

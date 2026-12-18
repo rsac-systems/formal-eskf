@@ -127,7 +127,7 @@ remain explicit gaps independent of solver results.
 
 ## Review
 
-Draft requirements remain subject to owner review. Native executable bindings
+The test design still requires owner review. Native executable bindings
 cover the software paths above; target timing and physical tuning remain Pending.
 The [I-12 resource acceptance](px4-integration-tests.md#i-12--ground-effect-producer-to-height-path)
 uses measured host layouts and an explicit SITL development allowance. Host

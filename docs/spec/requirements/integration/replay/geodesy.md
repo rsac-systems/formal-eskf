@@ -2,7 +2,7 @@
 
 **ID:** `R-REPLAY-GEODESY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Host PX4-log and KITTI OXTS preparation, not the live PX4 module.
 

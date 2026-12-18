@@ -2,7 +2,7 @@
 
 **ID:** `R-REPLAY-SESSION`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** The PX4 ULog host entrypoint using `replay_ins --session`.
 KITTI has an explicit [initial-navigation exception](kitti-session.md).

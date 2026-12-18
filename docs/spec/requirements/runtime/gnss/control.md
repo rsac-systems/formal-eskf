@@ -2,7 +2,7 @@
 
 **ID:** `R-GNSS-CONTROL`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable INS session composition and its PX4 binding.
 Native composition evidence is scoped by the acceptance allocation; new formal

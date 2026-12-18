@@ -2,7 +2,7 @@
 
 **ID:** `R-PX4-OBSERVATION-HISTORY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Single-owner PX4 INS module; active deployment profile and stated dependencies apply.
 

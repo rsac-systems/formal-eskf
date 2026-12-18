@@ -2,7 +2,7 @@
 
 **ID:** `R-PX4-MAGNETIC-MODEL`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** PX4 module magnetic caller binding; portable policies retain their own contracts.
 

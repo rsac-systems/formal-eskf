@@ -2,7 +2,7 @@
 
 **ID:** `SW-GRAVITY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Portable INS/AHRS gravity-aiding components and their composition using the specified 10000 us sampler profile.
 

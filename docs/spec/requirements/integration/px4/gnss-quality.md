@@ -2,7 +2,7 @@
 
 **ID:** `R-PX4-GNSS-QUALITY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** PX4 module GNSS input and quality binding.
 

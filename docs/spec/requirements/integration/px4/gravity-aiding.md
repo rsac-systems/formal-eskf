@@ -2,7 +2,7 @@
 
 **ID:** `R-PX4-GRAVITY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** PX4 INS module at the delayed IMU/fusion horizon.
 

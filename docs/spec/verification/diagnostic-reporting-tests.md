@@ -133,5 +133,6 @@ require later reconciliation and were not executed for this implementation.
 
 ## Review
 
-Owner review of this test design, the PX4 reporting contract and implementation
-evidence remains separate from approval of the portable requirements.
+Approval of the [PX4 reporting contract](../requirements/integration/px4/status.md)
+and portable requirements leaves this test design and implementation evidence
+subject to separate review.

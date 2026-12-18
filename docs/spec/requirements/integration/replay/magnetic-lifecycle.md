@@ -2,7 +2,7 @@
 
 **ID:** `R-REPLAY-MAGNETIC-LIFECYCLE`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Host replay through InsSession. The legacy same-horizon estimator,
 its seed/sidecar formats and independent policy ownership are retired.

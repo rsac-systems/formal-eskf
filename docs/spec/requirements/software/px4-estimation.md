@@ -2,7 +2,7 @@
 
 **ID:** `SW-PX4`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** The single-owner PX4 INS module under the declared [SIH 250 Hz profile](../../profiles/px4-sih-250hz.md); other targets require their own acceptance evidence.
 

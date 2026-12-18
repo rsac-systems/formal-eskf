@@ -2,7 +2,7 @@
 
 **ID:** `SW-REPLAY`
 
-**Status:** Draft
+**Status:** Approved
 
 **Applies to:** Host PX4/KITTI session replay and shared coordinate preparation; no live PX4 timing equivalence is implied.
 

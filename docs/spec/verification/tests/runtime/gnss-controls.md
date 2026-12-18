@@ -65,7 +65,7 @@ automatic recovery from numerical/history faults remain outside this target.
 
 ## Review
 
-Draft status remains pending user approval. Native tests and the actual adapter
+The test design awaits owner approval. Native tests and the actual adapter
 fixture are software evidence, not new formal proofs or target qualification.
 Quality threshold/motion/timer partitions reuse TC-R-GNSS-QUALITY-01–10 in
 [GNSS navigation](gnss-navigation.md); recovery timeout partitions also use
