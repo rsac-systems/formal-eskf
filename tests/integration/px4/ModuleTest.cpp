@@ -2351,14 +2351,31 @@ public:
         test.warmup();
         auto & f = test.m_filter;
         auto & session = f.m_session;
-        session.m_height_datum = {}; // Publication-boundary loss, not synthetic sensor qualification.
         auto const P = session.covariance();
-        f.m_last_output = session.output_predictor().current().time_us - 10000;
-        f.publish(FormalEskf::decode_imu(test.m_sample).mean_rates());
         vehicle_local_position_s local{};
         vehicle_global_position_s global{};
-        orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local);
-        orb_copy(ORB_ID(vehicle_global_position), test.m_outputs[2], &global);
+        auto publish = [&]()
+        {
+            f.m_last_output = 0;
+            f.publish(FormalEskf::decode_imu(test.m_sample).mean_rates());
+            expect(orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local) == 0 &&
+                       orb_copy(ORB_ID(vehicle_global_position), test.m_outputs[2], &global) == 0,
+                   "read local and global positions after publication");
+        };
+
+        publish();
+        expect(global.alt_valid && local.z_valid, "both altitude references available before displacement");
+
+        // Move only the current estimate beyond the datum, inside the working frame.
+        auto const offset = FormalEskf::vector3(1100., 0., 0.);
+        expect(session.m_output.apply_reset({}, {}, offset), "displace the output predictor");
+        publish();
+        expect(!global.alt_valid && global.lat_lon_valid && local.z_valid && std::isfinite(local.z),
+               "out-of-range current datum invalidates MSL without losing horizontal or relative position");
+
+        expect(session.m_output.apply_reset({}, {}, -offset), "restore the output predictor");
+        session.m_height_datum = {}; // Publication-boundary loss, not synthetic sensor qualification.
+        publish();
         expect(local.timestamp == clock_us && local.xy_global && !local.z_global && local.ref_timestamp != 0 &&
                    std::isfinite(local.ref_lat) && std::isfinite(local.ref_lon) && std::isnan(local.ref_alt),
                "missing MSL datum leaves independent horizontal reference usable");

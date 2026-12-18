@@ -48,6 +48,15 @@ resets. The delayed local position returns to zero within 1 µm, while current
 local East retains the 10.6 m travelled over the 212 ms lag. These are fixture
 resolution checks, separate from global geodesy and flight acceptance.
 
+Continue at 50 m/s with barometric aiding and no new GNSS fix for 20 s.
+The last paired fix preceded cutoff by 96 ms. The current and delayed positions
+are then approximately 1,004.8 m and 994.2 m from it. Under the
+[held datum limits](../../../profiles/px4-origin-rebasing.md), require
+[R-INS-CAPABILITIES](../../../requirements/runtime/ins-capabilities.md) to
+withdraw MSL availability and aiding with an unreferenced reason. Attitude
+and aided relative height remain available. Queue one fresh paired fix.
+Require recovery after the 212 ms delay, with no recovery on receipt alone.
+
 ## Oracle and evidence limits
 
 Event counts, admission partitions and integer epoch comparisons are exact within

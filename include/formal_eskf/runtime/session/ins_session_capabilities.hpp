@@ -92,11 +92,13 @@ InsCapabilities InsSession<Linalg, Layout>::capabilities(std::uint64_t now_us) c
         result.vertical_velocity = translation(std::max(velocity_time, height_time), m_navigation_frame.axes_known());
     }
 
-    if (m_navigation_frame.initialized())
+    bool datum_in_range = true;
+    if (result.geographic_attached)
     {
         auto const delayed = frame_admission(m_state.p_n, m_state.v_n, result.output_time_us);
         auto const & output = m_output.current();
         auto const current = frame_admission(output.p_n, output.v_n, result.output_time_us);
+        datum_in_range = delayed.datum_usable && current.datum_usable;
         bool const admitted =
             delayed.within_domain && delayed.within_frame && current.within_domain && current.within_frame;
         if (!admitted)
@@ -146,9 +148,7 @@ InsCapabilities InsSession<Linalg, Layout>::capabilities(std::uint64_t now_us) c
 
     result.global_position = result.horizontal_position;
     result.msl_altitude = result.vertical_position;
-    bool const datum = m_msl_initialized && m_height_datum.initialized() &&
-                       (!m_navigation_frame.initialized() ||
-                        frame_admission(m_state.p_n, m_state.v_n, result.output_time_us).datum_usable) &&
+    bool const datum = m_msl_initialized && m_height_datum.initialized() && datum_in_range &&
                        age_less(m_height_datum.time_us(), m_settings.origin.datum_maximum_age_us);
     result.msl_altitude.reasons |= datum ? Reason::none : Reason::unreferenced;
     result.msl_altitude.available = result.msl_altitude.reasons == 0;

@@ -82,6 +82,33 @@ public:
         }
         t.expect(changes == 2 && s.body_output().geographic.longitude_deg < 0, p,
                  "two automatic kilometer rebases and one dateline crossing");
+
+        // Coast another 20 s without GNSS. The last fix preceded cutoff by 96 ms.
+        // Current and delayed distances from that fix are 1004.8 m and 994.2 m.
+        auto const fix_time = gps.stamp.time_us;
+        t.expect(s.capabilities(f.imu.time_us).msl_altitude.available, p, "MSL available before GNSS loss");
+        f.send_gnss = false;
+        t.expect(f.run(5000), p, "coast with barometer through GNSS loss");
+
+        auto const cap = s.capabilities(f.imu.time_us);
+        t.expect(cap.output_time_us - fix_time == 20096000 && s.fusion_time_us() - fix_time == 19884000, p,
+                 "only the current estimate has crossed the 1 km datum limit");
+        t.expect(cap.attitude.available && cap.vertical_position.available && cap.vertical_position.aided &&
+                     !cap.msl_altitude.available && !cap.msl_altitude.aided &&
+                     cap.msl_altitude.reasons == runtime::InsCapabilities::unreferenced,
+                 p, "withdraw only MSL support when the current output leaves the held datum");
+
+        f.send_gnss = true;
+        double const coast_angle = 50 * (20 + dt) / radius;
+        gps.longitude_deg = std::remainder(gps.longitude_deg + coast_angle * 180 / std::numbers::pi, 360.);
+        t.expect(f.tick() && !s.capabilities(f.imu.time_us).msl_altitude.available, p,
+                 "receiving a pending fix does not restore the datum");
+
+        auto const recovery_time = gps.stamp.time_us;
+        f.send_gnss = false;
+        t.expect(f.run(53) && s.fusion_time_us() == recovery_time &&
+                     s.capabilities(f.imu.time_us).msl_altitude.available,
+                 p, "the paired fix restores MSL when the delayed estimator reaches it");
     }
 
     static void identity(Context & t, std::string_view p)

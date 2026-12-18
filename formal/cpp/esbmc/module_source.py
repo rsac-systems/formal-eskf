@@ -32,7 +32,7 @@ PINS = {
     "include/formal_eskf/runtime/session/ins_initialization.hpp": "2635228a20947bd3358fc99fe53e2e799db6936c22fa1187607a6aa544602206",
     "include/formal_eskf/runtime/session/ins_session.hpp": "3d165c76915055155695812619029e5377642fe95fa320b685524876b54ad0a4",
     "include/formal_eskf/runtime/session/ins_session_attitude.hpp": "5506a006c0aaf35dcace296af86acb40d03bfa75ab333d74b9fbb8b8bceec936",
-    "include/formal_eskf/runtime/session/ins_session_capabilities.hpp": "528f9f42385917527e960bb15b0e7e3ed5ce9bb3594cd4d53bab54c455dae551",
+    "include/formal_eskf/runtime/session/ins_session_capabilities.hpp": "82debe01023bc7cb379d75ba89dd41366d696c49f3858018cff40e7e779317fa",
     "include/formal_eskf/runtime/session/ins_session_configuration.hpp": "89d73ffbadbb813dbc7d0c37a08e59a07b0989142db4ebcb03e961b5100db0e4",
     "include/formal_eskf/runtime/session/ins_session_continuity.hpp": "fe47aafce5fe292784bf958679b03cc35a5de90bda1ca932d507aefde7693bc4",
     "include/formal_eskf/runtime/session/ins_session_diagnostics.hpp": "8bef43a49bc5efd0ec0135e4a936b9eebb166c3a87f31d79749939f3f1167d81",

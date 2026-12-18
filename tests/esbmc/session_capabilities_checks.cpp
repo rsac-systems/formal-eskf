@@ -30,7 +30,8 @@ enum class Change : unsigned
     delayed_frame,
     current_domain,
     current_frame,
-    datum_unavailable,
+    delayed_datum_unavailable,
+    current_datum_unavailable,
     magnetic_inactive,
     gnss_inactive,
     barometer_inactive,
@@ -102,7 +103,8 @@ int main()
         replies.magnetic = replies.gnss = replies.barometer = true;
         replies.delayed.within_domain = replies.delayed.within_frame = true;
         replies.current.within_domain = replies.current.within_frame = true;
-        replies.datum.datum_usable = true;
+        replies.delayed.datum_usable = true;
+        replies.current.datum_usable = true;
         replies.basis = Matrix::from_row_major({1., 2., 3., 4., 5., 6., 7., 8., 9.});
 
         for (auto time : times)
@@ -175,8 +177,11 @@ int main()
             case Change::current_frame:
                 decisions.current.within_frame = false;
                 break;
-            case Change::datum_unavailable:
-                decisions.datum.datum_usable = false;
+            case Change::delayed_datum_unavailable:
+                decisions.delayed.datum_usable = false;
+                break;
+            case Change::current_datum_unavailable:
+                decisions.current.datum_usable = false;
                 break;
             case Change::magnetic_inactive:
                 decisions.magnetic = false;

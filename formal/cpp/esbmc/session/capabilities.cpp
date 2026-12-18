@@ -14,7 +14,7 @@ using Matrix = Session::matrix3_type;
 struct Decisions
 {
     bool magnetic, gnss, barometer;
-    Session::FrameAdmission delayed, current, datum;
+    Session::FrameAdmission delayed, current;
     Vector attitude_variance;
     Matrix basis;
     std::array<bool, 6> regularized;
@@ -118,16 +118,15 @@ session_proof::Session::FrameAdmission session_proof::Session::frame_admission(v
                                                                                std::uint64_t time) const
 {
     using namespace capability_proof;
-    __ESBMC_assert(this == owner && owner->m_navigation_frame.initialized() && frame_calls < 3 &&
+    __ESBMC_assert(this == owner && owner->m_navigation_frame.initialized() && frame_calls < 2 &&
                        time == owner->m_output.current().time_us,
                    "Capability frame admission uses the current output epoch and an attached geographic frame");
-    unsigned const index = frame_calls++;
-    bool const current = index == 1;
+    bool const current = frame_calls++ == 1;
     __ESBMC_assert(&position == (current ? &owner->m_output.current().p_n : &owner->m_state.p_n) &&
                        &velocity == (current ? &owner->m_output.current().v_n : &owner->m_state.v_n) &&
-                       (index == 2 ? subspace_calls == 6 : basis_calls == 0),
-                   "Capability validates delayed then current estimates, and queries datum at the delayed estimate");
-    return index == 0 ? supplied->delayed : index == 1 ? supplied->current : supplied->datum;
+                       basis_calls == 0,
+                   "Capability validates delayed then current estimates before continuity");
+    return current ? supplied->current : supplied->delayed;
 }
 
 template <> capability_proof::Matrix session_proof::Session::continuity_basis() const
@@ -253,15 +252,13 @@ void check_session_capabilities(session_proof::Session & session, std::uint64_t 
                     replies.regularized[5]);
     Capability msl = vertical_position;
     bool const datum = session.m_msl_initialized && session.m_height_datum.initialized() &&
-                       (!attached || replies.datum.datum_usable) &&
+                       (!attached || (replies.current.datum_usable && replies.delayed.datum_usable)) &&
                        fresh(session.m_height_datum.time_us(), estimator_time, settings.origin.datum_maximum_age_us);
     msl.reasons |= reason(datum, Result::unreferenced);
     msl.available = msl.reasons == 0;
     msl.aided &= msl.available;
 
     auto const original_identity = identity(session);
-    unsigned const datum_query =
-        unsigned(attached && session.m_msl_initialized && session.m_height_datum.initialized());
     bool const external_heading = session.m_external_heading;
 
     auto const actual = session.capabilities(now);
@@ -270,15 +267,17 @@ void check_session_capabilities(session_proof::Session & session, std::uint64_t 
                        same(actual.horizontal_velocity, horizontal_velocity) &&
                        same(actual.vertical_position, vertical_position) &&
                        same(actual.vertical_velocity, vertical_velocity) &&
-                       same(actual.global_position, horizontal_position) && same(actual.msl_altitude, msl),
+                       same(actual.global_position, horizontal_position),
                    "Capabilities require their own source, epoch, frame, uncertainty and regularization conditions");
+    __ESBMC_assert(same(actual.msl_altitude, msl),
+                   "MSL requires vertical support and a fresh datum usable at both attached estimates");
     __ESBMC_assert(same_identity(actual, original_identity),
                    "Capability identity and provenance retain separate output, covariance and source epochs");
     __ESBMC_assert(same_identity(identity(session), original_identity),
                    "Capability evaluation retains original identity and provenance inputs");
     __ESBMC_assert(magnetic_calls == unsigned(!external_heading) && gnss_calls == unsigned(current_gnss) &&
-                       barometer_calls == 1 && variance_calls == 1 &&
-                       frame_calls == 2U * unsigned(attached) + datum_query && basis_calls == 1 && subspace_calls == 6,
+                       barometer_calls == 1 && variance_calls == 1 && frame_calls == 2U * unsigned(attached) &&
+                       basis_calls == 1 && subspace_calls == 6,
                    "Capability decisions query each required producer without source refresh or duplicate evaluation");
     __ESBMC_assert(frame_relation::same_state(session.m_state, state) &&
                        frame_relation::same_matrix(session.m_covariance, covariance) &&

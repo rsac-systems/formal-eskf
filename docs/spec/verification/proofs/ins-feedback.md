@@ -29,7 +29,7 @@ instrumented session backend across the whole loop or deployed-libm accuracy.
 | Affected subspaces | Use the active basis columns, strict resolution threshold and full-rank shortcut. Insertion retains both ordered orthogonalization passes; transformation stages every selected column before publishing the new subspace. |
 | Recovery | Remove or transform only the observed position/velocity directions. Rebase both provenance subspaces together and advance their frame epoch only on success. |
 | Bias permissions | Derive permissions from the actual continuity and inertial-health owners. Do not infer that a disabled numerical intervention is a physical motion measurement. |
-| Capability and output reports | Preserve independent initialization, measurement support, age, uncertainty, regularization and fault reasons. Forward the real frame/reference and assessment epochs without manufacturing availability. |
+| Capability and output reports | Preserve independent initialization, measurement support, age, uncertainty, regularization and fault reasons. Forward the real frame/reference and assessment epochs without manufacturing availability. For an attached frame, query the delayed and current estimates once each at the output epoch. Either datum rejection withdraws MSL availability and aiding without withdrawing relative height or attitude on that basis. |
 
 Inputs, producer outcomes, counters and floating-point coefficients remain
 symbolic within each registered contract. Private subspaces require rank at most
