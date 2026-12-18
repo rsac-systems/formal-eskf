@@ -32,6 +32,56 @@ def read_json(PATH):
     return json.loads(PATH.read_text(encoding="utf-8"))
 
 
+class Document:
+    """Shared SPDX vocabulary and identity rules for both exchange scopes."""
+
+    def __init__(SELF, NODE, CREATED, EXPORTER, TITLE):
+        if datetime.strptime(CREATED, "%Y-%m-%dT%H:%M:%SZ").isoformat() + "Z" != CREATED:
+            raise ValueError("expected UTC creation time to the second")
+        SELF.node = NODE
+        SELF.graph = Graph()
+        SELF.doc = NODE["document"]
+        SELF.info = NODE["creation"]
+        SELF.element("document", CORE.SpdxDocument, TITLE)
+        AUTHOR = SELF.element("exporter", CORE.SoftwareAgent, "formal-eskf SPDX exporter " + EXPORTER)
+        SELF.graph.add((SELF.info, RDF.type, CORE.CreationInfo))
+        SELF.graph.add((SELF.info, CORE.created, Literal(CREATED, datatype=XSD.dateTimeStamp)))
+        SELF.graph.add((SELF.info, CORE.createdBy, AUTHOR))
+        SELF.graph.add((SELF.info, CORE.specVersion, Literal("3.1.0-RC1")))
+
+    def element(SELF, KEY, KIND, NAME):
+        ID = SELF.node[KEY]
+        SELF.graph.add((ID, RDF.type, KIND))
+        SELF.graph.add((ID, CORE.name, Literal(NAME)))
+        SELF.graph.add((ID, CORE.creationInfo, SELF.info))
+        if ID != SELF.doc:
+            SELF.graph.add((SELF.doc, CORE.element, ID))
+        return ID
+
+    def artifact(SELF, KEY, HASH):
+        ID = SELF.element(KEY, FILE, KEY)
+        CHECK = SELF.node["sha256/" + HASH]
+        SELF.graph.add((ID, CORE.verifiedUsing, CHECK))
+        SELF.graph.add((CHECK, RDF.type, CORE.Hash))
+        SELF.graph.add((CHECK, CORE.algorithm, CORE["HashAlgorithm/sha256"]))
+        SELF.graph.add((CHECK, CORE.hashValue, Literal(HASH)))
+        return ID
+
+    def link(SELF, FROM, REL, *TO):
+        if not TO:
+            raise ValueError(f"empty relationship: {REL}")
+        KIND = {"hasEvidence": SAFETY.EvidenceRelationship,
+                "dependsOn": CORE.LifecycleScopedRelationship}.get(REL, CORE.Relationship)
+        KEY = str(FROM).removeprefix(str(SELF.node))
+        EDGE = SELF.element("edge/" + REL + "/" + KEY, KIND, REL)
+        if REL == "dependsOn":
+            SELF.graph.add((EDGE, CORE.scope, CORE["LifecycleScopeType/design"]))
+        SELF.graph.add((EDGE, CORE["from"], FROM))
+        SELF.graph.add((EDGE, CORE.relationshipType, CORE["RelationshipType/" + REL]))
+        for END in TO:
+            SELF.graph.add((EDGE, CORE.to, END))
+
+
 def specification(PATHS):
     DOCS = {P: (ROOT / P).read_text(encoding="utf-8") for P in PATHS if P.endswith(".md")}
     ERRORS = []
@@ -75,8 +125,6 @@ def select_case(REPORT, SETTINGS, REQUIREMENT, PROFILE=DEFAULT_PROFILE):
 
 def exchange(RUN, DIGEST, CREATED, PROFILE=DEFAULT_PROFILE):
     """Check the same inputs as the native runner before selecting a single result."""
-    if datetime.strptime(CREATED, "%Y-%m-%dT%H:%M:%SZ").isoformat() + "Z" != CREATED:
-        raise ValueError("expected UTC creation time to the second")
     evidence.check(RUN, DIGEST)
     SOURCE = read_json(RUN / "source.json")
     if SOURCE["kind"] != "native":
@@ -92,42 +140,9 @@ def exchange(RUN, DIGEST, CREATED, PROFILE=DEFAULT_PROFILE):
     LOG = Path(RESULT["log"]).name
     EXPORTER = evidence.digest(Path(__file__))
     NODE = Namespace(f"https://github.com/rsac-systems/formal-eskf#spdx/{DIGEST}/{EXPORTER}/{PROFILE}/{CREATED}/")
-    GRAPH = Graph()
-    DOC = NODE["document"]
-    INFO = NODE["creation"]
-
-    def element(KEY, KIND, NAME):
-        ID = NODE[KEY]
-        GRAPH.add((ID, RDF.type, KIND))
-        GRAPH.add((ID, CORE.name, Literal(NAME)))
-        GRAPH.add((ID, CORE.creationInfo, INFO))
-        if ID != DOC:
-            GRAPH.add((DOC, CORE.element, ID))
-        return ID
-
-    def artifact(KEY, HASH):
-        ID = element(KEY, FILE, KEY)
-        CHECK = NODE["sha256/" + HASH]
-        GRAPH.add((ID, CORE.verifiedUsing, CHECK))
-        GRAPH.add((CHECK, RDF.type, CORE.Hash))
-        GRAPH.add((CHECK, CORE.algorithm, CORE["HashAlgorithm/sha256"]))
-        GRAPH.add((CHECK, CORE.hashValue, Literal(HASH)))
-        return ID
-
-    def link(FROM, REL, *TO):
-        KIND = SAFETY.EvidenceRelationship if REL == "hasEvidence" else CORE.Relationship
-        EDGE = element("edge/" + REL, KIND, REL)
-        GRAPH.add((EDGE, CORE["from"], FROM))
-        GRAPH.add((EDGE, CORE.relationshipType, CORE["RelationshipType/" + REL]))
-        for END in TO:
-            GRAPH.add((EDGE, CORE.to, END))
-
-    element("document", CORE.SpdxDocument, "formal-eskf E-PRED time-domain pilot")
-    AUTHOR = element("exporter", CORE.SoftwareAgent, "formal-eskf SPDX exporter " + EXPORTER)
-    GRAPH.add((INFO, RDF.type, CORE.CreationInfo))
-    GRAPH.add((INFO, CORE.created, Literal(CREATED, datatype=XSD.dateTimeStamp)))
-    GRAPH.add((INFO, CORE.createdBy, AUTHOR))
-    GRAPH.add((INFO, CORE.specVersion, Literal("3.1.0-RC1")))
+    DOCUMENT = Document(NODE, CREATED, EXPORTER, "formal-eskf E-PRED time-domain pilot")
+    GRAPH, DOC = DOCUMENT.graph, DOCUMENT.doc
+    element, artifact, link = DOCUMENT.element, DOCUMENT.artifact, DOCUMENT.link
     GRAPH.add((DOC, CORE.rootElement, NODE["E-PRED"]))
     GRAPH.add((DOC, CORE.comment, Literal("Recorded HEAD " + SOURCE["head"] + ". Source inventory in source.json.")))
     for ID, (PATH, TEXT) in SPECS.items():

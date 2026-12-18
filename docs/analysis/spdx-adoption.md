@@ -1,6 +1,6 @@
 # SPDX adoption plan
 
-Start with one scoped native test. The broader exchange remains proposed. [T-74](../roadmap.md#t-74) owns the work.
+The original E-PRED pilot and the archive exchange use the same pinned model. [T-74](../roadmap.md#t-74) owns the work.
 This plan does not approve requirements, renew evidence or change estimator code.
 
 ## Purpose and approach
@@ -162,6 +162,27 @@ alone permits reversed refinement. Use `--check` to compare the exact exchange
 against regeneration on the original build host. Changes to retained inputs,
 checkout paths or the exporter may invalidate this check. Never transfer a
 historical verdict to another build solely because a file name matches.
+
+## Archive mapping
+
+The [archive exporter](../../scripts/exchange_spdx.py) reads a
+[verified bundle](../guides/verification.md#exchange-a-retained-run).
+Use the same model and Python dependencies as the pilot. The identifier
+namespace binds the independently supplied index digest, exporter and reader
+versions, and document timestamp. The input is the archived source snapshot.
+
+- Preserve each requirement statement and review disposition. Map Parent from
+  parent to child and Uses from caller to dependency with design-scoped
+  `dependsOn`. Keep conditions in the original statement.
+- Resolve each mapped symbol in its recorded file. Use `implementedBy` for
+  implementation bindings in library, application and replay code. Preserve
+  supporting test references as documentation. Reference the full map and
+  specification artifacts for symbols, premises and scope boundaries.
+- Create separate Lean and ESBMC verification definitions where mapped.
+  Allocate each case to the longest canonical ID prefix confirmed by its
+  [test family](../spec/verification/tests/README.md#requirement-and-case-allocation).
+  Keep the original clause, binding limits, inputs and expected observations.
+  An allocation, symbol match or definition alone supplies no result.
 
 ## Work packages and acceptance
 
