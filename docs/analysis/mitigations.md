@@ -265,6 +265,36 @@ a fused reference into independent truth.
 [FMEA-A14](fmea/actions.md#fmea-a14) needs property and oracle review before
 any release decision.
 
+## Verification references
+
+Follow a [case](case-applicability.md) to its control, then compare the actual
+failure path with the named assertion and its assumptions. The test and the
+[ESBMC entry](../../formal/agent-review/traceability-map.json) can exercise
+different parts of a response. These are inspection points. Execution and
+reuse require matching producer, profile and [evidence](../spec/verification/assurance.md).
+See the [proof boundaries](../spec/verification/proofs/README.md) for exact
+mathematics, source models and unproved caller or platform behavior.
+
+| MC | Contract | Test anchor | Source harness | What to check and where the claim stops |
+|---|---|---|---|---|
+| [01](#mc-01--checked-correction) | [F-SOLVE](../spec/requirements/math/linalg/spd-solve.md) | [TC-F-SOLVE-CONDITIONING](../../tests/unit/math/test_spd_solve.cpp) | [verify_solve_orchestration](../../formal/cpp/esbmc/solve_flow.cpp) | Stored pivots and commit on success. Exact Cholesky needs a positive definite matrix. Bounds for an ill-conditioned solve remain separate. |
+| [02](#mc-02--interval-admission) | [R-IMU-ACCUMULATION](../spec/requirements/runtime/imu/accumulation.md) | [TC-R-IMU-ACCUMULATION-05](../../tests/runtime/session/test_accumulation.cpp) | [verify_session_aggregate_cursor](../../formal/cpp/esbmc/session/aggregate_cursor.cpp) | Match each completed interval to raw endpoints. No credit for the truth of held motion. |
+| [03](#mc-03--delayed-selection) | [R-OBSERVATION-HISTORY](../spec/requirements/runtime/history/observation-history.md) | [TC-R-OBSERVATION-HISTORY-01](../../tests/runtime/history/test_observation_history.cpp) | [verify_session_selection_routing](../../formal/cpp/esbmc/session/selection_routing.cpp) | Select eligible generations and known context. The source supplies the clock. |
+| [04](#mc-04--fault-containment) | [R-INS-SESSION](../spec/requirements/runtime/ins-session.md) | [TC-R-INS-SESSION-01](../../tests/runtime/session/test_session.cpp) | [verify_session_completion_protocol](../../formal/cpp/esbmc/session/fusion_protocol.cpp) | Check completion order and failure status under child contracts. Earlier successful writes can remain. |
+| [05](#mc-05--gravity-admission) | [R-ACCELEROMETER-CONDITIONS](../spec/requirements/runtime/gravity/conditions.md) | [TC-R-SENSOR-INPUT-23](../../tests/runtime/session/test_input_metadata.cpp) | [verify_accelerometer_conditions](../../formal/cpp/esbmc/accelerometer_runtime.cpp) | Check gravity admission. The mixed-report test also exercises upstream mask composition outside that leaf. |
+| [06](#mc-06--accelerometer-bias-permissions) | [R-INS-CONTINUITY](../spec/requirements/runtime/ins-continuity.md) | [TC-R-INS-CONTINUITY-05](../../tests/runtime/session/test_continuity.cpp) | [verify_session_bias_permissions](../../formal/cpp/esbmc/session/bias_permissions.cpp) | Restrict unsupported directions. Whether the rest flag is physically correct is external. |
+| [07](#mc-07--stationary-update) | [R-ZUPT](../spec/requirements/runtime/zero-velocity.md) | [TC-R-ZUPT-01](../../tests/runtime/session/test_zero_velocity.cpp) | [verify_zero_velocity](../../formal/cpp/esbmc/zero_velocity.cpp) | Check eligibility and success timing. A fresh but false rest input can pass. |
+| [08](#mc-08--gnss-admission-and-recovery) | [R-GNSS-FUSION](../spec/requirements/runtime/gnss/lifecycle.md) | [TC-R-GNSS-FUSION-02](../../tests/runtime/gnss/test_lifecycle.cpp) | [verify_gnss_lifecycle_fusion](../../formal/cpp/esbmc/gnss_lifecycle.cpp) | Separate permission and group progress. Actual receiver integrity is outside feedback. |
+| [09](#mc-09--magnetic-rejection) | [R-MAGNETOMETER-LIFECYCLE](../spec/requirements/runtime/magnetic/lifecycle.md) | [TC-R-MAGNETOMETER-LIFECYCLE-08](../../tests/runtime/magnetic/test_lifecycle.cpp) | [verify_mag_lifecycle_update](../../formal/cpp/esbmc/magnetometer_lifecycle.cpp) | Requalify the source. Field direction and calibration need independent checks. |
+| [10](#mc-10--height-reference-and-pressure-response) | [R-HEIGHT-AIDING](../spec/requirements/runtime/height-aiding.md) | [TC-R-BARO-GROUND-EFFECT-13](../../tests/runtime/session/test_ground_effect.cpp) | [verify_session_height_update](../../formal/cpp/esbmc/session/height_update.cpp) | Observe gate order and transaction outcome. A successful commit cannot certify the pressure model. |
+| [11](#mc-11--capability-separation) | [R-INS-CAPABILITIES](../spec/requirements/runtime/ins-capabilities.md) | [TC-R-NAV-OUTPUT-01](../../tests/runtime/session/test_navigation_output.cpp) | [verify_session_capabilities](../../formal/cpp/esbmc/session/capabilities.cpp) | Check delayed and current datum eligibility and the other capabilities under supplied frame decisions. No subscriber is modeled. |
+| [12](#mc-12--frame-and-reset-continuity) | [R-NAV-OUTPUT](../spec/requirements/runtime/navigation-output.md) | [TC-R-NAV-OUTPUT-02](../../tests/runtime/session/test_navigation_output.cpp) | [verify_session_reset_report](../../formal/cpp/esbmc/session/reset_report.cpp) | Separate requested and incidental changes. The report model cannot guarantee exactly-once consumption. |
+| [13](#mc-13--diagnostic-provenance) | [R-INS-DIAGNOSTICS](../spec/requirements/runtime/diagnostics.md) | [TC-R-INS-DIAGNOSTICS-18](../../tests/runtime/session/test_diagnostics.cpp) | [verify_session_reporting_snapshot](../../formal/cpp/esbmc/session/diagnostic_snapshot.cpp) | Check readout and retained provenance. Truth depends on producer updates and the receiver. |
+| [14](#mc-14--source-and-stability) | [R-BIAS-STABILITY](../spec/requirements/runtime/imu/bias-stability.md) | [TC-R-BIAS-STABILITY-03](../../tests/runtime/session/test_bias_stability.cpp) | [verify_session_bias_stability](../../formal/cpp/esbmc/session/bias_stability.cpp) | Qualify at the correct completion. No persistence or physical accuracy claim. |
+| [15](#mc-15--lifecycle-and-response) | [PX4-LIFE](../spec/requirements/integration/px4/lifecycle.md) | [18.3](../../tests/integration/px4/design-cases.tsv) | None for this response | Exercise timeout while work is pending. No portable proof of actual scheduler progress or target lifetime. |
+| [16](#mc-16--effective-profile) | [R-NAV-CONFIG](../spec/requirements/runtime/navigation-configuration.md) | [TC-R-NAV-CONFIG-04](../../tests/runtime/session/test_navigation_configuration.cpp) | [verify_session_timing_formulas](../../formal/cpp/esbmc/session/timing_formulas.cpp) | Check effective settings and timing arithmetic. Compare translation units and the delivered package separately. |
+| [17](#mc-17--evidence-identity) | [C-NUMERICAL-ACCEPTANCE](../spec/requirements/common/numerical-acceptance.md) | [test_partial_review_cannot_be_promoted](../../tests/tools/test_release_evidence.py) | None for this response | Refuse promotion of incomplete evidence. No estimator proof can qualify its own evaluator or validate the physical oracle. |
+
 ## Shared sensor inputs
 
 These dependencies were observed with synthetic inputs to the direct 250 Hz
