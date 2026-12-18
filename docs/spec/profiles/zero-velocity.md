@@ -36,3 +36,10 @@ PX4's LandDetector combines landed with its rest result. EKF2 receives fresh fla
 messages and forwards them through delayed system context. The project's existing
 context age/known-at/source rules remain authoritative for its binding. Neither
 low IMU activity nor an ON switch certifies physical rest on a moving platform.
+
+The input owner must qualify rest in the navigation frame. A vehicle secured
+to a moving deck can satisfy a local motion detector while moving over ground.
+Where that premise fails, withhold rest at the source. Disabling ZUPT alone
+leaves bias learning and gravity eligibility exposed to the same false report.
+[TC-R-FAULT-01](../verification/tests/runtime/sensor-faults.md) separates these paths
+and checks delayed release and recovery under genuine velocity aiding.

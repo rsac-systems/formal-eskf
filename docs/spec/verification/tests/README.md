@@ -181,6 +181,7 @@ the canonical equations.
 | [Initial navigation solution](runtime/ins-initial-navigation.md) | R-INS-INITIAL-NAVIGATION. |
 | [Diagnostics](runtime/ins-diagnostics.md) | R-INS-DIAGNOSTICS, source, epoch, frame, snapshots and reporting counts. |
 | [Navigation outputs](runtime/navigation-output.md) | R-NAV-OUTPUT. |
+| [Sensor faults](runtime/sensor-faults.md) | Session fault injection against independent motion truth. |
 | [Stationary updates](runtime/zero-velocity.md) | R-ZUPT. |
 | [Strict INS initialization](runtime/ins-initialization.md) | R-INS-INITIALIZATION; SW-NAV. |
 | [Height preparation](runtime/height-observation.md) | R-HEIGHT-AIDING, local/geographic prediction, prior offset and reference transport. |

@@ -1,0 +1,14 @@
+# INS sensor fault regressions
+
+**Status:** Draft
+
+**Scope:** Session responses under [synthetic challenges](../../../../analysis/mitigations.md#assessment-boundary).
+Use the binary64 250 Hz session fixture with a fresh stationary start for each
+run. Apply the fault at the caller boundary. Motion truth comes from the input
+trajectory, independently of filter status, observations and covariance.
+These are change detectors. Reassess any observed improvement as well as
+regressions. Reproducing an error does not approve its magnitude for flight.
+
+| Case | Name | Contracts | Stimulus | Expected response | Executable test |
+|---|---|---|---|---|---|
+| TC-R-FAULT-01 | False rest in motion | R-ZUPT, R-IMU-BIAS-INHIBITION, R-ACCELEROMETER-CONDITIONS | Accelerate to 3 m/s, remove GNSS, inject two seconds of landed alone or landed with rest. Resume real aiding. Repeat with ZUPT off. Separately apply 1.3 g without GNSS. | Only enabled ZUPT plus false rest pulls north speed below 1 m/s. No GNSS progress is invented. Updates stop on delayed release and recovered speed is within 0.2 m/s. Check horizontal bias permission and gravity admission separately in both builds. | Native: [session](../../../../../tests/runtime/session/test_sensor_faults.cpp) |

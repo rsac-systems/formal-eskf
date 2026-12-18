@@ -388,7 +388,8 @@ not physical limits, frequencies, release evidence or acceptable errors.
   show that the detector itself will generate the fault.
   In [FTA-C003](fta/cases/fta-c003.md), distinguish the enabled update
   (`NAV-REST`) from these effects of other corrections (`NAV-PROP`).
-  Disabling ZUPT removes only the former path.
+  Disabling ZUPT removes only the former path. [TC-R-FAULT-01](../spec/verification/tests/runtime/sensor-faults.md)
+  exercises release and reacquisition and separates the three downstream effects.
 - **Shared GNSS error.** Compare a poor fix, a sudden offset and a gradual
   displacement with consistent velocity. The poor fix prevented current use
   despite retained qualification. The step caused innovation rejections and a

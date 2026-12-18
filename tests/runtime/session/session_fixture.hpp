@@ -60,7 +60,7 @@ template <typename Runtime = Session> struct Fixture
     unsigned step{};
     bool configured{};
     bool send_barometer = true, send_gnss = true, send_magnetic = true;
-    bool at_rest = true;
+    bool landed = true, at_rest = true;
 
     explicit Fixture(typename Runtime::Parameters const & parameters = ins_test_profile::parameters<Runtime>(),
                      formal_eskf::runtime::TimingParameters const & timing = ins_test_profile::timing)
@@ -107,7 +107,7 @@ template <typename Runtime = Session> struct Fixture
         {
             input.barometer.stamp.time_us = now;
         }
-        context = {{now, true, true, at_rest, false}, {now, true, false, false}};
+        context = {{now, true, landed, at_rest, false}, {now, true, false, false}};
         imu.time_us = now;
         bool const active = session.initialized();
         session.process_imu(imu, now, context);
