@@ -405,6 +405,20 @@ class TestPlan(unittest.TestCase):
         with SELF.assertRaisesRegex(ValueError, "malformed"):
             RUNNER.read_plan(SELF.PLAN_DIR, SELF.ROOT)
 
+    def test_delegation_resolves_every_named_case_without_extra_execution(SELF):
+        FILE = SELF.PLAN_DIR / "cases.md"
+        OWNER = SELF.write_case("Native: [source](../" + SOURCE + ")")
+        OTHER = SELF.write_case("Partial: [source](../" + SOURCE + ")", "TC-OTHER")
+        ROW = SELF.write_case(f"Delegated: {ID}; TC-OTHER in [owners](cases.md).", "TC-INPUT")
+        FILE.write_text(ROW + OWNER + OTHER)
+        PLAN = RUNNER.read_plan(SELF.PLAN_DIR, SELF.ROOT)
+        SELF.assertEqual(PLAN["TC-INPUT"]["sources"], [])
+        for TARGET in ("TC-ABSENT", "TC-INPUT", "TC-ANALYSIS"):
+            FILE.write_text(ROW.replace("TC-OTHER", TARGET) + OWNER + OTHER +
+                            SELF.write_case("Analysis: inspect target", "TC-ANALYSIS"))
+            with SELF.subTest(target=TARGET), SELF.assertRaisesRegex(ValueError, "TC-INPUT.*" + TARGET):
+                RUNNER.read_plan(SELF.PLAN_DIR, SELF.ROOT)
+
     def test_missing_source_and_false_native_binding(SELF):
         FILE = SELF.PLAN_DIR / "cases.md"
         for BINDING in ("Native: no executable", "Partial: [source](../tests/absent.cpp)"):

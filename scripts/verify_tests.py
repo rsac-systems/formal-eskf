@@ -53,6 +53,14 @@ def read_plan(DIRECTORY, ROOT):
                          "design": FILE.relative_to(ROOT).as_posix()}
     if not CASES:
         raise ValueError("empty test design")
+
+    # Resolve named owners after parsing all families, including forward references.
+    # Cross-cutting obligations can instead name an entire family for review.
+    for ID, CASE in CASES.items():
+        if CASE["kind"] == "Delegated":
+            for OWNER in CASE_PATTERN.findall(CASE["binding"]):
+                if CASES.get(OWNER.rstrip("."), {}).get("kind") not in ("Native", "Partial"):
+                    raise ValueError(f"{ID}: no executable owner for {OWNER}")
     return CASES
 
 

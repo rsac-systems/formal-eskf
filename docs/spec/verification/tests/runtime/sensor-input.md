@@ -67,6 +67,9 @@ or change prediction/noise/bias policy.
 - `selection_and_payload`, `arrival_limits`, `selection_retirement`: independent
   raw/arrival/effective epochs, exact expiry and future boundaries, payloads,
   newest eligible selection, watermark retention and one pop per step.
+- `raw_time_after_expiry`: after queue drain, an age rejection advances only
+  the raw watermark. Out-of-order source changes cannot replace the receiver.
+  A sample one microsecond newer can be admitted and must wait for its horizon.
 - `period_average_and_frozen_offsets`, `input_timing_boundaries`: frozen delays,
   mean-period changes, floor for odd microseconds, the 1001-to-999 ms example,
   GNSS 49999/50000/50001 us spacing and a changed centering offset at nominal 20 Hz.

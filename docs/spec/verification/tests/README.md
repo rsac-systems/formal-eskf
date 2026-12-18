@@ -67,7 +67,9 @@ In a case's executable-binding cell, `Native:` or `Partial:` lists all sources
 required by this runner before the first semicolon. Text after that semicolon
 describes supplemental acceptance, such as separately run PX4 integration tests.
 `Analysis:` and `Delegated:` retain their obligations and references without
-becoming native registrations or executable passes. A `Partial:` native result
+becoming native registrations or executable passes. Each named case in a
+`Delegated:` binding must resolve to a native or partial owner. Family-wide
+delegations still require review of the linked design. A `Partial:` native result
 does not close the supplemental acceptance.
 
 Use `--build-dir PATH` for another configured backend/macro profile, `--list` to

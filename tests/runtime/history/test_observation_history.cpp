@@ -401,6 +401,41 @@ void clock_rejection_preserves_pending(Context & test)
                 "clock", "pending valid generation survives rejected clock input");
 }
 
+void raw_time_after_expiry(Context & test)
+{
+    Session session;
+    session.seed();
+    auto & history = session.history;
+    require(history.push_gnss(gnss(1006000), 1006000).decision == Admission::queued);
+    session.fuse_until(1004000);
+    History::GnssObservation output;
+    require(history.pop_gnss(output).decision == Selection::selected);
+
+    // The raw timestamp advances on an age rejection even with no pending sample.
+    session.advance(1352000);
+    auto const stale = session.time - timing_250hz.imu.gnss_arrival_age_us;
+    require(history.push_gnss(gnss(stale), session.time).decision == Admission::stale);
+    for (auto time : {stale, stale - 1})
+    {
+        auto replay = gnss(time);
+        replay.stamp.source.device_id = 18;
+        auto const result = history.push_gnss(replay, session.time);
+        test.expect(result.decision == Admission::out_of_order && !result.source_changed &&
+                        history.gnss_generation() == 0 && history.gnss_source().device_id == 17,
+                    "watermark", "a rejected epoch cannot be replayed to switch receivers");
+    }
+
+    // A rejected sample must not advance the separate 50 ms admission clock.
+    require(history.push_gnss(gnss(stale + 1), session.time).decision == Admission::queued);
+    session.fuse_until(1200000);
+    test.expect(history.pop_gnss(output).decision == Selection::empty && output.time_us == 1004000, "watermark",
+                "one microsecond ahead of the horizon stays queued and preserves output");
+    session.tick();
+    test.expect(history.pop_gnss(output).decision == Selection::selected && output.time_us == 1200001 &&
+                    output.sample.stamp.time_us == stale + 1 && output.generation == 0,
+                "watermark", "only the fresh successor is eligible at the next horizon");
+}
+
 void selection_retirement(Context & test)
 {
     for (bool exact_expiry : {false, true})
@@ -815,6 +850,7 @@ void observation_scenarios(Context & test, std::string_view)
     mixed_handoff(test);
     source_monitoring_during_rejection(test);
     clock_rejection_preserves_pending(test);
+    raw_time_after_expiry(test);
     selection_retirement(test);
     period_average_and_frozen_offsets(test);
     input_timing_boundaries(test);
