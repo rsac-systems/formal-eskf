@@ -82,7 +82,11 @@ Retain the existing runtime/adapter split and message layouts.
   datum shall not become a measured zero. Ellipsoid height remains distinct.
   This gate uses established reference/alignment, not a new GNSS or heading
   measurement for every publication; current usability follows its owner.
-  Without an admitted MSL datum, publish altitude as NaN with alt_valid false.
+  Publish NaN altitude with alt_valid false when the datum is absent, expired
+  or outside the admitted radius at either the delayed or current position.
+  Age or range withdrawal shall retain an established fixed reference altitude
+  and z_global. A missing datum leaves ref_alt NaN and z_global false.
+  Neither withdrawal suppresses supported relative height or ellipsoid height.
 - Before a geographic reference exists, local reference timestamp shall be zero,
   reference coordinates/altitude NaN, and global-reference flags false. Once
   reference components exist, each flag/field shall reflect its admitted mapping

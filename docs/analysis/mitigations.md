@@ -194,20 +194,13 @@ vertical flags from height **or** vertical velocity. Neither wire flag alone
 establishes independent speed support. [FMEA-A07](fmea/actions.md#fmea-a07)
 and [FHA-A02](fha/actions.md#fha-a02) need a mode-specific consumer decision.
 
-**Datum withdrawal needs a wire decision.** In the
-[publication fixture](../../tests/integration/px4/ModuleTest.cpp)
-(`PX4.output_missing_datum`), displace only the current point by 1,100 m,
-restore it, then displace only the delayed point. Either displacement
-withdraws global `alt_valid` while retaining local `z_valid`. The
-[body conversion](../../include/formal_eskf/runtime/session/ins_session_frames.hpp)
-can still compute a finite MSL value from initialized history. The adapter
-then publishes finite `alt`, `z_global=true` and the original `ref_alt`.
-Removing the datum object instead yields NaN altitude and no global Z reference.
-
-[PX4-OUT](../spec/requirements/integration/px4/publication.md#navigation-output-binding)
-requires NaN without an admitted datum. Resolve whether the same rule applies
-to retained but spatially unusable history, and separately whether the fixed
-origin remains a valid reference. Pinned EKF2 writes the
+**Datum withdrawal.** [PX4-OUT](../spec/requirements/integration/px4/publication.md#navigation-output-binding)
+masks the current altitude even when the retained pair permits arithmetic.
+[PX4.output_missing_datum](../../tests/integration/px4/ModuleTest.cpp)
+checks age expiry and a 1,100 m displacement of each endpoint separately.
+Either withdraws global `alt_valid` and sets `alt` to NaN. Supported relative
+height and the fixed reference remain usable. Removing the pair also clears
+the reference. Pinned EKF2 writes the
 [altitude and flag separately](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/ekf2/EKF2.cpp#L1176-L1183)
 and binds [local references to the origin](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/ekf2/EKF2.cpp#L1570-L1588).
 Its [commander check](https://github.com/PX4/PX4-Autopilot/blob/54f0455ffcd755534539a7cf33a09a20bf71d29d/src/modules/commander/HealthAndArmingChecks/checks/estimatorCheck.cpp#L695-L699)

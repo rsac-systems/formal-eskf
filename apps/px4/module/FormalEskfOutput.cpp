@@ -211,11 +211,13 @@ void FormalEskf::publish_global_position(std::uint64_t now, vehicle_local_positi
     global.timestamp = now;
     global.lat = body.geographic.latitude_deg;
     global.lon = matrix::wrap(body.geographic.longitude_deg, -180., 180.);
-    global.alt = body.altitude_msl_m;
+    auto const & msl = validity.capabilities.msl_altitude;
+    bool const has_datum = body.msl_available && !(msl.reasons & formal_eskf::runtime::InsCapabilities::unreferenced);
+    global.alt = has_datum ? static_cast<float>(body.altitude_msl_m) : NAN;
     global.alt_ellipsoid = body.geographic.height_ellipsoid_m;
     global.lat_lon_valid = local.xy_valid && body.geographic_available;
     global.lat_lon_reset_counter = m_session.resets().position_count;
-    global.alt_valid = validity.capabilities.msl_altitude.available && body.msl_available;
+    global.alt_valid = msl.available && has_datum;
     global.delta_alt = -local.delta_z;
     global.alt_reset_counter = local.z_reset_counter;
     global.eph = local.eph;

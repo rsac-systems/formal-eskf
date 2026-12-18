@@ -2380,20 +2380,34 @@ public:
         publish();
         expect(global.alt_valid && local.z_valid, "both altitude references available before displacement");
 
+        auto const reference = local.ref_alt;
+        auto const check_withdrawal = [&]()
+        {
+            publish();
+            expect(!global.alt_valid && std::isnan(global.alt) && global.lat_lon_valid &&
+                       std::isfinite(global.alt_ellipsoid),
+                   "withdraw only the current MSL value and validity");
+            expect(local.z_global && local.ref_alt == reference && std::isfinite(reference) && local.z_valid &&
+                       std::isfinite(local.z),
+                   "keep the fixed reference and supported relative height");
+        };
+
+        auto & age = session.m_settings.origin.datum_maximum_age_us;
+        auto const configured_age = age;
+        age = 1U;
+        check_withdrawal();
+        age = configured_age;
+
         // Move only the current estimate beyond the datum, inside the working frame.
         auto const offset = FormalEskf::vector3(1100., 0., 0.);
         expect(session.m_output.apply_reset({}, {}, offset), "displace the output predictor");
-        publish();
-        expect(!global.alt_valid && global.lat_lon_valid && local.z_valid && std::isfinite(local.z),
-               "out-of-range current datum invalidates MSL without losing horizontal or relative position");
+        check_withdrawal();
 
         expect(session.m_output.apply_reset({}, {}, -offset), "restore the output predictor");
         // The current point has returned, but the delayed estimate is still outside.
         auto const position = session.m_state.p_n;
         session.m_state.p_n = position + offset;
-        publish();
-        expect(!global.alt_valid && global.lat_lon_valid && local.z_valid && std::isfinite(local.z),
-               "the delayed endpoint independently vetoes MSL while local height remains usable");
+        check_withdrawal();
 
         session.m_state.p_n = position;
         publish();

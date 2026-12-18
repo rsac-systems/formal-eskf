@@ -290,10 +290,13 @@ extern "C" void verify_module_global(Session session, Body body, Validity validi
     __ESBMC_assert(same(matrix::longitude_argument, body.geographic.longitude_deg) &&
                        same(wire.lon, matrix::longitude_result),
                    "Global longitude forwards the geographic angle through the wrapping producer");
+    bool const missing = !body.msl_available || (validity.capabilities.msl_altitude.reasons &
+                                                 formal_eskf::runtime::InsCapabilities::unreferenced);
     __ESBMC_assert(wire.lat_lon_valid == (local.xy_valid && body.geographic_available) &&
-                       wire.alt_valid == (validity.capabilities.msl_altitude.available && body.msl_available),
+                       wire.alt_valid == (validity.capabilities.msl_altitude.available && !missing),
                    "Global position and MSL altitude retain independent validity");
-    __ESBMC_assert(same(wire.lat, body.geographic.latitude_deg) && same(wire.alt, float(body.altitude_msl_m)) &&
+    __ESBMC_assert(same(wire.lat, body.geographic.latitude_deg) &&
+                       (missing ? std::isnan(wire.alt) : same(wire.alt, float(body.altitude_msl_m))) &&
                        same(wire.alt_ellipsoid, float(body.geographic.height_ellipsoid_m)) &&
                        same(wire.delta_alt, -local.delta_z) && wire.alt_reset_counter == local.z_reset_counter &&
                        wire.lat_lon_reset_counter == session.report.position_count,
