@@ -64,6 +64,9 @@ solve from committing a correction. Challenge
 with adjacent pivot cases and aliased destinations. Check unchanged outputs on
 failure separately from error on a finite success
 ([solver cases](../../tests/unit/math/test_spd_solve.cpp), [TC-R-INS-DIAGNOSTICS-12](../../tests/runtime/session/test_diagnostics.cpp)).
+[TC-R-NAV-PRECISION-05](../spec/verification/tests/runtime/navigation-precision.md#exact-controls-for-case-05)
+also checks a correlated observation. Dropping its off-diagonal noise term can
+change the velocity correction and posterior even with a positive pivot.
 A rejected solve can withdraw service. A successful one does not bound
 conditioning or guarantee a physically meaningful covariance.
 [FMEA-A02](fmea/actions.md#fmea-a02) and [FHA-A06](fha/actions.md#fha-a06)
@@ -91,8 +94,11 @@ keeps source generations and knowledge times distinct. For
 and cross the eligibility boundary. Check retirement, unrelated pending inputs
 and absence of future context against the supplied timeline
 ([history cases](../../tests/runtime/history/test_observation_history.cpp), 04.1–04.7).
-Correct ordering can still select the wrong physical epoch if the clock is
-biased. [FMEA-A05](fmea/actions.md#fmea-a05) needs a synchronization budget.
+After a queue drains, a stale arrival still constrains raw sample order.
+Replaying that epoch under another device must neither switch receivers nor
+defer the next eligible sample. Inspect the selected epoch as well as the
+admission result. Correct ordering can still select the wrong physical epoch
+if the clock is biased. [FMEA-A05](fmea/actions.md#fmea-a05) needs a synchronization budget.
 
 ### MC-04 · Fault containment
 
@@ -148,6 +154,8 @@ Active vertical velocity aiding together with aligned tilt blocks the update.
 Challenge [FMEA-C044-01](fmea/cases/fmea-c044-01.md) with a gap, stale land
 context and moving support. Check the delayed success clock and recovery
 ([stationary cases](../spec/verification/tests/runtime/zero-velocity.md), 11.4).
+[TC-R-ZUPT-03](../spec/verification/tests/runtime/zero-velocity.md) checks
+the correlated posterior across the [kernel and reset selections](../spec/verification/tests/profiles.md#cross-build-regression).
 A fresh false assertion can still satisfy every condition. The rest producer's
 release delay and the correction's residual effect remain under
 [FHA-A03](fha/actions.md#fha-a03).
@@ -208,6 +216,26 @@ combinations. It accepts both finite vertical states under either flag pair.
 Use independent capabilities for demands requiring separate support.
 [FMEA-A07](fmea/actions.md#fmea-a07) and [FHA-A02](fha/actions.md#fha-a02)
 still require mode and mission qualification beyond controller input binding.
+
+**Finite coordinates after withdrawal.** For
+[FMEA-C034-01](fmea/cases/fmea-c034-01.md), a working map can still return
+finite coordinates when either the delayed or the current speed is outside
+the admitted range. [PX4.output_speed_domain](../../tests/integration/px4/ModuleTest.cpp)
+varies one speed at a time after real startup, holding the GNSS fix and
+frame constant. At 100 m/s and immediately below it, supported translation
+reaches the position controller. One binary64 step above it, the position
+and velocity inputs and odometry translation are NaN. Attitude remains
+supported. Restoring the speed restores the inputs at the same sample epoch.
+
+This challenges [false readiness](fha/cases/fha-c013-01.md) and
+[unnecessary withdrawal](fha/cases/fha-c014-01.md) at the receiver input.
+The [envelope check](../../tests/benchmark/README.md#geographic-and-model-sensitivity)
+counts loss of coordinate mapping separately from loss of global service.
+A withheld value alone establishes neither reliance on overstated support
+([FTA-C008](fta/cases/fta-c008.md)) nor an outage past an allowed deadline
+([FTA-C005](fta/cases/fta-c005.md)). The fixture supplies the speed fault
+directly. It cannot establish maneuver likelihood, mode response or the
+mission's physical margin.
 
 **Datum withdrawal.** [PX4-OUT](../spec/requirements/integration/px4/publication.md#navigation-output-binding)
 masks the current altitude even when the retained pair permits arithmetic.
@@ -328,7 +356,11 @@ settings and matching operating evidence.
 [C-NUMERICAL-ACCEPTANCE](../spec/requirements/common/numerical-acceptance.md).
 Challenge [FMEA-C072-01](fmea/cases/fmea-c072-01.md) with an altered artifact,
 stale selection or incomplete result. Refuse reuse when identity or coverage
-does not match. Correct hashes cannot detect a shared equation error or turn
+does not match. Resolve each named test owner to an executable case.
+For family-level delegation, review the applicable cases individually. [Benchmark identity checks](../spec/verification/navigation-benchmark.md#delayed-state-and-covariance)
+must precede rounding so a fractional clock or session cannot match a
+different record. Reassess old scores from retained inputs when the evaluator
+changes. Correct hashes cannot detect a shared equation error or turn
 a fused reference into independent truth.
 [FMEA-A14](fmea/actions.md#fmea-a14) needs property and oracle review before
 any release decision.

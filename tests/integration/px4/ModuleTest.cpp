@@ -2433,6 +2433,80 @@ public:
                "missing datum is not a covariance or IMU fault");
     }
 
+    static void output_speed_domain()
+    {
+        InsSessionTest test;
+        test.warmup();
+        auto & f = test.m_filter;
+        auto & session = f.m_session;
+        MulticopterPositionControl control;
+
+        // Keep the same qualified fix and frame. Vary only one endpoint of
+        // the admission check, without fabricating a capability or wire flag.
+        auto check = [&](bool admitted)
+        {
+            auto const validity = session.output_validity(clock_us);
+            expect(validity.healthy && validity.capabilities.attitude.available &&
+                       session.body_output().geographic_available,
+                   "the point remains computable and the attitude remains supported");
+            expect(validity.navigation == admitted && validity.capabilities.global_position.available == admitted,
+                   "both the current and delayed speed must be in range");
+
+            f.m_last_output = 0;
+            f.publish(FormalEskf::decode_imu(test.m_sample).mean_rates());
+            for (int index : {1, 2, 3})
+            {
+                bool updated{};
+                expect(orb_check(test.m_outputs[index], &updated) == 0 && updated, "fresh navigation publication");
+            }
+            vehicle_local_position_s local{};
+            vehicle_global_position_s global{};
+            vehicle_odometry_s odometry{};
+            expect(orb_copy(ORB_ID(vehicle_local_position), test.m_outputs[1], &local) == 0 &&
+                       orb_copy(ORB_ID(vehicle_global_position), test.m_outputs[2], &global) == 0 &&
+                       orb_copy(ORB_ID(vehicle_odometry), test.m_outputs[3], &odometry) == 0,
+                   "read navigation publications at the speed boundary");
+            auto const time = session.output_predictor().current().time_us;
+            expect(local.timestamp_sample == time && global.timestamp_sample == time &&
+                       odometry.timestamp_sample == time && std::isfinite(odometry.q[0]),
+                   "retain attitude and sample time through withdrawal");
+            expect(std::isfinite(global.lat) && std::isfinite(global.lon) && global.lat_lon_valid == admitted &&
+                       global.alt_valid == admitted && local.xy_valid == admitted && local.v_xy_valid == admitted &&
+                       local.z_valid == admitted && local.v_z_valid == admitted,
+                   "finite coordinates must not grant translation support");
+            auto const states = control.set_vehicle_states(local, .004f);
+            auto supported = [admitted](float x) { return admitted ? std::isfinite(x) : std::isnan(x); };
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                expect(supported(states.position(axis)) && supported(states.velocity(axis)) &&
+                           supported(odometry.position[axis]) && supported(odometry.velocity[axis]),
+                       "only supported translation reaches controller state and odometry");
+            }
+        };
+
+        check(true);
+        auto const saved = session.m_state.v_n;
+        auto & predictor = session.m_output;
+        constexpr double limit = 100.;
+        for (double speed : {std::nextafter(limit, 0.), limit, std::nextafter(limit, INFINITY)})
+        {
+            auto const velocity = FormalEskf::vector3(speed, 0., 0.);
+            session.m_state.v_n = velocity;
+            check(speed <= limit);
+            session.m_state.v_n = saved;
+            check(true);
+
+            // Start from zero so the reset addition cannot consume the one-ULP step.
+            auto const current = predictor.current().v_n;
+            expect(predictor.apply_reset({}, -current, {}) && predictor.apply_reset({}, velocity, {}),
+                   "set the current velocity independently");
+            check(speed <= limit);
+            expect(predictor.apply_reset({}, -velocity, {}) && predictor.apply_reset({}, current, {}),
+                   "restore the predictor velocity");
+            check(true);
+        }
+    }
+
     static void output_vertical_mapping()
     {
         InsSessionTest test;
@@ -9053,6 +9127,7 @@ std::vector<Case> registered_cases()
     cases.push_back({"PX4.output_no_subscribers", Test::output_no_subscribers, false});
     cases.push_back({"PX4.output_restart_messages", Test::output_restart_messages, false});
     cases.push_back({"PX4.output_missing_datum", Test::output_missing_datum, false});
+    cases.push_back({"PX4.output_speed_domain", Test::output_speed_domain, false});
     cases.push_back({"PX4.output_vertical_mapping", Test::output_vertical_mapping, false});
     cases.push_back({"PX4.output_covariance_blocks", Test::output_covariance_blocks, false});
     cases.push_back({"PX4.output_read_only", Test::output_read_only, false});
