@@ -33,6 +33,13 @@ enum class InputCase
     accuracy,
     msl,
     datum_epoch,
+    spoofed,
+    epv_limit,
+    epv_over,
+    separation_limit,
+    separation_over,
+    step_limit,
+    step_over,
     logical_source,
     physical_source,
     generation,
@@ -42,13 +49,33 @@ int main()
 {
     using namespace session_gnss_quality_proof;
     unsigned cases = 0;
-    for (auto scenario :
-         {InputCase::normal, InputCase::repeated, InputCase::future, InputCase::velocity_missing, InputCase::expired,
-          InputCase::latitude, InputCase::longitude, InputCase::ellipsoid, InputCase::dop, InputCase::fix,
-          InputCase::velocity, InputCase::accuracy, InputCase::msl, InputCase::datum_epoch, InputCase::logical_source,
-          InputCase::physical_source, InputCase::generation})
+    for (auto scenario : {InputCase::normal,
+                          InputCase::repeated,
+                          InputCase::future,
+                          InputCase::velocity_missing,
+                          InputCase::expired,
+                          InputCase::latitude,
+                          InputCase::longitude,
+                          InputCase::ellipsoid,
+                          InputCase::dop,
+                          InputCase::fix,
+                          InputCase::velocity,
+                          InputCase::accuracy,
+                          InputCase::msl,
+                          InputCase::datum_epoch,
+                          InputCase::spoofed,
+                          InputCase::epv_limit,
+                          InputCase::epv_over,
+                          InputCase::separation_limit,
+                          InputCase::separation_over,
+                          InputCase::step_limit,
+                          InputCase::step_over,
+                          InputCase::logical_source,
+                          InputCase::physical_source,
+                          InputCase::generation})
     {
-        for (unsigned controls = 0; controls < 8; ++controls)
+        // Vary initialization independently of the three aiding switches.
+        for (unsigned controls = 0; controls < 16; ++controls)
         {
             for (auto decision : {Decision::accepted, Decision::waiting, Decision::rejected, Decision::invalid_call})
             {
@@ -65,7 +92,7 @@ int main()
                             owner.m_time_us = 1000;
                             owner.m_covariance_time_us = 997;
                             owner.m_completed_fusion_us = 996;
-                            owner.m_initialized = controls & 1;
+                            owner.m_initialized = controls & 8;
                             owner.m_gnss_fusion = {bool(controls & 1), bool(controls & 2), bool(controls & 4)};
                             owner.m_settings.gnss.maximum_sample_age_us = 10;
                             owner.m_gnss.input.time_us = 990;
@@ -127,6 +154,8 @@ int main()
                             gps.horizontal_accuracy_m = 1.;
                             gps.vertical_accuracy_m = 2.;
                             gps.speed_accuracy_m_s = 0.2;
+                            owner.m_gnss.quality_parameters.maximum_vertical_accuracy = 5.;
+
                             switch (scenario)
                             {
                             case InputCase::normal:
@@ -169,6 +198,23 @@ int main()
                                 break;
                             case InputCase::datum_epoch:
                                 gps.stamp.time_us = 0;
+                                break;
+                            case InputCase::spoofed:
+                                gps.spoofed = true;
+                                break;
+                            case InputCase::epv_limit:
+                            case InputCase::epv_over:
+                                gps.vertical_accuracy_m = scenario == InputCase::epv_limit ? 5. : 6.;
+                                break;
+                            case InputCase::separation_limit:
+                            case InputCase::separation_over:
+                                // Negative separation exercises the absolute bound.
+                                gps.altitude_msl_m = scenario == InputCase::separation_limit ? 270. : 271.;
+                                break;
+                            case InputCase::step_limit:
+                            case InputCase::step_over:
+                                owner.m_height_datum.m_time_us = 980;
+                                owner.m_height_datum.m_separation = scenario == InputCase::step_limit ? 25. : 26.;
                                 break;
                             case InputCase::logical_source:
                                 gps.stamp.source.logical_stream_id = 5;

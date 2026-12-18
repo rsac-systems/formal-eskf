@@ -6,13 +6,18 @@ The linked action owners qualify its use. No residual risk has been accepted.
 ## Assessment boundary
 
 The [portable baseline](scenarios/baseline.md#portable-requirement-approval)
-at `8c2d44a0e19b3f20252c357abd047828af56ba6e` is the input to this
+at `8c2d44a0e19b3f20252c357abd047828af56ba6e` is the starting point for this
 [informed update](safety-input-policy.md). The same reviewer had access to
 prior analyses, implementations, test results and adverse observations.
 The pre-existing [FHA effects](fha/README.md), [FMEA paths](fmea/README.md)
 and [FTA predicates](fta/README.md) at that revision define the starting
 hypotheses. Their original manifests and the control observations at
 `98522994ee2290751a521ea2c5d69f30df3fdca3` remain historical.
+
+For current use, apply the [changed control dispositions](scenarios/baseline.md#informed-control-changes-after-the-portable-approval)
+to the original assessment. The later review at `5a9cbda` includes the changed
+GNSS, gravity and publication paths with their outcomes visible. It reuses
+failure hypotheses only. It does not renew earlier execution results.
 
 The reference is a staged INS session with delayed fusion and current output.
 Use direct 250 Hz, binary64, generated products and PX4 Matrix on the host
@@ -115,7 +120,11 @@ vetoes the observation and preserves incomplete metadata ([FMEA-C043-01](fmea/ca
 Under [R-ACCELEROMETER-CONDITIONS](../spec/requirements/runtime/gravity/conditions.md),
 rest can bypass the magnitude band. Eligible intervals still face the
 [session gate](../spec/requirements/runtime/gravity/fusion.md#ins-session-gate).
-Sustained force can still mislead the filter.
+An eligible sample can be rejected without advancing the correction count.
+The [gravity caller](../spec/verification/proofs/ins-prediction.md#gravity-interval-caller)
+checks forwarding under a summary. [Replay case 13](../spec/verification/replay-session-tests.md#cases)
+exercises the actual gate and report on a known force pulse. Neither shows
+that a smaller sustained force is distinguishable from tilt.
 See [FHA-A03](fha/actions.md#fha-a03).
 
 ### MC-06 · Accelerometer bias permissions
@@ -458,6 +467,10 @@ The following table preserves the pre-screening counterexample at
 `9929db2`. The current [pair screen](../spec/profiles/gnss-controls.md#datum-admission)
 rejects these raw steps before smoothing. This does not establish the accuracy
 of a plausible initial separation or prevent gradual common drift.
+[Replay case 12](../spec/verification/replay-session-tests.md#cases) separates
+height refusal from GNSS quality loss. Moving both heights by the same amount
+preserves their difference. Require an independent altitude reference before
+crediting detection of that fault.
 
 On a synthetic straight trajectory, add 6 m to the receiver's MSL field
 for 100 consecutive 10 Hz fixes. Leave ellipsoid height and all other

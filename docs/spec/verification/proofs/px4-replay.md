@@ -4,6 +4,14 @@
 
 ## Current caller boundary
 
+The [global publication harness](../../../../formal/cpp/esbmc/callers/publication.cpp)
+checks the distinct MSL validity bit and payload. A missing body datum or
+unreferenced MSL capability requires NaN. Other invalidity alone need not clear
+a finite value. Check the producer of both position bounds independently.
+Prior results for unconditional altitude copying do not cover this branch.
+Delivery age and consumer action require the [scheduled and consumer cases](../px4-integration-tests.md).
+
+
 `./scripts/verify_esbmc.sh module-callers` executes current PX4 adapter bodies and
 explicit replay source projections. The initial profile is binary64, direct IMU,
 generated INS arithmetic, exact attitude prediction/reset, projected magnetic gain,

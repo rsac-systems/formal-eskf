@@ -267,7 +267,13 @@ geographic observations.
 
 GNSS quality admission checks complete result/monitor fields, position/velocity
 event invalidation, retained rejection ratios, reference source identity and
-state/P/epoch frames. It does not claim a complete untouched-session/history
+state/P/epoch frames. The current [quality caller](../../../../formal/cpp/esbmc/session/gnss_quality.cpp)
+checks the decision to forward a pair before the optional monitor. The
+[native witnesses](../../../../tests/esbmc/session_gnss_quality_checks.cpp) vary
+initialization independently of the three fusion switches and distinguish
+reported spoofing, accuracy, absolute separation and change from the held
+separation. Forwarding a pair does not establish that the datum producer
+accepts it. The caller does not claim a complete untouched-session/history
 frame. Its scalar/projection summaries and the magnetic geographic boundary
 belong to the matching geographic producer work, not an assumed numerical result.
 The independent selected-time, raw-time and evaluation-time fields are not
@@ -504,6 +510,10 @@ Down continuity recovery and output synchronization. Receiver correction uses
 the Down component of the rotated sensor offset. Source selection time, identity,
 generation, quality and independent receipt clocks remain distinct. Height
 fusion, reference-only GNSS and disabled GNSS are separate authorities.
+The receiver height requires a nonzero held datum epoch matching the raw
+fix epoch. Recheck this caller, quality admission and first attachment
+together when the screen changes. Earlier proofs of the unscreened path
+cannot establish that a refused pair stays unused.
 
 When a new MSL reference is needed in an attached frame, the caller prepares both
 current position and working origin, checks their statuses in order and converts

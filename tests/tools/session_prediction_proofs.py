@@ -537,6 +537,18 @@ def check_gnss_quality(WORK):
         ('quality-datum-epoch', 'update_height_datum(gps.stamp.time_us,',
          'update_height_datum(m_gnss.input.time_us,',
          'GNSS datum admission forwards the raw physical epoch'),
+        ('quality-datum-spoof', ' && !gps.spoofed &&', ' &&',
+         'GNSS admission orders conversion'),
+        ('quality-datum-accuracy', 'gps.vertical_accuracy_m <= m_gnss.quality_parameters.maximum_vertical_accuracy',
+         'gps.vertical_accuracy_m < m_gnss.quality_parameters.maximum_vertical_accuracy',
+         'GNSS admission orders conversion'),
+        ('quality-datum-range', 'std::abs(separation) <= maximum_separation_m',
+         'separation <= maximum_separation_m', 'GNSS admission orders conversion'),
+        ('quality-datum-step', 'std::abs(separation - m_height_datum.separation_m()) <= maximum_separation_step_m',
+         'separation - m_height_datum.separation_m() <= maximum_separation_step_m',
+         'GNSS admission orders conversion'),
+        ('quality-datum-mask', 'if (complete && m_initialized &&', 'if (complete && m_gnss_fusion.any() && m_initialized &&',
+         'GNSS admission orders conversion'),
         ('quality-monitor-epoch', 'm_gnss.quality.update(sample, motion, m_time_us, m_gnss.quality_parameters)',
          'm_gnss.quality.update(sample, motion, m_gnss.input.time_us, m_gnss.quality_parameters)',
          'GNSS quality monitor receives the complete conversion result'),
@@ -940,6 +952,8 @@ def check_gravity_fusion(WORK):
          'if (fused && !check(formal_eskf::runtime::limit_bias(m_state, m_settings.bias_limits)))',
          'if (fused && !check(formal_eskf::runtime::limit_bias(m_state, m_settings.bias_limits)) && false)',
          'Gravity distinguishes mode activity'),
+        ('gravity-rejected-progress', 'm_gravity.corrections += fused;',
+         'm_gravity.corrections += update.conditions.sample_eligible;', 'Gravity distinguishes mode activity'),
         ('gravity-diagnostic-epoch',
          'gravity_epoch(sample, observation.interval_us, clipping_available)',
          'gravity_epoch(sample, sample.acceleration_period_us, clipping_available)',
@@ -951,7 +965,10 @@ def check_gravity_fusion(WORK):
          'return Linalg::template dot<Size>(detail::MatrixAccess::storage(left), detail::MatrixAccess::storage(right));',
          'return -Linalg::template dot<Size>(detail::MatrixAccess::storage(left), detail::MatrixAccess::storage(right));',
          'Session gravity weight preserves the ordered binary64 squared norm')])
-    print('Gravity fusion controls: pass (8 native profiles, 7 mutations)', flush=True)
+    mutation_controls(WORK, 'gravity_fusion', 'include/formal_eskf/runtime/session/ins_diagnostics.hpp', [
+        ('gravity-ratio-axis', 'test_ratio[axis] = result.test_ratio(axis);',
+         'test_ratio[axis] = result.test_ratio(0);', 'Gravity diagnostics retain actual source')])
+    print(f'Gravity fusion controls: pass (8 native profiles, {len(CONTROLS) + 2} mutations)', flush=True)
 
 
 def check_ground_effect(WORK):
